@@ -32,7 +32,7 @@ echo "$*" >> /run/banana/emmc-commands
 case "$1" in
 probe)
  if [ -e /run/banana/emmc-internal ]; then
-  echo 'internal 0.5.3.6.48 /dev/mmcblk0' > /run/banana/emmc-status
+  echo 'internal 0.5.3.6.49 /dev/mmcblk0' > /run/banana/emmc-status
  else
   rm -f /run/banana/emmc-result
   echo 'ready /dev/mmcblk0 32 GiB' > /run/banana/emmc-status
@@ -46,7 +46,7 @@ install)
   echo 'failed: fixture transient error' > /run/banana/emmc-status
   sleep 1
  fi
- echo 'done eMMC 0.5.3.6.48 /dev/mmcblk0 a' > /run/banana/emmc-result
+ echo 'done eMMC 0.5.3.6.49 /dev/mmcblk0 a' > /run/banana/emmc-result
  cp /run/banana/emmc-result /run/banana/emmc-status
  if [ -e /run/banana/emmc-late ]; then
   echo 'failed: fixture stale error after verified success' > /run/banana/emmc-status
@@ -100,7 +100,7 @@ for size in ${BANANA_TEST_SIZES:-640x480 1024x768}; do
  : > "$r/run/banana/emmc-commands"; touch "$r/run/banana/emmc-late"
  ui "$size" "$nav; press right; press a; press right; press a; sleep 700; upstate; sleep 1600; upstate; shot recovered-$size; press a; sleep 700; upstate; shot sticky-$size"
  test "$(grep -c '^install ERASE-INTERNAL-EMMC$' "$r/run/banana/emmc-commands")" = 1
- grep -q 'status "done eMMC 0.5.3.6.48 /dev/mmcblk0 a"' "$t/ui.log"
+ grep -q 'status "done eMMC 0.5.3.6.49 /dev/mmcblk0 a"' "$t/ui.log"
  rm "$r/run/banana/emmc-late" "$r/run/banana/emmc-result"
  # Internal boot is informational and cannot display consent or dispatch install.
  touch "$r/run/banana/emmc-internal"
@@ -112,7 +112,7 @@ for size in ${BANANA_TEST_SIZES:-640x480 1024x768}; do
  : > "$r/run/banana/emmc-commands"
  ui "$size" "$nav; press right; press a; press right; press a; upstate; shot already-internal-$size"
  test "$(cat "$r/run/banana/emmc-commands")" = probe
- grep -q 'status "internal 0.5.3.6.48 /dev/mmcblk0"' "$t/ui.log"
+ grep -q 'status "internal 0.5.3.6.49 /dev/mmcblk0"' "$t/ui.log"
  # Show current source/version and the renamed game-data card help.
  mkdir -p "$r/run/banana/sd2"; echo 1 > "$r/run/banana/sd2/slot"
  systemnav='home 0; press start; press r; press r; press r; press r; press r; press a'
@@ -122,6 +122,6 @@ for size in ${BANANA_TEST_SIZES:-640x480 1024x768}; do
  echo "EMMC_UI_COMPLETION_RECOVERY_ALREADY_INSTALLED_AND_BOOT_SOURCE_PASS $size"
  echo "EMMC_UI_TWO_CONSENTS_SLOW_HELPER_STALE_READY_AND_SINGLE_DISPATCH_PASS $size"
 done
-out=/mnt/e/BananaOS-Korean-0.5.3.6.48/logs/emmc-ui
+out=/mnt/e/BananaOS-Korean-0.5.3.6.49/logs/emmc-ui
 mkdir -p "$out"
 cp "$r/tmp/emmc-shots/"*.png "$out/"

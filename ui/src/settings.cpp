@@ -856,6 +856,7 @@ namespace banana
 			add(S, "gear", "Time zone", "Your time zone, for the clock and your games. Summer time is included.",
 				menu, "timezone", names, tzs);
 		}
+        add(S, "gear", "Force reinstall eMMC OS", "Reinstalls this version into the unused eMMC system slot, verifies it and restarts. Settings and SD data are kept.", "", "emmc_reinstall", {}, {}, Item::PAGE);
         add(S, "gear", "Back up settings to SD", "Saves user themes, system, emulator and Store app settings to the game SD. Built-in themes stay on eMMC.", "", "userdata_backup", {}, {}, Item::PAGE);
         add(S, "gear", "Restore settings from SD", "Restores the latest verified settings backup after restarting. Backed-up files replace current settings; games and saves stay.", "", "userdata_restore", {}, {}, Item::PAGE);
 		add(S, "gear", "Format SD card", "Boot from eMMC, then insert one SD. Erases ALL SD partitions and creates game folders.", "", "sd_format", {}, {}, Item::PAGE);
@@ -1056,7 +1057,7 @@ namespace banana
 			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Menu look", "Text on accent" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
-			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Back up settings to SD", "Restore settings from SD" } },
+			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Force reinstall eMMC OS", "Back up settings to SD", "Restore settings from SD" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
 			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling" } },
@@ -1489,6 +1490,7 @@ namespace banana
 			if (it.key == "hs_sync") { if (syncing()) stopSync(); else startSync(); return MOVED; }
 			if (it.key == "hs_pick") { openPickGames(); return MOVED; }
 			if (it.key == "credits") { openCredits(); return MOVED; }
+            if (it.key == "emmc_reinstall") { openReinstall(); return MOVED; }
             if (it.key == "userdata_backup" || it.key == "userdata_restore") {
                 openUpdates(); userdataMode = true; userdataRestore = it.key == "userdata_restore";
                 userdataToken.clear(); emmcConsent = false; installView = true; applying = true;
@@ -3805,7 +3807,7 @@ namespace banana
 		usel = 0; utop = 0; armed = -1;
 		message.clear();
 		ustatus.clear();
-		applying = false; updated = false; installView = false; emmcMode = false; sdFormatMode = false; userdataMode = false; storageSubmitted = false;
+		applying = false; updated = false; installView = false; emmcMode = false; sdFormatMode = false; userdataMode = false; storageSubmitted = false; reinstallMode = false;
 		{ const char* tv = getenv("BANANA_VERSION"); version = tv ? tv : readLine("/etc/banana/version"); }
 		slot = readLine(runDir + "/slot");
 		{ const char* tb = getenv("BANANA_BOARD"); board = tb ? tb : readLine("/etc/banana/board"); }
@@ -3906,7 +3908,7 @@ namespace banana
 	void Settings::pollUpdate()
 	{
 		nextStatus2 = now + 500;
-		ustatus = readLine(runDir + (userdataMode ? "/userdata-status" : sdFormatMode ? "/sd-format-status" : emmcMode ? "/emmc-status" : "/update-status"));
+		ustatus = readLine(runDir + (reinstallMode ? "/emmc-reinstall-status" : userdataMode ? "/userdata-status" : sdFormatMode ? "/sd-format-status" : emmcMode ? "/emmc-status" : "/update-status"));
         if (emmcMode) {
             std::string complete = readLine(runDir + "/emmc-result");
             if (complete.compare(0, 9, "done eMMC") == 0) ustatus = complete;
@@ -3922,10 +3924,11 @@ namespace banana
         // The helper can take time to start on a busy SD. Never treat the old
         // probe result as permission to submit another destructive request.
         if (emmcMode && armed == 9200 && ustatus.compare(0, 6, "ready ") == 0) { ustatus = "checking"; return; }
-		if ((sdFormatMode || userdataMode) && storageSubmitted && ustatus.compare(0, 6, "ready ") == 0) {
+		if ((sdFormatMode || userdataMode || reinstallMode) && storageSubmitted && ustatus.compare(0, 6, "ready ") == 0) {
             ustatus = "checking"; applying = true; return;
         }
-        if ((emmcMode || sdFormatMode || userdataMode) && ustatus.compare(0, 6, "ready ") == 0) {
+        if ((emmcMode || sdFormatMode || userdataMode || reinstallMode) && ustatus.compare(0, 6, "ready ") == 0) {
+            if (reinstallMode && reinstallToken.empty()) reinstallToken = readLine(runDir + "/emmc-reinstall-token");
             if (userdataMode && userdataToken.empty()) userdataToken = readLine(runDir + "/userdata-token");
             applying = false;
             if (sdFormatMode && sdFormatToken.empty()) sdFormatToken = readLine(runDir + "/sd-format-token");
@@ -4688,6 +4691,22 @@ namespace banana
 	Settings::Result Settings::pressUpdates(Key k)
 	{
 		int n = 2 + (int)pkgs.size();	// the online row, the beta channel, then the packages on the card
+        if (reinstallMode && installView) {
+            if (applying) return NONE;
+            if (updated && (k == Key::Y || k == Key::A)) return REBOOT;
+            auto cancel = [&]() { reinstallMode = false; installView = false; page = LIST; armed = -1; return MOVED; };
+            if (k == Key::B) return cancel();
+            if (updated || ustatus.compare(0, 6, "ready ") != 0 || reinstallToken.empty()) return NONE;
+            if (k == Key::LEFT || k == Key::UP) { emmcConsent = false; return MOVED; }
+            if (k == Key::RIGHT || k == Key::DOWN) { emmcConsent = true; return MOVED; }
+            if (k != Key::A) return NONE;
+            if (!emmcConsent) return cancel();
+            if (armed != 9400) { armed = 9400; emmcConsent = false; return MOVED; }
+            applying = true; storageSubmitted = true; ustatus = "checking"; nextStatus2 = now + 500;
+            unlink((runDir + "/emmc-reinstall-status").c_str());
+            spawn("/usr/libexec/banana/emmc-reinstall", "run", "REINSTALL-EMMC-OS", reinstallToken.c_str());
+            return MOVED;
+        }
         if (userdataMode && installView) {
             if (applying) return NONE;
             if (updated && userdataRestore && k == Key::Y) return REBOOT;
@@ -4727,6 +4746,7 @@ namespace banana
 		if (emmcMode && installView) {
             if (applying) return NONE;
             if (updated && k == Key::Y) return POWEROFF;
+            if (ustatus.compare(0, 9, "internal ") == 0 && k == Key::X) { openReinstall(); return MOVED; }
             auto cancelEmmc = [&]() { emmcMode = false; emmcConsent = false; installView = false; page = LIST; armed = -1; return MOVED; };
             if (k == Key::B) return cancelEmmc();
             if (!updated && ustatus.compare(0, 6, "ready ") == 0) {
@@ -5719,6 +5739,46 @@ namespace banana
 
 	// the install on a screen of its own, on the bottom panel where the package was picked (the list and its buttons
 	// gone): what it is doing, a bar, and only what can be pressed when it is over; the top panel says the same in short
+    void Settings::openReinstall()
+    {
+        openUpdates(); reinstallMode = true; reinstallToken.clear(); emmcConsent = false;
+        installView = true; applying = true; ustatus = "checking"; nextStatus2 = now + 500;
+        unlink((runDir + "/emmc-reinstall-status").c_str());
+        unlink((runDir + "/emmc-reinstall-result").c_str());
+        spawn("/usr/libexec/banana/emmc-reinstall", "probe");
+    }
+
+    void Settings::renderReinstall()
+    {
+        SPal p = pal(light);
+        bool ready = ustatus.compare(0, 6, "ready ") == 0;
+        bool failed = ustatus.compare(0, 6, "failed") == 0;
+        be->beginScreen(0); box("screen", false, 0, 0, 640, 480);
+        wrapped("Force reinstall eMMC OS", 30, 40, 100, 560, 3, p.ink);
+        wrapped("Rewrites the current version into the unused system slot. Settings, user themes and SD files are kept. This does not rebuild partitions or the bootloader.", 20, 40, 235, 560, 6, p.muted);
+        be->endScreen();
+        be->beginScreen(1); box("screen", false, 0, 0, 640, 480);
+        wrapped(updated ? "eMMC OS reinstall complete" : failed ? "eMMC OS reinstall failed" : ready ? (armed == 9400 ? "Final reinstall consent (2/2)" : "eMMC OS reinstall warning (1/2)") : "Reinstalling eMMC OS", 26, 30, 28, 580, 2, p.ink);
+        std::string note = updated ? "Writing and readback checks succeeded. Restart to use the reinstalled system. To reset user settings, use the separate system or emulator settings reset menus."
+            : failed ? ustatus.substr(8)
+            : ready ? (armed == 9400
+                ? "You accept responsibility for all problems caused by reinstallation, including data loss, failure to boot and recovery costs. Agreeing starts the operation. Do not turn off power."
+                : "The current version is installed again. A cached package is used; otherwise Wi-Fi is required to download it. Back up important settings first. The other system slot will be replaced.")
+            : "Downloading, checking and writing the system. Do not turn off power. The running system slot is retained.";
+        wrapped(note, 20, 30, 108, 580, 7, p.muted);
+        if (ready) {
+            wrapped(ustatus.substr(6), 20, 30, 292, 580, 1, p.ink);
+            for (int choice = 0; choice < 2; ++choice) {
+                bool on = emmcConsent == (choice == 1); float x = 30 + choice * 300;
+                box(on ? "pick" : "slot", on, x, 336, 280, 64);
+                text(choice == 0 ? "Cancel" : armed == 9400 ? "Agree and reinstall" : "Agree and continue", true, 20, x + 18, 357, on ? p.onPick : p.ink);
+            }
+        } else if (!updated && !failed) wrapped(ustatus, 22, 30, 342, 580, 2, p.ink);
+        if (!applying) face("B", "Back", 18, faceWidth("B", "Back"));
+        if (updated) face("Y", "Restart", 622 - faceWidth("Y", "Restart"), faceWidth("Y", "Restart"));
+        be->endScreen();
+    }
+
     void Settings::renderUserdata()
     {
         SPal p = pal(light);
@@ -5811,7 +5871,7 @@ namespace banana
         be->beginScreen(1); box("screen", false, 0, 0, 640, 480);
         wrapped(updated ? "eMMC installation complete" : internal ? "Already installed on eMMC" : failed ? "eMMC installation failed" : ready ? (armed == 9100 ? "Final installation consent (2/2)" : "eMMC installation warning (1/2)") : "Installing to eMMC", 27, 30, 28, 580, 2, p.ink);
         std::string note = updated ? "Installation and verification are complete. Shut down now and REMOVE the boot SD. Power on without any SD to start eMMC. After eMMC boots, insert the SD and use System > Format SD card to make a data card. Leaving an OS SD inserted can start the old system again."
-            : internal ? "BananaOS is already installed and running from eMMC. No installation is needed. Insert a ROM SD after boot; System > Format SD card can prepare an old OS SD. To reinstall eMMC, first boot from a BananaOS SD card."
+            : internal ? "BananaOS is already installed and running from eMMC. No installation is needed. Insert a ROM SD after boot; System > Format SD card can prepare an old OS SD. X opens OS reinstallation while eMMC is running. Full disk installation still requires booting from a BananaOS SD card."
             : ready ? (armed == 9100
                 ? "Have you understood the risks, accepted responsibility and backed up your data? You are responsible for all problems caused by using this feature, including data loss, failure to boot and recovery costs. Agreeing erases internal eMMC and starts installation. It cannot be cancelled after it starts."
                 : "Installation erases the existing operating system and ALL files on internal eMMC. Installation failure or power loss may cause data loss or failure to boot. You are responsible for all problems caused by using this feature. Back up your important data yourself before continuing.")
@@ -5829,12 +5889,14 @@ namespace banana
             wrapped("Left/right: select. A: confirm. B: cancel.", 17, 30, 397, 580, 1, p.muted);
         }
         if (!applying) face("B", ready ? "Cancel" : "Back", 18, faceWidth("B", ready ? "Cancel" : "Back"));
+        if (internal && !applying) face("X", "Reinstall OS", 622 - faceWidth("X", "Reinstall OS"), faceWidth("X", "Reinstall OS"));
         if (updated) face("Y", "Shut down", 622 - faceWidth("Y", "Shut down"), faceWidth("Y", "Shut down"));
         be->endScreen();
     }
 
 	void Settings::renderInstall()
 	{
+		if (reinstallMode) { renderReinstall(); return; }
 		if (userdataMode) { renderUserdata(); return; }
 		if (sdFormatMode) { renderSdFormat(); return; }
 		if (emmcMode) { renderEmmc(); return; }

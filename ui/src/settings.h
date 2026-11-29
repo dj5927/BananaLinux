@@ -505,7 +505,11 @@ namespace banana
 		bool installView = false;
 		bool emmcMode = false;
 		bool emmcConsent = false;
-		bool sdFormatMode = false;
+		bool reinstallMode = false;
+        std::string reinstallToken;
+        void openReinstall();
+        void renderReinstall();
+        bool sdFormatMode = false;
         bool storageSubmitted = false;
         bool userdataMode = false, userdataRestore = false;
         std::string userdataToken;

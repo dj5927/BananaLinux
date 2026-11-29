@@ -29,6 +29,9 @@ sed -e "s|^.*@DTBFILES@.*$|$FILES|" -e "s/@BOARD@/$BOARD/g" "$HERE/genimage.cfg.
 rm -rf "$BUILD_DIR/genimage.tmp"
 genimage --rootpath "$TARGET_DIR" --tmppath "$BUILD_DIR/genimage.tmp" --inputpath "$BINARIES_DIR" \
     --outputpath "$BINARIES_DIR" --config genimage.cfg
+# Normalize GPT FirstUsableLBA before Windows can relocate its entry array into
+# the unlisted Rockchip loader. Keep partition offsets/IDs and all loader bytes.
+python3 "$HERE/../../../tools/image-protect-boot.py" "banana-$BOARD.img"
 gzip -kf9 "banana-$BOARD.img"
 # the same system as an update package (Settings > System > Update reads it from banana/updates/ on the card)
 VERSION=$(cat "$HERE/../../../VERSION")

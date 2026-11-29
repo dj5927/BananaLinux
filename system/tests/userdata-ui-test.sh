@@ -32,7 +32,7 @@ echo "$*" >> /run/banana/userdata-commands
 case "$1" in
 probe)
  if [ -e /run/banana/fail-probe ]; then echo 'failed: Insert a game SD.' > /run/banana/userdata-status
- else echo fixture-token > /run/banana/userdata-token; echo 'ready 2026-11-29 / 0.5.3.6.48' > /run/banana/userdata-status; fi;;
+ else echo fixture-token > /run/banana/userdata-token; echo 'ready 2026-11-29 / 0.5.3.6.49' > /run/banana/userdata-status; fi;;
 run)
  # An old ready reply during slow preflight must not unlock B or submit twice.
  echo 'ready stale-probe' > /run/banana/userdata-status
@@ -66,5 +66,5 @@ for size in 640x480 1024x768; do
  done
 done
 sleep 1
-out=/mnt/e/BananaOS-Korean-0.5.3.6.48/logs/userdata-ui
+out=/mnt/e/BananaOS-Korean-0.5.3.6.49/logs/userdata-ui
 mkdir -p "$out"; cp "$r/tmp/userdata-shots/"*.png "$out/"

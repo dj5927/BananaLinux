@@ -73,7 +73,17 @@ try{
   $ch=[BananaWriterCheck]::Hash($card,$offset,$length)
   $partitions += [pscustomobject]@{name=$name;offset=$offset;length=$length;image_sha256=$ih;card_sha256=$ch;match=($ih -eq $ch)}
  }
- $report=[pscustomobject]@{reference_image=[IO.Path]::GetFileName($ImagePath);image_size=$image.Length;card_size=$cardSize;regions=$regions;partitions=$partitions;note='Read immediately after writing, before first handheld boot. GPT-only changes can be Windows repairs; loader/payload changes need investigation.'}
+ $cardGpt=$null
+ if([Text.Encoding]::ASCII.GetString($headCard,512,8) -eq 'EFI PART'){
+  $cardFirst=[BitConverter]::ToUInt64($headCard,552)
+  $cardArray=[BitConverter]::ToUInt64($headCard,584)
+  $cardCount=[BitConverter]::ToUInt32($headCard,592)
+  $cardEntrySize=[BitConverter]::ToUInt32($headCard,596)
+  $arrayStart=[decimal]$cardArray*512
+  $arrayEnd=$arrayStart+[decimal]$cardCount*$cardEntrySize
+  $cardGpt=[pscustomobject]@{first_usable_lba=$cardFirst;partition_array_lba=$cardArray;partition_array_overlaps_loader=($arrayStart -lt 16777216 -and $arrayEnd -gt 32768)}
+ }
+ $report=[pscustomobject]@{reference_image=[IO.Path]::GetFileName($ImagePath);image_size=$image.Length;card_size=$cardSize;card_gpt=$cardGpt;regions=$regions;partitions=$partitions;note='Read immediately after writing, before first handheld boot. A relocated primary GPT array can overwrite the Rockchip loader. v49 uses canonical FirstUsableLBA 34. GPT backup relocation alone is expected on larger cards.'}
  $report | ConvertTo-Json -Depth 6 | Set-Content -Encoding UTF8 (Join-Path $OutFolder 'writer-comparison.json')
  $regions | Format-Table
  $partitions | Select-Object name,match | Format-Table

@@ -177,8 +177,13 @@ switch)
     status "switched $to"
     echo "the next boot runs slot $to"
     ;;
-apply)
+apply|reinstall)
+    [ "$1" != reinstall ] || STATUS=$RUN/emmc-reinstall-status
     install_lock
+    if [ "$1" = reinstall ]; then
+        [ "$#" = 3 ] || fail "explicit reinstall receipt is required"
+        /usr/libexec/banana/emmc-reinstall verify "$3" "$2" || fail "eMMC reinstall preflight failed; check /data/banana/logs/emmc-reinstall.log"
+    fi
     P=$2
     [ -e "$P" ] || fail "no such package: $P"
     status "checking"

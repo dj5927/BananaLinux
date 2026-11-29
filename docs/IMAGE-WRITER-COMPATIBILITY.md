@@ -1,8 +1,41 @@
 # Image writer compatibility investigation
 
 User report: Rufus-written cards fail to start while Raspberry Pi Imager 1.9.6
-works. No failed card dump or Rufus log has yet been supplied; the exact failure
-and a confirmed hardware fix are not established.
+works. On 2026-11-29 the user confirmed v48 still fails when written with Rufus.
+No failed physical-card dump or Rufus log has yet been supplied.
+
+## v49: Windows GPT relocation reproduced and corrected
+
+Both published v48 raw images have primary entries at LBA 2 but FirstUsableLBA
+18765. Windows can place the primary 32-sector entry array immediately before
+FirstUsableLBA, at LBA 18733. That position overlaps the final 16 KiB of the
+unlisted Rockchip loader (the loader starts at sector 64). This behavior is
+also described in the upstream report:
+https://github.com/pbatard/rufus/issues/2573
+
+We reproduced this on Windows using new, disposable fixed VHD files containing
+the exact v48 image, extended to 1 GiB to represent a larger SD. After attach,
+Get-Partition, Update-Disk and Update-HostStorageCache, the old image's primary
+array moved from LBA 2 to 18733 and the loader's SHA-256 changed. In an otherwise
+identical candidate with canonical FirstUsableLBA 34, the array remained at LBA
+2 and the loader SHA-256 was unchanged. Both virtual disks were detached after
+the test; no existing physical disk was written.
+
+v49 normalizes FirstUsableLBA to the end of the actual primary GPT array (34 for
+128 entries) in BOTH GPT headers and recalculates their CRCs. The entry array,
+partition offsets/IDs, loader, boot filesystem and root slots are not moved.
+The incremental image builder and the full Buildroot post-image recipe both
+run tools/image-protect-boot.py before compression. The full-image regression
+checks prove only the two header bounds/CRCs change from a protected v48 image,
+all loader/payload bytes stay equal, and repeated normalization is idempotent.
+
+This is a reproduced Windows loader-corruption fix. It is not yet a physical
+Rufus-written SD boot result. Testing the user's failure still requires writing
+a NEW v49 full image; OTA does not repair a previously overwritten SD loader or
+change that card's GPT. writer-card-check.ps1 now reports the actual card's
+FirstUsableLBA, primary array LBA and overlap with the loader.
+
+## Earlier ESP/no-automount hardening
 
 Inspected primary sources: pbatard/rufus src/format.c (WriteDrive and
 FormatThread cleanup) and raspberrypi/rpi-imager v1.9.6 src/downloadthread.cpp.

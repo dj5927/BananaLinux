@@ -3254,3 +3254,18 @@ settings		Creates a verified settings backup on this SD. The latest and previous
 settings		Do not remove the SD or turn off power. Copying and verifying settings.	설정을 복사·검증하고 있습니다. SD를 빼거나 전원을 끄지 마세요.
 settings		Back up	백업
 settings		Restore	복원
+settings		Force reinstall eMMC OS	eMMC 강제 재설치
+settings		Reinstalls this version into the unused eMMC system slot, verifies it and restarts. Settings and SD data are kept.	현재 버전의 OS를 사용하지 않는 eMMC 시스템 슬롯에 재설치하고 검증합니다. 설정과 SD 데이터는 유지됩니다.
+settings		Rewrites the current version into the unused system slot. Settings, user themes and SD files are kept. This does not rebuild partitions or the bootloader.	현재 버전을 사용하지 않는 시스템 슬롯에 다시 기록합니다. 설정·사용자 테마·SD 파일은 유지됩니다. 파티션이나 부트로더는 재생성하지 않습니다.
+settings		eMMC OS reinstall complete	eMMC OS 재설치 완료
+settings		eMMC OS reinstall failed	eMMC OS 재설치 실패
+settings		Final reinstall consent (2/2)	재설치 최종 동의 (2/2)
+settings		eMMC OS reinstall warning (1/2)	eMMC OS 재설치 안내 (1/2)
+settings		Reinstalling eMMC OS	eMMC OS 재설치 중
+settings		Writing and readback checks succeeded. Restart to use the reinstalled system. To reset user settings, use the separate system or emulator settings reset menus.	기록 및 다시 읽기 검증이 완료됐습니다. 재부팅하면 재설치한 시스템으로 시작합니다. 설정 초기화는 별도의 시스템·에뮬레이터 설정 초기화 메뉴를 사용하세요.
+settings		You accept responsibility for all problems caused by reinstallation, including data loss, failure to boot and recovery costs. Agreeing starts the operation. Do not turn off power.	데이터 손실·부팅 실패·복구 비용 등 재설치 기능 사용으로 발생하는 모든 문제의 책임은 사용자에게 있습니다. 동의하면 작업을 시작합니다. 전원을 끄지 마세요.
+settings		The current version is installed again. A cached package is used; otherwise Wi-Fi is required to download it. Back up important settings first. The other system slot will be replaced.	현재 버전을 다시 설치합니다. 보관된 설치 파일이 없으면 Wi-Fi로 다운로드합니다. 중요한 설정은 먼저 백업하세요. 반대쪽 시스템 슬롯을 덮어씁니다.
+settings		Downloading, checking and writing the system. Do not turn off power. The running system slot is retained.	시스템을 다운로드·검증·기록하고 있습니다. 전원을 끄지 마세요. 현재 실행 중인 시스템 슬롯은 유지됩니다.
+settings		Agree and reinstall	동의하고 재설치
+settings		Reinstall OS	OS 재설치
+settings		BananaOS is already installed and running from eMMC. No installation is needed. Insert a ROM SD after boot; System > Format SD card can prepare an old OS SD. X opens OS reinstallation while eMMC is running. Full disk installation still requires booting from a BananaOS SD card.	이미 내장 eMMC에서 실행 중입니다. X 버튼으로 OS 강제 재설치에 들어갈 수 있습니다. 부팅 후 게임 SD를 넣어 사용하세요. 전체 파티션·부트로더 재설치는 바나나OS SD로 부팅해야 합니다.
