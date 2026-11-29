@@ -8,13 +8,64 @@ import shutil
 import subprocess
 import sys
 import time
+import errno
+import traceback
 
 RUN = Path('/run/banana')
 DATA = Path('/data')
 WORK = Path('/run/banana/emmc-target')
+PHASE = 'starting'
+LOCK_WAIT = 3.0
+BUSY = '다른 업데이트·설치·포맷 작업이 진행 중입니다. 완료 후 다시 시도하세요.'
+
+class StorageBusy(RuntimeError): pass
+
+def log(text):
+    line=time.strftime('%Y-%m-%d %H:%M:%S')+' pid='+str(os.getpid())+' '+PHASE+' '+text+'\n'
+    for p in (RUN/'emmc-install.log', DATA/'banana/logs/emmc-install.log'):
+        try:
+            p.parent.mkdir(parents=True,exist_ok=True)
+            if p.exists() and p.stat().st_size>1024**2:p.replace(p.with_suffix('.log.1'))
+            with p.open('a',encoding='utf-8') as f:f.write(line)
+        except OSError:pass
+
+def phase(name):
+    global PHASE
+    PHASE=name;log('begin')
+
+def acquire_lock(lock):
+    import fcntl
+    deadline=time.monotonic()+LOCK_WAIT
+    while True:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if time.monotonic()>=deadline:raise StorageBusy(BUSY) from None
+            time.sleep(.05)
+
+def run_tool(args, *, input=None, check=False, **kw):
+    # Retry only Popen creation: EAGAIN here means no child/tool has started.
+    # Never repeat a tool that ran or an operation that may already have written.
+    if input is not None:kw['stdin']=subprocess.PIPE
+    for attempt in range(4):
+        try:
+            child=subprocess.Popen(args,**kw)
+            break
+        except OSError as e:
+            if e.errno!=errno.EAGAIN or attempt==3:
+                raise RuntimeError('시스템 명령 시작 실패 ('+str(args[0])+'): '+str(e)) from e
+            log('tool start EAGAIN; retry '+str(attempt+1)+' '+str(args[0]))
+            time.sleep(.1*(attempt+1))
+    with child:
+        out,err=child.communicate(input)
+        result=subprocess.CompletedProcess(args,child.returncode,out,err)
+    if check and result.returncode:
+        raise subprocess.CalledProcessError(result.returncode,args,output=out,stderr=err)
+    return result
 
 def cmd(*args, **kw):
-    return subprocess.check_output(args, text=True, **kw).strip()
+    return run_tool(args, stdout=subprocess.PIPE, text=True, check=True, **kw).stdout.strip()
 
 def status(text):
     RUN.mkdir(parents=True, exist_ok=True)
@@ -132,6 +183,7 @@ def rewrite_extlinux(text, guids, slot):
     return '\n'.join(lines)+'\n'
 
 def install(p):
+    phase('boot-backup')
     source,target=p['source'],p['target']
     backup=DATA/'banana/backups'/('emmc-'+time.strftime('%Y%m%d-%H%M%S'))
     backup.mkdir(parents=True)
@@ -140,28 +192,33 @@ def install(p):
     with open(target,'rb',buffering=0) as f:
         f.seek(p['capacity']-34*512)
         (backup/'last-34-sectors.bin').write_bytes(f.read(34*512))
-    dump=subprocess.run(['sfdisk','--dump',target],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    dump=run_tool(['sfdisk','--dump',target],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     (backup/'partition-table.txt').write_text(dump.stdout)
     cmd('sync')
     # This is the first destructive operation. Target was discovered, never supplied by CLI.
     status('writing 2%')
-    subprocess.run(['sfdisk','--wipe','always','--wipe-partitions','always',target],input=p['layout'],text=True,check=True,stdout=subprocess.DEVNULL)
+    phase('partition-table')
+    run_tool(['sfdisk','--wipe','always','--wipe-partitions','always',target],input=p['layout'],text=True,check=True,stdout=subprocess.DEVNULL)
     cmd('partx','--update',target)
     for i in range(20):
         if Path(target+'p4').exists(): break
         time.sleep(.2)
     if not Path(target+'p4').exists(): raise RuntimeError('new eMMC partitions did not appear')
     # Rockchip loader in the user area; hardware boot partitions are never modified.
+    phase('bootloader-copy')
     cmd('dd','if='+source,'of='+target,'bs=512','skip=64','seek=64','count=32704','conv=fsync,notrunc',stderr=subprocess.DEVNULL)
     for i in (1,2,3):
+        phase('partition-copy-'+str(i))
         status('writing {}%'.format(5+i*20))
         cmd('dd','if='+source+'p'+str(i),'of='+target+'p'+str(i),'bs=4M','conv=fsync,notrunc',stderr=subprocess.DEVNULL)
         cmd('blockdev','--flushbufs',target+'p'+str(i))
         size=int(cmd('blockdev','--getsize64',source+'p'+str(i)))
         if sha(source+'p'+str(i),size)!=sha(target+'p'+str(i),size): raise RuntimeError('eMMC readback mismatch')
+    phase('internal-data-format')
     cmd('mkfs.exfat','-L','BANANA-INT',target+'p4')
     WORK.mkdir(parents=True,exist_ok=True)
     try:
+        phase('settings-copy')
         cmd('mount','-t','exfat',target+'p4',str(WORK))
         status('writing 80%')
         for item in p['settings']:
@@ -172,8 +229,9 @@ def install(p):
         # Runtime settings stay internal. User game folders are read from SD at boot.
         cmd('sync')
     finally:
-        subprocess.run(['umount',str(WORK)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        run_tool(['umount',str(WORK)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
+        phase('boot-configuration')
         cmd('mount','-t','vfat',target+'p1',str(WORK))
         conf=WORK/'extlinux/extlinux.conf'
         # The other SD slot may predate PARTUUID-aware slot detection. It must
@@ -185,8 +243,9 @@ def install(p):
         cmd('sync')
         if conf.read_text()!=text: raise RuntimeError('boot configuration readback failed')
     finally:
-        subprocess.run(['umount',str(WORK)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        run_tool(['umount',str(WORK)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     # Loader readback independently from the partition table.
+    phase('final-readback')
     cmd('blockdev','--flushbufs',target)
     def boot_hash(disk):
         with open(disk,'rb',buffering=0) as f:
@@ -197,21 +256,45 @@ def install(p):
     status('done eMMC')
 
 def main():
-    import fcntl
+    if sys.argv[1:] not in (['probe'],['install','ERASE-INTERNAL-EMMC']):
+        raise RuntimeError('explicit erase confirmation is required')
     RUN.mkdir(parents=True,exist_ok=True)
+    phase('storage-lock')
     with open(RUN/'update-apply.lock','a') as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        acquire_lock(lock)
+        status('checking')
+        phase('preflight')
         p=probe()
         if sys.argv[1:] == ['probe']:
-            status('ready '+p['target']+' '+str(p['capacity']//(1024**3))+' GiB')
+            # Complete diagnostic I/O while locked; publish readiness only
+            # after the file descriptor closes below.
+            log('probe checked')
         elif sys.argv[1:] == ['install','ERASE-INTERNAL-EMMC']:
             (RUN/'awake.pid').write_text(str(os.getpid()))
             try: install(p)
             finally:
                 if (RUN/'awake.pid').read_text().strip()==str(os.getpid()): (RUN/'awake.pid').unlink()
         else: raise RuntimeError('explicit erase confirmation is required')
+    if sys.argv[1:] == ['probe']:
+        status('ready '+p['target']+' '+str(p['capacity']//(1024**3))+' GiB')
+
+def report_failure(e):
+    log(traceback.format_exc())
+    if isinstance(e,StorageBusy):
+        # A duplicate caller must not replace another install's live progress.
+        try:
+            pid=int((RUN/'awake.pid').read_text())
+            args=Path('/proc/'+str(pid)+'/cmdline').read_bytes().split(b'\0')
+            if pid!=os.getpid() and any(a.endswith(b'/emmc-install.py') for a in args):
+                print(BUSY,file=sys.stderr);return
+        except (OSError,ValueError):pass
+        message=BUSY
+    else:
+        message='설치 단계 ['+PHASE+'] 실패: '+str(e)+' / 로그: /data/banana/logs/emmc-install.log'
+    status('failed: '+message)
+    print(message,file=sys.stderr)
 
 if __name__ == '__main__':
     try: main()
     except Exception as e:
-        status('failed: '+str(e)); print(str(e),file=sys.stderr); sys.exit(1)
+        report_failure(e);sys.exit(1)

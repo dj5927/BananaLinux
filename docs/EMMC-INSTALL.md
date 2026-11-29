@@ -80,3 +80,21 @@ fatal, and an existing swaps table containing the target still blocks install.
 Regression fixtures cover both boards with the file absent, active target swap,
 read errors, mounted aliases and the existing unsafe-target rejections. The same
 fixtures also run under the packaged ARM64 Python against the packaged helper.
+
+## v45 operation startup and diagnostics
+
+Storage locking waits up to three seconds for a transient holder, while retaining
+mutual exclusion with OTA, SD formatting and another eMMC operation. A continuing
+conflict is reported as busy without starting storage writes. Duplicate callers
+preserve another running install's progress. The UI clears the old probe status
+and treats installation as a separate phase; a stale ready response cannot
+reopen consent or allow another request during slow helper startup.
+
+Only Popen creation is retried on EAGAIN. A tool that started, exited with an
+error or may have written is never automatically replayed. Stage transitions,
+tool-start resource failures and tracebacks are recorded in
+`/data/banana/logs/emmc-install.log` and `/run/banana/emmc-install.log`.
+Tests reproduce v44's immediate lock EAGAIN and duplicate dispatch under a stale
+ready response, validate bounded exclusion/cleanup and run real loop-disk copies.
+These reproductions identify code paths compatible with the photo, not the exact
+syscall on the unconnected physical device. Physical boot remains unverified.

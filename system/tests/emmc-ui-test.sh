@@ -31,7 +31,12 @@ cat > "$r/usr/libexec/banana/emmc-install" <<'EOF'
 echo "$*" >> /run/banana/emmc-commands
 case "$1" in
 probe) echo 'ready /dev/mmcblk0 32 GiB' > /run/banana/emmc-status;;
-install) echo 'done eMMC' > /run/banana/emmc-status;;
+install)
+ if [ -e /run/banana/emmc-slow ]; then
+  echo 'ready /dev/mmcblk0 32 GiB' > /run/banana/emmc-status
+  sleep 3
+ fi
+ echo 'done eMMC' > /run/banana/emmc-status;;
 esac
 EOF
 chmod +x "$r/usr/libexec/banana/emmc-install"
@@ -39,7 +44,8 @@ nav='home 0; press start; press r; press r; press r; press r; press r; press a; 
 ui() {
  chroot "$r" /usr/bin/banana-ui --headless /tmp/emmc-shots/ --size "$1" --data /data/banana --roms /data/roms --systems /etc/banana/systems.conf --script "$2" 2> "$t/ui.log" || { cat "$t/ui.log"; exit 1; }
 }
-for size in 640x480 1024x768; do
+for size in ${BANANA_TEST_SIZES:-640x480 1024x768}; do
+ if [ "${BANANA_EMMC_SLOW_ONLY:-0}" != 1 ]; then
  # Default Cancel on screen one: A must never start installation.
  : > "$r/run/banana/emmc-commands"
  ui "$size" "$nav; shot warning-$size; press a"
@@ -64,8 +70,20 @@ for size in 640x480 1024x768; do
  ui "$size" "$nav; press right; press a; press right; shot final-agree-$size; press a; sleep 700; upstate; shot done-$size; press b"
  test "$(grep -c '^install ERASE-INTERNAL-EMMC$' "$r/run/banana/emmc-commands")" = 1
  grep -q 'status "done eMMC"' "$t/ui.log"
- echo "EMMC_UI_TWO_WARNINGS_DEFAULT_CANCEL_BOTH_STAGES_REPEATED_A_AND_EXPLICIT_CONSENT_PASS $size"
+ fi
+ # A delayed helper re-emits the stale probe response. B/A/repeat consent while
+ # it starts must not leave the modal or dispatch another destructive request.
+ : > "$r/run/banana/emmc-commands"; touch "$r/run/banana/emmc-slow"
+ ui "$size" "$nav; press right; press a; press right; press a; sleep 700; upstate; press b; press a; sleep 700; upstate; press right; press a; press right; press a; sleep 2300; upstate; shot slow-start-$size"
+ sleep 3
+ count=$(grep -c '^install ERASE-INTERNAL-EMMC$' "$r/run/banana/emmc-commands" || :)
+ if [ "${BANANA_EXPECT_STALE_BUG:-0}" = 1 ]; then
+  test "$count" -gt 1
+  echo V44_STALE_READY_DUPLICATE_INSTALL_REPRODUCED
+ else test "$count" = 1; fi
+ rm "$r/run/banana/emmc-slow"
+ echo "EMMC_UI_TWO_CONSENTS_SLOW_HELPER_STALE_READY_AND_SINGLE_DISPATCH_PASS $size"
 done
-out=/mnt/e/BananaOS-Korean-0.5.3.6.44/logs/emmc-ui
+out=/mnt/e/BananaOS-Korean-0.5.3.6.45/logs/emmc-ui
 mkdir -p "$out"
 cp "$r/tmp/emmc-shots/"*.png "$out/"

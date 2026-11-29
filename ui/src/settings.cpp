@@ -3865,6 +3865,9 @@ namespace banana
 	{
 		nextStatus2 = now + 500;
 		ustatus = readLine(runDir + (sdFormatMode ? "/sd-format-status" : emmcMode ? "/emmc-status" : "/update-status"));
+        // The helper can take time to start on a busy SD. Never treat the old
+        // probe result as permission to submit another destructive request.
+        if (emmcMode && armed == 9200 && ustatus.compare(0, 6, "ready ") == 0) { ustatus = "checking"; return; }
 		if ((emmcMode || sdFormatMode) && ustatus.compare(0, 6, "ready ") == 0) {
             applying = false;
             if (sdFormatMode && sdFormatToken.empty()) sdFormatToken = readLine(runDir + "/sd-format-token");
@@ -4658,7 +4661,8 @@ namespace banana
             if (!emmcConsent) return cancelEmmc();
             if (armed != 9100) { armed = 9100; emmcConsent = false; return MOVED; }
             emmcConsent = false;
-            armed = -1; applying = true; ustatus = "checking"; nextStatus2 = now + 500;
+            armed = 9200; applying = true; ustatus = "checking"; nextStatus2 = now + 500;
+            unlink((runDir + "/emmc-status").c_str());
             spawn("/usr/libexec/banana/emmc-install", "install", "ERASE-INTERNAL-EMMC");
             return MOVED;
         }
