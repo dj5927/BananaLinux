@@ -1,0 +1,700 @@
+--- a/frontend/src/banana_menu.rs
++++ b/frontend/src/banana_menu.rs
+@@ -2,11 +2,11 @@
+ // BananaOS SA upper menu and lower navigation, using its own exported boxes.
+ use super::*;
+ const INK:[u8;3]=[241,237,226];
+-const MUTED:[u8;3]=[163,157,142];
++const MUTED:[u8;3]=[188,181,165];
+ const PICK_INK:[u8;3]=[28,27,33];
+ const VALUE:[u8;3]=[255,210,63];
+ fn fit(canvas:&Canvas,text:&str,size:f32,width:f32)->String {
+-    let mut out=text.to_owned();
++    let mut out=crate::font::ui_value(text).to_owned();
+     if canvas.smooth_measure(BIG,&out)*size/15.0<=width {return out}
+     while !out.is_empty() && canvas.smooth_measure(BIG,&format!("{out}..."))*size/15.0>width {out.pop();}
+     out.push_str("...");out
+@@ -14,12 +14,24 @@
+ fn wrap_smooth(canvas:&Canvas,text:&str,width:f32)->Vec<String> {
+     let mut lines=Vec::new();
+     let mut line=String::new();
+-    for word in text.split_whitespace() {
++    for word in crate::font::ui_value(text).split_whitespace() {
+         let next=if line.is_empty() {word.to_owned()} else {format!("{line} {word}")};
+         if !line.is_empty() && canvas.smooth_measure(SMALL,&next)>width {
+             lines.push(std::mem::take(&mut line));
+             line.push_str(word);
+         } else {line=next;}
++        // Imported text may contain an unbroken block; even that should stay inside the help area.
++        while canvas.smooth_measure(SMALL,&line)>width {
++            let mut end=0;
++            for (start,ch) in line.char_indices() {
++                let next=start+ch.len_utf8();
++                if end>0 && canvas.smooth_measure(SMALL,&line[..next])>width { break; }
++                end=next;
++            }
++            if end==line.len() {break}
++            let tail=line.split_off(end);
++            lines.push(std::mem::replace(&mut line,tail));
++        }
+     }
+     if !line.is_empty() {lines.push(line);}
+     lines
+@@ -69,10 +81,10 @@
+             let name=fit(canvas,&name,20.0,if quick {540.0}else{278.0});
+             text(canvas,&name,36.0,y+if quick {11.0}else{17.0},20.0,color);
+             if !quick&&!field.action() {
+-                let value=fit(canvas,&value,18.0,242.0);
++                let value=fit(canvas,&value,20.0,242.0);
+                 text(canvas,"<",320.0,y+17.0,18.0,color);
+-                let w=canvas.smooth_measure(BIG,&value)*18.0/15.0;
+-                text(canvas,&value,460.0-w/2.0,y+17.0,18.0,color);
++                let w=canvas.smooth_measure(BIG,&value)*20.0/15.0;
++                text(canvas,&value,460.0-w/2.0,y+17.0,20.0,color);
+                 text(canvas,">",592.0,y+17.0,18.0,color);
+             }
+         }
+@@ -80,8 +92,9 @@
+     canvas.skin(9,18.0,427.0);text(canvas,"B 뒤로",32.0,437.0,19.0,INK);
+     if !quick {
+         let (field,_,_)=selected(menu,settings,game,profile);
+-        for (i,line) in wrap_smooth(canvas,help(field,profile),590.0/1.15).into_iter().take(2).enumerate() {
+-            canvas.smooth_sized_text(SMALL,&line,24.0,375.0+i as f32*18.0,1.15,rgba(MUTED,255));
++        let help_lines=wrap_smooth(canvas,help(field,profile),590.0/1.23);
++        for (i,line) in help_lines.iter().take(2).enumerate() {
++            canvas.smooth_sized_text(SMALL,line,24.0,375.0+i as f32*20.0,1.23,rgba(MUTED,255));
+         }
+         text(canvas,&format!("{} / {}",first/per_page+1,fields.len().div_ceil(per_page)),542.0,438.0,18.0,MUTED);
+     } else {text(canvas,"3DS_NATIVE",448.0,438.0,18.0,MUTED);}
+@@ -117,3 +130,34 @@
+     if column>=3||row>=2||x>=18.0+column as f32*204.0+196.0||y>=192.0+row as f32*114.0+106.0 {return None}
+     Some([LEFT,UP,RIGHT,B,DOWN,A][row*3+column])
+ }
++
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn settings_values_and_help_fit_using_only_the_primary_face() {
++        let font=crate::font::Font::load();
++        let canvas=Canvas::new(&font,(640,960));
++        let settings=Settings::default();
++        let game=GameSettings::default();
++        let profile=Profile::default();
++        for page in [Page::Main,Page::Display,Page::Performance,Page::Controls,Page::Advanced,Page::Buttons] {
++            for (_,fields) in sections(page,&profile) { for field in fields {
++                let (name,value)=label(field,&settings,&game,&profile);
++                for s in [&*name,&*value,help(field,&profile)] {
++                    assert!(canvas.smooth_primary_covers(s),"outside primary face: {s:?}");
++                }
++                let lines=wrap_smooth(&canvas,help(field,&profile),590.0/1.23);
++                assert!(lines.len()<=2,"help for {name:?} takes {} rows",lines.len());
++                assert!(lines.iter().all(|line| canvas.smooth_measure(SMALL,line)*1.23<=590.0));
++                let value=fit(&canvas,&value,20.0,242.0);
++                assert!(canvas.smooth_measure(BIG,&value)*20.0/15.0<=242.0);
++            }}
++        }
++        let no_spaces="성능설정".repeat(25);
++        let lines=wrap_smooth(&canvas,&no_spaces,590.0/1.23);
++        assert!(lines.len()>1);
++        assert_eq!(lines.join(""),no_spaces);
++    }
++}
+--- a/frontend/src/font.rs
++++ b/frontend/src/font.rs
+@@ -1,13 +1,14 @@
+ //! the menu's text, from the atlas tools/bake_font.py makes, and the overlay
+ //! it is drawn into.
+ 
+-use std::collections::HashMap;
+-use std::sync::Arc;
++use std::collections::{BTreeMap, HashMap};
++use std::sync::{Arc, OnceLock};
+ 
+ use zakuro_gpu::{Overlay, OverlayMesh, OverlayTexture, OverlayVertex};
+ 
+ const FONT: &[u8] = include_bytes!("../../assets/fonts/menu-ko.font");
+ const SMOOTH_FONT: &[u8] = include_bytes!("../../assets/fonts/banana-menu-smooth.font");
++const SMOOTH_HANGUL: &[u8] = include_bytes!("../../assets/fonts/banana-menu-hangul.pages");
+ const LOGO: &[u8] = include_bytes!("../../assets/banana/mono.alpha");
+ /// the overlay's textures: one white texel for the boxes, the atlas, and a
+ /// white disc for round buttons.
+@@ -17,6 +18,9 @@
+ include!("skin_rects.rs");
+ const ATLAS: u64 = 2;
+ const SMOOTH_ATLAS: u64 = 6;
++const HANGUL_PAGE_FIRST: u64 = 0x100_BA;
++const SMOOTH_UNITS: f32 = 30.0;
++const MENU_EM: [f32; 2] = [15.0, 13.0];
+ const DISC: u64 = 3;
+ const DISC_SIZE: u32 = 64;
+ const LOGO_ID: u64 = 4;
+@@ -40,9 +44,8 @@
+ pub struct Font {
+     pub faces: Vec<Face>,
+     size: [u32; 2],
+-    smooth_faces: Vec<Face>,
+-    smooth_size: [u32; 2],
+-    smooth_pixels: Arc<Vec<u8>>,
++    smooth: SmoothAtlas,
++    smooth_hangul: Vec<HangulPage>,
+     /// the atlas as premultiplied white.
+     pixels: Arc<Vec<u8>>,
+     skin: Arc<Vec<u8>>,
+@@ -80,10 +83,49 @@
+     (faces,[width as u32,height as u32],Arc::new(pixels))
+ }
+ 
++struct SmoothAtlas {
++    face: Face,
++    size: [u32; 2],
++    pixels: Arc<Vec<u8>>,
++}
++
++impl SmoothAtlas {
++    fn load(bytes: &[u8]) -> Self {
++        let (mut faces, size, pixels) = load_atlas(bytes);
++        assert_eq!(faces.len(), 1);
++        assert!(size[0] <= 1024 && size[1] <= 1024);
++        Self { face: faces.remove(0), size, pixels }
++    }
++}
++
++struct HangulPage {
++    first: u32,
++    last: u32,
++    bytes: &'static [u8],
++    atlas: OnceLock<SmoothAtlas>,
++}
++
++fn hangul_pages(data: &'static [u8]) -> Vec<HangulPage> {
++    assert_eq!(&data[..4], b"PNC1");
++    let mut at = 4;
++    let count = u16::from_le_bytes(read(data, &mut at));
++    let mut pages = Vec::with_capacity(count as usize);
++    for _ in 0..count {
++        let [first, last, n] = [0; 3].map(|_| u32::from_le_bytes(read(data, &mut at)));
++        let end = at + n as usize;
++        pages.push(HangulPage { first, last, bytes: &data[at..end], atlas: OnceLock::new() });
++        at = end;
++    }
++    assert_eq!(data.len(), at);
++    pages
++}
++
+ impl Font {
+     pub fn load() -> Font {
+         let (faces,size,pixels)=load_atlas(FONT);
+-        let (smooth_faces,smooth_size,smooth_pixels)=load_atlas(SMOOTH_FONT);
++        let smooth = SmoothAtlas::load(SMOOTH_FONT);
++        // The complete Hangul index is small; additional page bitmaps are decoded only when a title needs them.
++        let smooth_hangul = hangul_pages(SMOOTH_HANGUL);
+         let middle = DISC_SIZE as f32 / 2.0;
+         let disc = (0..DISC_SIZE * DISC_SIZE)
+             .flat_map(|at| {
+@@ -94,8 +136,23 @@
+         assert_eq!(&SKIN_BYTES[..4], b"BMS1");
+         assert_eq!(SKIN_BYTES.len(), 12+640*1024*4);
+         let skin=Arc::new(SKIN_BYTES[12..].to_vec());
+-        Font { skin, faces, size, pixels, smooth_faces, smooth_size, smooth_pixels, disc: Arc::new(disc) }
++        Font { skin, faces, size, pixels, smooth, smooth_hangul, disc: Arc::new(disc) }
+     }
++
++    fn smooth_lookup(&self, ch: char) -> Option<(u64, Glyph, &SmoothAtlas)> {
++        if let Some(glyph) = self.smooth.face.glyphs.get(&ch) {
++            return Some((SMOOTH_ATLAS, *glyph, &self.smooth));
++        }
++        let cp = ch as u32;
++        if !(0xAC00..=0xD7A3).contains(&cp) {
++            return None;
++        }
++        let i = self.smooth_hangul.partition_point(|page| page.last < cp);
++        let page = self.smooth_hangul.get(i).filter(|page| page.first <= cp)?;
++        let atlas = page.atlas.get_or_init(|| SmoothAtlas::load(page.bytes));
++        atlas.face.glyphs.get(&ch).map(|&glyph| (HANGUL_PAGE_FIRST + i as u64, glyph, atlas))
++    }
++
+ }
+ 
+ impl Face {
+@@ -113,7 +170,7 @@
+     details: OverlayMesh,
+     discs: OverlayMesh,
+     text: OverlayMesh,
+-    smooth_text: OverlayMesh,
++    smooth_text: BTreeMap<u64, OverlayMesh>,
+     logo: Option<OverlayMesh>,
+ }
+ 
+@@ -134,7 +191,7 @@
+ impl<'a> Canvas<'a> {
+     pub fn new(font: &'a Font, (width, height): (u32, u32)) -> Canvas<'a> {
+         let mesh = |texture| OverlayMesh { texture, clip: [0, 0, width, height], vertices: Vec::new(), indices: Vec::new() };
+-        Canvas { font, skins: mesh(SKIN), details: mesh(WHITE), boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), smooth_text: mesh(SMOOTH_ATLAS), logo: None }
++        Canvas { font, skins: mesh(SKIN), details: mesh(WHITE), boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), smooth_text: BTreeMap::new(), logo: None }
+     }
+ 
+     pub fn measure(&self, face: usize, text: &str) -> f32 {
+@@ -169,40 +226,43 @@
+         }
+     }
+ 
+-    /// Banana's smooth font is baked at 2x. Unknown title characters retain
+-    /// the original full Hangul atlas and baseline, without loading fonts.
+-    pub fn smooth_measure(&self, face:usize, text:&str) -> f32 {
++    /// All Banana settings text, including uncommon Hangul in ROM titles, uses
++    /// one Noto face and one baseline. Unsupported non-Latin scripts use the
++    /// replacement box rather than silently mixing in the pixel-font glyphs.
++    #[cfg(test)]
++    pub fn smooth_primary_covers(&self, text: &str) -> bool {
++        ui_value(text).chars().all(|ch| self.font.smooth.face.glyphs.contains_key(&ch))
++    }
++
++    pub fn smooth_measure(&self, face: usize, text: &str) -> f32 {
++        let step = MENU_EM[face] / SMOOTH_UNITS;
+         ui_value(text).chars().map(|ch| {
+-            self.font.smooth_faces[face].glyphs.get(&ch).map(|g|f32::from(g.advance)*0.5)
+-                .or_else(|| self.font.faces[face].glyphs.get(&ch).map(|g|f32::from(g.advance)))
+-                .unwrap_or(0.0)
++            self.font.smooth_lookup(ch).or_else(|| self.font.smooth_lookup('□'))
++                .map_or(0.0, |(_, glyph, _)| f32::from(glyph.advance) * step)
+         }).sum()
+     }
+ 
+-    pub fn smooth_sized_text(&mut self, face:usize, text:&str, x:f32, y:f32, scale:f32, color:[u8;4]) {
+-        let smooth = &self.font.smooth_faces[face];
+-        let legacy = &self.font.faces[face];
+-        // Keep the original native baseline and use the 2x atlas only for glyph coverage.
+-        let baseline = y + legacy.ascent * scale;
++    pub fn smooth_sized_text(&mut self, face: usize, text: &str, x: f32, y: f32, scale: f32, color: [u8; 4]) {
++        let step = scale * MENU_EM[face] / SMOOTH_UNITS;
++        let baseline = y + self.font.smooth.face.ascent * step;
++        let clip = self.boxes.clip;
+         let mut pen = x;
+         for ch in ui_value(text).chars() {
+-            let (glyph, texture_size, texel, gutter, mesh) = if let Some(g)=smooth.glyphs.get(&ch) {
+-                (g,self.font.smooth_size,0.5,1.0,&mut self.smooth_text)
+-            } else if let Some(g)=legacy.glyphs.get(&ch) {
+-                (g,self.font.size,1.0,0.0,&mut self.text)
+-            } else { continue };
+-            let step=scale*texel;
+-            if glyph.width>0 && glyph.height>0 {
+-                let [w,h]=texture_size.map(|n|n as f32);
+-                let left=pen+(f32::from(glyph.left)-gutter)*step;
+-                let top=baseline+(f32::from(glyph.top)-gutter)*step;
+-                let gw=f32::from(glyph.width)+2.0*gutter;
+-                let gh=f32::from(glyph.height)+2.0*gutter;
+-                let u=(f32::from(glyph.x)-gutter)/w;
+-                let v=(f32::from(glyph.y)-gutter)/h;
+-                quad(mesh,[left,top,left+gw*step,top+gh*step],[u,v,u+gw/w,v+gh/h],color);
++            let Some((id, glyph, atlas)) = self.font.smooth_lookup(ch).or_else(|| self.font.smooth_lookup('□')) else { continue; };
++            if glyph.width > 0 && glyph.height > 0 {
++                let mesh = self.smooth_text.entry(id).or_insert_with(|| OverlayMesh {
++                    texture: id, clip, vertices: Vec::new(), indices: Vec::new(),
++                });
++                let [w, h] = atlas.size.map(|n| n as f32);
++                let left = pen + (f32::from(glyph.left) - 1.0) * step;
++                let top = baseline + (f32::from(glyph.top) - 1.0) * step;
++                let gw = f32::from(glyph.width) + 2.0;
++                let gh = f32::from(glyph.height) + 2.0;
++                let u = (f32::from(glyph.x) - 1.0) / w;
++                let v = (f32::from(glyph.y) - 1.0) / h;
++                quad(mesh, [left, top, left + gw * step, top + gh * step], [u, v, u + gw / w, v + gh / h], color);
+             }
+-            pen+=f32::from(glyph.advance)*step;
++            pen += f32::from(glyph.advance) * step;
+         }
+     }
+ 
+@@ -256,11 +316,13 @@
+         if !self.skins.vertices.is_empty() {
+             textures.push(OverlayTexture {id:SKIN,offset:None,size:[640,1024],pixels:Arc::clone(&self.font.skin),linear:false});
+         }
+-        if !self.smooth_text.vertices.is_empty() {
+-            textures.push(OverlayTexture { id: SMOOTH_ATLAS, offset: None, size: self.font.smooth_size,
+-                pixels: Arc::clone(&self.font.smooth_pixels), linear: true });
++        for &id in self.smooth_text.keys() {
++            let atlas = if id == SMOOTH_ATLAS { &self.font.smooth }
++                else { self.font.smooth_hangul[(id - HANGUL_PAGE_FIRST) as usize].atlas.get().unwrap() };
++            textures.push(OverlayTexture { id, offset: None, size: atlas.size, pixels: Arc::clone(&atlas.pixels), linear: true });
+         }
+-        let mut meshes = vec![self.boxes, self.skins, self.details, self.discs, self.text, self.smooth_text];
++        let mut meshes = vec![self.boxes, self.skins, self.details, self.discs, self.text];
++        meshes.extend(self.smooth_text.into_values());
+         if let Some(logo) = self.logo {
+             let [width, height] = Canvas::logo_size().map(|side| side as u32);
+             textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: Arc::new(LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect()), linear: false });
+@@ -281,18 +343,34 @@
+ mod banana_tests {
+     use super::*;
+     #[test]
+-    fn banana_menu_smooth_mask_and_legacy_fallback() {
+-        let font=Font::load();
+-        let mut c=Canvas::new(&font,(640,480));
+-        let unknown = font.faces[0].glyphs.iter().find(|(ch,g)| g.width>0 && g.height>0 && !font.smooth_faces[0].glyphs.contains_key(ch)).map(|(&ch,_)|ch).unwrap();
+-        let text=format!("화면 설정{unknown}");
+-        c.smooth_sized_text(0,&text,20.,20.,1.0,[255;4]);
+-        assert!(c.smooth_measure(0,&text)>0.);
++    fn banana_menu_uses_one_smooth_face_in_all_sizes() {
++        let font = Font::load();
++        let unknown = char::from_u32(font.smooth_hangul[0].first).unwrap();
++        let mut c = Canvas::new(&font, (640, 480));
++        assert!(font.smooth_hangul.iter().all(|page| page.atlas.get().is_none()));
++        c.smooth_sized_text(0, "화면 설정 — Vulkan 60Hz", 20., 20., 1.0, [255; 4]);
++        c.smooth_sized_text(1, "전투 중 하단 화면", 20., 55., 1.15, [255; 4]);
++        assert!(font.smooth_hangul.iter().all(|page| page.atlas.get().is_none()));
++        assert!(c.smooth_measure(0, "Vulkan 가") > c.smooth_measure(1, "Vulkan 가"));
++        assert!(c.smooth_measure(0, &unknown.to_string()) > 0.0);
++        c.smooth_sized_text(1, &format!("3DS {unknown}"), 20., 80., 1.15, [255; 4]);
+         let o = c.finish();
+-        let tex=o.textures.iter().find(|t|t.id==SMOOTH_ATLAS).unwrap();
+-        assert!(tex.linear && Arc::ptr_eq(&tex.pixels,&font.smooth_pixels));
+-        assert!(tex.pixels.iter().any(|x|*x>0 && *x<255));
+-        assert!(o.meshes.iter().any(|m|m.texture==ATLAS && !m.vertices.is_empty()));
++        let tex = o.textures.iter().find(|t| t.id == SMOOTH_ATLAS).unwrap();
++        assert!(tex.linear && Arc::ptr_eq(&tex.pixels, &font.smooth.pixels));
++        assert!(tex.pixels.iter().any(|x| *x > 0 && *x < 255));
++        assert!(o.textures.iter().any(|t| t.id == HANGUL_PAGE_FIRST && t.linear && t.size[1] <= 1024));
++        assert!(!o.meshes.iter().any(|m| m.texture == ATLAS && !m.vertices.is_empty()));
++    }
++
++    #[test]
++    fn entire_latin_and_modern_hangul_have_same_face() {
++        let font = Font::load();
++        for cp in (32..127).chain(0xac00..=0xd7a3) {
++            let ch = char::from_u32(cp).unwrap();
++            let (_, glyph, page) = font.smooth_lookup(ch).unwrap_or_else(|| panic!("Missing smooth {ch}"));
++            assert!(glyph.advance > 0);
++            assert_eq!(font.smooth.face.ascent, page.face.ascent);
++        }
+     }
+ 
+     #[test]
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -108,7 +108,7 @@
+         return;
+     }
+ 
+-    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana fix-test 2 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
++    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana v54 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
+     let probing = args.first().is_some_and(|arg| arg == "--probe");
+     if probing {
+         args.remove(0);
+@@ -144,14 +144,16 @@
+     banana_mesa_cache::prepare(&data);
+     let mut game: GameSettings = settings::load(&game_path);
+     // a game made only for Europe or Australia starts on a console of its own region
+-    if !game_path.exists() {
+-        if loader::region_lockout(&path).is_some_and(|regions| regions & 2 == 0 && regions & 0xC != 0) {
+-            game.region = zakuro_core::services::cfg::REGION_EUROPE;
+-            log::info!("a game for Europe, it starts on a European console");
+-        }
++    if !game_path.exists() && game.use_region_fallback(loader::region_lockout(&path)) {
++        log::info!("a game for Europe, it starts on a European console");
+     }
+     let profile = profile::find(&profile::titles_dir(), title_id_of(&path)).unwrap_or_default();
+     let advanced = Advanced::of(&game, &profile);
++    let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
++    if settings::is_banana_native() {
++        let frame_skip = fixed_skip.unwrap_or(advanced.frame_skip);
++        log::info!("Banana Pocket Native settings: language={} region={} frame_skip={frame_skip}", game.language, game.region);
++    }
+     advanced.export();
+     let settings_path = settings::config_dir().join("settings.toml");
+     let mut settings: Settings = settings::load(&settings_path);
+@@ -274,7 +276,6 @@
+     let mut held = HashSet::new();
+     // when L2 went down, and whether the stick tilted the console since
+     let mut tilt_from = (Instant::now(), false);
+-    let fixed_skip: Option<u32> = std::env::var("ZAKURO_FRAMESKIP").ok().and_then(|value| value.parse().ok());
+     let mut most_skipped = fixed_skip.unwrap_or(advanced.frame_skip);
+     let mut shown_only = advanced.shown_only;
+     // a probe timing as a player plays leaves out the unshown frames too
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -380,7 +380,7 @@
+         Field::Language => game.language = (game.language as isize + by).rem_euclid(LANGUAGES.len() as isize) as u8,
+         Field::Region => game.region = (game.region as isize + by).rem_euclid(REGIONS.len() as isize) as u8,
+         Field::Compatible => game.advanced = Some(Advanced::compatible(Advanced::of(game, profile))),
+-        Field::Defaults => game.advanced = None,
++        Field::Defaults => game.restore_advanced_defaults(),
+         Field::Map(index) => {
+             let name = MAPPED[index].0;
+             let choices = [None, Some(Key::A), Some(Key::B), Some(Key::X), Some(Key::Y), Some(Key::L), Some(Key::R), Some(Key::Select), Some(Key::Start), Some(Key::Off)];
+@@ -435,7 +435,11 @@
+         Field::Name => "게임과 Mii에 전달할 사용자 이름입니다. 기존 저장 데이터의 이름은 유지됩니다.",
+         Field::Restart => "재시작이 필요한 설정을 적용하고 게임을 다시 시작합니다.",
+         Field::Compatible => "속도 최적화를 끄고 재시작합니다. 문제가 해결되면 하나씩 다시 켜 보세요.",
+-        Field::Defaults => "이 게임의 기본 설정을 복원합니다.",
++        Field::Defaults => if crate::settings::is_banana_native() {
++            "프레임 생략을 끕니다. 언어·지역은 재시작 후 한국어·한국으로 적용됩니다."
++        } else {
++            "이 게임의 기본 설정을 복원합니다."
++        },
+         Field::Back => "이전 메뉴로 돌아갑니다.",
+         Field::Mapping => "이 게임에서 사용할 3DS 버튼 대응을 지정합니다.",
+         Field::Map(_) => "이 3DS 버튼에 대응할 기기 버튼입니다. 기본값은 A/B 배열을 따릅니다.",
+@@ -745,6 +749,33 @@
+         assert!(long.is_empty(), "{long:#?}");
+     }
+ 
++    #[test]
++    fn advanced_default_button_restores_only_its_own_settings() {
++        let mut menu = Menu::default();
++        let profile: Profile = toml::from_str("name = 'test'\n[advanced]\nframe_skip = 2\nplain_math = false").unwrap();
++        let mut settings = Settings::default();
++        let mut game: GameSettings = toml::from_str("language = 0\nregion = 0\nframe_cap = 30\n[options]\nexample = true\n[buttons]\nA = 'B'\n[advanced]\nframe_skip = 1").unwrap();
++        menu.show();
++        for _ in 0..4 {
++            menu.input(&HashSet::from([DOWN]), &mut settings, &mut game, &profile);
++            menu.input(&HashSet::new(), &mut settings, &mut game, &profile);
++        }
++        assert!(matches!(menu.input(&HashSet::from([A]), &mut settings, &mut game, &profile), Action::Redraw));
++        assert_eq!(menu.page, Page::Advanced);
++        // Back, then Defaults, both reached from the start by wrapping up.
++        for _ in 0..2 {
++            menu.input(&HashSet::from([UP]), &mut settings, &mut game, &profile);
++            menu.input(&HashSet::new(), &mut settings, &mut game, &profile);
++        }
++        assert!(matches!(menu.input(&HashSet::from([A]), &mut settings, &mut game, &profile), Action::Changed));
++        assert!(game.advanced.is_none());
++        let banana = crate::settings::is_banana_native();
++        assert_eq!((game.language, game.region), if banana { (7, 5) } else { (0, 0) });
++        assert_eq!(Advanced::of(&game, &profile).frame_skip, if banana { 0 } else { 2 });
++        assert!(!Advanced::of(&game, &profile).plain_math);
++        assert_eq!((game.frame_cap, game.options.get("example"), game.buttons.get("A")), (Some(30), Some(&true), Some(&Key::B)));
++    }
++
+     /// every toggle is on the advanced page, once: one added to TOGGLES
+     /// needs a place in a section.
+     #[test]
+--- a/frontend/src/settings.rs
++++ b/frontend/src/settings.rs
+@@ -6,7 +6,11 @@
+ use std::path::{Path, PathBuf};
+ 
+ use serde::{Deserialize, Serialize};
+-use zakuro_core::services::cfg::{LANGUAGE_ENGLISH, REGION_USA};
++use zakuro_core::services::cfg::{LANGUAGE_ENGLISH, REGION_EUROPE, REGION_USA};
++
++// 3DS CFG values, also the indices of the named options in menu.rs.
++const LANGUAGE_KOREAN: u8 = 7;
++const REGION_KOREA: u8 = 5;
+ 
+ #[path = "../../recompiler/src/phone.rs"]
+ #[allow(dead_code)]
+@@ -272,7 +276,30 @@
+ 
+ impl Default for GameSettings {
+     fn default() -> Self {
+-        GameSettings { language: LANGUAGE_ENGLISH, region: REGION_USA, options: BTreeMap::new(), advanced: None, layout: None, swapped: None, frame_cap: None, buttons: BTreeMap::new() }
++        let (language, region) = if is_banana_native() { (LANGUAGE_KOREAN, REGION_KOREA) } else { (LANGUAGE_ENGLISH, REGION_USA) };
++        GameSettings { language, region, options: BTreeMap::new(), advanced: None, layout: None, swapped: None, frame_cap: None, buttons: BTreeMap::new() }
++    }
++}
++
++impl GameSettings {
++    /// A new file keeps the existing EU/AU-only fallback when the ROM's
++    /// icon declares no support for the expected region. Explicit saved
++    /// choices never go through this fallback.
++    pub fn use_region_fallback(&mut self, regions: Option<u32>) -> bool {
++        let accepted = (1u32 << REGION_USA) | 1u32.checked_shl(self.region.into()).unwrap_or(0);
++        if regions.is_some_and(|bits| bits & accepted == 0 && bits & 0xC != 0) {
++            self.region = REGION_EUROPE;
++            true
++        } else {
++            false
++        }
++    }
++
++    pub fn restore_advanced_defaults(&mut self) {
++        self.advanced = None;
++        if is_banana_native() {
++            (self.language, self.region) = (LANGUAGE_KOREAN, REGION_KOREA);
++        }
+     }
+ }
+ 
+@@ -370,7 +397,7 @@
+         Advanced {
+             skip_bottom: small,
+             skip_right_eye: true,
+-            frame_skip: 3,
++            frame_skip: if is_banana_native() { 0 } else { 3 },
+             shown_only: false,
+             fast: true,
+             quick_checks: small,
+@@ -412,7 +439,8 @@
+ }
+ 
+ pub(crate) fn is_banana_native() -> bool {
+-    std::env::var_os("BANANA_NATIVE_TITLE").is_some() && std::env::var_os("ZAKURO_DATA").is_some()
++    std::env::var_os("BANANA_NATIVE_TITLE").is_some()
++        && std::env::var_os("ZAKURO_DATA").is_some_and(|data| !data.is_empty())
+ }
+ 
+ fn is_false(value: &bool) -> bool {
+@@ -427,7 +455,16 @@
+     /// what a game runs with: the player's settings, else its profile's, else
+     /// the defaults.
+     pub fn of(game: &GameSettings, profile: &crate::profile::Profile) -> Advanced {
+-        game.advanced.clone().or_else(|| profile.advanced.clone()).unwrap_or_default()
++        if let Some(advanced) = &game.advanced {
++            return advanced.clone();
++        }
++        let mut advanced = profile.advanced.clone().unwrap_or_default();
++        // Other title-specific compatibility flags remain in force. Frame
++        // skip belongs to the player, not the packaged defaults on BananaOS.
++        if is_banana_native() {
++            advanced.frame_skip = 0;
++        }
++        advanced
+     }
+ 
+     /// these with every speed hack a game could trip over off, and those that
+@@ -566,3 +603,47 @@
+         assert!(!new.prewarm);
+     }
+ }
++
++
++#[cfg(test)]
++mod banana_locale_settings_tests {
++    use super::*;
++    use crate::profile::Profile;
++
++    #[test]
++    fn defaults_use_launcher_context_and_respect_saved_values() {
++        let banana = is_banana_native();
++        let (language, region, frame_skip) = if banana { (7, 5, 0) } else { (1, 1, 3) };
++        let profile: Profile = toml::from_str("name = 'profile'\n[advanced]\nplain_math = false\nframe_skip = 2").unwrap();
++        let new_game: GameSettings = toml::from_str("").unwrap();
++        assert_eq!((new_game.language, new_game.region), (language, region));
++        assert_eq!(Advanced::of(&new_game, &Profile::default()).frame_skip, frame_skip);
++        let recommended = Advanced::of(&new_game, &profile);
++        assert!(!recommended.plain_math, "profile compatibility still applies");
++        assert_eq!(recommended.frame_skip, if banana { 0 } else { 2 });
++
++        let partial: GameSettings = toml::from_str("language = 0\n[advanced]\nplain_math = false").unwrap();
++        assert_eq!((partial.language, partial.region), (0, region));
++        assert_eq!(Advanced::of(&partial, &profile).frame_skip, frame_skip);
++        let saved: GameSettings = toml::from_str("language = 1\nregion = 1\n[advanced]\nframe_skip = 3").unwrap();
++        let persisted = toml::to_string(&saved).unwrap();
++        let restored: GameSettings = toml::from_str(&persisted).unwrap();
++        assert_eq!(restored, saved);
++        assert_eq!((restored.language, restored.region, Advanced::of(&restored, &profile).frame_skip), (1, 1, 3));
++    }
++
++    #[test]
++    fn region_fallback_still_applies_only_to_eu_au_compatibility() {
++        let mut game = GameSettings::default();
++        let original = game.region;
++        assert!(!game.use_region_fallback(None));
++        assert!(!game.use_region_fallback(Some(0x6)), "USA also supported");
++        assert_eq!(game.region, original);
++        assert!(game.use_region_fallback(Some(0x8)), "existing Australia-only fallback");
++        assert_eq!(game.region, REGION_EUROPE);
++
++        let mut game = GameSettings { region: REGION_KOREA, ..GameSettings::default() };
++        assert!(!game.use_region_fallback(Some(0x24)), "Korea also supported");
++        assert_eq!(game.region, REGION_KOREA);
++    }
++}
+--- a/tools/banana/bake-smooth-menu.py
++++ b/tools/banana/bake-smooth-menu.py
+@@ -1,48 +1,62 @@
+-"""Bake premultiplied-alpha-friendly Pocket Native menu glyph coverage.
++"""Bake one Noto Sans KR Medium face for BananaOS menu text.
+ 
+-No runtime font parsing or extra libraries. The full legacy atlas remains a
+-fallback for arbitrary game titles. The generator needs Pillow/fontTools.
++Primary page: labels used by Rust source, ASCII and common Latin/punctuation.
++Remaining Hangul: identically baked on lazy pages, ≤1024² even on RG DS.
++The restricted dynamic-title fallback pages never enter the menu's normal texture uploads.
++Dependencies: Pillow, fontTools. Noto source is credited in the OFL file.
+ """
+ from pathlib import Path
+-import struct, sys
++import struct
++import sys
+ from PIL import Image, ImageDraw, ImageFont
+ from fontTools.ttLib import TTFont
+ 
+-ttf, seed, dst = map(Path, sys.argv[1:])
++ttf, dst, fallback = map(Path, sys.argv[1:])
+ root = Path(__file__).resolve().parents[2]
+ literal = ''.join(p.read_text(encoding='utf-8') for p in sorted((root/'frontend/src').glob('*.rs')))
+-literal += seed.read_text(encoding='utf-8')
+ cmap = TTFont(ttf).getBestCmap()
+-chars = sorted({c for c in literal if ord(c) >= 160 and ord(c) in cmap} |
+-               {chr(c) for c in range(32,127)})
+-sizes = (30, 26)
+-width, pad = 1024, 2
+-records = []
+-x, y, row = pad, pad, 0
+-for size in sizes:
+-    font = ImageFont.truetype(str(ttf), size)
+-    if hasattr(font, 'set_variation_by_axes'):
+-        font.set_variation_by_axes([500])
++size, weight, width, pad = 30, 550, 1024, 2
++font = ImageFont.truetype(str(ttf), size)
++font.set_variation_by_axes([weight])
++hangul = set(range(0xAC00, 0xD7A4))
++assert hangul <= cmap.keys(), 'incomplete modern Hangul in Noto source'
++primary = ({ord(c) for c in literal if ord(c) >= 160} |
++           set(range(32,127)) | set(range(0xA0,0x250)) |
++           set(range(0x3131,0x318F)) | {0x2026,0x25A1,0x2190,0x2191,0x2192,0x2193,0xFFFD}) & cmap.keys()
++rare = sorted(hangul - primary)
++# Keep a padding-safe upper bound for 30px CJK glyphs, rather than one gigantic texture.
++batch = 756
++
++def bake(codes):
+     glyphs = []
+-    for c in chars:
++    x, y, row = pad, pad, 0
++    for cp in codes:
++        c = chr(cp)
+         l, t, r, b = font.getbbox(c, anchor='ls')
+         w, h = max(0,r-l), max(0,b-t)
+         if x+w+pad > width:
+             x, y, row = pad, y+row+pad*2, 0
+-        glyphs.append((c,x,y,w,h,l,t,round(font.getlength(c))))
++        glyphs.append((cp,x,y,w,h,l,t,round(font.getlength(c))))
+         x, row = x+w+pad*2, max(row,h)
+-    records.append((size,font,glyphs))
+-height = y+row+pad
+-atlas = Image.new('L',(width,height),0)
+-draw = ImageDraw.Draw(atlas)
+-out = bytearray(b'PNF1'+struct.pack('<HHH',width,height,len(sizes)))
+-for size,font,glyphs in records:
++    height = y+row+pad
++    assert height <= 1024, (len(codes),height)
++    atlas = Image.new('L',(width,height),0)
++    draw = ImageDraw.Draw(atlas)
+     a,d = font.getmetrics()
+-    out += struct.pack('<HHHH',size,a+d,a,len(glyphs))
+-    for c,x,y,w,h,l,t,advance in glyphs:
++    out = bytearray(b'PNF1'+struct.pack('<HHHHHHH',width,height,1,size,a+d,a,len(glyphs)))
++    for cp,x,y,w,h,l,t,advance in glyphs:
+         if w and h:
+-            draw.text((x-l,y-t),c,font=font,fill=255,anchor='ls')
+-        out += struct.pack('<IHHHHhhH',ord(c),x,y,w,h,l,t,advance)
+-dst.write_bytes(out+atlas.tobytes())
+-assert len(chars)>200 and any(0<i<255 for i in atlas.getdata())
+-print(f'Baked {len(chars)} glyphs per face into {width}x{height}, alpha bytes {width*height}')
++            draw.text((x-l,y-t),chr(cp),font=font,fill=255,anchor='ls')
++        out += struct.pack('<IHHHHhhH',cp,x,y,w,h,l,t,advance)
++    out += atlas.tobytes()
++    return out
++
++dst.write_bytes(bake(sorted(primary)))
++parts = [rare[i:i+batch] for i in range(0,len(rare),batch)]
++out = bytearray(b'PNC1'+struct.pack('<H',len(parts)))
++for part in parts:
++    raw = bake(part)
++    out += struct.pack('<III',part[0],part[-1],len(raw))
++    out += raw
++fallback.write_bytes(out)
++print(f'One Noto Sans KR weight-{weight} face: {len(primary)} primary glyphs; {len(rare)} extra modern Hangul glyphs across {len(parts)} lazy pages')

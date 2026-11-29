@@ -1,5 +1,5 @@
 # Pinned target runtime; full corresponding source and build recipe: system/native3ds.
-BANANA_NATIVE3DS_VERSION = 0.5.3.6.53
+BANANA_NATIVE3DS_VERSION = 0.5.3.6.54
 BANANA_NATIVE3DS_SITE = https://github.com/dj5927/BananaLinux/releases/download/v$(BANANA_NATIVE3DS_VERSION)
 BANANA_NATIVE3DS_SOURCE = banana-native3ds-runtime-$(BANANA_NATIVE3DS_VERSION).tar.gz
 BANANA_NATIVE3DS_LICENSE = MIT, OFL-1.1, MPL-2.0, Apache-2.0
