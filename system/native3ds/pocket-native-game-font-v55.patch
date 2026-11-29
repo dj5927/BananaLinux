@@ -1,0 +1,346 @@
+--- a/engine/core/src/lib.rs
++++ b/engine/core/src/lib.rs
+@@ -35,6 +35,8 @@
+     /// 0 = Japan, 1 = USA, 2 = Europe.
+     pub region: u8,
+     pub language: u8,
++    /// Use an alternate shared font: the title patch if present, else Banana Korean.
++    pub patch_font: bool,
+     /// the owner's name titles are told, and their Mii's.
+     pub user_name: String,
+     pub slider_3d: f32,
+@@ -70,6 +72,7 @@
+             new3ds: false,
+             region: services::cfg::REGION_USA,
+             language: services::cfg::LANGUAGE_ENGLISH,
++            patch_font: false,
+             user_name: "Zakuro".into(),
+             slider_3d: 0.0,
+             recompiled: None,
+--- a/engine/core/src/services/apt.rs
++++ b/engine/core/src/services/apt.rs
+@@ -60,6 +60,63 @@
+     "shared_font.bin",
+ ];
+ 
++const PATCH_FONT: &str = "sysdata/patch_font.bin";
++const BANANA_KOREAN_FONT: &[u8] = include_bytes!("../../../../assets/fonts/banana-korean-shared.font");
++
++fn read_patch_font(path: &std::path::Path) -> Option<Vec<u8>> {
++    use std::io::Read;
++    const MAX: usize = 16 * 1024 * 1024;
++    let f = std::fs::File::open(path).ok()?;
++    if !f.metadata().ok()?.is_file() { return None; }
++    let mut data = Vec::new();
++    f.take((MAX + 1) as u64).read_to_end(&mut data).ok()?;
++    let word = |i: usize| -> Option<usize> {
++        Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?) as usize)
++    };
++    if data.len() > MAX || data.get(0x80..0x88)? != b"CFNU\xff\xfe\x14\x00"
++        || word(8)? != data.len() - 0x80 || word(0x8c)? != data.len() - 0x80
++    {
++        return None;
++    }
++    let mut at = 0x94;
++    let mut required = 0u8;
++    let count = word(0x90)?;
++    if count > 1024 { return None; }
++    for _ in 0..count {
++        let (minimum, flag) = match data.get(at..at+4)? {
++            b"FINF" => (28, 1),
++            b"TGLP" => (32, 2),
++            b"CWDH" => (16, 4),
++            b"CMAP" => (20, 8),
++            _ => return None,
++        };
++        let size = word(at+4)?;
++        if size < minimum || size > data.len() - at { return None; }
++        required |= flag;
++        at += size;
++    }
++    (at == data.len() && required == 15).then_some(data)
++}
++
++fn font_dump(use_patch: bool, cwd: &std::path::Path, data: Option<&std::path::Path>) -> Option<Vec<u8>> {
++    if use_patch {
++        let path = cwd.join(PATCH_FONT);
++        if let Some(bytes) = read_patch_font(&path) {
++            log::info!("3DS shared font: using game patch {}", path.display());
++            return Some(bytes);
++        }
++        if path.exists() {
++            log::warn!("3DS shared font: invalid {}, using built-in Korean", path.display());
++        } else {
++            log::info!("3DS shared font: using built-in Korean");
++        }
++        return Some(BANANA_KOREAN_FONT.to_vec());
++    }
++    SHARED_FONT_PATHS.iter().map(|path| cwd.join(path))
++        .chain(SHARED_FONT_PATHS.iter().filter_map(|path| Some(data?.join(path))))
++        .find_map(|path| std::fs::read(path).ok())
++}
++
+ /// maps the system's shared font, if the user has dumped it.
+ fn shared_font(system: &mut System) -> Option<(u32, u32)> {
+     if let Some(cached) = system.services.apt.shared_font {
+@@ -67,11 +124,7 @@
+     }
+ 
+     let data_dir = system.config.data_dir.clone();
+-    let dump = SHARED_FONT_PATHS
+-        .iter()
+-        .map(std::path::PathBuf::from)
+-        .chain(SHARED_FONT_PATHS.iter().filter_map(|path| Some(data_dir.as_ref()?.join(path))))
+-        .find_map(|path| std::fs::read(path).ok());
++    let dump = font_dump(system.config.patch_font, std::path::Path::new("."), data_dir.as_deref());
+ 
+     let data = match dump {
+         Some(mut data) if data.len() > 0x84 && matches!(&data[0x80..0x84], b"CFNU" | b"CFNT") => {
+@@ -553,3 +606,47 @@
+     system.services.apt.capture_block = Some((object, size));
+     Some(object)
+ }
++
++#[cfg(test)]
++mod patch_font_tests {
++    use super::*;
++
++    fn fixture() -> Vec<u8> {
++        let mut b = vec![0; 0x94];
++        b[0x80..0x88].copy_from_slice(b"CFNU\xff\xfe\x14\0");
++        b[0x90..0x94].copy_from_slice(&4u32.to_le_bytes());
++        for (tag, n) in [(b"FINF",32u32),(b"TGLP",32),(b"CWDH",16),(b"CMAP",20)] {
++            b.extend_from_slice(tag);
++            b.extend_from_slice(&n.to_le_bytes());
++            b.resize(b.len()+n as usize-8,0);
++        }
++        let size = (b.len() as u32 - 0x80).to_le_bytes();
++        b[8..12].copy_from_slice(&size);
++        b[0x8c..0x90].copy_from_slice(&size);
++        b
++    }
++
++    #[test]
++    fn patch_font_is_opt_in_and_missing_or_invalid_uses_builtin_korean() {
++        let root = std::env::temp_dir().join(format!("pocket-font-{}", std::process::id()));
++        let local = root.join("bx");
++        let other = root.join("ux");
++        let user = root.join("data");
++        std::fs::create_dir_all(local.join("sysdata")).unwrap();
++        std::fs::create_dir_all(&other).unwrap();
++        std::fs::create_dir_all(&user).unwrap();
++        let expected = fixture();
++        std::fs::write(local.join(PATCH_FONT), &expected).unwrap();
++        std::fs::write(local.join("sysdata/shared_font.bin"), b"stock local").unwrap();
++        std::fs::write(user.join("shared_font.bin"), b"stock user").unwrap();
++        assert_eq!(font_dump(true, &local, Some(&user)).unwrap(), expected);
++        assert_eq!(font_dump(false, &local, Some(&user)).unwrap(), b"stock local");
++        assert_eq!(font_dump(false, &other, Some(&user)).unwrap(), b"stock user");
++        assert_eq!(font_dump(true, &other, Some(&user)).unwrap(), BANANA_KOREAN_FONT);
++        std::fs::write(local.join(PATCH_FONT), &expected[..expected.len()-1]).unwrap();
++        assert_eq!(font_dump(true, &local, Some(&user)).unwrap(), BANANA_KOREAN_FONT);
++        std::fs::write(other.join("open-font.bin"), BANANA_KOREAN_FONT).unwrap();
++        assert_eq!(read_patch_font(&other.join("open-font.bin")).unwrap(), BANANA_KOREAN_FONT);
++        std::fs::remove_dir_all(&root).unwrap();
++    }
++}
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -108,7 +108,7 @@
+         return;
+     }
+ 
+-    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana v54 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
++    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana v55 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
+     let probing = args.first().is_some_and(|arg| arg == "--probe");
+     if probing {
+         args.remove(0);
+@@ -180,6 +180,7 @@
+         software_draws: !advanced.gpu_drawing,
+         data_dir: Some(data.clone()),
+         language: game.language,
++        patch_font: settings::is_banana_native() && game.patch_font,
+         region: game.region,
+         user_name: settings.name.clone(),
+         new3ds: advanced.new3ds,
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -58,6 +58,7 @@
+     Quit,
+     Toggle(usize),
+     FrameSkip,
++    GameFont,
+     Language,
+     Region,
+     Name,
+@@ -185,6 +186,7 @@
+         Field::Stretch => zakuro_gpu::second_window() || zakuro_gpu::stacked(),
+         Field::Rotation => crate::input::shared().is_none(),
+         Field::Power => std::env::var_os("POCKET_NATIVE_POWER").is_some(),
++        Field::GameFont => crate::settings::is_banana_native(),
+         _ => true,
+     }
+ }
+@@ -198,6 +200,7 @@
+         Page::Performance => vec![("성능",only(vec![Field::FrameCap,Field::Power,Field::FrameSkip])),("이 게임",(0..profile.options.len()).map(Field::Option).collect())],
+         Page::Controls => vec![("조작",only(vec![Field::TouchSpeed,Field::Cursor,Field::Buttons,Field::LeftStick,Field::Dpad,Field::RightStick,Field::ReverseTiltX,Field::ReverseTiltY,Field::TouchControls,Field::EditControls,Field::Mapping]))],
+         Page::Advanced => vec![
++            ("", only(vec![Field::GameFont])),
+             ("즉시 적용", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
+             ("속도 최적화 · 재시작 필요", toggles(1..=11)),
+             ("그래픽 · 재시작 필요", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33)]].concat()),
+@@ -312,6 +315,7 @@
+             let skip = Advanced::of(game, profile).frame_skip;
+             ("프레임 생략", if skip == 0 { "끄기".into() } else { format!("최대 {skip}장") })
+         }
++        Field::GameFont => ("게임 글꼴", if game.patch_font { "한글 글꼴" } else { "기본 글꼴" }.into()),
+         Field::Language => ("게임 언어", LANGUAGES.get(game.language as usize).copied().unwrap_or("?").into()),
+         Field::Region => ("게임 지역", REGIONS.get(game.region as usize).copied().unwrap_or("?").into()),
+         Field::Name => ("사용자 이름", settings.name.clone()),
+@@ -377,6 +381,7 @@
+             advanced.frame_skip = step(&[0, 1, 2, 3], advanced.frame_skip, by);
+             game.advanced = Some(advanced);
+         }
++        Field::GameFont => game.patch_font = !game.patch_font,
+         Field::Language => game.language = (game.language as isize + by).rem_euclid(LANGUAGES.len() as isize) as u8,
+         Field::Region => game.region = (game.region as isize + by).rem_euclid(REGIONS.len() as isize) as u8,
+         Field::Compatible => game.advanced = Some(Advanced::compatible(Advanced::of(game, profile))),
+@@ -430,6 +435,7 @@
+         Field::Quit => if cfg!(target_os = "android") { "바나나OS 게임 목록으로 돌아갑니다." } else { "바나나OS 게임 목록으로 돌아갑니다." },
+         Field::Toggle(index) => TOGGLES[index].3,
+         Field::FrameSkip => "게임이 느릴 때 연속으로 생략할 프레임 수입니다. 끄면 부드럽지만 더 느릴 수 있습니다.",
++        Field::GameFont => "이 게임에 한글 글꼴을 씁니다. 변경 후 다시 시작하세요.",
+         Field::Language => "게임에 전달하는 언어입니다. 지원하지 않으면 게임이 다른 언어를 사용합니다.",
+         Field::Region => "게임에 전달하는 지역입니다. 게임 발매 지역에 맞춰야 할 수 있습니다.",
+         Field::Name => "게임과 Mii에 전달할 사용자 이름입니다. 기존 저장 데이터의 이름은 유지됩니다.",
+@@ -734,6 +740,23 @@
+ 
+     /// every field's help fits the two lines under the list.
+     #[test]
++    fn game_font_selection_is_per_game() {
++        let mut settings = Settings::default();
++        let mut bx = GameSettings::default();
++        let ux = GameSettings::default();
++        let profile = Profile::default();
++        assert_eq!(label(Field::GameFont, &settings, &bx, &profile).1, "기본 글꼴");
++        change(Field::GameFont, 1, &mut settings, &mut bx, &profile);
++        assert_eq!(label(Field::GameFont, &settings, &bx, &profile).1, "한글 글꼴");
++        assert!(!ux.patch_font);
++        let txt = toml::to_string(&bx).unwrap();
++        assert!(toml::from_str::<GameSettings>(&txt).unwrap().patch_font);
++        bx.restore_advanced_defaults();
++        assert!(!bx.patch_font);
++        assert!(!toml::to_string(&bx).unwrap().contains("patch_font"));
++    }
++
++    #[test]
+     fn the_help_fits_its_two_lines() {
+         let font = Font::load();
+         let canvas = Canvas::new(&font, (640, 480));
+--- a/frontend/src/settings.rs
++++ b/frontend/src/settings.rs
+@@ -245,6 +245,8 @@
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ #[serde(default)]
+ pub struct GameSettings {
++    #[serde(skip_serializing_if = "is_false")]
++    pub patch_font: bool,
+     /// the console's language and region the game is told, as cfg numbers
+     /// them.
+     pub language: u8,
+@@ -277,7 +279,7 @@
+ impl Default for GameSettings {
+     fn default() -> Self {
+         let (language, region) = if is_banana_native() { (LANGUAGE_KOREAN, REGION_KOREA) } else { (LANGUAGE_ENGLISH, REGION_USA) };
+-        GameSettings { language, region, options: BTreeMap::new(), advanced: None, layout: None, swapped: None, frame_cap: None, buttons: BTreeMap::new() }
++        GameSettings { language, region, patch_font: false, options: BTreeMap::new(), advanced: None, layout: None, swapped: None, frame_cap: None, buttons: BTreeMap::new() }
+     }
+ }
+ 
+@@ -297,6 +299,7 @@
+ 
+     pub fn restore_advanced_defaults(&mut self) {
+         self.advanced = None;
++        self.patch_font = false;
+         if is_banana_native() {
+             (self.language, self.region) = (LANGUAGE_KOREAN, REGION_KOREA);
+         }
+--- /dev/null
++++ b/tools/banana/build-korean-shared-font.py
+@@ -0,0 +1,76 @@
++#!/usr/bin/env python3
++"""Generate a 3DS shared font from the OFL Noto Sans KR OpenType font only."""
++from pathlib import Path
++from struct import pack
++import sys
++from PIL import Image, ImageFont, ImageDraw
++P=pack
++def block(tag,body):
++    pad = bytes((-len(body))%4)
++    return tag+P('<I',8+len(body)+len(pad))+body+pad
++def morton(x,y):
++    return (y//8*(W//8)+x//8)*64+sum(((x>>b)&1)<<(2*b) | ((y>>b)&1)<<(2*b+1) for b in range(3))
++def inp():
++    txt="./NotoSansKR.ttf"
++    return sys.argv[1] if len(sys.argv)>1 else txt
++f=ImageFont.truetype(inp(),17);f.set_variation_by_axes([550])
++W=512; CEL=19; STEP=CEL+1; COL=W//STEP; rows=COL
++capacity=COL*rows; sheet_size=W*W//2
++ranges=[(0x20,0x7e),(0xa0,0xff),(0x1100,0x1112),(0x1161,0x1175),(0x11a8,0x11c2),
++        (0x2000,0x2044),(0x3000,0x301f),(0x3041,0x3096),(0x30a1,0x30fa),
++        (0x3131,0x318e),(0xac00,0xd7a3),(0xff01,0xff5e)]
++codes=[c for a,b in ranges for c in range(a,b+1)]
++n=(len(codes)+capacity-1)//capacity
++assert n*sheet_size < 3*1024*1024
++sheet=bytearray(n*sheet_size); widths=bytearray()
++tbl=[[morton(x,y) for x in range(W)] for y in range(W)]
++hangul_painted=0
++metrics=[0,0]
++for i,c in enumerate(codes):
++    ch=chr(c); l,t,r,b=f.getbbox(ch,anchor='ls')
++    glyph_w=min(CEL,max(r-l,round(f.getlength(ch)),1))
++    adv=min(CEL,max(1,round(f.getlength(ch))))
++    # Fit the visible glyph within the cell; pin a common baseline.
++    top=max(0,min(14+t,CEL-max(0,b-t)))
++    bitmap=Image.new('L',(CEL,CEL),0)
++    ImageDraw.Draw(bitmap).text((-l,top-t),ch,font=f,fill=255,anchor='ls')
++    bounds=bitmap.getbbox()
++    if 0xac00<=c<=0xd7a3:
++        assert bounds is not None,hex(c)
++        hangul_painted+=1
++    if bounds:
++        j=i%capacity
++        dx=j%COL*STEP+1;dy=j//COL*STEP+1
++        pos=i//capacity*sheet_size
++        pix=bitmap.load()
++        for y in range(bounds[1],bounds[3]):
++            idx=tbl[dy+y]
++            for x in range(bounds[0],bounds[2]):
++                k=idx[dx+x]; a=(pix[x,y]+8)//17
++                sheet[pos+(k>>1)] |= a << ((k&1)*4)
++    widths.extend(P('<bBB',max(-5,min(l,5)),glyph_w,adv))
++
++# All offsets below are relative to the CFNU header (not the APT wrapper).
++finf=20;tglp=52
++# Align the GPU sheets at 0x80 relative to the CFNU start.
++sheet_at=0x80
++t=block(b'TGLP',P('<BBBBI6HI',CEL,CEL,14,CEL,sheet_size,n,11,COL,rows,W,W,sheet_at)+bytes(sheet_at-tglp-32)+sheet)
++cwdh=tglp+len(t)
++w=block(b'CWDH',P('<HHI',0,len(codes)-1,0)+widths)
++cmap=cwdh+len(w)
++alt=codes.index(ord('?'))
++finfo=block(b'FINF',P('<BBHbBBBIII4B',1,20,alt,0,CEL,17,1,tglp+8,cwdh+8,cmap+8,CEL,CEL,14,0))
++assert len(finfo)==32
++m=[]; index=0
++for a,b in ranges:
++    at=cmap+24*len(m)
++    nxt=at+24+8 if b!=ranges[-1][1] else 0
++    buf=block(b'CMAP',P('<HHHHIH',a,b,0,0,nxt,index))
++    assert len(buf)==24
++    m.append(buf); index+=b-a+1
++body=finfo+t+w+b''.join(m)
++font=b'CFNU'+P('<HHIII',0xfeff,20,0x03000000,20+len(body),3+len(m))+body
++assert len(font)==cmap+24*len(ranges)
++Path(sys.argv[2]).write_bytes(P('<III',2,1,len(font)).ljust(0x80,b'\0')+font)
++print('Generated open Noto Sans KR font', hangul_painted,'Hangul',len(codes),'glyphs',n,'sheets',len(font)+128,'bytes')
++
