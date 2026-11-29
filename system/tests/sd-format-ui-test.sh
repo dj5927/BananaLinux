@@ -46,7 +46,7 @@ ui() {
 if [ "${BANANA_UI_VISUAL_ONLY:-0}" = 1 ]; then
  ui 640x480 "$nav; shot filesystem-exfat-640x480; press a; shot warning-exfat-640x480; press right; press a; shot responsibility-exfat-640x480; press b"
  sleep 1
- out=/mnt/e/BananaOS-Korean-0.5.3.6.46/logs/sd-format-ui
+ out=/mnt/e/BananaOS-Korean-0.5.3.6.47/logs/sd-format-ui
  mkdir -p "$out"; cp "$r/tmp/sd-format-shots/"*.png "$out/"
  exit 0
 fi
@@ -56,10 +56,10 @@ for size in 640x480 1024x768; do
   ui "$size" "$nav; $flow"
   test "$(grep -c '^format ' "$r/run/banana/sd-format-commands" || :)" = 0
  done
- for fs in exfat fat32; do
-  key=right; [ "$fs" != fat32 ] || key=left
+ for fs in exfat fat32 ntfs; do
+  select=''; [ "$fs" != fat32 ] || select='press left;'; [ "$fs" != ntfs ] || select='press right;'
   : > "$r/run/banana/sd-format-commands"
-  ui "$size" "$nav; press $key; shot filesystem-$fs-$size; press a; shot warning-$fs-$size; press right; press a; shot responsibility-$fs-$size; press right; press a; sleep 700; upstate; shot done-$fs-$size; press b"
+  ui "$size" "$nav; $select shot filesystem-$fs-$size; press a; shot warning-$fs-$size; press right; press a; shot responsibility-$fs-$size; press right; press a; sleep 700; upstate; shot done-$fs-$size; press b"
   test "$(grep -c "^format $fs ERASE-ENTIRE-SD fixture-token$" "$r/run/banana/sd-format-commands")" = 1
   grep -q "status \"done $fs\"" "$t/ui.log"
  done
@@ -67,9 +67,9 @@ for size in 640x480 1024x768; do
  ui "$size" "$nav; shot blocked-$size; press right; press a; press a; press b"
  test "$(grep -c '^format ' "$r/run/banana/sd-format-commands" || :)" = 0
  rm "$r/run/banana/fail-probe"
- echo "SD_FORMAT_UI_BOTH_FILESYSTEMS_TWO_WARNINGS_DEFAULT_CANCEL_FAILURE_PASS $size"
+ echo "SD_FORMAT_UI_THREE_FILESYSTEMS_TWO_WARNINGS_DEFAULT_CANCEL_FAILURE_PASS $size"
 done
 # Let the UI's detached rescan worker finish before unmounting the fixture.
 sleep 1
-out=/mnt/e/BananaOS-Korean-0.5.3.6.46/logs/sd-format-ui
+out=/mnt/e/BananaOS-Korean-0.5.3.6.47/logs/sd-format-ui
 mkdir -p "$out"; cp "$r/tmp/sd-format-shots/"*.png "$out/"

@@ -6,7 +6,7 @@ root=Path(sys.argv[1]);repo=Path(sys.argv[2])
 spec=importlib.util.spec_from_file_location('fmt',root/'usr/libexec/banana/sd-format.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 run=subprocess.run
 def checked(*args,**kw):return subprocess.check_output(args,text=True,**kw).strip()
-for fs in ('fat32','exfat'):
+for fs in ('fat32','exfat','ntfs'):
  with tempfile.TemporaryDirectory(prefix='banana-sd-loop-',dir='/var/tmp') as tmp:
   t=Path(tmp);image=t/'sd.img';image.touch();os.truncate(image,512*1024**2)
   loop=checked('losetup','--find','--show','--partscan',str(image));mounted=False
@@ -29,6 +29,7 @@ for fs in ('fat32','exfat'):
     args=[convert(x) for x in args]
     if args[0]=='mkfs.fat':args=['qemu-aarch64',str(root/'usr/bin/mkfs.fat'),*args[1:]]
     elif args[0]=='mkfs.exfat':args=['qemu-aarch64','-L',str(root),str(root/'usr/sbin/mkfs.exfat'),*args[1:]]
+    elif args[0]=='mkntfs':args=['qemu-aarch64',str(root/'usr/sbin/mkntfs'),*args[1:]]
     result=checked(*args,**kw)
     if args[0]=='partx':(fake/'mmcblk1p1').mkdir(exist_ok=True)
     return result
@@ -42,12 +43,19 @@ for fs in ('fat32','exfat'):
     f.seek(65536);assert f.read(18)==bytes(18)
     f.seek(512*1024**2-512);assert f.read(8)!=b'EFI PART'
    options='rw,noatime,fmask=0000,dmask=0000,'+('utf8=1' if fs=='fat32' else 'iocharset=utf8')
-   point=t/'mount';point.mkdir();checked('mount','-t','vfat' if fs=='fat32' else 'exfat','-o',options,loop+'p1',str(point));mounted=True
+   point=t/'mount';point.mkdir()
+   def mount_media():
+    if fs=='ntfs':
+     # Independent NTFS-3G driver validates mkntfs output on the host. The exact
+     # released ARM64 kernel/NTFS3 mount is verified separately in the VM.
+     checked(os.environ.get('BANANA_HOST_NTFS3G','ntfs-3g'),'-o','rw,uid=0,gid=0,fmask=0000,dmask=0000',loop+'p1',str(point))
+    else:checked('mount','-t','vfat' if fs=='fat32' else 'exfat','-o',options,loop+'p1',str(point))
+   mount_media();mounted=True
    checked('sh',str(repo/'system/rootfs/usr/libexec/banana/media-layout'),str(point),str(repo/'system/rootfs/etc/banana/systems.conf'))
    for folder in ('roms/psx','roms/psp','roms/mkxp','bios/psx','bios/dc','saves/nds','states/psx','screenshots','store'):assert (point/folder).is_dir(),folder
    sample=point/'roms/psx/한글 파일 이름.txt';sample.write_text('한글 read-write');checked('sync');assert sample.read_text()=='한글 read-write'
    checked('umount',str(point));mounted=False
-   checked('mount','-t','vfat' if fs=='fat32' else 'exfat','-o',options,loop+'p1',str(point));mounted=True;assert sample.read_text()=='한글 read-write'
+   mount_media();mounted=True;assert sample.read_text()=='한글 read-write'
    print('WHOLE_CARD_FOUR_GPT_PARTITIONS_TO_ONE_FULL_CAPACITY_AND_FOLDERS_PASS',fs,flush=True)
   finally:
    if mounted:subprocess.run(['umount',str(point)],check=True)

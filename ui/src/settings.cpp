@@ -857,7 +857,7 @@ namespace banana
 				menu, "timezone", names, tzs);
 		}
 		add(S, "gear", "Format SD card", "Boot from eMMC, then insert one SD. Erases ALL SD partitions and creates game folders.", "", "sd_format", {}, {}, Item::PAGE);
-		add(S, "gear", "Install to eMMC", "Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32 or exFAT data SD.", "", "emmc_install", {}, {}, Item::PAGE);
+		add(S, "gear", "Install to eMMC", "Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32, exFAT or NTFS data SD.", "", "emmc_install", {}, {}, Item::PAGE);
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
 		add(S, "picture", "Box art", "Covers, title screens, genres and years for your games: fetching them, and where they come from.", "", "sys_boxart", {}, {}, Item::PAGE);
 		// the Updates page (System > Updates)
@@ -886,7 +886,7 @@ namespace banana
             add(S, "gear", internal ? "Game SD card" : "Second SD card", internal
                 ? "ROMs, BIOS and saves use the SD automatically. Insert it after eMMC has booted. Format SD card prepares an old OS card."
                 : "Games on the card in the second slot.", menu, "sd2_roms", { "Show its games", "Off" }, { "on", "off" }, internal ? Item::INFO : Item::CHOICE);
-            if (!internal) items.back().hints = { "Its games show with the others while it's in. exFAT or FAT32.", "Its games stay hidden." };
+            if (!internal) items.back().hints = { "Its games show with the others while it's in. FAT32, exFAT or NTFS.", "Its games stay hidden." };
         }
 		add(S, "gear", "First-time setup", "The first boot's setup again, a step at a time.", "", "setup", {}, {}, Item::PAGE);
 		add(S, "gear", "Reset system settings", "Puts the menu, display, sound, power and network settings back. Games and saves stay. Press A twice.",
@@ -1488,7 +1488,7 @@ namespace banana
 			if (it.key == "hs_pick") { openPickGames(); return MOVED; }
 			if (it.key == "credits") { openCredits(); return MOVED; }
 			if (it.key == "sd_format") {
-                openUpdates(); sdFormatMode = true; sdFormatExfat = true; sdFormatStage = 0;
+                openUpdates(); sdFormatMode = true; sdFormatFs = 1; sdFormatStage = 0;
                 sdFormatToken.clear(); emmcConsent = false; installView = true; applying = true;
                 ustatus = "checking"; nextStatus2 = now + 500;
                 unlink((runDir + "/sd-format-status").c_str());
@@ -4679,8 +4679,8 @@ namespace banana
             if (k == Key::B) { sdFormatMode = false; installView = false; page = LIST; armed = -1; sd2Scan(); return MOVED; }
             if (updated || ustatus.compare(0, 6, "ready ") != 0 || sdFormatToken.empty()) return NONE;
             if (sdFormatStage == 0) {
-                if (k == Key::LEFT || k == Key::UP) { sdFormatExfat = false; return MOVED; }
-                if (k == Key::RIGHT || k == Key::DOWN) { sdFormatExfat = true; return MOVED; }
+                if (k == Key::LEFT || k == Key::UP) { sdFormatFs = (sdFormatFs + 2) % 3; return MOVED; }
+                if (k == Key::RIGHT || k == Key::DOWN) { sdFormatFs = (sdFormatFs + 1) % 3; return MOVED; }
                 if (k == Key::A) { sdFormatStage = 1; emmcConsent = false; return MOVED; }
                 return NONE;
             }
@@ -4690,7 +4690,8 @@ namespace banana
             if (!emmcConsent) { sdFormatMode = false; installView = false; page = LIST; armed = -1; return MOVED; }
             if (sdFormatStage == 1) { sdFormatStage = 2; emmcConsent = false; return MOVED; }
             emmcConsent = false; applying = true; ustatus = "checking"; nextStatus2 = now + 500;
-            spawn("/usr/libexec/banana/sd-format", "format", sdFormatExfat ? "exfat" : "fat32", "ERASE-ENTIRE-SD", sdFormatToken.c_str());
+            const char* fsNames[] = { "fat32", "exfat", "ntfs" };
+            spawn("/usr/libexec/banana/sd-format", "format", fsNames[sdFormatFs], "ERASE-ENTIRE-SD", sdFormatToken.c_str());
             return MOVED;
         }
 		if (emmcMode && installView) {
@@ -5703,17 +5704,20 @@ namespace banana
         std::string note = updated ? "The SD is ready. ROM, BIOS, save and other required folders were created automatically."
             : failed ? ustatus.substr(8)
             : !ready ? "Do not remove the SD or turn off power. Preparing, formatting and checking the card."
-            : sdFormatStage == 0 ? "exFAT supports files larger than 4 GiB. FAT32 is for compatibility. Both choices remove every old partition and file."
+            : sdFormatStage == 0 ? "exFAT and NTFS support files larger than 4 GiB. FAT32 is for compatibility. All choices remove every old partition and file."
             : sdFormatStage == 1 ? "ALL partitions and files on this SD will be erased, including any operating system, ROMs, BIOS and saves. Back up anything you need before continuing."
             : "You are responsible for all problems caused by formatting, including data loss and recovery costs. Agreeing erases the ENTIRE SD. Formatting cannot be cancelled after it starts.";
         wrapped(note, 20, 30, 108, 580, 7, p.muted);
         if (ready) {
-            if (sdFormatStage > 0) wrapped(sdFormatExfat ? "Selected: exFAT" : "Selected: FAT32", 21, 30, 278, 580, 1, p.ink);
-            for (int choice = 0; choice < 2; ++choice) {
-                bool on = (sdFormatStage == 0 ? sdFormatExfat : emmcConsent) == (choice == 1);
-                float x = choice == 0 ? 30 : 330;
-                box(on ? "pick" : "slot", on, x, 326, 280, 64);
-                const char* label = sdFormatStage == 0 ? (choice == 0 ? "FAT32" : "exFAT") : choice == 0 ? "Cancel" : sdFormatStage == 1 ? "Agree and continue" : "Agree and format";
+            const char* selected[] = { "Selected: FAT32", "Selected: exFAT", "Selected: NTFS" };
+            const char* fsLabels[] = { "FAT32", "exFAT", "NTFS" };
+            if (sdFormatStage > 0) wrapped(selected[sdFormatFs], 21, 30, 278, 580, 1, p.ink);
+            for (int choice = 0; choice < (sdFormatStage == 0 ? 3 : 2); ++choice) {
+                bool on = sdFormatStage == 0 ? sdFormatFs == choice : emmcConsent == (choice == 1);
+                float width = sdFormatStage == 0 ? 186 : 280;
+                float x = 30 + choice * (sdFormatStage == 0 ? 197 : 300);
+                box(on ? "pick" : "slot", on, x, 326, width, 64);
+                const char* label = sdFormatStage == 0 ? fsLabels[choice] : choice == 0 ? "Cancel" : sdFormatStage == 1 ? "Agree and continue" : "Agree and format";
                 text(label, true, 21, x + 18, 347, on ? p.onPick : p.ink);
             }
             wrapped("Left/right: select. A: confirm. B: cancel.", 17, 30, 397, 580, 1, p.muted);

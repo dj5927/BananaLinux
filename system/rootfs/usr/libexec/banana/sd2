@@ -54,7 +54,8 @@ if [ -z "$mounted" ] || [ "${mounted%p[0-9]*}" != "$card" ]; then
     [ -b $part ] || part=/dev/$card
     mount -t exfat -o rw,noatime,fmask=0000,dmask=0000,iocharset=utf8 $part $M 2>/dev/null ||
         mount -t vfat -o rw,noatime,fmask=0000,dmask=0000,utf8=1 $part $M 2>/dev/null ||
-        { rm -f $S/roms; logger -t sd2 "the card in the second slot ($part) can't be read: exFAT or FAT32 only"; exit 1; }
+        /usr/libexec/banana/ntfs-mount "$part" "$M" 2>/dev/null ||
+        { echo 'SD 읽기·쓰기 실패: FAT32, exFAT 또는 NTFS 카드인지 확인하세요. NTFS는 Windows에서 드라이브 검사 후 정상 종료하고 다시 넣으세요.' > "$S/error"; rm -f $S/roms; logger -t sd2 "cannot mount $part read-write: FAT32/exFAT/NTFS; check filesystem and Windows shutdown state"; exit 1; }
     logger -t sd2 "the second slot's card ($part) is at $M"
     /usr/libexec/banana/share restart        # (file sharing on: the card as \\<address>\sd2 too)
 fi
@@ -63,6 +64,7 @@ fi
     rm -f "$S/roms"
     exit 1
 }
+rm -f "$S/error"
 if [ -e /data/banana/emmc-install.conf ]; then
     /usr/libexec/banana/emmc-media attach || {
         echo 'Could not attach SD game data' > "$S/error"

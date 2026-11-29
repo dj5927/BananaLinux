@@ -505,7 +505,8 @@ namespace banana
 		bool installView = false;
 		bool emmcMode = false;
 		bool emmcConsent = false;
-		bool sdFormatMode = false, sdFormatExfat = true;
+		bool sdFormatMode = false;
+		int sdFormatFs = 1;	// FAT32, exFAT (default), NTFS
 		int sdFormatStage = 0;
 		std::string sdFormatToken;
 		void renderSdFormat();

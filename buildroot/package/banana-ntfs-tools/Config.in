@@ -1,0 +1,5 @@
+config BR2_PACKAGE_BANANA_NTFS_TOOLS
+	bool "Banana NTFS formatter"
+	help
+	  mkntfs from NTFS-3G/ntfsprogs for whole-card data SD formatting.
+	  Mounting uses the kernel NTFS3 module, without a FUSE daemon.

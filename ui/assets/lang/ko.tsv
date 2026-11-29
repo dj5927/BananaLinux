@@ -3233,3 +3233,7 @@ settings		Copy and readback verification completed successfully.	시스템 복�
 settings		Experimental: back up your internal storage before installation.	시험 기능입니다. 설치 전에 내부 저장소의 중요 자료를 백업하세요.
 settings		Installation and verification are complete. Shut down now and REMOVE the boot SD. Power on without any SD to start eMMC. After eMMC boots, insert the SD and use System > Format SD card to make a data card. Leaving an OS SD inserted can start the old system again.	설치와 검증이 완료됐습니다. 전원을 끄고 부팅 SD를 반드시 빼세요. SD 없이 켜면 eMMC로 부팅됩니다. 부팅이 끝난 뒤 SD를 넣고 시스템 > SD 카드 포맷으로 데이터 카드를 만드세요. OS가 남은 SD를 꽂고 켜면 예전 시스템이 뜰 수 있습니다.
 settings		BananaOS is already installed and running from eMMC. No installation is needed. Insert a ROM SD after boot; System > Format SD card can prepare an old OS SD. To reinstall eMMC, first boot from a BananaOS SD card.	이미 바나나OS가 eMMC에 설치되어 실행 중입니다. 설치를 다시 할 필요가 없습니다. 부팅 후 롬 SD를 넣으세요. 기존 OS SD는 시스템 > SD 카드 포맷으로 준비할 수 있습니다. eMMC를 재설치하려면 바나나OS SD에서 부팅해야 합니다.
+settings		Selected: NTFS	선택: NTFS
+settings		exFAT and NTFS support files larger than 4 GiB. FAT32 is for compatibility. All choices remove every old partition and file.	exFAT과 NTFS는 4GiB보다 큰 파일을 지원합니다. FAT32는 호환성을 위한 선택입니다. 어떤 형식이든 기존 파티션과 파일을 모두 지웁니다.
+settings		Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32, exFAT or NTFS data SD.	내부 저장소를 지웁니다. 먼저 SD로 부팅하세요. 롬, BIOS, 저장 파일은 FAT32·exFAT·NTFS 데이터 SD에서 사용합니다.
+settings		Its games show with the others while it's in. FAT32, exFAT or NTFS.	카드가 들어 있으면 해당 게임을 함께 표시합니다. FAT32, exFAT, NTFS를 지원합니다.

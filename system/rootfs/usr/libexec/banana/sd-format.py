@@ -94,6 +94,7 @@ def require_same(plan):
 
 def reset_layout(plan,fs):
     """Destructive core, called only after identity checks and strict unmount."""
+    if fs not in ('fat32','exfat','ntfs'):raise RuntimeError('unsupported SD filesystem')
     name=plan['card']['name'];target='/dev/'+name;size=plan['card']['size']*512
     require_same(plan)
     status('writing 10%')
@@ -125,15 +126,24 @@ def reset_layout(plan,fs):
     require_same(plan)
     status('writing 45%')
     if fs=='fat32':cmd('mkfs.fat','-F','32','-n','BANANA-SD',part)
-    else:cmd('mkfs.exfat','-L','BANANA-SD',part)
+    elif fs=='exfat':cmd('mkfs.exfat','-L','BANANA-SD',part)
+    else:cmd('mkntfs','-Q','-L','BANANA-SD','-p','2048','-s','512','-S','63','-H','255',part)
     cmd('blockdev','--flushbufs',target)
     with open(part,'rb',buffering=0) as f:b=f.read(512)
-    if (fs=='fat32' and b[82:90]!=b'FAT32   ') or (fs=='exfat' and b[3:11]!=b'EXFAT   '):
+    if (fs=='fat32' and b[82:90]!=b'FAT32   ') or (fs=='exfat' and b[3:11]!=b'EXFAT   ') or (fs=='ntfs' and b[3:11]!=b'NTFS    '):
         raise RuntimeError('SD filesystem readback mismatch')
     return part
 
 def format_card(plan,fs):
     require_same(plan)
+    if fs not in ('fat32','exfat','ntfs'):raise RuntimeError('unsupported SD filesystem')
+    # A binary can exist but still fail to start, e.g. when its loader/library
+    # is absent. Check both the driver and formatter before touching the card.
+    if fs=='ntfs':
+        cmd(str(TOOLS/'ntfs-mount'),'--check')
+        try:cmd('mkntfs','--version',stderr=subprocess.STDOUT)
+        except (OSError,subprocess.CalledProcessError) as e:
+            raise RuntimeError('NTFS formatter is unavailable; no data was erased.') from e
     # Never use lazy/forced unmount: an open game/save/file must block erasure.
     cmd(str(TOOLS/'emmc-media'),'detach-strict')
     mi=mounts();name=plan['card']['name']
@@ -145,9 +155,14 @@ def format_card(plan,fs):
     status('writing 75%')
     MEDIA.mkdir(parents=True,exist_ok=True)
     options='rw,noatime,fmask=0000,dmask=0000,'+('utf8=1' if fs=='fat32' else 'iocharset=utf8')
-    cmd('mount','-t','vfat' if fs=='fat32' else 'exfat','-o',options,part,str(MEDIA))
+    if fs=='ntfs':cmd(str(TOOLS/'ntfs-mount'),part,str(MEDIA))
+    else:cmd('mount','-t','vfat' if fs=='fat32' else 'exfat','-o',options,part,str(MEDIA))
     cmd(str(TOOLS/'media-layout'),str(MEDIA),'/etc/banana/systems.conf')
     check=MEDIA/'.banana-format-check';check.write_text('SD format write/read check\n');cmd('sync')
+    if fs=='ntfs':
+        cmd('umount',str(MEDIA))
+        require_same(plan)
+        cmd(str(TOOLS/'ntfs-mount'),part,str(MEDIA))
     if check.read_text()!='SD format write/read check\n':raise RuntimeError('SD write/read verification failed')
     check.unlink();cmd('sync')
     cmd(str(TOOLS/'emmc-media'),'attach')
@@ -165,7 +180,7 @@ def main():
             PLAN.write_text(json.dumps(dict(token=token,plan=p)))
             TOKEN.write_text(token+'\n')
             status('ready /dev/{} {:.1f} GiB'.format(p['card']['name'],p['card']['size']*512/1024**3))
-        elif len(args)==4 and args[0]=='format' and args[1] in ('fat32','exfat') and args[2]=='ERASE-ENTIRE-SD':
+        elif len(args)==4 and args[0]=='format' and args[1] in ('fat32','exfat','ntfs') and args[2]=='ERASE-ENTIRE-SD':
             saved=json.loads(PLAN.read_text())
             if args[3]!=saved['token']:raise RuntimeError('SD confirmation expired; check the card again')
             PLAN.unlink();TOKEN.unlink(missing_ok=True)

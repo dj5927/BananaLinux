@@ -103,10 +103,12 @@ CONFIG_BT_HCIUART_RTL=y
 # Switch Pro controllers and Joy-Cons over Bluetooth (the DualShock 4 / DualSense and Xbox drivers are built in
 # already); bananad loads it by the HID device's MODALIAS, as it does USB pads' drivers
 CONFIG_HID_NINTENDO=m
-# USB serial adapters, NTFS, the video codec and 2D blocks, USB CEC adapters, serial mice
+# USB serial adapters, the video codec and 2D blocks, USB CEC adapters, serial mice
 # CONFIG_USB_SERIAL is not set
 # CONFIG_NTFS_FS is not set
-# CONFIG_NTFS3_FS is not set
+# NTFS game SD cards: loaded on demand, no boot-time cost when unused.
+CONFIG_NTFS3_FS=m
+CONFIG_NTFS3_LZX_XPRESS=y
 # CONFIG_VIDEO_ROCKCHIP_RGA is not set
 # CONFIG_USB_PULSE8_CEC is not set
 # CONFIG_USB_RAINSHADOW_CEC is not set
