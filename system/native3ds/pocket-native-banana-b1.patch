@@ -1,0 +1,878 @@
+diff --git a/engine/gpu/src/overlay.rs b/engine/gpu/src/overlay.rs
+index bd5ccf0..480502b 100644
+--- a/engine/gpu/src/overlay.rs
++++ b/engine/gpu/src/overlay.rs
+@@ -2,6 +2,8 @@
+ 
+ /// what is drawn over the screens, a user interface, as textured triangles
+ /// in window pixels.
++use std::sync::Arc;
++
+ #[derive(Default)]
+ pub struct Overlay {
+     /// textures to make or change before drawing.
+@@ -32,7 +34,7 @@ pub struct OverlayTexture {
+     pub offset: Option<[u32; 2]>,
+     pub size: [u32; 2],
+     /// RGBA, premultiplied by alpha, in sRGB.
+-    pub pixels: Vec<u8>,
++    pub pixels: Arc<Vec<u8>>,
+     /// filtered when scaled, rather than nearest.
+     pub linear: bool,
+ }
+diff --git a/frontend/src/banana_preview.rs b/frontend/src/banana_preview.rs
+new file mode 100644
+index 0000000..53f4a7f
+--- /dev/null
++++ b/frontend/src/banana_preview.rs
+@@ -0,0 +1,41 @@
++// Native menu preview from its actual overlay geometry and font atlas.
++use std::{collections::HashMap, io::Write, path::Path};
++use crate::{font::{Canvas, Font}, menu, profile::Profile, settings::{GameSettings, Settings}};
++
++pub(crate) fn write(path: &Path, page: usize) -> std::io::Result<()> {
++    let font = Font::load();
++    let mut canvas = Canvas::new(&font, (640, 480));
++    menu::banana_preview(page, &mut canvas, &Settings::default(), &GameSettings::default(), &Profile::default());
++    let overlay = canvas.finish();
++    let textures: HashMap<_, _> = overlay.textures.iter().map(|t| (t.id, t)).collect();
++    let mut image = vec![17u8; 640*480*3];
++    for mesh in &overlay.meshes {
++        let Some(texture) = textures.get(&mesh.texture) else { continue };
++        for quad in mesh.vertices.chunks_exact(4) {
++            let (a, b) = (&quad[0], &quad[2]);
++            let left = a.position[0].floor().max(mesh.clip[0] as f32).max(0.0) as usize;
++            let top = a.position[1].floor().max(mesh.clip[1] as f32).max(0.0) as usize;
++            let right = b.position[0].ceil().min(mesh.clip[2] as f32).min(640.0) as usize;
++            let bottom = b.position[1].ceil().min(mesh.clip[3] as f32).min(480.0) as usize;
++            if b.position[0] <= a.position[0] || b.position[1] <= a.position[1] { continue }
++            for y in top..bottom { for x in left..right {
++                let u = a.uv[0] + ((x as f32+0.5-a.position[0])/(b.position[0]-a.position[0]))*(b.uv[0]-a.uv[0]);
++                let v = a.uv[1] + ((y as f32+0.5-a.position[1])/(b.position[1]-a.position[1]))*(b.uv[1]-a.uv[1]);
++                let tx = ((u*texture.size[0] as f32) as usize).min(texture.size[0] as usize-1);
++                let ty = ((v*texture.size[1] as f32) as usize).min(texture.size[1] as usize-1);
++                let at = (ty*texture.size[0] as usize+tx)*4;
++                let alpha = texture.pixels[at+3] as u32*a.color[3] as u32/255;
++                for c in 0..3 {
++                    let src = texture.pixels[at+c] as u32*a.color[c] as u32/255;
++                    let dst = &mut image[(y*640+x)*3+c];
++                    *dst = (src+*dst as u32*(255-alpha)/255).min(255) as u8;
++                }
++            }}
++        }
++    }
++    let mut file = std::fs::File::create(path)?;
++    file.write_all(b"P6\n640 480\n255\n")?;
++    file.write_all(&image)?;
++    println!("BANANA_MENU_PREVIEW_OK page={page} vertices={} atlas_bytes={}", overlay.meshes.iter().map(|m|m.vertices.len()).sum::<usize>(), textures.values().map(|t|t.pixels.len()).sum::<usize>());
++    Ok(())
++}
+diff --git a/frontend/src/font.rs b/frontend/src/font.rs
+index faf476d..b0a375b 100644
+--- a/frontend/src/font.rs
++++ b/frontend/src/font.rs
+@@ -6,8 +6,8 @@ use std::sync::Arc;
+ 
+ use zakuro_gpu::{Overlay, OverlayMesh, OverlayTexture, OverlayVertex};
+ 
+-const FONT: &[u8] = include_bytes!("../../assets/fonts/menu.font");
+-const LOGO: &[u8] = include_bytes!("../../assets/logo/mono.alpha");
++const FONT: &[u8] = include_bytes!("../../assets/fonts/menu-ko.font");
++const LOGO: &[u8] = include_bytes!("../../assets/banana/mono.alpha");
+ /// the overlay's textures: one white texel for the boxes, the atlas, and a
+ /// white disc for round buttons.
+ const WHITE: u64 = 1;
+@@ -82,6 +82,7 @@ impl Font {
+ 
+ impl Face {
+     pub fn width(&self, text: &str) -> f32 {
++        let text = ui_value(text);
+         text.chars().map(|char| self.glyphs.get(&char).map_or(0.0, |glyph| glyph.advance as f32)).sum()
+     }
+ }
+@@ -141,6 +142,7 @@ impl<'a> Canvas<'a> {
+     /// text from x, its top at y, in face size, right aligned at x when
+     /// right is set.
+     pub fn text(&mut self, face: usize, text: &str, x: f32, y: f32, color: [u8; 4], right: bool) {
++        let text = ui_value(text);
+         let face = &self.font.faces[face];
+         let [width, height] = self.font.size.map(|size| size as f32);
+         let mut pen = if right { x - face.width(text) } else { x };
+@@ -173,16 +175,38 @@ impl<'a> Canvas<'a> {
+ 
+     pub fn finish(self) -> Overlay {
+         let mut textures = vec![
+-            OverlayTexture { id: WHITE, offset: None, size: [1, 1], pixels: vec![255; 4], linear: false },
+-            OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: self.font.pixels.to_vec(), linear: false },
+-            OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: self.font.disc.to_vec(), linear: true },
++            OverlayTexture { id: WHITE, offset: None, size: [1, 1], pixels: Arc::new(vec![255; 4]), linear: false },
++            OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: Arc::clone(&self.font.pixels), linear: false },
++            OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: Arc::clone(&self.font.disc), linear: true },
+         ];
+         let mut meshes = vec![self.boxes, self.discs, self.text];
+         if let Some(logo) = self.logo {
+             let [width, height] = Canvas::logo_size().map(|side| side as u32);
+-            textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect(), linear: false });
++            textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: Arc::new(LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect()), linear: false });
+             meshes.push(logo);
+         }
+         Overlay { textures, meshes, free: Vec::new(), whole: false, bottom: false }
+     }
+ }
++
++pub(crate) fn ui_value(s: &str) -> &str { match s { "It needs some text" => "내용을 입력하세요", "OK" => "확인", "Confirm" => "확인", "Cancel" => "취소", "Slow" => "느림", "Normal" => "보통", "Fast" => "빠름",
++    "Outlines" => "외곽선", "Battle shading" => "전투 음영", "Bottom screen in battle" => "전투 중 하단 화면",
++    "The black outlines outdoors. Off saves a quarter of the GPU's work there." => "야외의 검은 외곽선입니다. 끄면 GPU 작업을 줄일 수 있습니다.",
++    "A faint shading over the Pokémon in battle, a third of the GPU's work there." => "전투 중 캐릭터 음영입니다. 끄면 GPU 작업을 줄일 수 있습니다.",
++    "How often the battle menu is drawn. 15 fps leaves more time for the battle." => "전투 메뉴의 표시 빈도입니다. 15 FPS는 전투 처리에 더 유리합니다.",
++    "Saver" => "절전", "Balanced" => "균형", "Performance" => "성능", "Nintendo" => "닌텐도", "Xbox" => "Xbox", _ => s } }
++
++#[cfg(test)]
++mod banana_tests {
++    use super::*;
++    #[test]
++    fn hangul_and_status_share_the_immutable_atlas() {
++        let font=Font::load();
++        for face in &font.faces { for c in "가나다라마바사아자차카타파하힣".chars() { assert!(face.glyphs.contains_key(&c), "missing {c}"); } }
++        let a=Canvas::new(&font,(640,480)).finish();
++        let b=Canvas::new(&font,(640,480)).finish();
++        assert!(Arc::ptr_eq(&a.textures[1].pixels,&b.textures[1].pixels));
++        assert!(Arc::ptr_eq(&font.pixels,&a.textures[1].pixels));
++        assert!(font.faces[0].width("게임으로 돌아가기")>0.0);
++    }
++}
+diff --git a/frontend/src/keyboard.rs b/frontend/src/keyboard.rs
+index 563986a..2071a81 100644
+--- a/frontend/src/keyboard.rs
++++ b/frontend/src/keyboard.rs
+@@ -120,7 +120,7 @@ impl Keyboard {
+ 
+     fn type_char(&mut self, c: char) -> Outcome {
+         if self.text.encode_utf16().count() + c.len_utf16() > self.request.max_length {
+-            self.note = Some(format!("{} characters at most", self.request.max_length));
++            self.note = Some(format!("최대 {}글자", self.request.max_length));
+         } else {
+             self.text.push(c);
+             self.note = None;
+@@ -240,7 +240,7 @@ impl Keyboard {
+         let (x0, y0, x1, y1) = (0.0, 0.0, 640.0, 480.0);
+         canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
+         canvas.fill([x0, y0, x1, y0 + 2.0], rgba(EDGE, 255));
+-        let hint = if self.request.hint.is_empty() { "Type here" } else { &self.request.hint };
++        let hint = if self.request.hint.is_empty() { "입력하세요" } else { &self.request.hint };
+         canvas.text(BIG, hint, x0 + 14.0, y0 + 10.0, rgba(DIM, 255), false);
+         // the text so far, hidden for a password, its end showing when it
+         // is longer than the box
+@@ -267,8 +267,8 @@ impl Keyboard {
+                     Some(keys) => (keys[column].to_string(), TEXT),
+                     None => match items[column].0 {
+                         Item::Page => (PAGE_NAMES[self.page].to_owned(), TEXT),
+-                        Item::Space => ("Space".to_owned(), TEXT),
+-                        Item::Delete => ("Delete".to_owned(), TEXT),
++                        Item::Space => ("띄어쓰기".to_owned(), TEXT),
++                        Item::Delete => ("지우기".to_owned(), TEXT),
+                         Item::Button(button) => {
+                             let ready = button != confirm || self.request.accepts(&self.text);
+                             (self.request.buttons.get(button).cloned().unwrap_or_default(), if ready { TEXT } else { DIM })
+@@ -280,10 +280,10 @@ impl Keyboard {
+             }
+         }
+         canvas.fill([x0 + 10.0, y1 - 36.0, x1 - 10.0, y1 - 35.0], rgba([32, 48, 72], 255));
+-        let help = if self.request.numpad.is_some() { "A  type    B  delete" } else { "A  type    B  delete    X  keys    Y  space" };
++        let help = if self.request.numpad.is_some() { "A 입력    B 지우기" } else { "A 입력    B 지우기    X 자판    Y 띄어쓰기" };
+         canvas.text(SMALL, help, x0 + 14.0, y1 - 28.0, rgba(DIM, 255), false);
+         let start = self.request.buttons.last().map_or("OK", String::as_str);
+-        canvas.text(SMALL, &format!("Start  {start}"), x1 - 14.0, y1 - 28.0, rgba(DIM, 255), true);
++        canvas.text(SMALL, &format!("START  {start}"), x1 - 14.0, y1 - 28.0, rgba(DIM, 255), true);
+     }
+ }
+ 
+diff --git a/frontend/src/lib.rs b/frontend/src/lib.rs
+index eb34411..d73d11f 100644
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -23,6 +23,7 @@ pub mod input;
+ mod keyboard;
+ mod layout;
+ mod menu;
++mod banana_preview;
+ mod probe;
+ mod profile;
+ mod profiler;
+@@ -97,6 +98,14 @@ fn apply_power(power: Power) {
+ /// runs the frontend with the program's arguments, the ROM first, or
+ /// --probe, the ROM and frames. Ends the process when the game is done.
+ pub fn run(mut args: Vec<String>) {
++    if args.first().is_some_and(|s| s == "--banana-menu-preview") {
++        let Some(path) = args.get(1) else { eprintln!("preview output path required"); std::process::exit(2) };
++        let page=args.get(2).and_then(|s|s.parse().ok()).unwrap_or(0);
++        if let Err(error)=banana_preview::write(std::path::Path::new(path),page) { eprintln!("{error}");std::process::exit(1) }
++        return;
++    }
++
++    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana b1 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
+     let probing = args.first().is_some_and(|arg| arg == "--probe");
+     if probing {
+         args.remove(0);
+@@ -183,6 +192,12 @@ pub fn run(mut args: Vec<String>) {
+         }
+     };
+ 
++    if advanced.recompiled && system.recompiled.is_none() {
++        log::error!("컴파일된 코드를 불러오지 못했습니다. Pocket Native 0.6.5의 Linux ARM64 폴더를 사용하세요.");
++        std::process::exit(78);
++    }
++    log::info!("NATIVE_AOT_READY={} (interpreter mode is diagnostic only)", system.recompiled.is_some());
++
+     // a Citra or Azahar texture pack in the game's data folder, what the pack
+     // puts in load/textures/<title id>/
+     let pack_dir = data.join("textures");
+@@ -195,7 +210,7 @@ pub fn run(mut args: Vec<String>) {
+     }
+ 
+     let title_id = system.title.as_ref().map_or(0, |title| title.program_id());
+-    let title = if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() };
++    let title = std::env::var("BANANA_NATIVE_TITLE").unwrap_or_else(|_| if profile.name.is_empty() { format!("{title_id:016X}") } else { profile.name.clone() });
+     log::info!("Pocket Native {}, {title}, {} options", env!("CARGO_PKG_VERSION"), profile.options.len());
+     let base_drops = std::env::var("ZAKURO_DROP_DRAWS").unwrap_or_default();
+     apply_options(&mut system, &game, &profile, &base_drops);
+diff --git a/frontend/src/menu.rs b/frontend/src/menu.rs
+index 655e069..fd6f0ad 100644
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -8,13 +8,13 @@ use crate::input::{A, B, DOWN, LEFT, MAPPED, RIGHT, UP};
+ use crate::profile::Profile;
+ use crate::settings::{Advanced, Aspect, Buttons, Cursor, Dpad, GameSettings, Key, Layout, Power, RightStick, Rotation, Settings, Speed, Stick, Stretch};
+ 
+-const PANEL: [u8; 3] = [13, 20, 32];
+-const EDGE: [u8; 3] = [40, 110, 210];
+-const HEADER: [u8; 3] = [18, 40, 76];
+-const HIGHLIGHT: [u8; 3] = [24, 64, 124];
++const PANEL: [u8; 3] = [23, 27, 38];
++const EDGE: [u8; 3] = [70, 77, 94];
++const HEADER: [u8; 3] = [33, 38, 51];
++const HIGHLIGHT: [u8; 3] = [255, 204, 0];
+ const TEXT: [u8; 3] = [230, 238, 248];
+ const DIM: [u8; 3] = [130, 152, 182];
+-const ACCENT: [u8; 3] = [90, 170, 255];
++const ACCENT: [u8; 3] = [255, 211, 32];
+ const WARNING: [u8; 3] = [255, 196, 90];
+ /// the face sizes in the font, the list's and the small one.
+ const BIG: usize = 0;
+@@ -66,48 +66,48 @@ enum Field {
+     Unmap,
+ }
+ 
+-const ON_OFF: [&str; 2] = ["Off", "On"];
++const ON_OFF: [&str; 2] = ["끄기", "켜기"];
+ 
+ /// the advanced settings that turn on and off, see settings::Advanced: the
+ /// name, the setting, what off and on show as, and the help under the list.
+ #[allow(clippy::type_complexity)]
+ const TOGGLES: [(&str, fn(&mut Advanced) -> &mut bool, [&str; 2], &str); 36] = [
+-    ("Bottom screen skipping", |a| &mut a.skip_bottom, ON_OFF, "Draws the bottom screen less often while it stands still. Try Off if it flickers, lags or goes black."),
+-    ("Speed hacks", |a| &mut a.fast, ON_OFF, "Turns the ten speed hacks below on or off together. Off is the first thing to try when a game looks wrong."),
+-    ("Quick surface checks", |a| &mut a.quick_checks, ON_OFF, "Checks pictures against memory at a few spots only. Try Off if old pictures or garbage stay after a scene change."),
+-    ("Half-precision color", |a| &mut a.half_precision, ON_OFF, "Faster color math on the GPU. Try Off for banding, wrong colors or speckles."),
+-    ("Fast vertex math", |a| &mut a.plain_math, ON_OFF, "Faster shape math. Try Off if shapes are missing, stretch into spikes or turn black."),
+-    ("Depth tiles on the GPU", |a| &mut a.tile_copies, ON_OFF, "Moves depth between buffers on the GPU. Try Off if shadows, fog or outlines go wrong."),
+-    ("Clears on the GPU", |a| &mut a.gpu_clears, ON_OFF, "Clears whole buffers on the GPU alone. Try Off for leftover pictures or black screens."),
+-    ("Vertex arrays on the GPU", |a| &mut a.gpu_arrays, ON_OFF, "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart."),
+-    ("Trust cached meshes", |a| &mut a.trust_meshes, ON_OFF, "Reuses shapes for a few pictures without reading them again. Try Off if things flicker, lag or menus glitch."),
+-    ("Trust cached textures", |a| &mut a.trust_textures, ON_OFF, "Reuses textures for a few pictures without reading them again. Try Off if a texture is late to change."),
+-    ("Small texture cache", |a| &mut a.small_cache, ON_OFF, "Keeps a quarter of the textures, to save memory. Try Off if busy scenes stutter."),
+-    ("Hide scenery out of view", |a| &mut a.cull, ON_OFF, "Skips big shapes that were not on screen a moment ago. Try Off if things pop in or flicker at the edges."),
+-    ("Renderer", |a| &mut a.gpu_drawing, ["Software", "GPU"], "Software is far too slow to play, for telling apart whether a glitch is the GPU's."),
+-    ("Vertex shading", |a| &mut a.gpu_vertices, ["CPU", "GPU"], "Where shapes are shaded. Try CPU if shapes are wrong, it is slower."),
+-    ("Display transfers", |a| &mut a.gpu_transfers, ["CPU", "GPU"], "How pictures reach the screens. Try CPU for garbage, wrong colors or the wrong picture on a screen."),
+-    ("Drawn texture copies", |a| &mut a.gpu_texture_copies, ["Memory", "GPU"], "Pictures a game draws and reuses as textures. Try Memory if it crashes or freezes, or for wrong reflections."),
+-    ("Drawn textures in place", |a| &mut a.in_place, ON_OFF, "Reads those pictures without copying them. Try Off for upside-down or shifted effects."),
+-    ("Textures past a drawing", |a| &mut a.past_drawing, ON_OFF, "Fills a texture bigger than its picture with the picture's edge. Try Off for streaks or missing glow."),
+-    ("Compressed textures", |a| &mut a.etc1, ON_OFF, "Leaves compressed textures to the GPU. Try Off for blocky or wrongly colored textures."),
+-    ("Generic shaders", |a| &mut a.generic_shaders, ON_OFF, "One program for every draw rather than one each. Slower to draw, but nothing new to build. Try On for hitches."),
+-    ("Generic lighting", |a| &mut a.generic_lighting, ON_OFF, "The same for lit draws only, very slow on the R36S. Try On only for hitches when lights change."),
+-    ("Vertex ranges", |a| &mut a.draw_ranges, ON_OFF, "Reads only the vertices a draw uses. Try Off if shapes are missing or broken."),
+-    ("GPU thread", |a| &mut a.gpu_thread, ON_OFF, "Draws on a core of its own. Try Off for crashes or glitches that come and go, it is slower."),
+-    ("Real-time GPU", |a| &mut a.realtime_gpu, ON_OFF, "Time goes on while the GPU draws, as on the console. Try On if the game runs too fast or its timing is off."),
+-    ("CPU", |a| &mut a.recompiled, ["Interpreter", "Recompiled"], "The interpreter is far too slow to play, for telling apart a crash of the recompiled code."),
+-    ("Exact event timing", |a| &mut a.exact_events, ON_OFF, "Runs the game's code up to each event's exact time. Try On for freezes or sound that stutters, it is a little slower."),
+-    ("Shader prewarm", |a| &mut a.prewarm, ON_OFF, "Builds the shaders this game used before while it starts. Try Off if it will not start."),
+-    ("ROM read-ahead", |a| &mut a.read_ahead, ON_OFF, "Reads the parts of the game it loaded last time ahead. Try Off if loading stalls."),
+-    ("Shader compiling", |a| &mut a.background_shaders, ["When needed", "Background"], "Background builds new shaders with no pause, a stand-in drawn meanwhile. Try When needed for brief glitches."),
+-    ("Skip the right eye", |a| &mut a.skip_right_eye, ON_OFF, "Leaves out the right eye's picture, which 2D never shows. Try Off if the top screen flickers or is wrong."),
+-    ("Draw only shown frames", |a| &mut a.shown_only, ON_OFF, "Leaves out the frames the frame cap never shows, easing the GPU. Try Off if it stutters."),
+-    ("Compressed alpha textures", |a| &mut a.etc1a4, ON_OFF, "Keeps see-through compressed textures compressed too. Try Off if a game runs slower than on 0.4.0."),
+-    ("New 3DS mode", |a| &mut a.new3ds, ON_OFF, "Runs a game that has a New 3DS mode in it, with its extra memory and effects. Slower on most handhelds."),
+-    ("While shaders build", |a| &mut a.stand_ins, ["Leave out", "Stand-in"], "Stand-in draws new things plainly at once while their shaders build, no pop-in. Leave out keeps frames faster."),
+-    ("New 3DS third core", |a| &mut a.third_core, ON_OFF, "A New 3DS game's third core on a core of its own. Helps with 6 or more cores, a bit slower on 4: try both."),
+-    ("3DS second core", |a| &mut a.second_core, ON_OFF, "A game's second core on a core of its own. About even for most games in tests, a few may gain: try it on a slow one."),
++    ("하단 화면 생략", |a| &mut a.skip_bottom, ON_OFF, "변화가 적은 하단 화면을 덜 그립니다. 깜빡이거나 검게 나오면 끄세요."),
++    ("속도 최적화", |a| &mut a.fast, ON_OFF, "아래 속도 최적화를 함께 켜거나 끕니다. 화면이 이상하면 먼저 끄세요."),
++    ("간소한 화면 검사", |a| &mut a.quick_checks, ON_OFF, "화면 일부만 검사합니다. 이전 장면이나 깨진 화면이 남으면 끄세요."),
++    ("반정밀도 색상", |a| &mut a.half_precision, ON_OFF, "GPU 색상 연산을 줄입니다. 색이 이상하거나 점이 보이면 끄세요."),
++    ("빠른 정점 연산", |a| &mut a.plain_math, ON_OFF, "정점 연산을 줄입니다. 도형이 사라지거나 늘어나면 끄세요."),
++    ("GPU 깊이 복사", |a| &mut a.tile_copies, ON_OFF, "GPU에서 깊이를 복사합니다. 그림자나 안개가 이상하면 끄세요."),
++    ("GPU 화면 초기화", |a| &mut a.gpu_clears, ON_OFF, "GPU로 화면을 초기화합니다. 잔상이나 검은 화면이 나오면 끄세요."),
++    ("GPU 정점 배열", |a| &mut a.gpu_arrays, ON_OFF, "도형을 GPU 메모리에 둡니다. 도형이 깜빡이거나 깨지면 끄세요."),
++    ("캐시된 도형 재사용", |a| &mut a.trust_meshes, ON_OFF, "캐시된 도형을 재사용합니다. 깜빡임이나 메뉴 오류가 생기면 끄세요."),
++    ("캐시된 텍스처 재사용", |a| &mut a.trust_textures, ON_OFF, "캐시된 텍스처를 재사용합니다. 그림이 늦게 바뀌면 끄세요."),
++    ("작은 텍스처 캐시", |a| &mut a.small_cache, ON_OFF, "텍스처 캐시를 줄여 메모리를 아낍니다. 복잡한 장면이 끊기면 끄세요."),
++    ("화면 밖 배경 생략", |a| &mut a.cull, ON_OFF, "화면 밖 도형을 생략합니다. 화면 가장자리가 깜빡이면 끄세요."),
++    ("렌더러", |a| &mut a.gpu_drawing, ["소프트웨어", "GPU"], "소프트웨어는 오류 진단용으로 매우 느립니다. 보통 GPU를 사용하세요."),
++    ("정점 셰이더", |a| &mut a.gpu_vertices, ["CPU", "GPU"], "정점 처리 장치를 고릅니다. 도형이 이상하면 느리더라도 CPU를 시험하세요."),
++    ("화면 전송", |a| &mut a.gpu_transfers, ["CPU", "GPU"], "화면 전송 장치를 고릅니다. 화면이나 색이 이상하면 CPU를 시험하세요."),
++    ("화면 텍스처 복사", |a| &mut a.gpu_texture_copies, ["메모리", "GPU"], "화면을 텍스처로 재사용합니다. 멈추거나 반사가 이상하면 메모리를 시험하세요."),
++    ("텍스처 직접 읽기", |a| &mut a.in_place, ON_OFF, "복사 없이 텍스처를 읽습니다. 효과가 뒤집히거나 어긋나면 끄세요."),
++    ("텍스처 가장자리 확장", |a| &mut a.past_drawing, ON_OFF, "텍스처 가장자리를 확장합니다. 줄무늬나 빛 효과가 이상하면 끄세요."),
++    ("압축 텍스처", |a| &mut a.etc1, ON_OFF, "GPU에서 압축 텍스처를 처리합니다. 블록이나 색 오류가 보이면 끄세요."),
++    ("범용 셰이더", |a| &mut a.generic_shaders, ON_OFF, "범용 셰이더로 생성 끊김을 줄입니다. 대신 그리기는 느려질 수 있습니다."),
++    ("범용 조명", |a| &mut a.generic_lighting, ON_OFF, "조명용 범용 셰이더입니다. 매우 느릴 수 있어 조명 변경 끊김 때만 시험하세요."),
++    ("정점 범위 제한", |a| &mut a.draw_ranges, ON_OFF, "필요한 정점만 읽습니다. 도형이 사라지거나 깨지면 끄세요."),
++    ("GPU 작업 스레드", |a| &mut a.gpu_thread, ON_OFF, "별도 코어에서 그립니다. 불규칙한 오류나 종료가 생기면 끄세요."),
++    ("실시간 GPU", |a| &mut a.realtime_gpu, ON_OFF, "GPU 작업 중에도 게임 시간이 흐릅니다. 게임이 너무 빠르거나 타이밍이 틀리면 켜세요."),
++    ("CPU", |a| &mut a.recompiled, ["인터프리터", "재컴파일"], "인터프리터는 오류 진단용으로 매우 느립니다. 보통 재컴파일을 사용하세요."),
++    ("정확한 이벤트 타이밍", |a| &mut a.exact_events, ON_OFF, "이벤트 시간을 정확히 맞춥니다. 약간 느려질 수 있으며 멈춤이나 소리 끊김 때 시험하세요."),
++    ("셰이더 미리 불러오기", |a| &mut a.prewarm, ON_OFF, "실행 전에 이전 셰이더를 준비합니다. 시작하지 못하면 끄세요."),
++    ("ROM 미리 읽기", |a| &mut a.read_ahead, ON_OFF, "필요할 ROM 부분을 미리 읽습니다. 불러오기가 멈추면 끄세요."),
++    ("셰이더 생성", |a| &mut a.background_shaders, ["필요할 때", "백그라운드"], "백그라운드에서 새 셰이더를 만듭니다. 임시 화면이 이상하면 필요할 때로 바꾸세요."),
++    ("오른쪽 눈 화면 생략", |a| &mut a.skip_right_eye, ON_OFF, "2D에서 쓰지 않는 오른쪽 눈 화면을 생략합니다. 상단이 이상하면 끄세요."),
++    ("표시할 프레임만 그리기", |a| &mut a.shown_only, ON_OFF, "표시하지 않을 프레임의 GPU 작업을 줄입니다. 끊김이 생기면 끄세요."),
++    ("알파 텍스처 압축", |a| &mut a.etc1a4, ON_OFF, "투명 압축 텍스처도 압축 상태로 둡니다. 더 느려지면 끄세요."),
++    ("New 3DS 모드", |a| &mut a.new3ds, ON_OFF, "추가 메모리와 효과를 쓰는 New 3DS 모드입니다. 대부분 기기에서 더 느립니다."),
++    ("셰이더 생성 중 표시", |a| &mut a.stand_ins, ["생략", "임시 표시"], "새 셰이더가 준비될 때까지 임시로 그립니다. 생략을 고르면 더 빠를 수 있습니다."),
++    ("New 3DS 세 번째 코어", |a| &mut a.third_core, ON_OFF, "세 번째 코어를 별도로 실행합니다. 4코어 기기에서는 더 느릴 수 있습니다."),
++    ("3DS 두 번째 코어", |a| &mut a.second_core, ON_OFF, "두 번째 코어를 별도로 실행합니다. 효과는 게임마다 달라 직접 비교하세요."),
+ ];
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+@@ -141,19 +141,19 @@ pub enum Action {
+ 
+ /// the layouts the menu goes through, with the screens swapped or not.
+ const LAYOUTS: [(Layout, bool, &str); 7] = [
+-    (Layout::BigTop, false, "Big top"),
+-    (Layout::BigTop, true, "Swapped"),
+-    (Layout::TopOnly, false, "Top only"),
+-    (Layout::TopOnly, true, "Bottom only"),
+-    (Layout::SideBySide, false, "Side by side"),
+-    (Layout::BigBeside, false, "Big top, small beside"),
+-    (Layout::Original, false, "Original size"),
++    (Layout::BigTop, false, "상단 크게"),
++    (Layout::BigTop, true, "위아래 바꾸기"),
++    (Layout::TopOnly, false, "상단만"),
++    (Layout::TopOnly, true, "하단만"),
++    (Layout::SideBySide, false, "좌우 배치"),
++    (Layout::BigBeside, false, "상단 크게 · 하단 옆에"),
++    (Layout::Original, false, "원래 크기"),
+ ];
+ const CAPS: [u32; 3] = [20, 30, 60];
+ const RESOLUTIONS: [f32; 11] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5];
+ /// the languages and regions in cfg's order.
+-const LANGUAGES: [&str; 12] = ["Japanese", "English", "French", "German", "Italian", "Spanish", "Chinese (simplified)", "Korean", "Dutch", "Portuguese", "Russian", "Chinese (traditional)"];
+-const REGIONS: [&str; 7] = ["Japan", "USA", "Europe", "Australia", "China", "Korea", "Taiwan"];
++const LANGUAGES: [&str; 12] = ["일본어", "영어", "프랑스어", "독일어", "이탈리아어", "스페인어", "중국어 간체", "한국어", "네덜란드어", "포르투갈어", "러시아어", "중국어 번체"];
++const REGIONS: [&str; 7] = ["일본", "미국", "유럽", "호주", "중국", "한국", "대만"];
+ 
+ #[derive(Default)]
+ pub struct Menu {
+@@ -186,22 +186,22 @@ fn sections(page: Page, profile: &Profile) -> Vec<(&'static str, Vec<Field>)> {
+     let only = |fields: Vec<Field>| fields.into_iter().filter(|&field| useful(field)).collect();
+     match page {
+         Page::Main => vec![
+-            ("Display", only(vec![Field::Layout, Field::Aspect, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation])),
+-            ("Performance", only(vec![Field::FrameCap, Field::Power])),
+-            ("This game", (0..profile.options.len()).map(Field::Option).collect()),
+-            ("Controls", only(vec![Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::ReverseTiltX, Field::ReverseTiltY, Field::TouchControls, Field::EditControls, Field::Mapping])),
+-            ("Game", vec![Field::Resume, Field::Advanced, Field::Reset, Field::Quit]),
++            ("화면", only(vec![Field::Layout, Field::Aspect, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation])),
++            ("성능", only(vec![Field::FrameCap, Field::Power])),
++            ("이 게임", (0..profile.options.len()).map(Field::Option).collect()),
++            ("조작", only(vec![Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::ReverseTiltX, Field::ReverseTiltY, Field::TouchControls, Field::EditControls, Field::Mapping])),
++            ("게임", vec![Field::Resume, Field::Advanced, Field::Reset, Field::Quit]),
+         ],
+         Page::Advanced => vec![
+-            ("Applies at once", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
+-            ("Speed hacks - requires restart", toggles(1..=11)),
+-            ("Graphics - requires restart", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33)]].concat()),
+-            ("CPU - requires restart", [toggles(23..=24), toggles(34..=35)].concat()),
+-            ("Loading - requires restart", toggles(25..=27)),
+-            ("System - requires restart", vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]),
++            ("즉시 적용", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
++            ("속도 최적화 · 재시작 필요", toggles(1..=11)),
++            ("그래픽 · 재시작 필요", [toggles(12..=18), vec![Field::Toggle(31)], toggles(19..=22), vec![Field::Toggle(28), Field::Toggle(33)]].concat()),
++            ("CPU · 재시작 필요", [toggles(23..=24), toggles(34..=35)].concat()),
++            ("불러오기 · 재시작 필요", toggles(25..=27)),
++            ("시스템 · 재시작 필요", vec![Field::Language, Field::Region, Field::Name, Field::Toggle(32)]),
+             ("", vec![Field::Restart, Field::Compatible, Field::Defaults, Field::Back]),
+         ],
+-        Page::Buttons => vec![("The handheld's button for each 3DS one", (0..MAPPED.len()).map(Field::Map).collect()), ("", vec![Field::Unmap, Field::Back])],
++        Page::Buttons => vec![("3DS 버튼에 대응할 기기 버튼", (0..MAPPED.len()).map(Field::Map).collect()), ("", vec![Field::Unmap, Field::Back])],
+     }
+ }
+ 
+@@ -216,85 +216,85 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
+             let named = LAYOUTS.iter().find(|(layout, swapped, _)| (*layout, *swapped) == (settings.layout, settings.swapped));
+             let value = match named {
+                 Some((.., name)) => name.to_string(),
+-                None => format!("{}, swapped", LAYOUTS.iter().find(|(layout, ..)| *layout == settings.layout).map_or("", |(.., name)| name)),
++                None => format!("{} · 위아래 교체", LAYOUTS.iter().find(|(layout, ..)| *layout == settings.layout).map_or("", |(.., name)| name)),
+             };
+-            ("Layout", value)
++            ("화면 배치", value)
+         }
+         Field::Aspect => (
+-            "Aspect ratio",
++            "화면 비율",
+             match settings.aspect {
+-                Aspect::Original => "Original",
+-                Aspect::Integer => "Integer scale",
++                Aspect::Original => "원본",
++                Aspect::Integer => "정수 배율",
+                 Aspect::FourThree => "4:3",
+                 Aspect::SixteenTen => "16:10",
+                 Aspect::SixteenNine => "16:9",
+-                Aspect::Stretch => "Stretch",
+-                Aspect::Crop => "Crop",
++                Aspect::Stretch => "늘리기",
++                Aspect::Crop => "가운데 확대",
+             }
+             .into(),
+         ),
+-        Field::Resolution => ("Resolution", if settings.resolution == 1.0 { "Native".into() } else { format!("{}x", settings.resolution) }),
+-        Field::Smooth => ("Smooth scaling", if settings.smooth { "On" } else { "Off" }.into()),
++        Field::Resolution => ("해상도", if settings.resolution == 1.0 { "기본".into() } else { format!("{}x", settings.resolution) }),
++        Field::Smooth => ("부드러운 확대", if settings.smooth { "켜기" } else { "끄기" }.into()),
+         Field::Stretch => (
+-            "Fill the display",
++            "화면 채우기",
+             match settings.stretched {
+-                Stretch::Off => "Off",
+-                Stretch::Top => "Top screen",
+-                Stretch::Bottom => "Bottom screen",
+-                Stretch::Both => "Both",
++                Stretch::Off => "끄기",
++                Stretch::Top => "상단 화면",
++                Stretch::Bottom => "하단 화면",
++                Stretch::Both => "모두",
+             }
+             .into(),
+         ),
+-        Field::Interpolate => ("Frame interpolation", if settings.interpolate_to == 0 { "Off".into() } else { format!("Up to {} fps", settings.interpolate_to) }),
+-        Field::ShowFps => ("Show fps", if settings.show_fps { "On" } else { "Off" }.into()),
+-        Field::ShowClock => ("Clock and battery", if settings.show_clock { "On" } else { "Off" }.into()),
+-        Field::ShowBuilding => ("Shader popup", if settings.show_building { "On" } else { "Off" }.into()),
+-        Field::ShowSaving => ("Saving popup", if settings.show_saving { "On" } else { "Off" }.into()),
++        Field::Interpolate => ("프레임 보간", if settings.interpolate_to == 0 { "끄기".into() } else { format!("최대 {} FPS", settings.interpolate_to) }),
++        Field::ShowFps => ("FPS 표시", if settings.show_fps { "켜기" } else { "끄기" }.into()),
++        Field::ShowClock => ("시계와 배터리", if settings.show_clock { "켜기" } else { "끄기" }.into()),
++        Field::ShowBuilding => ("셰이더 알림", if settings.show_building { "켜기" } else { "끄기" }.into()),
++        Field::ShowSaving => ("저장 중 알림", if settings.show_saving { "켜기" } else { "끄기" }.into()),
+         Field::Rotation => {
+             let rotation = match settings.rotation {
+-                Rotation::Auto => "Auto",
+-                Rotation::Clockwise => "Clockwise",
+-                Rotation::CounterClockwise => "Counter clockwise",
+-                Rotation::Off => "Off",
++                Rotation::Auto => "자동",
++                Rotation::Clockwise => "시계 방향",
++                Rotation::CounterClockwise => "반시계 방향",
++                Rotation::Off => "끄기",
+             };
+-            ("Rotation", rotation.into())
++            ("회전", rotation.into())
+         }
+-        Field::FrameCap => ("Frame cap", format!("{} fps", settings.frame_cap)),
+-        Field::Power => ("Power", format!("{:?}", settings.power)),
++        Field::FrameCap => ("프레임 제한", format!("{} fps", settings.frame_cap)),
++        Field::Power => ("전원 모드", format!("{:?}", settings.power)),
+         Field::Option(index) => {
+             let option = &profile.options[index];
+             let on = game.options.get(&option.name).copied().unwrap_or(option.default);
+             return (option.name.clone(), option.values[on as usize].clone());
+         }
+-        Field::TouchSpeed => ("Touch cursor speed", format!("{:?}", settings.touch_speed)),
+-        Field::Cursor => ("Touch cursor", format!("{:?}", settings.cursor)),
+-        Field::Buttons => ("A/B layout", format!("{:?}", settings.buttons)),
++        Field::TouchSpeed => ("터치 커서 속도", format!("{:?}", settings.touch_speed)),
++        Field::Cursor => ("터치 커서", format!("{:?}", settings.cursor)),
++        Field::Buttons => ("A/B 버튼 배열", format!("{:?}", settings.buttons)),
+         Field::LeftStick => (
+-            "Left stick",
++            "왼쪽 스틱",
+             match settings.left_stick {
+-                Stick::CirclePad => "Circle pad",
+-                Stick::Dpad => "D-pad",
+-                Stick::Touch => "Touch cursor",
++                Stick::CirclePad => "슬라이드 패드",
++                Stick::Dpad => "십자키",
++                Stick::Touch => "터치 커서",
+             }
+             .into(),
+         ),
+         Field::Dpad => {
+             let dpad = match settings.dpad {
+-                Dpad::Dpad => "D-pad",
+-                Dpad::CirclePad => "Circle pad",
+-                Dpad::Touch => "Touch cursor",
++                Dpad::Dpad => "십자키",
++                Dpad::CirclePad => "슬라이드 패드",
++                Dpad::Touch => "터치 커서",
+             };
+-            ("D-pad", dpad.into())
++            ("십자키", dpad.into())
+         }
+-        Field::RightStick => ("Right stick", if settings.right_stick == RightStick::CStick { "C-stick" } else { "Touch cursor" }.into()),
+-        Field::ReverseTiltX => ("Reverse tilt X", if settings.reverse_tilt_x { "On" } else { "Off" }.into()),
+-        Field::ReverseTiltY => ("Reverse tilt Y", if settings.reverse_tilt_y { "On" } else { "Off" }.into()),
+-        Field::TouchControls => ("Touch controls", if settings.touch_controls { "On" } else { "Off" }.into()),
+-        Field::EditControls => ("Edit touch controls", "→".into()),
+-        Field::Resume => ("Resume", String::new()),
+-        Field::Advanced => ("Advanced settings", "→".into()),
+-        Field::Reset => ("Reset", String::new()),
+-        Field::Quit => ("Quit", String::new()),
++        Field::RightStick => ("오른쪽 스틱", if settings.right_stick == RightStick::CStick { "C 스틱" } else { "터치 커서" }.into()),
++        Field::ReverseTiltX => ("좌우 기울기 반전", if settings.reverse_tilt_x { "켜기" } else { "끄기" }.into()),
++        Field::ReverseTiltY => ("상하 기울기 반전", if settings.reverse_tilt_y { "켜기" } else { "끄기" }.into()),
++        Field::TouchControls => ("화면 터치 버튼", if settings.touch_controls { "켜기" } else { "끄기" }.into()),
++        Field::EditControls => ("터치 버튼 편집", "→".into()),
++        Field::Resume => ("게임으로 돌아가기", String::new()),
++        Field::Advanced => ("고급 설정", "→".into()),
++        Field::Reset => ("게임 초기화", String::new()),
++        Field::Quit => ("게임 종료", String::new()),
+         Field::Toggle(index) => {
+             let (name, setting, values, _) = TOGGLES[index];
+             let mut advanced = Advanced::of(game, profile);
+@@ -302,21 +302,21 @@ fn label(field: Field, settings: &Settings, game: &GameSettings, profile: &Profi
+         }
+         Field::FrameSkip => {
+             let skip = Advanced::of(game, profile).frame_skip;
+-            ("Frame skip", if skip == 0 { "Off".into() } else { format!("Up to {skip}") })
++            ("프레임 생략", if skip == 0 { "끄기".into() } else { format!("최대 {skip}장") })
+         }
+-        Field::Language => ("Language", LANGUAGES.get(game.language as usize).copied().unwrap_or("?").into()),
+-        Field::Region => ("Region", REGIONS.get(game.region as usize).copied().unwrap_or("?").into()),
+-        Field::Name => ("Your name", settings.name.clone()),
+-        Field::Restart => ("Restart game", String::new()),
+-        Field::Compatible => ("Most compatible", String::new()),
+-        Field::Defaults => ("Reset to defaults", String::new()),
+-        Field::Back => ("Back", String::new()),
+-        Field::Mapping => ("Button mapping", if game.buttons.is_empty() { "→".into() } else { "Changed →".into() }),
++        Field::Language => ("게임 언어", LANGUAGES.get(game.language as usize).copied().unwrap_or("?").into()),
++        Field::Region => ("게임 지역", REGIONS.get(game.region as usize).copied().unwrap_or("?").into()),
++        Field::Name => ("사용자 이름", settings.name.clone()),
++        Field::Restart => ("게임 재시작", String::new()),
++        Field::Compatible => ("호환성 우선 설정", String::new()),
++        Field::Defaults => ("기본 설정 복원", String::new()),
++        Field::Back => ("뒤로", String::new()),
++        Field::Mapping => ("버튼 지정", if game.buttons.is_empty() { "→".into() } else { "변경됨 →".into() }),
+         Field::Map(index) => {
+             let name = MAPPED[index].0;
+-            return (format!("3DS {name}"), game.buttons.get(name).map_or("Default".into(), |&key| key_name(key).into()));
++            return (format!("3DS {name}"), game.buttons.get(name).map_or("기본값".into(), |&key| key_name(key).into()));
+         }
+-        Field::Unmap => ("Every button as it was", String::new()),
++        Field::Unmap => ("모든 버튼 기본값", String::new()),
+     };
+     (name.to_owned(), value)
+ }
+@@ -389,46 +389,46 @@ fn change(field: Field, by: isize, settings: &mut Settings, game: &mut GameSetti
+ /// what the help under the list says about a field.
+ fn help(field: Field, profile: &Profile) -> &str {
+     match field {
+-        Field::Layout => "Where the screens go. A tap of L2 swaps them, FN or L3 with R1 switch to one big screen.",
+-        Field::Aspect => "The screens' shape: as on the 3DS, by whole pixels, 4:3, 16:10, 16:9, stretched, or the top one's sides cropped.",
+-        Field::Resolution => "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart the game for it.",
+-        Field::Smooth => "Smooths the picture as it is scaled up. Off is sharper, with uneven pixels.",
+-        Field::Stretch => "With a screen on each display, the screens stretched over theirs: no bars, but out of shape.",
+-        Field::Interpolate => "Fills in pictures halfway between a game's, up to 30 or 60 a second.",
+-        Field::ShowFps => "Displays fps and temps.",
+-        Field::ShowClock => "The battery and a 12-hour clock, in the bottom left corner.",
+-        Field::ShowBuilding => "The box in the top left corner while new shaders build. Off hides it, they still build.",
+-        Field::ShowSaving => "The word in the top right corner while the game saves, to leave the power on. Off hides it.",
+-        Field::Rotation => "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again.",
+-        Field::FrameCap => "The most pictures shown a second. Lower lasts longer and runs cooler.",
+-        Field::Power => "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest.",
++        Field::Layout => "상하 화면 배치를 고릅니다. L2로 교체하고 F+R1으로 한 화면을 크게 봅니다.",
++        Field::Aspect => "원래 비율이나 정수 배율, 늘리기, 가운데 확대 등을 고릅니다.",
++        Field::Resolution => "3D 렌더링 배율입니다. 높을수록 GPU 부담이 큽니다. 변경 후 재시작하세요.",
++        Field::Smooth => "확대할 때 화면을 부드럽게 만듭니다. 끄면 픽셀 경계가 선명해집니다.",
++        Field::Stretch => "각 패널을 가득 채웁니다. 여백이 없어지지만 비율이 달라질 수 있습니다.",
++        Field::Interpolate => "중간 화면을 만들어 부드럽게 보입니다. 실제 게임 처리 속도가 빨라지는 기능은 아닙니다.",
++        Field::ShowFps => "FPS와 온도를 표시합니다.",
++        Field::ShowClock => "왼쪽 아래에 배터리와 시계를 표시합니다.",
++        Field::ShowBuilding => "새 셰이더 생성 알림입니다. 꺼도 생성 작업은 계속됩니다.",
++        Field::ShowSaving => "저장 중 알림입니다. 표시 중에는 전원을 끄지 마세요.",
++        Field::Rotation => "화면 방향을 바꿉니다. 게임을 재시작하면 적용됩니다.",
++        Field::FrameCap => "초당 표시 프레임의 상한입니다. 낮추면 배터리와 발열에 유리합니다.",
++        Field::Power => "CPU와 GPU 전원 모드입니다. 성능은 빠르고 뜨거우며 절전은 배터리를 아낍니다.",
+         Field::Option(index) => &profile.options[index].help,
+-        Field::TouchSpeed => "How fast the right stick moves the touch cursor. R2 or R3 touches.",
+-        Field::Cursor => "The cursor over the bottom screen. Auto hides it on two screens but while the stick moves it.",
+-        Field::Buttons => "Which face buttons are A and B: where Nintendo puts them, or where Xbox does.",
+-        Field::LeftStick => "The left stick as the circle pad, the d-pad, or the touch cursor, for handhelds with one stick.",
+-        Field::Dpad => "The d-pad as itself, the circle pad or the touch cursor. FN or L3 with Select switches it in game.",
+-        Field::RightStick => "The touch cursor, or the C-stick with L2 and R2 as ZL and ZR for New 3DS games. R3 switches it in game.",
+-        Field::ReverseTiltX => "Holding L2, the right stick tilts the console. On tilts it the other way left and right.",
+-        Field::ReverseTiltY => "Holding L2, the right stick tilts the console. On tilts it the other way up and down.",
+-        Field::TouchControls => "Buttons and a circle pad on the touch screen. They hide while a gamepad is used.",
+-        Field::EditControls => "Move and size the touch controls, for the way the screen is held now. Done or FN to finish.",
+-        Field::Resume => "Back to the game. B or FN does the same.",
+-        Field::Advanced => "This game's switches for speed and for games that do not run right.",
+-        Field::Reset => "Starts the game again from the beginning.",
+-        Field::Quit => if cfg!(target_os = "android") { "Back to the game list." } else { "Back to EmulationStation." },
++        Field::TouchSpeed => "스틱으로 터치 커서를 움직이는 속도입니다. R2 또는 R3으로 터치합니다.",
++        Field::Cursor => "하단 화면의 커서입니다. 자동은 스틱을 움직일 때만 표시합니다.",
++        Field::Buttons => "닌텐도 또는 Xbox 방식으로 A/B 버튼 위치를 고릅니다.",
++        Field::LeftStick => "왼쪽 스틱을 슬라이드 패드, 십자키 또는 터치 커서로 사용합니다.",
++        Field::Dpad => "십자키의 역할입니다. F+Select로 게임 중에도 바꿀 수 있습니다.",
++        Field::RightStick => "오른쪽 스틱을 커서 또는 C 스틱으로 사용합니다. R3으로 전환합니다.",
++        Field::ReverseTiltX => "L2를 누른 채 오른쪽 스틱으로 기울입니다. 좌우 방향을 반전합니다.",
++        Field::ReverseTiltY => "L2를 누른 채 오른쪽 스틱으로 기울입니다. 상하 방향을 반전합니다.",
++        Field::TouchControls => "화면에 조작 버튼을 표시합니다. 패드를 쓰면 자동으로 숨깁니다.",
++        Field::EditControls => "터치 버튼의 위치와 크기를 바꿉니다. 완료 또는 F로 마칩니다.",
++        Field::Resume => "게임으로 돌아갑니다. B 또는 F 버튼으로도 돌아갈 수 있습니다.",
++        Field::Advanced => "이 게임의 속도와 호환성 설정을 변경합니다.",
++        Field::Reset => "게임을 처음부터 다시 시작합니다.",
++        Field::Quit => if cfg!(target_os = "android") { "바나나OS 게임 목록으로 돌아갑니다." } else { "바나나OS 게임 목록으로 돌아갑니다." },
+         Field::Toggle(index) => TOGGLES[index].3,
+-        Field::FrameSkip => "The most pictures left out in a row while the game is behind. Off is smoother and slower.",
+-        Field::Language => "The console language the game is told. Games without it pick one of their own.",
+-        Field::Region => "The console region the game is told. A game from another region may want its own.",
+-        Field::Name => "The console owner's name every game is told, and their Mii's. A save keeps the name it was made with.",
+-        Field::Restart => "Starts the game again, for the settings that require a restart.",
+-        Field::Compatible => "Turns off every speed hack a game could trip over, then restart. If that helps, turn them back on one at a time.",
+-        Field::Defaults => "Back to what this game starts with.",
+-        Field::Back => "Back to the menu.",
+-        Field::Mapping => "Which of the handheld's buttons press the 3DS's, for this game.",
+-        Field::Map(_) => "The handheld button that presses this 3DS button in this game. Default follows the A/B layout.",
+-        Field::Unmap => "Every button back as the controls set them.",
++        Field::FrameSkip => "게임이 느릴 때 연속으로 생략할 프레임 수입니다. 끄면 부드럽지만 더 느릴 수 있습니다.",
++        Field::Language => "게임에 전달하는 언어입니다. 지원하지 않으면 게임이 다른 언어를 사용합니다.",
++        Field::Region => "게임에 전달하는 지역입니다. 게임 발매 지역에 맞춰야 할 수 있습니다.",
++        Field::Name => "게임과 Mii에 전달할 사용자 이름입니다. 기존 저장 데이터의 이름은 유지됩니다.",
++        Field::Restart => "재시작이 필요한 설정을 적용하고 게임을 다시 시작합니다.",
++        Field::Compatible => "속도 최적화를 끄고 재시작합니다. 문제가 해결되면 하나씩 다시 켜 보세요.",
++        Field::Defaults => "이 게임의 기본 설정을 복원합니다.",
++        Field::Back => "이전 메뉴로 돌아갑니다.",
++        Field::Mapping => "이 게임에서 사용할 3DS 버튼 대응을 지정합니다.",
++        Field::Map(_) => "이 3DS 버튼에 대응할 기기 버튼입니다. 기본값은 A/B 배열을 따릅니다.",
++        Field::Unmap => "모든 버튼을 조작 설정의 기본값으로 되돌립니다.",
+     }
+ }
+ 
+@@ -443,7 +443,7 @@ fn key_name(key: Key) -> &'static str {
+         Key::R => "R",
+         Key::Select => "Select",
+         Key::Start => "Start",
+-        Key::Off => "Off",
++        Key::Off => "끄기",
+     }
+ }
+ 
+@@ -461,6 +461,7 @@ fn shortened(canvas: &Canvas, face: usize, text: &str, width: f32) -> String {
+ 
+ /// text broken into lines no wider than width.
+ fn wrap(canvas: &Canvas, face: usize, text: &str, width: f32) -> Vec<String> {
++    let text = crate::font::ui_value(text);
+     let mut lines: Vec<String> = Vec::new();
+     for word in text.split_whitespace() {
+         match lines.last_mut() {
+@@ -563,14 +564,14 @@ impl Menu {
+         canvas.fill([x0 + 2.0, y0 + 2.0, x1 - 2.0, y0 + 30.0], rgba(HEADER, 255));
+         canvas.outline([x0, y0, x1, y1], 2.0, rgba(EDGE, 255));
+         let (heading, state) = match self.page {
+-            Page::Main => ("Pocket Native", "Paused"),
+-            Page::Advanced => ("Advanced", "This game"),
+-            Page::Buttons => ("Buttons", "This game"),
++            Page::Main => ("3DS_NATIVE", "일시정지"),
++            Page::Advanced => ("고급 설정", "이 게임"),
++            Page::Buttons => ("버튼 지정", "이 게임"),
+         };
+         canvas.text(BIG, heading, x0 + 14.0, y0 + 7.0, rgba(TEXT, 255), false);
+         let mut left = x0 + 14.0 + canvas.measure(BIG, heading) + 16.0;
+         if self.page == Page::Main {
+-            let version = concat!("v", env!("CARGO_PKG_VERSION"));
++            let version = concat!("PN ", env!("CARGO_PKG_VERSION"), " / b1");
+             canvas.text(SMALL, version, left - 8.0, y0 + 9.0, rgba(DIM, 255), false);
+             left += canvas.measure(SMALL, version);
+         }
+@@ -589,7 +590,7 @@ impl Menu {
+                 y += ROW;
+             }
+             if fields.is_empty() {
+-                rows.push((y, None, "Nothing to set for this game"));
++                rows.push((y, None, "이 게임의 추가 설정이 없습니다"));
+                 y += ROW;
+             }
+             for field in fields {
+@@ -618,7 +619,7 @@ impl Menu {
+             }
+             let y = top + y;
+             let Some((index, field)) = field else {
+-                let color = if text.starts_with("Nothing") { DIM } else { ACCENT };
++                let color = if text.starts_with("이 게임") { DIM } else { ACCENT };
+                 canvas.text(SMALL, text, x0 + if color == DIM { 22.0 } else { 14.0 }, y, rgba(color, 255), false);
+                 continue;
+             };
+@@ -629,16 +630,16 @@ impl Menu {
+             let (name, value) = label(field, settings, game, profile);
+             if self.confirm == Some(index) {
+                 let ask = match field {
+-                    Field::Quit => "Quit? Unsaved progress is lost",
+-                    Field::Restart => "Restart? Unsaved progress is lost",
+-                    _ => "Reset? Unsaved progress is lost",
++                    Field::Quit => "종료할까요? 미저장 진행은 사라집니다",
++                    Field::Restart => "재시작할까요? 미저장 진행은 사라집니다",
++                    _ => "초기화할까요? 미저장 진행은 사라집니다",
+                 };
+                 canvas.text(BIG, ask, x0 + 22.0, y, rgba(WARNING, 255), false);
+-                canvas.text(SMALL, "A again", x1 - 18.0, y + 2.0, rgba(WARNING, 255), true);
++                canvas.text(SMALL, "A 다시 누르기", x1 - 18.0, y + 2.0, rgba(WARNING, 255), true);
+             } else {
+-                canvas.text(BIG, &name, x0 + 22.0, y, rgba(TEXT, 255), false);
++                canvas.text(BIG, &name, x0 + 22.0, y, rgba(if selected { [20, 24, 32] } else { TEXT }, 255), false);
+                 let value = if selected && field == Field::Layout { format!("<  {value}  >") } else { value };
+-                canvas.text(BIG, &value, x1 - 18.0, y, rgba(if selected { TEXT } else { ACCENT }, 255), true);
++                canvas.text(BIG, &value, x1 - 18.0, y, rgba(if selected { [20, 24, 32] } else { ACCENT }, 255), true);
+             }
+         }
+         canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba([32, 48, 72], 255));
+@@ -650,8 +651,8 @@ impl Menu {
+             }
+         }
+         canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([32, 48, 72], 255));
+-        canvas.text(SMALL, "A  select    B  back", x0 + 14.0, y1 - 21.0, rgba(DIM, 255), false);
+-        canvas.text(SMALL, "Left/right  change", x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
++        canvas.text(SMALL, "A 선택    B 뒤로", x0 + 14.0, y1 - 21.0, rgba(DIM, 255), false);
++        canvas.text(SMALL, "좌우 변경", x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
+     }
+ }
+ 
+@@ -663,22 +664,22 @@ pub fn preparing(canvas: &mut Canvas, (width, height): (u32, u32), done: usize,
+     let centred = |canvas: &mut Canvas, size: usize, text: &str, y: f32, color: [u8; 3]| canvas.text(size, text, (width - canvas.measure(size, text)) / 2.0, y, rgba(color, 255), false);
+     let [logo_width, logo_height] = Canvas::logo_size();
+     canvas.logo(((width - logo_width) / 2.0).round(), height / 2.0 - 52.0 - logo_height, rgba(TEXT, 255));
+-    centred(canvas, BIG, if loading { "Loading shaders" } else { "Preparing shaders" }, height / 2.0 - 40.0, TEXT);
++    centred(canvas, BIG, if loading { "셰이더 불러오는 중" } else { "셰이더 준비 중" }, height / 2.0 - 40.0, TEXT);
+     let (left, right, top) = (width * 0.2, width * 0.8, height / 2.0);
+     canvas.fill([left, top, right, top + 10.0], rgba([32, 48, 72], 255));
+     canvas.fill([left, top, left + (right - left) * done as f32 / total.max(1) as f32, top + 10.0], rgba(TEXT, 255));
+     let count = match remaining.map(|time| time.as_secs()) {
+-        Some(seconds @ 60..) => format!("{done} of {total}, about {} min left", seconds.div_ceil(60)),
+-        Some(seconds) => format!("{done} of {total}, about {} s left", seconds.max(1)),
+-        None => format!("{done} of {total}"),
++        Some(seconds @ 60..) => format!("{done} / {total} · 약 {}분 남음", seconds.div_ceil(60)),
++        Some(seconds) => format!("{done} / {total} · 약 {}초 남음", seconds.max(1)),
++        None => format!("{done} / {total}"),
+     };
+     centred(canvas, SMALL, &count, top + 22.0, DIM);
+     if loading {
+-        centred(canvas, SMALL, "The ones built before, a few seconds every start", top + 44.0, DIM);
+-        centred(canvas, SMALL, "Press B to skip the rest, which load as you play", top + 80.0, TEXT);
++        centred(canvas, SMALL, "이전에 만든 셰이더를 불러옵니다. 잠시 기다려 주세요.", top + 44.0, DIM);
++        centred(canvas, SMALL, "B로 건너뛰면 나머지는 게임 중에 불러옵니다.", top + 80.0, TEXT);
+     } else {
+-        centred(canvas, SMALL, "Only on a first start, or when the game used new ones last time", top + 44.0, DIM);
+-        centred(canvas, SMALL, "Press B to skip the rest, which build as you play", top + 80.0, TEXT);
++        centred(canvas, SMALL, "처음 실행하거나 새 셰이더가 있을 때 준비합니다.", top + 44.0, DIM);
++        centred(canvas, SMALL, "B로 건너뛰면 나머지는 게임 중에 만듭니다.", top + 80.0, TEXT);
+     }
+ }
+ 
+@@ -730,16 +731,16 @@ impl Status {
+             // the generic shaders a first run, or the first after an update,
+             // builds for every game, which take longest: said apart
+             let line = if stand_ins > 0 {
+-                format!("First-run graphics {}/{of}, shaders ({building})", of.saturating_sub(stand_ins))
++                format!("첫 실행 그래픽 {}/{of} · 셰이더 {building}", of.saturating_sub(stand_ins))
+             } else {
+-                format!("Building shaders ({building})")
++                format!("셰이더 생성 중 · {building}")
+             };
+             canvas.fill([8.0, 8.0, 20.0 + canvas.measure(BIG, &line), 32.0], backing);
+             canvas.text(BIG, &line, 14.0, 11.0, rgba(TEXT, 255), false);
+         }
+         if self.saving {
+-            canvas.fill([width - 20.0 - canvas.measure(BIG, "Saving"), 8.0, width - 8.0, 32.0], backing);
+-            canvas.text(BIG, "Saving", width - 14.0, 11.0, rgba(TEXT, 255), true);
++            canvas.fill([width - 20.0 - canvas.measure(BIG, "저장 중"), 8.0, width - 8.0, 32.0], backing);
++            canvas.text(BIG, "저장 중", width - 14.0, 11.0, rgba(TEXT, 255), true);
+         }
+         if let Some(line) = &self.fps {
+             canvas.fill([width - 20.0 - canvas.measure(BIG, line), top, width - 8.0, bottom], backing);
+@@ -788,7 +789,7 @@ fn clock() -> String {
+         libc::localtime_r(&now, &mut tm);
+         tm
+     };
+-    format!("{}:{:02} {}", (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "AM" } else { "PM" })
++    format!("{}:{:02} {}", (tm.tm_hour + 11) % 12 + 1, tm.tm_min, if tm.tm_hour < 12 { "오전" } else { "오후" })
+ }
+ 
+ #[cfg(test)]
+@@ -869,3 +870,9 @@ mod tests {
+         assert_eq!(fields[menu.cursor], Field::Mapping);
+     }
+ }
++
++pub(crate) fn banana_preview(page:usize, canvas:&mut Canvas, settings:&Settings, game:&GameSettings, profile:&Profile) {
++    let mut menu=Menu::default();
++    menu.page=match page { 1=>Page::Advanced, 2=>Page::Buttons, _=>Page::Main };
++    menu.draw(canvas,settings,game,profile,"한글 게임 이름");
++}
+diff --git a/frontend/src/touch.rs b/frontend/src/touch.rs
+index 4a45117..47ceadd 100644
+--- a/frontend/src/touch.rs
++++ b/frontend/src/touch.rs
+@@ -16,7 +16,7 @@ use crate::input::{A, B, DOWN, FN, L1, L2, LEFT, R1, R2, RIGHT, SELECT, START, U
+ const BIG: usize = 0;
+ const SMALL: usize = 1;
+ /// the tools along the middle while the controls are edited.
+-const TOOLS: [&str; 4] = ["Smaller", "Bigger", "Reset", "Done"];
++const TOOLS: [&str; 4] = ["작게", "크게", "초기화", "완료"];
+ 
+ #[derive(Clone, Copy, PartialEq)]
+ enum Kind {
+@@ -130,7 +130,7 @@ impl Controls {
+         let round = |key, name, group, x: f32, y: f32, radius: f32| Control { kind: Kind::Round(key, name), group, at: [x, y], radius: radius * u, tall: radius * u };
+         let flat = |key, name, x: f32, y: f32| Control { kind: Kind::Flat(key, name), group: name, at: [x, y], radius: (font.faces[SMALL].width(name) / 2.0 + 0.3 * u).max(0.8 * u), tall: 0.42 * u };
+         let other = |kind, group, x: f32, y: f32, radius: f32| Control { kind, group, at: [x, y], radius: radius * u, tall: radius * u };
+-        let face = |x: f32, y: f32| [(A, "A", 1.2, 0.0), (B, "B", 0.0, 1.2), (X, "X", 0.0, -1.2), (Y, "Y", -1.2, 0.0)].map(|(key, name, dx, dy)| round(key, name, "Face", x + dx * u, y + dy * u, 0.78));
++        let face = |x: f32, y: f32| [(A, "A", 1.2, 0.0), (B, "B", 0.0, 1.2), (X, "X", 0.0, -1.2), (Y, "Y", -1.2, 0.0)].map(|(key, name, dx, dy)| round(key, name, "버튼", x + dx * u, y + dy * u, 0.78));
+         let mut controls = if h > w {
+             let band = placed().map(|a| (a[1] + a[3]) as f32).fold(0.0, f32::max);
+             let row = |fraction: f32| band + (h - band) * fraction;
+@@ -140,9 +140,9 @@ impl Controls {
+                 round(L1, "L", "L", 3.2 * u, top, 0.75),
+                 round(R1, "R", "R", w - 3.2 * u, top, 0.75),
+                 round(R2, "ZR", "R2", w - 1.3 * u, top, 0.75),
+-                flat(FN, "Menu", w / 2.0, top),
+-                other(Kind::Stick, "Stick", 2.6 * u, row(0.42), 1.7),
+-                other(Kind::Dpad, "Dpad", 2.6 * u, row(0.78), 1.45),
++                flat(FN, "메뉴", w / 2.0, top),
++                other(Kind::Stick, "스틱", 2.6 * u, row(0.42), 1.7),
++                other(Kind::Dpad, "십자키", 2.6 * u, row(0.78), 1.45),
+                 other(Kind::CStick, "C-stick", w - 2.7 * u, row(0.88), 1.1),
+                 flat(SELECT, "Select", w / 2.0 - 1.3 * u, h - 0.9 * u),
+                 flat(START, "Start", w / 2.0 + 1.3 * u, h - 0.9 * u),
+@@ -161,10 +161,10 @@ impl Controls {
+                 round(L1, "L", "L", 3.3 * u, 1.0 * u, 0.75),
+                 round(R1, "R", "R", w - 3.3 * u, 1.0 * u, 0.75),
+                 round(R2, "ZR", "R2", w - 1.3 * u, 1.0 * u, 0.75),
+-                other(Kind::Stick, "Stick", left, 0.40 * h, 1.6),
+-                other(Kind::Dpad, "Dpad", left, 0.74 * h, 1.4),
++                other(Kind::Stick, "스틱", left, 0.40 * h, 1.6),
++                other(Kind::Dpad, "십자키", left, 0.74 * h, 1.4),
+                 other(Kind::CStick, "C-stick", right, 0.78 * h, 0.95),
+-                flat(FN, "Menu", left, h - 0.75 * u),
++                flat(FN, "메뉴", left, h - 0.75 * u),
+                 flat(SELECT, "Select", right - 1.2 * u, h - 0.75 * u),
+                 flat(START, "Start", right + 1.2 * u, h - 0.75 * u),
+             ]
+@@ -411,7 +411,7 @@ impl Controls {
+             canvas.fill([x - half, y - 0.6 * w.min(h) as f32 * 0.075, x + half, y + 0.6 * w.min(h) as f32 * 0.075], rgba([47, 111, 224], 230));
+             label(&mut canvas, BIG, name, [*x, *y]);
+         }
+-        let hint = if group.is_some() { "Drag it, or Smaller and Bigger. Tap empty space to pick none." } else { "Drag a control to move it. Smaller and Bigger size all, or the one picked." };
++        let hint = if group.is_some() { "드래그하거나 작게·크게로 조절하세요. 빈 곳을 누르면 선택이 해제됩니다." } else { "조작 버튼을 드래그해 옮기세요. 작게·크게로 크기를 조절합니다." };
+         let y = tools.first().map_or(h as f32 / 2.0, |tool| tool.0[1]) - 1.5 * w.min(h) as f32 * 0.075;
+         label(&mut canvas, SMALL, hint, [w as f32 / 2.0, y]);
+         finish(canvas)

@@ -1,0 +1,146 @@
+#!/usr/bin/python3
+"""Run compiled Pocket Native folders as a native BananaOS platform."""
+import json
+import os
+from pathlib import Path
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+class LaunchError(Exception):
+    pass
+
+def one_file(folder, wanted):
+    matches=[p for p in folder.iterdir() if p.name.casefold()==wanted.casefold()]
+    if len(matches)!=1:
+        raise LaunchError(wanted+' 파일이 없거나 대소문자가 겹칩니다. 컴파일된 게임 폴더 전체를 복사하세요.')
+    path=matches[0]
+    if path.is_symlink() or not path.is_file():
+        raise LaunchError(wanted+' 파일을 읽을 수 없습니다.')
+    return path
+
+def validate_code(path):
+    size=path.stat().st_size
+    with path.open('rb') as f:
+        h=f.read(64)
+        if len(h)!=64 or h[:7]!=b'\x7fELF\x02\x01\x01':
+            raise LaunchError('title.so가 올바른 64비트 Linux 컴파일 파일이 아닙니다.')
+        kind,machine=struct.unpack_from('<HH',h,16)
+        if kind!=3 or machine!=183:
+            raise LaunchError('이 기기용 ARM64 컴파일 파일이 아닙니다. Linux ARM64로 다시 변환하세요.')
+        phoff=struct.unpack_from('<Q',h,32)[0]
+        phsize,phcount=struct.unpack_from('<HH',h,54)
+        if phsize!=56 or not 1<=phcount<=128 or phoff+phsize*phcount>size:
+            raise LaunchError('title.so가 손상되었거나 복사가 끝나지 않았습니다.')
+        loads=[];dynamic=None
+        f.seek(phoff)
+        for _ in range(phcount):
+            p=struct.unpack('<IIQQQQQQ',f.read(phsize))
+            typ,_,off,vaddr,_,filesz,memsz,_=p
+            if off+filesz>size or filesz>memsz:
+                raise LaunchError('title.so의 일부가 없습니다. 폴더를 다시 복사하세요.')
+            if typ==1:loads.append((vaddr,off,filesz))
+            if typ==2:dynamic=(off,filesz)
+        if not loads or dynamic is None:
+            raise LaunchError('title.so에 실행할 코드가 없습니다.')
+        off,length=dynamic
+        if length>1024*1024 or length%16:
+            raise LaunchError('title.so의 형식이 올바르지 않습니다.')
+        f.seek(off);tags=[]
+        for _ in range(length//16):
+            tag,value=struct.unpack('<qQ',f.read(16))
+            if tag==0:break
+            tags.append((tag,value))
+        strings=next((v for t,v in tags if t==5),None)
+        count=next((v for t,v in tags if t==10),0)
+        names=[]
+        if strings is not None and 0<count<=4*1024*1024:
+            for address,start,filesz in loads:
+                if address<=strings and strings+count<=address+filesz:
+                    f.seek(start+strings-address);table=f.read(count)
+                    for tag,value in tags:
+                        if tag==1 and value<len(table):
+                            names.append(table[value:].split(b'\0',1)[0].decode('ascii','replace'))
+                    break
+        if any(n in ('libc.so','liblog.so','libandroid.so','libc++_shared.so') for n in names):
+            raise LaunchError('Android용 컴파일 파일입니다. Linux ARM64용 폴더를 사용하세요.')
+        return names
+
+def inspect(folder):
+    try: folder=Path(folder).resolve(strict=True)
+    except OSError: raise LaunchError('게임 폴더가 없습니다. SD 카드를 확인하세요.')
+    if not folder.is_dir():raise LaunchError('일반 ROM 대신 컴파일된 게임 폴더를 선택하세요.')
+    platform=next((p for p in folder.parents if p.name.casefold()=='3ds_native'),None)
+    if platform is None:raise LaunchError('컴파일된 게임 폴더를 roms/3DS_NATIVE에 넣으세요.')
+    rom=one_file(folder,'game.3ds');code=one_file(folder,'title.so')
+    if rom.stat().st_size<0x200:raise LaunchError('game.3ds가 비어 있거나 복사가 끝나지 않았습니다.')
+    needed=validate_code(code)
+    return folder,platform,rom,code,needed
+
+def report_error(message):
+    print('3DS_NATIVE: '+message,file=sys.stderr,flush=True)
+    run=Path(os.environ.get('BANANA_NATIVE_RUN','/run/banana'))
+    try:
+        run.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile('w',encoding='utf-8',prefix='3ds-native-',dir=run,delete=False) as f:
+            f.write(message.replace('\n',' ')[:300]+'\n');f.flush();os.fsync(f.fileno());name=f.name
+        os.replace(name,run/'3ds-native.error')
+    except OSError:pass
+
+def environment(folder,platform,rom,code,runtime):
+    data=folder/'data';config=platform/'.banana'/'config'
+    data.mkdir(exist_ok=True);config.mkdir(parents=True,exist_ok=True)
+    env=os.environ.copy()
+    for key in ('ZAKURO_RECOMPILED','ZAKURO_DATA','ZAKURO_KMS_SINGLE','ZAKURO_PROBE_NO_WATCH'):
+        env.pop(key,None)
+    env.update(ZAKURO_FAST='1',ZAKURO_KMS='1',ZAKURO_DATA=str(data),
+               ZAKURO_RECOMPILED=str(code),ZAKURO_SHADER_MANIFEST=str(data/'shaders.txt'),
+               ZAKURO_VERTEX_LIST=str(folder/'vertex'/'vertex.txt'),
+               POCKET_NATIVE_TITLES=str(runtime/'titles'),POCKET_NATIVE_CONFIG=str(config),
+               POCKET_NATIVE_POWER=str(runtime/'power.sh'))
+    env.setdefault('BANANA_NATIVE_TITLE',folder.name)
+    drops=data/'drops.txt'
+    if drops.is_file():env['ZAKURO_DROP_DRAWS']=drops.read_text(encoding='utf-8')[:65536]
+    return env
+
+def main(argv):
+    if len(argv)!=1:
+        report_error('컴파일된 게임 폴더를 선택하세요.');return 64
+    child=None
+    interrupted=[]
+    def forward(sig,frame):
+        interrupted.append(sig)
+        if child is not None and child.poll() is None:child.send_signal(sig)
+    for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,forward)
+    try:
+        folder,platform,rom,code,needed=inspect(argv[0])
+        runtime=Path(os.environ.get('BANANA_NATIVE_RUNTIME','/usr/lib/banana/3ds-native'))
+        binary=runtime/'pocket-native'
+        if not binary.is_file() or not os.access(binary,os.X_OK):
+            raise LaunchError('3DS_NATIVE 실행 파일이 없습니다. 설치 패키지를 다시 적용하세요.')
+        env=environment(folder,platform,rom,code,runtime)
+        logpath=folder/'data'/'log.txt'
+        with logpath.open('w',encoding='utf-8',buffering=1) as log:
+            log.write('3DS_NATIVE Banana b1 / Pocket Native 0.6.5\n')
+            log.write('game='+str(folder)+'\ndata='+env['ZAKURO_DATA']+'\nconfig='+env['POCKET_NATIVE_CONFIG']+'\n')
+            log.write('dependencies='+json.dumps(needed)+'\n');log.flush()
+            quick_restarts=0
+            while not interrupted:
+                start=time.monotonic()
+                child=subprocess.Popen([str(binary),str(rom)],cwd=folder,env=env,stdout=log,stderr=subprocess.STDOUT)
+                status=child.wait()
+                log.write('exit='+str(status)+'\n');log.flush()
+                if status!=3 or interrupted:break
+                quick_restarts=quick_restarts+1 if time.monotonic()-start<2 else 0
+                if quick_restarts>=3:raise LaunchError('게임 재시작이 반복됩니다. data/log.txt를 확인하세요.')
+            else:status=128+interrupted[-1]
+        if status and not interrupted:
+            raise LaunchError('게임을 실행하지 못했습니다. 변환 버전과 게임 폴더의 data/log.txt를 확인하세요.')
+        return 128+interrupted[-1] if interrupted else 0
+    except (LaunchError,OSError,ValueError) as error:
+        report_error(str(error));return 1
+
+if __name__=='__main__':sys.exit(main(sys.argv[1:]))

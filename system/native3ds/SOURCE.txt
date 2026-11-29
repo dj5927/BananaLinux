@@ -1,0 +1,5 @@
+Pocket Native upstream: 39b1661cfc82b41a9ce2635dbde834823c7930ec (v0.6.5)
+Rust: 1.95.0
+Target: aarch64-unknown-linux-gnu, Cortex-A55, GNU/Linux Buildroot SDK
+Modified native UI/source: system/native3ds/pocket-native-banana-b1.patch
+No original Pocket Native logo, ROM or console system data included.

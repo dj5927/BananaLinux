@@ -3171,6 +3171,7 @@ int main(int argc, char** argv)
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			ui->trim();
 		}
+		if (sd.id == "3ds_native") unlink("/run/banana/3ds-native.error");
 		const char* FIFO = "/run/banana/retroarch.cmd";
 		// run-ps1 and run-pico8's fake-08 fallback end up in run-retroarch just the same, so they get the game panel
 		// (settings.conf retroarch_panel) and its touch tiles too; the official PICO-8, when it is on the card, takes
@@ -3421,6 +3422,7 @@ int main(int argc, char** argv)
 				setenv(BOVL_ENV, ndsOverlay.file().c_str(), 1);
 				if (compLink.open()) setenv(BCOMP_ENV, BCOMP_DEFAULT_PATH, 1);
 			}
+			if (sd.id == "3ds_native") setenv("BANANA_NATIVE_TITLE", lib.gameAt(game).title.c_str(), 1);
 			execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
 			_exit(127);
 		}
@@ -3559,6 +3561,14 @@ int main(int argc, char** argv)
 			double ms = nowMs() - stormFrom;
 			if (c >= 0 && ms > 50 && (c - stormIrqs) * 1000 / ms > 20000) disp.stormCheck();	// (calm: ~120 a second)
 		}
+		if (sd.id == "3ds_native") {
+            std::ifstream failure("/run/banana/3ds-native.error");
+            std::string message;
+            if (std::getline(failure, message) && !message.empty())
+                settingsView.popup("3DS_NATIVE 실행 실패", message.substr(0, 1000));
+            else if (pid > 0 && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
+                settingsView.popup("3DS_NATIVE 실행 실패", "게임 폴더의 data/log.txt에서 원인을 확인하세요.");
+        }
 		gameEnded = nowMs();
 		// Settings > Network > Home server > Auto sync: the saves to the server now the game has let go of them
 		// (banana-sync reads the setting too, and does nothing unpaired or while another sync runs)

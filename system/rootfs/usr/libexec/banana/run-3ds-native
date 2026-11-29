@@ -1,0 +1,3 @@
+#!/bin/sh
+# Both panels and the pad are released by banana-ui for this standalone platform.
+exec /usr/bin/python3 /usr/libexec/banana/native3ds_launcher.py "$@"

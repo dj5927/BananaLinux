@@ -1,5 +1,6 @@
 #include "library.h"
 #include "rpg_projects.h"
+#include "native3ds_projects.h"
 #include "theme.h"
 #include <algorithm>
 #include <cerrno>
@@ -571,7 +572,8 @@ namespace banana
 				for (const char* m : { "box", "cart", "label" }) r.push_back(dir + "/media/" + m);
 				// the folders games are found in too (listRoms looks 2 deep); a system with a "changed" command, its
 				// folders' files too (Game & Watch's artwork zips, in artwork/)
-				if (!d.flat || !d.changed.empty()) gameDirs(dir, 0, r);
+				if (native3ds::isSystem(d.id)) { std::vector<native3ds::Project> found; native3ds::scan(dir, found, &r); }
+				else if (!d.flat || !d.changed.empty()) gameDirs(dir, 0, r);
 			}
 		}
 		return r;
@@ -665,13 +667,23 @@ namespace banana
 				std::string dir = folderPath(rootList[ri], def.folder);
 				std::vector<std::string> rels;
 				std::map<std::string, rpg::Project> projects;
+				std::map<std::string, std::string> nativeNames;
 				if (rpg::isSystem(def.id))
 				{
 					std::vector<rpg::Project> found;
 					rpg::scan(dir, def.id, found);
 					for (const auto& p : found) { rels.push_back(p.rel); projects.emplace(p.rel, p); }
 				}
-				else listRoms(dir, "", def.exts, rels, 0, def.flat ? 0 : 2);
+				else if (native3ds::isSystem(def.id)) {
+                    std::vector<native3ds::Project> found;
+                    native3ds::scan(dir, found);
+                    for (const auto& p : found) {
+                        rels.push_back(p.rel);
+                        projects.emplace(p.rel, rpg::Project{p.rel, p.rel, "3DS Native", false});
+                        nativeNames.emplace(p.rel, p.title);
+                    }
+                }
+                else listRoms(dir, "", def.exts, rels, 0, def.flat ? 0 : 2);
 				auto gl = readGamelist(dir);
 				for (auto& rel : rels)
 				{
@@ -684,6 +696,7 @@ namespace banana
 					std::string stem = folderGame && !project->second.archive ? base : base.substr(0, base.rfind('.'));
 					if (lower(stem).size() > 3 && lower(stem).compare(stem.size() - 3, 3, ".p8") == 0) stem.resize(stem.size() - 3);	// a .p8.png cart
 					g.title = folderGame ? stem : cleanTitle(stem);
+                    if (nativeNames.count(rel)) g.title = nativeNames.at(rel);
 					auto it = gl.find(rel);
 					if (folderGame && it == gl.end()) it = gl.find(project->second.entry);
 					if (it != gl.end())
@@ -731,7 +744,7 @@ namespace banana
 				for (auto& g : sh.games) seen[lower(g.title)]++;
 				for (auto& g : sh.games)
 				{
-					if (rpg::isSystem(def.id)) continue;
+					if (rpg::isSystem(def.id) || native3ds::isSystem(def.id)) continue;
 					if (seen[lower(g.title)] < 2) continue;
 					size_t sl = g.rel.rfind('/');
 					std::string stem = g.rel.substr(sl == std::string::npos ? 0 : sl + 1);
@@ -1162,6 +1175,7 @@ namespace banana
 		const Shelf& s = shelves[lib];
 		if (s.search) return "SELECT searches again";
 		if (s.favorites) return "Y on a game adds it here";
+		if (native3ds::isSystem(s.def.id)) return "컴파일된 게임 폴더를 roms/3DS_NATIVE에 넣으세요";
 		if (rpg::isSystem(s.def.id)) return "Copy game folders to roms/" + s.def.folder;
 		std::string ext = s.def.exts.empty() ? "" : "." + s.def.exts[0] + " ";
 		return "Copy " + ext + "files to roms/" + s.def.folder;
