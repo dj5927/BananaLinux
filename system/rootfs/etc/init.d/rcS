@@ -97,6 +97,8 @@ data || {
     mount -t tmpfs -o mode=0755 tmpfs /data
     echo "${DISK}p4 could not be mounted" > /run/banana/data-failed
 }
+# Apply validated settings before defaults, SD binds and the frontend can write.
+/usr/libexec/banana/userdata-backup apply-pending || :
 /usr/libexec/banana/data-layout
 if [ -e /data/banana/emmc-install.conf ]; then
     flock /run/banana/sd2.lock /usr/libexec/banana/sd2 scan

@@ -1,11 +1,11 @@
 #!/bin/sh
 # NTFS ROM/data cards. Never force a dirty or hibernated Windows volume writable.
-# Keep standard allocation and exact-case lookups. Non-default options
-# failed cold path lookups in the release-kernel remount test.
+# The matching module includes cold-inode nocase name validation. Keep ordinary
+# allocation; optional sparse allocation is not enabled.
 set -eu
 if [ "${1:-}" = --check ] && [ "$#" = 1 ]; then
     exec modprobe ntfs3
 fi
 [ "$#" = 2 ] || exit 2
 modprobe ntfs3
-exec mount -t ntfs3 -o rw,noatime,uid=0,gid=0,fmask=0000,dmask=0000,iocharset=utf8 "$1" "$2"
+exec mount -t ntfs3 -o rw,noatime,uid=0,gid=0,fmask=0000,dmask=0000,iocharset=utf8,nocase "$1" "$2"

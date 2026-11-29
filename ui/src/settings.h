@@ -506,6 +506,10 @@ namespace banana
 		bool emmcMode = false;
 		bool emmcConsent = false;
 		bool sdFormatMode = false;
+        bool storageSubmitted = false;
+        bool userdataMode = false, userdataRestore = false;
+        std::string userdataToken;
+        void renderUserdata();
 		int sdFormatFs = 1;	// FAT32, exFAT (default), NTFS
 		int sdFormatStage = 0;
 		std::string sdFormatToken;

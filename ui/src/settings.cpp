@@ -856,6 +856,8 @@ namespace banana
 			add(S, "gear", "Time zone", "Your time zone, for the clock and your games. Summer time is included.",
 				menu, "timezone", names, tzs);
 		}
+        add(S, "gear", "Back up settings to SD", "Saves user themes, system, emulator and Store app settings to the game SD. Built-in themes stay on eMMC.", "", "userdata_backup", {}, {}, Item::PAGE);
+        add(S, "gear", "Restore settings from SD", "Restores the latest verified settings backup after restarting. Backed-up files replace current settings; games and saves stay.", "", "userdata_restore", {}, {}, Item::PAGE);
 		add(S, "gear", "Format SD card", "Boot from eMMC, then insert one SD. Erases ALL SD partitions and creates game folders.", "", "sd_format", {}, {}, Item::PAGE);
 		add(S, "gear", "Install to eMMC", "Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32, exFAT or NTFS data SD.", "", "emmc_install", {}, {}, Item::PAGE);
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
@@ -1054,7 +1056,7 @@ namespace banana
 			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Menu look", "Text on accent" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
-			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings" } },
+			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Back up settings to SD", "Restore settings from SD" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
 			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling" } },
@@ -1487,6 +1489,14 @@ namespace banana
 			if (it.key == "hs_sync") { if (syncing()) stopSync(); else startSync(); return MOVED; }
 			if (it.key == "hs_pick") { openPickGames(); return MOVED; }
 			if (it.key == "credits") { openCredits(); return MOVED; }
+            if (it.key == "userdata_backup" || it.key == "userdata_restore") {
+                openUpdates(); userdataMode = true; userdataRestore = it.key == "userdata_restore";
+                userdataToken.clear(); emmcConsent = false; installView = true; applying = true;
+                ustatus = "checking"; nextStatus2 = now + 500;
+                unlink((runDir + "/userdata-status").c_str());
+                spawn("/usr/libexec/banana/userdata-backup", "probe", userdataRestore ? "restore" : "backup");
+                return MOVED;
+            }
 			if (it.key == "sd_format") {
                 openUpdates(); sdFormatMode = true; sdFormatFs = 1; sdFormatStage = 0;
                 sdFormatToken.clear(); emmcConsent = false; installView = true; applying = true;
@@ -3795,7 +3805,7 @@ namespace banana
 		usel = 0; utop = 0; armed = -1;
 		message.clear();
 		ustatus.clear();
-		applying = false; updated = false; installView = false; emmcMode = false; sdFormatMode = false;
+		applying = false; updated = false; installView = false; emmcMode = false; sdFormatMode = false; userdataMode = false; storageSubmitted = false;
 		{ const char* tv = getenv("BANANA_VERSION"); version = tv ? tv : readLine("/etc/banana/version"); }
 		slot = readLine(runDir + "/slot");
 		{ const char* tb = getenv("BANANA_BOARD"); board = tb ? tb : readLine("/etc/banana/board"); }
@@ -3896,7 +3906,7 @@ namespace banana
 	void Settings::pollUpdate()
 	{
 		nextStatus2 = now + 500;
-		ustatus = readLine(runDir + (sdFormatMode ? "/sd-format-status" : emmcMode ? "/emmc-status" : "/update-status"));
+		ustatus = readLine(runDir + (userdataMode ? "/userdata-status" : sdFormatMode ? "/sd-format-status" : emmcMode ? "/emmc-status" : "/update-status"));
         if (emmcMode) {
             std::string complete = readLine(runDir + "/emmc-result");
             if (complete.compare(0, 9, "done eMMC") == 0) ustatus = complete;
@@ -3912,7 +3922,11 @@ namespace banana
         // The helper can take time to start on a busy SD. Never treat the old
         // probe result as permission to submit another destructive request.
         if (emmcMode && armed == 9200 && ustatus.compare(0, 6, "ready ") == 0) { ustatus = "checking"; return; }
-		if ((emmcMode || sdFormatMode) && ustatus.compare(0, 6, "ready ") == 0) {
+		if ((sdFormatMode || userdataMode) && storageSubmitted && ustatus.compare(0, 6, "ready ") == 0) {
+            ustatus = "checking"; applying = true; return;
+        }
+        if ((emmcMode || sdFormatMode || userdataMode) && ustatus.compare(0, 6, "ready ") == 0) {
+            if (userdataMode && userdataToken.empty()) userdataToken = readLine(runDir + "/userdata-token");
             applying = false;
             if (sdFormatMode && sdFormatToken.empty()) sdFormatToken = readLine(runDir + "/sd-format-token");
         }
@@ -4674,6 +4688,21 @@ namespace banana
 	Settings::Result Settings::pressUpdates(Key k)
 	{
 		int n = 2 + (int)pkgs.size();	// the online row, the beta channel, then the packages on the card
+        if (userdataMode && installView) {
+            if (applying) return NONE;
+            if (updated && userdataRestore && k == Key::Y) return REBOOT;
+            auto cancel = [&]() { userdataMode = false; installView = false; page = LIST; armed = -1; return MOVED; };
+            if (k == Key::B) return cancel();
+            if (updated || ustatus.compare(0, 6, "ready ") != 0 || userdataToken.empty()) return NONE;
+            if (k == Key::LEFT || k == Key::UP) { emmcConsent = false; return MOVED; }
+            if (k == Key::RIGHT || k == Key::DOWN) { emmcConsent = true; return MOVED; }
+            if (k != Key::A) return NONE;
+            if (!emmcConsent) return cancel();
+            applying = true; storageSubmitted = true; ustatus = "checking"; nextStatus2 = now + 500;
+            unlink((runDir + "/userdata-status").c_str());
+            spawn("/usr/libexec/banana/userdata-backup", "run", userdataRestore ? "restore" : "backup", userdataToken.c_str());
+            return MOVED;
+        }
 		if (sdFormatMode && installView) {
             if (applying) return NONE;
             if (k == Key::B) { sdFormatMode = false; installView = false; page = LIST; armed = -1; sd2Scan(); return MOVED; }
@@ -4689,7 +4718,8 @@ namespace banana
             if (k != Key::A) return NONE;
             if (!emmcConsent) { sdFormatMode = false; installView = false; page = LIST; armed = -1; return MOVED; }
             if (sdFormatStage == 1) { sdFormatStage = 2; emmcConsent = false; return MOVED; }
-            emmcConsent = false; applying = true; ustatus = "checking"; nextStatus2 = now + 500;
+            emmcConsent = false; applying = true; storageSubmitted = true; ustatus = "checking"; nextStatus2 = now + 500;
+            unlink((runDir + "/sd-format-status").c_str());
             const char* fsNames[] = { "fat32", "exfat", "ntfs" };
             spawn("/usr/libexec/banana/sd-format", "format", fsNames[sdFormatFs], "ERASE-ENTIRE-SD", sdFormatToken.c_str());
             return MOVED;
@@ -5689,6 +5719,40 @@ namespace banana
 
 	// the install on a screen of its own, on the bottom panel where the package was picked (the list and its buttons
 	// gone): what it is doing, a bar, and only what can be pressed when it is over; the top panel says the same in short
+    void Settings::renderUserdata()
+    {
+        SPal p = pal(light);
+        const bool ready = ustatus.compare(0, 6, "ready ") == 0;
+        const bool failed = ustatus.compare(0, 6, "failed") == 0;
+        be->beginScreen(0); box("screen", false, 0, 0, 640, 480);
+        wrapped(userdataRestore ? "Restore settings from SD" : "Back up settings to SD", 29, 40, 90, 560, 3, p.ink);
+        wrapped("User themes, system and emulator settings, and Store app settings. Built-in themes stay on eMMC. ROMs, BIOS and saves already use the SD.", 20, 40, 230, 560, 6, p.muted);
+        be->endScreen();
+        be->beginScreen(1); box("screen", false, 0, 0, 640, 480);
+        wrapped(updated ? (userdataRestore ? "Restore ready: restart to apply" : "Settings backup complete") : failed ? "Settings operation failed" : ready ? "Confirm settings operation" : "Working on settings", 26, 30, 28, 580, 3, p.ink);
+        std::string note = updated ? (userdataRestore
+            ? "The backup has been checked and staged. Restart to apply it before the menu opens. Games, BIOS and saves are untouched."
+            : "Saved on the SD: banana/backups/settings/latest.tar.gz. The previous backup is kept as previous.tar.gz.")
+            : failed ? ustatus.substr(8)
+            : ready ? (userdataRestore
+                ? "The latest backup will replace its matching settings and user theme files after restarting. Extra current files are kept. Select Restore to prepare it."
+                : "Creates a verified settings backup on this SD. The latest and previous backup are kept. Close games before starting.")
+            : "Do not remove the SD or turn off power. Copying and verifying settings.";
+        wrapped(note, 20, 30, 134, 580, 6, p.muted);
+        if (ready) {
+            wrapped(ustatus.substr(6), 17, 30, 290, 580, 2, p.ink);
+            for (int choice = 0; choice < 2; ++choice) {
+                bool on = emmcConsent == (choice == 1);
+                float x = 30 + choice * 300;
+                box(on ? "pick" : "slot", on, x, 350, 280, 60);
+                text(choice == 0 ? "Cancel" : userdataRestore ? "Restore" : "Back up", true, 21, x + 18, 368, on ? p.onPick : p.ink);
+            }
+        } else if (!updated && !failed) wrapped(ustatus, 21, 30, 350, 580, 2, p.ink);
+        if (!applying) face("B", "Back", 18, faceWidth("B", "Back"));
+        if (updated && userdataRestore) face("Y", "Restart", 622 - faceWidth("Y", "Restart"), faceWidth("Y", "Restart"));
+        be->endScreen();
+    }
+
     void Settings::renderSdFormat()
     {
         SPal p = pal(light);
@@ -5771,6 +5835,7 @@ namespace banana
 
 	void Settings::renderInstall()
 	{
+		if (userdataMode) { renderUserdata(); return; }
 		if (sdFormatMode) { renderSdFormat(); return; }
 		if (emmcMode) { renderEmmc(); return; }
 		SPal p = pal(light);

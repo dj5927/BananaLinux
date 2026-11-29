@@ -33,7 +33,7 @@ case "$1" in
 probe)
  if [ -e /run/banana/fail-probe ]; then echo 'failed: Boot from internal eMMC without the boot SD, then insert the SD to format.' > /run/banana/sd-format-status
  else echo fixture-token > /run/banana/sd-format-token; echo 'ready /dev/mmcblk1 32.0 GiB' > /run/banana/sd-format-status; fi;;
-format) echo "done $2" > /run/banana/sd-format-status;;
+format) sleep 2; echo "done $2" > /run/banana/sd-format-status;;
 esac
 EOF
 chmod +x "$r/usr/libexec/banana/sd-format"
@@ -46,7 +46,7 @@ ui() {
 if [ "${BANANA_UI_VISUAL_ONLY:-0}" = 1 ]; then
  ui 640x480 "$nav; shot filesystem-exfat-640x480; press a; shot warning-exfat-640x480; press right; press a; shot responsibility-exfat-640x480; press b"
  sleep 1
- out=/mnt/e/BananaOS-Korean-0.5.3.6.47/logs/sd-format-ui
+ out=/mnt/e/BananaOS-Korean-0.5.3.6.48/logs/sd-format-ui
  mkdir -p "$out"; cp "$r/tmp/sd-format-shots/"*.png "$out/"
  exit 0
 fi
@@ -59,7 +59,7 @@ for size in 640x480 1024x768; do
  for fs in exfat fat32 ntfs; do
   select=''; [ "$fs" != fat32 ] || select='press left;'; [ "$fs" != ntfs ] || select='press right;'
   : > "$r/run/banana/sd-format-commands"
-  ui "$size" "$nav; $select shot filesystem-$fs-$size; press a; shot warning-$fs-$size; press right; press a; shot responsibility-$fs-$size; press right; press a; sleep 700; upstate; shot done-$fs-$size; press b"
+  ui "$size" "$nav; $select shot filesystem-$fs-$size; press a; shot warning-$fs-$size; press right; press a; shot responsibility-$fs-$size; press right; press a; sleep 700; press b; press a; press a; sleep 1800; upstate; shot done-$fs-$size; press b"
   test "$(grep -c "^format $fs ERASE-ENTIRE-SD fixture-token$" "$r/run/banana/sd-format-commands")" = 1
   grep -q "status \"done $fs\"" "$t/ui.log"
  done
@@ -71,5 +71,5 @@ for size in 640x480 1024x768; do
 done
 # Let the UI's detached rescan worker finish before unmounting the fixture.
 sleep 1
-out=/mnt/e/BananaOS-Korean-0.5.3.6.47/logs/sd-format-ui
+out=/mnt/e/BananaOS-Korean-0.5.3.6.48/logs/sd-format-ui
 mkdir -p "$out"; cp "$r/tmp/sd-format-shots/"*.png "$out/"

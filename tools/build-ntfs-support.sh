@@ -1,5 +1,5 @@
 #!/bin/bash
-# Incremental v47 NTFS tools/module for the unchanged 7.2.7-banana kernel.
+# Incremental v48 NTFS tools/module for the unchanged 7.2.7-banana kernel.
 # A module build is not a runtime ABI test: run the release-kernel VM test too.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/..";pwd)

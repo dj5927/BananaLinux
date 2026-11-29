@@ -185,7 +185,9 @@ def main():
             if args[3]!=saved['token']:raise RuntimeError('SD confirmation expired; check the card again')
             PLAN.unlink();TOKEN.unlink(missing_ok=True)
             (RUN/'awake.pid').write_text(str(os.getpid()))
-            try:format_card(saved['plan'],args[1])
+            try:
+                status('checking')
+                format_card(saved['plan'],args[1])
             finally:
                 if (RUN/'awake.pid').read_text().strip()==str(os.getpid()):(RUN/'awake.pid').unlink()
         else:raise RuntimeError('explicit whole-card confirmation is required')

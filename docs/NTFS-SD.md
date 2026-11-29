@@ -1,4 +1,4 @@
-# NTFS game/data SD cards (v47)
+# NTFS game/data SD cards (v48)
 
 The game/data SD supports FAT32, exFAT and NTFS. eMMC system/settings storage
 remains exFAT. NTFS support is also available for the RG DS Plus second data
@@ -6,12 +6,17 @@ card. It does not make an NTFS-only card into a BananaOS boot/system card.
 
 The removable card is mounted read/write with the matching Linux NTFS3 module,
 UTF-8 filenames, root ownership and permission masks for game data. BananaOS uses lowercase standard folder names, such as roms/psx and saves.
-Existing files and differently named folders are not renamed or deleted. If
-reusing a card with differently capitalized paths, use the standard paths for
-automatic discovery. Optional sparse allocation and case-folded mounts are not enabled.
+Existing files and differently named folders are not renamed or deleted.
+The nocase mount option makes ROMS/PSX and roms/psx address the same paths,
+including the first file access after a remount or reboot. Optional sparse
+allocation remains disabled. The NTFS3 inode cold-name validation fix is in
+9999-ntfs3-respect-nocase-for-cold-inode-name-validation.patch; the directory
+index and inode name validation now both use the NTFS upcase table when nocase
+is enabled. Without nocase, the original exact-case behavior is retained.
 Missing ROM, BIOS, save, state and other standard folders are created through
 the same media-layout helper. Existing files are retained. eMMC game/save bind
-mounts use the SD; system and emulator settings stay internal.
+mounts use the SD; system and emulator settings stay internal. User themes and
+settings can be backed up to and restored from SD; see USERDATA-BACKUP.md.
 
 No force mount, hibernation-file removal or automatic ntfsfix is used. A volume
 that the driver cannot mount writable stays unavailable; check/repair it on

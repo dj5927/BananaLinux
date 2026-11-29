@@ -3237,3 +3237,20 @@ settings		Selected: NTFS	선택: NTFS
 settings		exFAT and NTFS support files larger than 4 GiB. FAT32 is for compatibility. All choices remove every old partition and file.	exFAT과 NTFS는 4GiB보다 큰 파일을 지원합니다. FAT32는 호환성을 위한 선택입니다. 어떤 형식이든 기존 파티션과 파일을 모두 지웁니다.
 settings		Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32, exFAT or NTFS data SD.	내부 저장소를 지웁니다. 먼저 SD로 부팅하세요. 롬, BIOS, 저장 파일은 FAT32·exFAT·NTFS 데이터 SD에서 사용합니다.
 settings		Its games show with the others while it's in. FAT32, exFAT or NTFS.	카드가 들어 있으면 해당 게임을 함께 표시합니다. FAT32, exFAT, NTFS를 지원합니다.
+settings		Back up settings to SD	설정을 SD에 백업
+settings		Restore settings from SD	SD에서 설정 복원
+settings		Saves user themes, system, emulator and Store app settings to the game SD. Built-in themes stay on eMMC.	사용자 추가 테마와 시스템·에뮬레이터·스토어 앱 설정을 게임 SD에 백업합니다. 내장 테마는 eMMC에 유지됩니다.
+settings		Restores the latest verified settings backup after restarting. Backed-up files replace current settings; games and saves stay.	재부팅 시 최근 설정 백업을 복원합니다. 백업된 파일의 설정을 덮어쓰며 게임과 세이브는 유지됩니다.
+settings		User themes, system and emulator settings, and Store app settings. Built-in themes stay on eMMC. ROMs, BIOS and saves already use the SD.	사용자 추가 테마, 시스템·에뮬레이터 설정, 스토어 앱 설정을 백업·복원합니다. 내장 테마는 eMMC에, 롬·BIOS·세이브는 SD에 있습니다.
+settings		Restore ready: restart to apply	복원 준비 완료: 재부팅 필요
+settings		Settings backup complete	설정 백업 완료
+settings		Settings operation failed	설정 처리 실패
+settings		Confirm settings operation	설정 백업·복원 확인
+settings		Working on settings	설정을 처리하는 중
+settings		The backup has been checked and staged. Restart to apply it before the menu opens. Games, BIOS and saves are untouched.	백업 검증과 복원 준비가 완료됐습니다. 재부팅하면 메뉴가 열리기 전에 적용됩니다. 게임·BIOS·세이브는 유지됩니다.
+settings		Saved on the SD: banana/backups/settings/latest.tar.gz. The previous backup is kept as previous.tar.gz.	SD의 banana/backups/settings/latest.tar.gz에 저장했습니다. 이전 백업은 previous.tar.gz로 보관합니다.
+settings		The latest backup will replace its matching settings and user theme files after restarting. Extra current files are kept. Select Restore to prepare it.	최근 백업의 설정·사용자 테마 파일을 재부팅 시 덮어씁니다. 현재 추가된 다른 파일은 유지됩니다. 복원을 선택하면 준비합니다.
+settings		Creates a verified settings backup on this SD. The latest and previous backup are kept. Close games before starting.	이 SD에 검증된 설정 백업을 만듭니다. 최근 백업과 이전 백업을 보관합니다. 게임을 종료하고 진행하세요.
+settings		Do not remove the SD or turn off power. Copying and verifying settings.	설정을 복사·검증하고 있습니다. SD를 빼거나 전원을 끄지 마세요.
+settings		Back up	백업
+settings		Restore	복원
