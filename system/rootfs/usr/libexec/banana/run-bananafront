@@ -145,7 +145,9 @@ if [ -n "$BANANA_DRM_LEASE_FD" ]; then
 fi
 MON=$(ra_cfg video_monitor_index)
 . /usr/libexec/banana/one-panel
-case ${MON:-2} in 2) one_panel_dark top; S=top ;; *) one_panel_dark bottom; S=bottom ;; esac
+if [ "$BANANA_SYSTEM" = fbneo ] && [ "${BANANA_FBNEO_DUAL:-}" = 1 ]; then
+    S=top  # BananaFront scans out a single tall canvas across both panels.
+else case ${MON:-2} in 2) one_panel_dark top; S=top ;; *) one_panel_dark bottom; S=bottom ;; esac; fi
 # commands on stdin here too (bananad's AUDIO_REINIT when the headphone jack changes), as run-retroarch has them
 FIFO=/run/banana/retroarch.cmd
 rm -f $FIFO; mkfifo -m 600 $FIFO && exec 3<>$FIFO

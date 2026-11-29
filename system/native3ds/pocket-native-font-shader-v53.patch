@@ -1,0 +1,866 @@
+--- a/frontend/src/banana_menu.rs
++++ b/frontend/src/banana_menu.rs
+@@ -7,12 +7,25 @@
+ const VALUE:[u8;3]=[255,210,63];
+ fn fit(canvas:&Canvas,text:&str,size:f32,width:f32)->String {
+     let mut out=text.to_owned();
+-    if canvas.measure(BIG,&out)*size/15.0<=width {return out}
+-    while !out.is_empty() && canvas.measure(BIG,&format!("{out}..."))*size/15.0>width {out.pop();}
++    if canvas.smooth_measure(BIG,&out)*size/15.0<=width {return out}
++    while !out.is_empty() && canvas.smooth_measure(BIG,&format!("{out}..."))*size/15.0>width {out.pop();}
+     out.push_str("...");out
+ }
++fn wrap_smooth(canvas:&Canvas,text:&str,width:f32)->Vec<String> {
++    let mut lines=Vec::new();
++    let mut line=String::new();
++    for word in text.split_whitespace() {
++        let next=if line.is_empty() {word.to_owned()} else {format!("{line} {word}")};
++        if !line.is_empty() && canvas.smooth_measure(SMALL,&next)>width {
++            lines.push(std::mem::take(&mut line));
++            line.push_str(word);
++        } else {line=next;}
++    }
++    if !line.is_empty() {lines.push(line);}
++    lines
++}
+ fn text(canvas:&mut Canvas,s:&str,x:f32,y:f32,size:f32,color:[u8;3]) {
+-    canvas.sized_text(BIG,s,x,y,size/15.0,rgba(color,255));
++    canvas.smooth_sized_text(BIG,s,x,y,size/15.0,rgba(color,255));
+ }
+ fn selected(menu:&Menu,settings:&Settings,game:&GameSettings,profile:&Profile)->(Field,String,String) {
+     let fields:Vec<Field>=sections(menu.page,profile).into_iter().flat_map(|(_,f)|f).collect();
+@@ -36,7 +49,7 @@
+     canvas.skin(0,0.0,0.0);canvas.skin(1,18.0,14.0);
+     text(canvas,heading(menu.page),36.0,27.0,25.0,INK);
+     let title=fit(canvas,title,16.0,275.0);
+-    let width=canvas.measure(BIG,&title)*16.0/15.0;
++    let width=canvas.smooth_measure(BIG,&title)*16.0/15.0;
+     text(canvas,&title,604.0-width,34.0,16.0,MUTED);
+     let fields:Vec<Field>=sections(menu.page,profile).into_iter().flat_map(|(_,f)|f).collect();
+     let quick=menu.page==Page::Main;
+@@ -58,7 +71,7 @@
+             if !quick&&!field.action() {
+                 let value=fit(canvas,&value,18.0,242.0);
+                 text(canvas,"<",320.0,y+17.0,18.0,color);
+-                let w=canvas.measure(BIG,&value)*18.0/15.0;
++                let w=canvas.smooth_measure(BIG,&value)*18.0/15.0;
+                 text(canvas,&value,460.0-w/2.0,y+17.0,18.0,color);
+                 text(canvas,">",592.0,y+17.0,18.0,color);
+             }
+@@ -67,8 +80,8 @@
+     canvas.skin(9,18.0,427.0);text(canvas,"B 뒤로",32.0,437.0,19.0,INK);
+     if !quick {
+         let (field,_,_)=selected(menu,settings,game,profile);
+-        for (i,line) in wrap(canvas,SMALL,help(field,profile),590.0/1.15).into_iter().take(2).enumerate() {
+-            canvas.sized_text(SMALL,&line,24.0,375.0+i as f32*18.0,1.15,rgba(MUTED,255));
++        for (i,line) in wrap_smooth(canvas,help(field,profile),590.0/1.15).into_iter().take(2).enumerate() {
++            canvas.smooth_sized_text(SMALL,&line,24.0,375.0+i as f32*18.0,1.15,rgba(MUTED,255));
+         }
+         text(canvas,&format!("{} / {}",first/per_page+1,fields.len().div_ceil(per_page)),542.0,438.0,18.0,MUTED);
+     } else {text(canvas,"3DS_NATIVE",448.0,438.0,18.0,MUTED);}
+@@ -92,7 +105,7 @@
+         canvas.skin(if on {8}else{7},x,y);
+         if matches!(key,LEFT|UP|RIGHT|DOWN) {arrow(canvas,key,x+98.0,y+32.0,color)}
+         else {text(canvas,if key==B {"B"}else{"A"},x+88.0,y+14.0,31.0,color);}
+-        let w=canvas.measure(BIG,labels[i])*17.0/15.0;
++        let w=canvas.smooth_measure(BIG,labels[i])*17.0/15.0;
+         text(canvas,labels[i],x+98.0-w/2.0,y+65.0,17.0,color);
+     }
+     let hint=if field==Field::Resume {"방향키 또는 아래 화면의 버튼으로 조작하세요."}else{"좌우: 값 변경  ·  A: 확인  ·  B: 뒤로"};
+--- a/frontend/src/banana_preview.rs
++++ b/frontend/src/banana_preview.rs
+@@ -2,7 +2,7 @@
+ use std::{collections::HashMap, io::Write, path::Path};
+ use crate::{font::{Canvas, Font}, menu, profile::Profile, settings::{GameSettings, Settings}};
+ 
+-pub(crate) fn write(path: &Path, page: usize) -> std::io::Result<()> {
++pub(crate) fn write(path: &Path, page: usize, width: usize) -> std::io::Result<()> {
+     let font = Font::load();
+     let mut canvas = Canvas::new(&font, (640, 960));
+     if page >= 100 {
+@@ -12,33 +12,45 @@
+     }
+     let overlay = canvas.finish();
+     let textures: HashMap<_, _> = overlay.textures.iter().map(|t| (t.id, t)).collect();
+-    let mut image = vec![17u8; 640*960*3];
++    let height=width*3/2;
++    let scale=width as f32/640.;
++    let mut image = vec![17u8; width*height*3];
+     for mesh in &overlay.meshes {
+         let Some(texture) = textures.get(&mesh.texture) else { continue };
+         for quad in mesh.vertices.chunks_exact(4) {
+             let (a, b) = (&quad[0], &quad[2]);
+-            let left = a.position[0].floor().max(mesh.clip[0] as f32).max(0.0) as usize;
+-            let top = a.position[1].floor().max(mesh.clip[1] as f32).max(0.0) as usize;
+-            let right = b.position[0].ceil().min(mesh.clip[2] as f32).min(640.0) as usize;
+-            let bottom = b.position[1].ceil().min(mesh.clip[3] as f32).min(960.0) as usize;
++            let edge=|dim:usize,bound:usize,low:bool| -> usize {
++                let v=if low {a.position[dim].max(mesh.clip[dim] as f32)} else {b.position[dim].min(mesh.clip[dim+2] as f32)};
++                // Same fragment center inclusion rule as the GLES rectangle.
++                ((v*scale-0.5).ceil() as isize).clamp(0,bound as isize) as usize
++            };
++            let (left,top,right,bottom)=(edge(0,width,true),edge(1,height,true),edge(0,width,false),edge(1,height,false));
+             if b.position[0] <= a.position[0] || b.position[1] <= a.position[1] { continue }
+             for y in top..bottom { for x in left..right {
+-                let u = a.uv[0] + ((x as f32+0.5-a.position[0])/(b.position[0]-a.position[0]))*(b.uv[0]-a.uv[0]);
+-                let v = a.uv[1] + ((y as f32+0.5-a.position[1])/(b.position[1]-a.position[1]))*(b.uv[1]-a.uv[1]);
+-                let tx = ((u*texture.size[0] as f32) as usize).min(texture.size[0] as usize-1);
+-                let ty = ((v*texture.size[1] as f32) as usize).min(texture.size[1] as usize-1);
+-                let at = (ty*texture.size[0] as usize+tx)*4;
+-                let alpha = texture.pixels[at+3] as u32*a.color[3] as u32/255;
++                let u = a.uv[0] + (((x as f32+0.5)/scale-a.position[0])/(b.position[0]-a.position[0]))*(b.uv[0]-a.uv[0]);
++                let v = a.uv[1] + (((y as f32+0.5)/scale-a.position[1])/(b.position[1]-a.position[1]))*(b.uv[1]-a.uv[1]);
++                let w=texture.size[0] as i32; let h=texture.size[1] as i32;
++                let px=u*w as f32;let py=v*h as f32;
++                let pixel=|x:i32,y:i32,c:usize|u32::from(texture.pixels[((y.clamp(0,h-1)*w+x.clamp(0,w-1))*4) as usize+c]);
++                let sample=|c:usize| {
++                    if !texture.linear {return pixel(px.floor() as i32,py.floor() as i32,c)}
++                    let cx=px-0.5;let cy=py-0.5;
++                    let ix=cx.floor() as i32;let iy=cy.floor() as i32;
++                    let dx=cx-ix as f32;let dy=cy-iy as f32;
++                    let blend=|y|pixel(ix,y,c) as f32*(1.-dx)+pixel(ix+1,y,c) as f32*dx;
++                    (blend(iy)*(1.-dy)+blend(iy+1)*dy).round() as u32
++                };
++                let alpha = sample(3)*u32::from(a.color[3])/255;
+                 for c in 0..3 {
+-                    let src = texture.pixels[at+c] as u32*a.color[c] as u32/255;
+-                    let dst = &mut image[(y*640+x)*3+c];
++                    let src = sample(c)*u32::from(a.color[c])/255;
++                    let dst = &mut image[(y*width+x)*3+c];
+                     *dst = (src+*dst as u32*(255-alpha)/255).min(255) as u8;
+                 }
+             }}
+         }
+     }
+     let mut file = std::fs::File::create(path)?;
+-    file.write_all(b"P6\n640 960\n255\n")?;
++    write!(file,"P6\n{width} {height}\n255\n")?;
+     file.write_all(&image)?;
+     println!("BANANA_MENU_PREVIEW_OK page={page} vertices={} atlas_bytes={}", overlay.meshes.iter().map(|m|m.vertices.len()).sum::<usize>(), textures.values().map(|t|t.pixels.len()).sum::<usize>());
+     Ok(())
+--- /dev/null
++++ b/frontend/src/banana_mesa_cache.rs
+@@ -0,0 +1,49 @@
++//! Put Mesa's compiled-program cache on game media before EGL is opened.
++use std::{fs, io, path::{Path, PathBuf}};
++
++fn mesa_cache_dir(data: &Path) -> io::Result<PathBuf> {
++    let dir = data.join("shader-cache").join("mesa");
++    fs::create_dir_all(&dir)?;
++    fs::canonicalize(dir)
++}
++
++pub(crate) fn prepare(data: &Path) {
++    if !crate::settings::is_banana_native() { return }
++    match mesa_cache_dir(data) {
++        Ok(cache) => {
++            // Before the core creates the EGL/GBM context. Setting the specific
++            // variable does not reset the rest of the title's environment.
++            std::env::set_var("MESA_SHADER_CACHE_DIR", &cache);
++            if std::env::var_os("MESA_SHADER_CACHE_MAX_SIZE").is_none() {
++                std::env::set_var("MESA_SHADER_CACHE_MAX_SIZE", "64M");
++            }
++            log::info!("BananaOS: Mesa shader cache at {}", cache.display());
++        }
++        Err(error) => log::warn!("BananaOS: could not prepare the Mesa shader cache: {error}"),
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn separate_shader_cache_preserves_game_files() {
++        let root = std::env::temp_dir().join(format!("banana-mesa-cache-{}", std::process::id()));
++        let title1=root.join("one/data"); let title2=root.join("two/data");
++        fs::create_dir_all(&title1).unwrap();
++        for name in ["save.bin","shaders.txt","settings.toml"] {
++            fs::write(title1.join(name), b"preserved").unwrap();
++        }
++        let a=mesa_cache_dir(&title1).unwrap(); let b=mesa_cache_dir(&title2).unwrap();
++        assert_ne!(a,b);
++        assert!(a.is_absolute() && a.ends_with("shader-cache/mesa"));
++        assert_eq!(mesa_cache_dir(&title1).unwrap(), a);
++        for name in ["save.bin","shaders.txt","settings.toml"] {
++            assert_eq!(fs::read(title1.join(name)).unwrap(), b"preserved");
++        }
++        let file=root.join("blocked");
++        fs::write(&file, b"not a directory").unwrap();
++        assert!(mesa_cache_dir(&file).is_err());
++        assert_eq!(fs::read(file).unwrap(),b"not a directory");
++    }
++}
+--- a/frontend/src/font.rs
++++ b/frontend/src/font.rs
+@@ -7,6 +7,7 @@
+ use zakuro_gpu::{Overlay, OverlayMesh, OverlayTexture, OverlayVertex};
+ 
+ const FONT: &[u8] = include_bytes!("../../assets/fonts/menu-ko.font");
++const SMOOTH_FONT: &[u8] = include_bytes!("../../assets/fonts/banana-menu-smooth.font");
+ const LOGO: &[u8] = include_bytes!("../../assets/banana/mono.alpha");
+ /// the overlay's textures: one white texel for the boxes, the atlas, and a
+ /// white disc for round buttons.
+@@ -15,6 +16,7 @@
+ const SKIN_BYTES: &[u8] = include_bytes!("../../assets/banana/menu-skin.rgba");
+ include!("skin_rects.rs");
+ const ATLAS: u64 = 2;
++const SMOOTH_ATLAS: u64 = 6;
+ const DISC: u64 = 3;
+ const DISC_SIZE: u32 = 64;
+ const LOGO_ID: u64 = 4;
+@@ -38,6 +40,9 @@
+ pub struct Font {
+     pub faces: Vec<Face>,
+     size: [u32; 2],
++    smooth_faces: Vec<Face>,
++    smooth_size: [u32; 2],
++    smooth_pixels: Arc<Vec<u8>>,
+     /// the atlas as premultiplied white.
+     pixels: Arc<Vec<u8>>,
+     skin: Arc<Vec<u8>>,
+@@ -51,28 +56,34 @@
+     bytes
+ }
+ 
+-impl Font {
+-    pub fn load() -> Font {
+-        assert_eq!(&FONT[..4], b"PNF1", "the menu font is not one tools/bake_font.py made");
+-        let mut at = 4;
+-        let u16_at = |at: &mut usize| u16::from_le_bytes(read(FONT, at));
+-        let (width, height, count) = (u16_at(&mut at), u16_at(&mut at), u16_at(&mut at));
+-        let mut faces = Vec::new();
+-        for _ in 0..count {
+-            let (_, _, ascent, glyphs) = (u16_at(&mut at), u16_at(&mut at), u16_at(&mut at), u16_at(&mut at));
+-            let mut table = HashMap::new();
+-            for _ in 0..glyphs {
+-                let code = u32::from_le_bytes(read(FONT, &mut at));
+-                let [x, y, w, h] = [0; 4].map(|_| u16_at(&mut at));
+-                let (left, top) = (i16::from_le_bytes(read(FONT, &mut at)), i16::from_le_bytes(read(FONT, &mut at)));
+-                let advance = u16_at(&mut at);
+-                if let Some(char) = char::from_u32(code) {
+-                    table.insert(char, Glyph { x, y, width: w, height: h, left, top, advance });
+-                }
++fn load_atlas(data: &[u8]) -> (Vec<Face>, [u32; 2], Arc<Vec<u8>>) {
++    assert_eq!(&data[..4], b"PNF1", "the menu font is not one tools/bake_font.py made");
++    let mut at = 4;
++    let u16_at = |at: &mut usize| u16::from_le_bytes(read(data, at));
++    let (width, height, count) = (u16_at(&mut at), u16_at(&mut at), u16_at(&mut at));
++    let mut faces = Vec::new();
++    for _ in 0..count {
++        let (_, _, ascent, glyphs) = (u16_at(&mut at), u16_at(&mut at), u16_at(&mut at), u16_at(&mut at));
++        let mut table = HashMap::new();
++        for _ in 0..glyphs {
++            let code = u32::from_le_bytes(read(data, &mut at));
++            let [x, y, w, h] = [0; 4].map(|_| u16_at(&mut at));
++            let (left, top) = (i16::from_le_bytes(read(data, &mut at)), i16::from_le_bytes(read(data, &mut at)));
++            let advance = u16_at(&mut at);
++            if let Some(char) = char::from_u32(code) {
++                table.insert(char, Glyph { x, y, width: w, height: h, left, top, advance });
+             }
+-            faces.push(Face { glyphs: table, ascent: ascent as f32 });
+         }
+-        let pixels = FONT[at..at + width as usize * height as usize].iter().flat_map(|&alpha| [alpha; 4]).collect();
++        faces.push(Face { glyphs: table, ascent: ascent as f32 });
++    }
++    let pixels = data[at..at + width as usize * height as usize].iter().flat_map(|&alpha| [alpha; 4]).collect();
++    (faces,[width as u32,height as u32],Arc::new(pixels))
++}
++
++impl Font {
++    pub fn load() -> Font {
++        let (faces,size,pixels)=load_atlas(FONT);
++        let (smooth_faces,smooth_size,smooth_pixels)=load_atlas(SMOOTH_FONT);
+         let middle = DISC_SIZE as f32 / 2.0;
+         let disc = (0..DISC_SIZE * DISC_SIZE)
+             .flat_map(|at| {
+@@ -83,7 +94,7 @@
+         assert_eq!(&SKIN_BYTES[..4], b"BMS1");
+         assert_eq!(SKIN_BYTES.len(), 12+640*1024*4);
+         let skin=Arc::new(SKIN_BYTES[12..].to_vec());
+-        Font { skin, faces, size: [width as u32, height as u32], pixels: Arc::new(pixels), disc: Arc::new(disc) }
++        Font { skin, faces, size, pixels, smooth_faces, smooth_size, smooth_pixels, disc: Arc::new(disc) }
+     }
+ }
+ 
+@@ -102,6 +113,7 @@
+     details: OverlayMesh,
+     discs: OverlayMesh,
+     text: OverlayMesh,
++    smooth_text: OverlayMesh,
+     logo: Option<OverlayMesh>,
+ }
+ 
+@@ -122,7 +134,7 @@
+ impl<'a> Canvas<'a> {
+     pub fn new(font: &'a Font, (width, height): (u32, u32)) -> Canvas<'a> {
+         let mesh = |texture| OverlayMesh { texture, clip: [0, 0, width, height], vertices: Vec::new(), indices: Vec::new() };
+-        Canvas { font, skins: mesh(SKIN), details: mesh(WHITE), boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), logo: None }
++        Canvas { font, skins: mesh(SKIN), details: mesh(WHITE), boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), smooth_text: mesh(SMOOTH_ATLAS), logo: None }
+     }
+ 
+     pub fn measure(&self, face: usize, text: &str) -> f32 {
+@@ -157,6 +169,43 @@
+         }
+     }
+ 
++    /// Banana's smooth font is baked at 2x. Unknown title characters retain
++    /// the original full Hangul atlas and baseline, without loading fonts.
++    pub fn smooth_measure(&self, face:usize, text:&str) -> f32 {
++        ui_value(text).chars().map(|ch| {
++            self.font.smooth_faces[face].glyphs.get(&ch).map(|g|f32::from(g.advance)*0.5)
++                .or_else(|| self.font.faces[face].glyphs.get(&ch).map(|g|f32::from(g.advance)))
++                .unwrap_or(0.0)
++        }).sum()
++    }
++
++    pub fn smooth_sized_text(&mut self, face:usize, text:&str, x:f32, y:f32, scale:f32, color:[u8;4]) {
++        let smooth = &self.font.smooth_faces[face];
++        let legacy = &self.font.faces[face];
++        // Keep the original native baseline and use the 2x atlas only for glyph coverage.
++        let baseline = y + legacy.ascent * scale;
++        let mut pen = x;
++        for ch in ui_value(text).chars() {
++            let (glyph, texture_size, texel, gutter, mesh) = if let Some(g)=smooth.glyphs.get(&ch) {
++                (g,self.font.smooth_size,0.5,1.0,&mut self.smooth_text)
++            } else if let Some(g)=legacy.glyphs.get(&ch) {
++                (g,self.font.size,1.0,0.0,&mut self.text)
++            } else { continue };
++            let step=scale*texel;
++            if glyph.width>0 && glyph.height>0 {
++                let [w,h]=texture_size.map(|n|n as f32);
++                let left=pen+(f32::from(glyph.left)-gutter)*step;
++                let top=baseline+(f32::from(glyph.top)-gutter)*step;
++                let gw=f32::from(glyph.width)+2.0*gutter;
++                let gh=f32::from(glyph.height)+2.0*gutter;
++                let u=(f32::from(glyph.x)-gutter)/w;
++                let v=(f32::from(glyph.y)-gutter)/h;
++                quad(mesh,[left,top,left+gw*step,top+gh*step],[u,v,u+gw/w,v+gh/h],color);
++            }
++            pen+=f32::from(glyph.advance)*step;
++        }
++    }
++
+     /// a frame width pixels wide inside the area.
+     pub fn outline(&mut self, [left, top, right, bottom]: [f32; 4], width: f32, color: [u8; 4]) {
+         for side in [[left, top, right, top + width], [left, bottom - width, right, bottom], [left, top, left + width, bottom], [right - width, top, right, bottom]] {
+@@ -207,7 +256,11 @@
+         if !self.skins.vertices.is_empty() {
+             textures.push(OverlayTexture {id:SKIN,offset:None,size:[640,1024],pixels:Arc::clone(&self.font.skin),linear:false});
+         }
+-        let mut meshes = vec![self.boxes, self.skins, self.details, self.discs, self.text];
++        if !self.smooth_text.vertices.is_empty() {
++            textures.push(OverlayTexture { id: SMOOTH_ATLAS, offset: None, size: self.font.smooth_size,
++                pixels: Arc::clone(&self.font.smooth_pixels), linear: true });
++        }
++        let mut meshes = vec![self.boxes, self.skins, self.details, self.discs, self.text, self.smooth_text];
+         if let Some(logo) = self.logo {
+             let [width, height] = Canvas::logo_size().map(|side| side as u32);
+             textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: Arc::new(LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect()), linear: false });
+@@ -228,6 +281,21 @@
+ mod banana_tests {
+     use super::*;
+     #[test]
++    fn banana_menu_smooth_mask_and_legacy_fallback() {
++        let font=Font::load();
++        let mut c=Canvas::new(&font,(640,480));
++        let unknown = font.faces[0].glyphs.iter().find(|(ch,g)| g.width>0 && g.height>0 && !font.smooth_faces[0].glyphs.contains_key(ch)).map(|(&ch,_)|ch).unwrap();
++        let text=format!("화면 설정{unknown}");
++        c.smooth_sized_text(0,&text,20.,20.,1.0,[255;4]);
++        assert!(c.smooth_measure(0,&text)>0.);
++        let o = c.finish();
++        let tex=o.textures.iter().find(|t|t.id==SMOOTH_ATLAS).unwrap();
++        assert!(tex.linear && Arc::ptr_eq(&tex.pixels,&font.smooth_pixels));
++        assert!(tex.pixels.iter().any(|x|*x>0 && *x<255));
++        assert!(o.meshes.iter().any(|m|m.texture==ATLAS && !m.vertices.is_empty()));
++    }
++
++    #[test]
+     fn hangul_and_status_share_the_immutable_atlas() {
+         let font=Font::load();
+         for face in &font.faces { for c in "가나다라마바사아자차카타파하힣".chars() { assert!(face.glyphs.contains_key(&c), "missing {c}"); } }
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -28,6 +28,7 @@
+ mod profile;
+ mod profiler;
+ mod banana_volume;
++mod banana_mesa_cache;
+ mod readahead;
+ mod settings;
+ mod sound;
+@@ -102,11 +103,12 @@
+     if args.first().is_some_and(|s| s == "--banana-menu-preview") {
+         let Some(path) = args.get(1) else { eprintln!("preview output path required"); std::process::exit(2) };
+         let page=args.get(2).and_then(|s|s.parse().ok()).unwrap_or(0);
+-        if let Err(error)=banana_preview::write(std::path::Path::new(path),page) { eprintln!("{error}");std::process::exit(1) }
++        let width=args.get(3).and_then(|s|s.parse().ok()).filter(|w|matches!(*w,640|1024)).unwrap_or(640);
++        if let Err(error)=banana_preview::write(std::path::Path::new(path),page,width) { eprintln!("{error}");std::process::exit(1) }
+         return;
+     }
+ 
+-    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana b1 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
++    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana fix-test 2 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
+     let probing = args.first().is_some_and(|arg| arg == "--probe");
+     if probing {
+         args.remove(0);
+@@ -139,6 +141,7 @@
+     };
+     let data = PathBuf::from(std::env::var_os("ZAKURO_DATA").unwrap_or_else(|| ".".into()));
+     let game_path = data.join("settings.toml");
++    banana_mesa_cache::prepare(&data);
+     let mut game: GameSettings = settings::load(&game_path);
+     // a game made only for Europe or Australia starts on a console of its own region
+     if !game_path.exists() {
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -103,7 +103,7 @@
+     ("실시간 GPU", |a| &mut a.realtime_gpu, ON_OFF, "GPU 작업 중에도 게임 시간이 흐릅니다. 게임이 너무 빠르거나 타이밍이 틀리면 켜세요."),
+     ("CPU", |a| &mut a.recompiled, ["인터프리터", "재컴파일"], "인터프리터는 오류 진단용으로 매우 느립니다. 보통 재컴파일을 사용하세요."),
+     ("정확한 이벤트 타이밍", |a| &mut a.exact_events, ON_OFF, "이벤트 시간을 정확히 맞춥니다. 약간 느려질 수 있으며 멈춤이나 소리 끊김 때 시험하세요."),
+-    ("셰이더 미리 불러오기", |a| &mut a.prewarm, ON_OFF, "실행 전에 이전 셰이더를 준비합니다. 시작하지 못하면 끄세요."),
++    ("셰이더 미리 불러오기", Advanced::shader_prewarm, ON_OFF, "시작 전에 셰이더를 일괄 준비합니다. 꺼도 디스크 캐시와 기록은 계속 사용합니다."),
+     ("ROM 미리 읽기", |a| &mut a.read_ahead, ON_OFF, "필요할 ROM 부분을 미리 읽습니다. 불러오기가 멈추면 끄세요."),
+     ("셰이더 생성", |a| &mut a.background_shaders, ["필요할 때", "백그라운드"], "백그라운드에서 새 셰이더를 만듭니다. 임시 화면이 이상하면 필요할 때로 바꾸세요."),
+     ("오른쪽 눈 화면 생략", |a| &mut a.skip_right_eye, ON_OFF, "2D에서 쓰지 않는 오른쪽 눈 화면을 생략합니다. 상단이 이상하면 끄세요."),
+--- a/frontend/src/settings.rs
++++ b/frontend/src/settings.rs
+@@ -335,6 +335,10 @@
+     pub exact_events: bool,
+     /// the shaders the game used before compiled when it starts.
+     pub prewarm: bool,
++    /// Separate opt-in for BananaOS. Older saves serialized prewarm=true by
++    /// default, so they must not implicitly turn eager startup back on.
++    #[serde(skip_serializing_if = "is_false")]
++    pub banana_shader_prewarm: bool,
+     /// the ROM blocks earlier runs read read ahead of the game.
+     pub read_ahead: bool,
+     /// new shaders compiled on a thread of their own, draws going on with
+@@ -395,6 +399,7 @@
+             recompiled: true,
+             exact_events: false,
+             prewarm: true,
++            banana_shader_prewarm: false,
+             read_ahead: true,
+             background_shaders: true,
+             stand_ins: !small,
+@@ -406,7 +411,19 @@
+     }
+ }
+ 
++pub(crate) fn is_banana_native() -> bool {
++    std::env::var_os("BANANA_NATIVE_TITLE").is_some() && std::env::var_os("ZAKURO_DATA").is_some()
++}
++
++fn is_false(value: &bool) -> bool {
++    !*value
++}
++
+ impl Advanced {
++    pub fn shader_prewarm(&mut self) -> &mut bool {
++        if is_banana_native() { &mut self.banana_shader_prewarm } else { &mut self.prewarm }
++    }
++
+     /// what a game runs with: the player's settings, else its profile's, else
+     /// the defaults.
+     pub fn of(game: &GameSettings, profile: &crate::profile::Profile) -> Advanced {
+@@ -481,7 +498,14 @@
+                 std::env::remove_var(variable);
+             }
+         }
+-        if !self.prewarm {
++        if is_banana_native() {
++            let eager = self.banana_shader_prewarm
++                && std::env::var_os("BANANA_NATIVE_SKIP_SHADER_WARMUP").as_deref() != Some(std::ffi::OsStr::new("1"));
++            std::env::set_var("ZAKURO_BANANA_EAGER_SHADERS", if eager { "1" } else { "0" });
++            if !eager {
++                log::info!("BananaOS: shader startup prewarm off; disk cache and recording remain enabled");
++            }
++        } else if !self.prewarm {
+             log::info!("switch: shader prewarm off");
+             std::env::remove_var("ZAKURO_SHADER_MANIFEST");
+         }
+@@ -526,3 +550,19 @@
+     file.sync_all()?;
+     std::fs::rename(&temporary, path)
+ }
++
++#[cfg(test)]
++mod banana_shader_settings_tests {
++    use super::*;
++
++    #[test]
++    fn older_settings_never_implicitly_enable_banana_eager_replay() {
++        let old: Advanced = toml::from_str("prewarm = true\n").unwrap();
++        assert!(old.prewarm);
++        assert!(!old.banana_shader_prewarm);
++        assert!(!toml::to_string(&old).unwrap().contains("banana_shader_prewarm"));
++        let new: Advanced = toml::from_str("prewarm = false\nbanana_shader_prewarm = true\n").unwrap();
++        assert!(new.banana_shader_prewarm);
++        assert!(!new.prewarm);
++    }
++}
+--- a/engine/gpu/src/raster/gles.rs
++++ b/engine/gpu/src/raster/gles.rs
+@@ -1705,6 +1705,7 @@
+     warned_logic_op: bool,
+     preloading: bool,
+     precaching: bool,
++    banana_shader_records: Option<RecordedShaders>,
+     /// the precache list's programs, built at a first start, with the setup
+     /// each came from: one the game uses goes into the manifest then, as the
+     /// next starts prepare the manifest and leave the list.
+@@ -1839,6 +1840,7 @@
+                 warned_logic_op: false,
+                 preloading: false,
+                 precaching: false,
++                banana_shader_records: banana_shader_data().map(|_| RecordedShaders::default()),
+                 precached: HashMap::new(),
+                 precache_stamp: None,
+                 precache: None,
+@@ -1846,9 +1848,14 @@
+                 natives: Default::default(),
+             };
+             gles.prepare_helpers();
+-            gles.preload();
+-            gles.preload_precache();
+-            gles.preload_vertex_list();
++            // Do not replay a whole title's accumulated shaders before
++            // gameplay on Banana's handhelds. Cache hits load as the game's
++            // drawings require them; manifest and binary writes stay active.
++            if eager_shader_startup() {
++                gles.preload();
++                gles.preload_precache();
++                gles.preload_vertex_list();
++            }
+             gles.prepare_stand_ins();
+             PREPARING.store(compiling() + PRECACHE_LEFT.load(std::sync::atomic::Ordering::Relaxed), std::sync::atomic::Ordering::Relaxed);
+             Ok(gles)
+@@ -3183,7 +3190,7 @@
+             }
+         };
+         let line = format!("{vertex} {inputs}");
+-        let written = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
++        let written = if let Some(recorded) = &mut self.banana_shader_records { recorded.append(&path, &line) } else { path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
+             use std::io::Write;
+             let new = !path.exists();
+             std::fs::OpenOptions::new().create(true).append(true).open(&path).and_then(|mut file| {
+@@ -3192,7 +3199,7 @@
+                 }
+                 writeln!(file, "{line}")
+             })
+-        });
++        }) };
+         if let Err(error) = written {
+             log::warn!("could not add a shader to {}, {error}", path.display());
+         }
+--- a/engine/gpu/src/raster/gles/prepare.rs
++++ b/engine/gpu/src/raster/gles/prepare.rs
+@@ -4,6 +4,25 @@
+ 
+ use super::*;
+ 
++// Even opting in on a handheld must not queue an unbounded title history.
++const BANANA_MANIFEST_LINES: usize = 64;
++const BANANA_VERTEX_LINES: usize = 16;
++const BANANA_PRECACHE_LINES: usize = 64;
++
++fn startup_list(path: &std::path::Path) -> std::io::Result<String> {
++    use std::io::Read;
++    if banana_shader_data().is_none() {
++        return std::fs::read_to_string(path);
++    }
++    const LIMIT: u64 = 8 * 1024 * 1024;
++    let mut text = String::new();
++    std::fs::File::open(path)?.take(LIMIT + 1).read_to_string(&mut text)?;
++    if text.len() as u64 > LIMIT {
++        return Err(std::io::Error::other("shader startup list exceeds the handheld limit"));
++    }
++    Ok(text)
++}
++
+ /// the precache list a start hands out: the vertex list's shaders by
+ /// file:entry, as read, translated and as stages, the lines left, and where
+ /// to note it built.
+@@ -41,11 +60,15 @@
+ impl Gles {
+     pub(super) fn preload(&mut self) {
+         let Some(path) = manifest_path() else { return };
+-        let Ok(text) = std::fs::read_to_string(&path) else { return };
++        let Ok(text) = startup_list(&path) else { return };
+         if text.lines().next() != Some(MANIFEST_HEADER) {
+-            log::info!("{} is from another version, starting it over", path.display());
+-            let _ = std::fs::remove_file(&path);
+-            let _ = vertex_path(&path, 0).parent().map(std::fs::remove_dir_all);
++            if banana_shader_data().is_some() {
++                log::info!("{} is from another version; preserving it and starting without its prewarm list", path.display());
++            } else {
++                log::info!("{} is from another version, starting it over", path.display());
++                let _ = std::fs::remove_file(&path);
++                let _ = vertex_path(&path, 0).parent().map(std::fs::remove_dir_all);
++            }
+             return;
+         }
+         let started = std::time::Instant::now();
+@@ -57,7 +80,8 @@
+         let (mut translating, mut programs) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+         let mut units: HashMap<u64, Option<ShaderUnit>> = HashMap::new();
+         let mut count = 0;
+-        for line in text.lines().skip(1) {
++        let limit = if banana_shader_data().is_some() { BANANA_MANIFEST_LINES } else { usize::MAX };
++        for line in text.lines().skip(1).take(limit) {
+             // past the driver's cap the rest build as they're drawn
+             let prepared = self.programs.len() + self.compiler.as_ref().map_or(0, |compiler| compiler.pending.len());
+             if self.program_cap != 0 && prepared >= self.program_cap * 4 / 5 {
+@@ -119,7 +143,7 @@
+     /// (3dsrecomp shaders writes it), so that nothing is built in game.
+     pub(super) fn preload_vertex_list(&mut self) {
+         let Some(list) = std::env::var_os("ZAKURO_VERTEX_LIST").map(std::path::PathBuf::from).filter(|_| self.generic) else { return };
+-        let Ok(text) = std::fs::read_to_string(&list) else { return };
++        let Ok(text) = startup_list(&list) else { return };
+         if text.lines().next() != Some("pocket-native vertex 1") {
+             return;
+         }
+@@ -129,7 +153,8 @@
+         let mut units: HashMap<String, Option<ShaderUnit>> = HashMap::new();
+         let (mut shaders, mut count) = (0, 0);
+         self.preloading = true;
+-        for line in text.lines().skip(1) {
++        let limit = if banana_shader_data().is_some() { BANANA_VERTEX_LINES } else { usize::MAX };
++        for line in text.lines().skip(1).take(limit) {
+             let fields: Vec<&str> = line.split_whitespace().collect();
+             let Some((vertex, lit)) = self.listed_vertex(&dir, &mut units, &fields) else { continue };
+             shaders += 1;
+@@ -160,7 +185,7 @@
+         let prewarm = std::env::var_os("ZAKURO_SHADER_MANIFEST").is_some();
+         let Some(list) = std::env::var_os("ZAKURO_VERTEX_LIST").map(std::path::PathBuf::from).filter(|_| prewarm && !self.generic) else { return };
+         let dir = list.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+-        let (Ok(text), Ok(vertices)) = (std::fs::read_to_string(dir.join("precache.txt")), std::fs::read_to_string(&list)) else { return };
++        let (Ok(text), Ok(vertices)) = (startup_list(&dir.join("precache.txt")), startup_list(&list)) else { return };
+         if text.lines().next() != Some("pocket-native precache 1") || vertices.lines().next() != Some("pocket-native vertex 1") {
+             return;
+         }
+@@ -179,7 +204,9 @@
+                 Some((format!("{}:{}", fields.first()?, fields.get(1)?), fields))
+             })
+             .collect();
+-        let lines: std::collections::VecDeque<String> = text.lines().skip(1).map(str::to_owned).collect();
++        let limit = if banana_shader_data().is_some() { BANANA_PRECACHE_LINES } else { usize::MAX };
++        let lines: std::collections::VecDeque<String> = text.lines().skip(1).take(limit).map(str::to_owned).collect();
++        let stamp = stamp.filter(|_| text.lines().skip(1).nth(limit).is_none());
+         PRECACHE_LEFT.store(lines.len(), std::sync::atomic::Ordering::Relaxed);
+         self.precache = Some(Precache { dir, listed, units: HashMap::new(), stages: HashMap::new(), lines, stamp, count: 0, started: std::time::Instant::now() });
+     }
+--- a/engine/gpu/src/raster/gles/programs.rs
++++ b/engine/gpu/src/raster/gles/programs.rs
+@@ -14,10 +14,25 @@
+     std::path::PathBuf::from(dir).join(format!("{fingerprint:016x}.pica"))
+ }
+ 
++/// Run through our native-game launcher. Both variables are required so
++/// another platform passing just a display name retains its usual policy.
++pub(super) fn banana_shader_data() -> Option<std::path::PathBuf> {
++    std::env::var_os("BANANA_NATIVE_TITLE")?;
++    std::env::var_os("ZAKURO_DATA").filter(|value| !value.is_empty()).map(Into::into)
++}
++
++pub(super) fn eager_shader_startup() -> bool {
++    banana_shader_data().is_none()
++        || std::env::var_os("ZAKURO_BANANA_EAGER_SHADERS").as_deref() == Some(std::ffi::OsStr::new("1"))
++}
++
+ pub(super) fn manifest_path() -> Option<std::path::PathBuf> {
+     if let Some(path) = std::env::var_os("ZAKURO_SHADER_MANIFEST").filter(|value| !value.is_empty()) {
+         return Some(path.into());
+     }
++    if let Some(data) = banana_shader_data() {
++        return Some(data.join("shaders.txt"));
++    }
+     let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(std::path::PathBuf::from);
+     let dir = var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")))?;
+     Some(dir.join("zakuro").join("gles").join("programs.txt"))
+@@ -25,10 +40,95 @@
+ 
+ pub(super) fn program_cache_path(renderer: &str, vertex: &str, fragment: &str) -> Option<std::path::PathBuf> {
+     let var = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty()).map(std::path::PathBuf::from);
+-    let dir = var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")))?;
++    let inherited = || var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|home| home.join(".cache")));
++    let dir = banana_shader_data().map(|data| data.join("shader-cache")).or_else(inherited)?;
+     Some(dir.join("zakuro").join("gles").join(format!("{:016x}.bin", fnv(&[renderer, vertex, fragment]))))
+ }
+ 
++/// Cache files are derived, and a crash or power cut must not turn an
++/// interrupted write into a partially overwritten binary accepted at next
++/// launch. Publish only complete binaries using a sibling temporary file.
++fn write_program_cache(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
++    use std::io::Write;
++    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
++    static NEXT: AtomicUsize = AtomicUsize::new(0);
++    let parent = path.parent().ok_or_else(|| std::io::Error::other("no cache parent"))?;
++    std::fs::create_dir_all(parent)?;
++    let (temporary, mut output) = loop {
++        let temporary = path.with_extension(format!("tmp.{}.{}", std::process::id(), NEXT.fetch_add(1, Relaxed)));
++        match std::fs::OpenOptions::new().create_new(true).write(true).open(&temporary) {
++            Ok(file) => break (temporary, file),
++            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
++            Err(error) => return Err(error),
++        }
++    };
++    let result = output.write_all(bytes);
++    drop(output);
++    let result = result.and_then(|()| std::fs::rename(&temporary, path));
++    if result.is_err() {
++        let _ = std::fs::remove_file(&temporary);
++    }
++    result
++}
++
++/// Do not multiply `shaders.txt` by the number of lazy-mode launches. The
++/// old file stays in place; read it once on first use to skip prior entries
++/// and do not truncate files from a different or unknown manifest version.
++#[derive(Default)]
++pub(super) struct RecordedShaders {
++    entries: rustc_hash::FxHashSet<String>,
++    bytes: u64,
++    readable: bool,
++    started: bool,
++}
++
++impl RecordedShaders {
++    pub(super) fn append(&mut self, path: &std::path::Path, line: &str) -> std::io::Result<()> {
++        use std::io::{Read, Write};
++        const LIMIT: u64 = 8 * 1024 * 1024;
++        if !self.started {
++            match std::fs::File::open(path) {
++                Ok(file) => {
++                    let mut content = String::new();
++                    file.take(LIMIT + 1).read_to_string(&mut content)?;
++                    self.bytes = content.len() as u64;
++                    self.readable = self.bytes < LIMIT && content.ends_with('\n')
++                        && content.lines().next() == Some(MANIFEST_HEADER);
++                    if self.readable {
++                        self.entries.extend(content.lines().skip(1).map(str::to_owned));
++                    }
++                }
++                Err(error) if error.kind() == std::io::ErrorKind::NotFound => self.readable = true,
++                Err(error) => return Err(error),
++            }
++            self.started = true;
++        }
++        if !self.readable || self.entries.contains(line) {
++            return Ok(());
++        }
++        let new = self.bytes == 0;
++        let size = line.len() as u64 + 1;
++        let headersize = if new { MANIFEST_HEADER.len() as u64 + 1 } else { 0 };
++        if self.bytes + size + headersize > LIMIT {
++            return Ok(());
++        }
++        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent)?; }
++        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
++        // Mark initialization for a fresh retry if a write was interrupted.
++        let bytes = if new { format!("{MANIFEST_HEADER}
++{line}
++") } else { format!("{line}
++") };
++        if let Err(error) = file.write_all(bytes.as_bytes()) {
++            *self = Self::default();
++            return Err(error);
++        }
++        self.entries.insert(line.to_owned());
++        self.bytes += size + headersize;
++        Ok(())
++    }
++}
++
+ /// what a draw gives back while the program it needs is still compiling, the
+ /// vertices then shaded on the CPU.
+ pub(crate) const COMPILING: &str = "its program is compiling";
+@@ -389,7 +489,9 @@
+             if let (Some(path), Some(binary)) = (cached.as_deref(), gl.get_program_binary(program)) {
+                 let mut bytes = binary.format.to_le_bytes().to_vec();
+                 bytes.extend_from_slice(&binary.buffer);
+-                let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, bytes));
++                if let Err(error) = write_program_cache(path, &bytes) {
++                    log::debug!("could not store a shader binary in {}, {error}", path.display());
++                }
+             }
+         }
+         if stage == glow::FRAGMENT_SHADER {
+@@ -690,7 +792,9 @@
+             if let (Some(path), Some(binary)) = (cached, gl.get_program_binary(program)) {
+                 let mut bytes = binary.format.to_le_bytes().to_vec();
+                 bytes.extend_from_slice(&binary.buffer);
+-                let _ = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, bytes));
++                if let Err(error) = write_program_cache(path, &bytes) {
++                    log::debug!("could not store a shader binary in {}, {error}", path.display());
++                }
+             }
+         }
+         gl.use_program(Some(program));
+@@ -878,3 +982,66 @@
+         any.then(|| Compiler { jobs, thread, done, pending: Default::default(), failed: Default::default() })
+     }
+ }
++
++#[cfg(test)]
++mod banana_shader_cache_tests {
++    use super::*;
++    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
++
++    struct Fixture(std::path::PathBuf);
++    impl Fixture {
++        fn new() -> Self {
++            static NEXT: AtomicUsize = AtomicUsize::new(0);
++            let root = std::env::temp_dir().join(format!(
++                "pocket-native-cache-test-{}-{}",
++                std::process::id(),
++                NEXT.fetch_add(1, Relaxed)
++            ));
++            std::fs::create_dir(&root).unwrap();
++            Self(root)
++        }
++    }
++    impl Drop for Fixture {
++        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
++    }
++
++    #[test]
++    fn collected_programs_remain_and_relaunch_does_not_duplicate() {
++        let dir = Fixture::new();
++        let path = dir.0.join("shaders.txt");
++        let old = format!("{MANIFEST_HEADER}\n0 17 7=1\n");
++        std::fs::write(&path, &old).unwrap();
++        let mut first = RecordedShaders::default();
++        first.append(&path, "0 17 7=1").unwrap();
++        assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
++        first.append(&path, "0 17 7=2").unwrap();
++        let mut second = RecordedShaders::default();
++        second.append(&path, "0 17 7=2").unwrap();
++        assert_eq!(std::fs::read_to_string(&path).unwrap(), old + "0 17 7=2\n");
++    }
++
++    #[test]
++    fn unknown_and_partial_manifests_are_preserved() {
++        let dir = Fixture::new();
++        let path = dir.0.join("shaders.txt");
++        for old in ["older-version\n0 17 7=1\n", "zakuro-gles 5\ntruncated"] {
++            std::fs::write(&path, old).unwrap();
++            RecordedShaders::default().append(&path, "0 17 7=2").unwrap();
++            assert_eq!(std::fs::read_to_string(&path).unwrap(), old);
++        }
++    }
++
++    #[test]
++    fn cached_programs_publish_complete_binary_and_ignore_partial_files() {
++        let dir = Fixture::new();
++        let path = dir.0.join("shader.bin");
++        let old = [1; 8];
++        let new = [2; 64];
++        write_program_cache(&path, &old).unwrap();
++        std::fs::write(path.with_extension("tmp.interrupted"), &new[..16]).unwrap();
++        assert_eq!(std::fs::read(&path).unwrap(), old);
++        write_program_cache(&path, &new).unwrap();
++        assert_eq!(std::fs::read(&path).unwrap(), new);
++        assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 2);
++    }
++}

@@ -1,0 +1,561 @@
+diff --git a/src/arcade_picture.h b/src/arcade_picture.h
+new file mode 100644
+index 0000000..7664a55
+--- /dev/null
++++ b/src/arcade_picture.h
+@@ -0,0 +1,115 @@
++// FBNeo's raw buffer is often sideways: RETRO_ENVIRONMENT_SET_ROTATION gives the
++// number of counter-clockwise quarter-turns needed to display it upright.
++#pragma once
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++enum { ARCADE_PORTRAIT, ARCADE_LANDSCAPE, ARCADE_DUAL };
++
++static inline int arcade_picture_name(char* out, size_t cap, const char* path)
++{
++    if (!path) return 0;
++    const char* p = strrchr(path, '/');
++    p = p ? p + 1 : path;
++    const char* dot = strrchr(p, '.');
++    const size_t n = dot ? (size_t)(dot-p) : strlen(p);
++    if (!n || n > 120 || n >= cap) return 0;
++    for (size_t i = 0; i < n; i++) {
++        unsigned char c = (unsigned char)p[i];
++        if (c >= 'A' && c <= 'Z') c += 'a'-'A';
++        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
++            return 0;
++        out[i] = (char)c;
++    }
++    out[n] = 0;
++    return 1;
++}
++
++static inline unsigned arcade_picture_turn(unsigned native, unsigned width, unsigned height, int layout)
++{
++    if (layout != ARCADE_LANDSCAPE) return native & 3;
++    if (width < height) return (native & 1) ? (native & 3) : 1;
++    return (native & 1) ? 0 : (native & 3);
++}
++
++// FBNeo reports the board's native (upright) aspect even though its raw
++// pixels may be sideways. Use the active output axes, not blindly 1/aspect.
++static inline float arcade_picture_aspect(float aspect, unsigned w, unsigned h)
++{
++    if (aspect > 0.f && w != h && (aspect < 1.f) != (w < h)) return 1.f/aspect;
++    return aspect;
++}
++
++static inline size_t arcade_picture_offset(unsigned turn, unsigned sw, unsigned sh,
++                                           unsigned x, unsigned y, size_t pitch, unsigned bytes)
++{
++    unsigned sx = x, sy = y;
++    switch (turn & 3) {
++    case 1: sx = sw - 1 - y; sy = x; break;
++    case 2: sx = sw - 1 - x; sy = sh - 1 - y; break;
++    case 3: sx = y; sy = sh - 1 - x; break;
++    }
++    return (size_t)sy*pitch + (size_t)sx*bytes;
++}
++
++// Copy the rotated frame. The source's pixel width is independent of any
++// 32-bit output format requested by the display or shader.
++static inline void arcade_picture_copy(uint8_t* dst, size_t dp, const uint8_t* src, size_t sp,
++    unsigned sw, unsigned sh, unsigned turn, unsigned src_bytes, unsigned dst_bytes, int rgb1555)
++{
++    const unsigned w = (turn & 1) ? sh : sw, h = (turn & 1) ? sw : sh;
++    for (unsigned y = 0; y < h; y++) {
++        uint8_t* row = dst + (size_t)y*dp;
++        for (unsigned x = 0; x < w; x++) {
++            const uint8_t* p = src + arcade_picture_offset(turn,sw,sh,x,y,sp,src_bytes);
++            uint8_t* q = row + (size_t)x*dst_bytes;
++            if (src_bytes == 4) { memcpy(q,p,4); continue; }
++            uint16_t px;
++            memcpy(&px,p,2);
++            if (dst_bytes == 4) {
++                unsigned r = (px >> (rgb1555 ? 10 : 11)) & 31, g = (px >> 5) & (rgb1555 ? 31 : 63), b = px & 31;
++                g = rgb1555 ? ((g<<3)|(g>>2)) : ((g<<2)|(g>>4));
++                uint32_t qx = 0xff000000u | ((r<<3)|(r>>2))<<16 | g<<8 | (b<<3)|(b>>2);
++                memcpy(q,&qx,4);
++            } else {
++                if (rgb1555) px = (uint16_t)(((px & 0x7fe0)<<1) | (px & 0x1f) | ((px>>4)&0x20));
++                memcpy(q,&px,2);
++            }
++        }
++    }
++}
++
++static inline unsigned arcade_picture_sample(unsigned i, unsigned to, unsigned from)
++{
++    return (unsigned)(((uint64_t)(2*i+1)*from)/(2*(uint64_t)to));
++}
++
++// Nearest-neighbor scaling for the screen's slice of the single tall image.
++// Reuse a row when nearest repeats it; panel strides can differ.
++static inline void arcade_picture_slice(uint8_t* dst, size_t dp, unsigned dw, unsigned dh,
++    unsigned first, unsigned total, const uint8_t* src, size_t sp, unsigned sw, unsigned sh, unsigned bpp)
++{
++    if (!dw || !total || !sw || !sh || first > total || dh > total-first) return;
++    const size_t len = (size_t)dw * bpp;
++    unsigned prev = ~0u;
++    unsigned xmap[4096];
++    if (dw > sizeof xmap / sizeof xmap[0]) return;
++    if (dw != sw) for (unsigned x=0; x<dw; x++) xmap[x] = arcade_picture_sample(x,dw,sw);
++    for (unsigned y = 0; y < dh; y++, dst += dp) {
++        const unsigned ly = arcade_picture_sample(first+y,total,sh);
++        if (ly == prev) { memcpy(dst,dst-dp,len); continue; }
++        const uint8_t* row = src+(size_t)ly*sp;
++        if (dw == sw) memcpy(dst,row,len);
++        else if (bpp == 2) {
++            uint16_t* d = (uint16_t*)dst;
++            const uint16_t* s = (const uint16_t*)row;
++            for (unsigned x=0; x<dw; x++) d[x] = s[xmap[x]];
++        } else {
++            uint32_t* d = (uint32_t*)dst;
++            const uint32_t* s = (const uint32_t*)row;
++            for (unsigned x=0; x<dw; x++) d[x] = s[xmap[x]];
++        }
++        prev = ly;
++    }
++}
+diff --git a/src/kms.c b/src/kms.c
+index 187ac6a..c016dd8 100644
+--- a/src/kms.c
++++ b/src/kms.c
+@@ -25,6 +25,7 @@
+ 
+ #include "bf.h"
+ #include "video.h"
++#include "arcade_picture.h"
+ 
+ #define NBUF 3
+ typedef struct {
+@@ -66,6 +67,7 @@ static struct {
+     int canvas_shown;
+     int fd;
+     bool leased;
++    bool arcade_fit;
+     uint32_t conn, crtc, plane, mode_blob;
+     drmModeModeInfo mode;
+     bool need_modeset;
+@@ -83,6 +85,20 @@ static struct {
+ } K = { .fd = -1, .shown = -1, .pending = -1, .drawing = -1, .canvas_shown = -1, .out_shown = -1, .out_pending = -1,
+         .ov_pub = -1, .ov_scan = -1, .ov_prev = -1 };
+ 
++// Optional bottom output, on the same DRM fd. Both halves go in one atomic commit;
++// each CRTC emits its own event, so buffers are reused only after both have flipped.
++static struct {
++    bool on, need_modeset, tested;
++    unsigned events;  // pending CRTC mask: top=1, bottom=2
++    uint32_t conn, crtc, plane, blob, mode_id, active, conn_crtc;
++    uint32_t fb, crtc_id, sx, sy, sw, sh, cx, cy, cw, ch;
++    unsigned w, h;
++    buf_t scan[NBUF];
++} D;
++
++bool bf_video_is_dual(void) { return D.on; }
++void bf_video_arcade_fit(bool on) { K.arcade_fit = on; }
++
+ static uint32_t prop(uint32_t obj, uint32_t type, const char* name)
+ {
+     uint32_t id = 0;
+@@ -147,11 +163,11 @@ void bf_video_fixed_rect(int x, int y, int w, int h) { fixed[0] = x; fixed[1] =
+ // where the picture goes on the panel
+ static void dest_rect(unsigned sw, unsigned sh, int* x, int* y, int* w, int* h)
+ {
+-    if (fixed[2] > 0 && fixed[3] > 0) { *x = fixed[0]; *y = fixed[1]; *w = fixed[2]; *h = fixed[3]; return; }
++    if (!K.arcade_fit && fixed[2] > 0 && fixed[3] > 0) { *x = fixed[0]; *y = fixed[1]; *w = fixed[2]; *h = fixed[3]; return; }
+     const int W = K.mode.hdisplay, H = K.mode.vdisplay;
+     const double a = K.aspect > 0 ? K.aspect : (double)sw / sh;
+-    if (K.scale == BF_SCALE_STRETCH) { *x = *y = 0; *w = W; *h = H; return; }
+-    if (K.scale == BF_SCALE_INTEGER) {
++    if (!K.arcade_fit && K.scale == BF_SCALE_STRETCH) { *x = *y = 0; *w = W; *h = H; return; }
++    if (!K.arcade_fit && K.scale == BF_SCALE_INTEGER) {
+         int k = (int)(W / sw) < (int)(H / sh) ? (int)(W / sw) : (int)(H / sh);
+         if (k < 1) k = 1;
+         *w = sw * k;
+@@ -284,6 +300,38 @@ static bool pick_panel(const bf_video_opts* o)
+     return true;
+ }
+ 
++static void open_dual(const bf_video_opts* o)
++{
++    if (K.leased) return;  // a normal one-panel lease may not touch the UI's output
++    const __typeof__(K) top = K;
++    bf_video_opts lower = *o;
++    lower.screen = 1;
++    K.conn = K.crtc = K.plane = K.ov = 0;
++    const bool ok = pick_panel(&lower) && K.conn != top.conn && K.crtc != top.crtc && K.plane != top.plane;
++    if (ok) {
++        D.conn = K.conn; D.crtc = K.crtc; D.plane = K.plane;
++        D.w = K.mode.hdisplay; D.h = K.mode.vdisplay; D.need_modeset = K.need_modeset;
++        const uint32_t P = DRM_MODE_OBJECT_PLANE;
++        D.fb = prop(D.plane,P,"FB_ID"); D.crtc_id = prop(D.plane,P,"CRTC_ID");
++        D.sx = prop(D.plane,P,"SRC_X"); D.sy = prop(D.plane,P,"SRC_Y");
++        D.sw = prop(D.plane,P,"SRC_W"); D.sh = prop(D.plane,P,"SRC_H");
++        D.cx = prop(D.plane,P,"CRTC_X"); D.cy = prop(D.plane,P,"CRTC_Y");
++        D.cw = prop(D.plane,P,"CRTC_W"); D.ch = prop(D.plane,P,"CRTC_H");
++        D.conn_crtc = prop(D.conn,DRM_MODE_OBJECT_CONNECTOR,"CRTC_ID");
++        D.mode_id = prop(D.crtc,DRM_MODE_OBJECT_CRTC,"MODE_ID");
++        D.active = prop(D.crtc,DRM_MODE_OBJECT_CRTC,"ACTIVE");
++        const uint32_t rot = prop(D.plane,P,"rotation");
++        if (rot && propval(D.plane,P,"rotation") != DRM_MODE_ROTATE_0)
++            drmModeObjectSetProperty(K.fd,D.plane,P,rot,DRM_MODE_ROTATE_0);
++        D.on = D.w && D.h && D.fb && D.crtc_id && D.sx && D.sy && D.sw && D.sh &&
++            D.cx && D.cy && D.cw && D.ch && D.conn_crtc && D.mode_id && D.active &&
++            drmModeCreatePropertyBlob(K.fd,&K.mode,sizeof K.mode,&D.blob)==0;
++    }
++    K = top;
++    if (D.on) bf_log("kms: FBNeo dual scanout %ux%u + %ux%u",K.mode.hdisplay,K.mode.vdisplay,D.w,D.h);
++    else bf_log("kms: FBNeo dual unavailable, keeping the top panel");
++}
++
+ bool bf_video_open(const bf_video_opts* o)
+ {
+     K.scale = o->scale;
+@@ -320,6 +368,7 @@ bool bf_video_open(const bf_video_opts* o)
+     uint32_t rot = prop(K.plane, P, "rotation");
+     if (rot && propval(K.plane, P, "rotation") != DRM_MODE_ROTATE_0)
+         drmModeObjectSetProperty(K.fd, K.plane, P, rot, DRM_MODE_ROTATE_0);
++    if (o->arcade_dual) open_dual(o);
+     return true;
+ }
+ 
+@@ -333,7 +382,7 @@ static uint32_t drm_fmt(int core_fmt)
+ // the shader (Settings > Other systems > Shader): GL comes up here, once; false: none (the plane scales as without)
+ bool bf_video_shader(const char* name)
+ {
+-    if (!name || !*name || K.fd < 0) return false;
++    if (!name || !*name || K.fd < 0 || D.on) return false;
+     shader_fast = 0;  // (its fast twins are DS-specific)
+     // (the shader's environment: the image's folder unless the launcher named one)
+     if (!getenv("DSFLIP_SHADER_DIR")) setenv("DSFLIP_SHADER_DIR", "/usr/lib/superdrastic/shaders", 0);
+@@ -355,7 +404,7 @@ static bool ensure_bufs(unsigned w, unsigned h, int core_fmt)
+     static int plane_env = -1;
+     if (plane_env < 0) plane_env = getenv("BANANAFRONT_PLANE_SCALE") && atoi(getenv("BANANAFRONT_PLANE_SCALE"));
+     // (core-sized buffers for the shader's input, or the plane's scaler when asked for; else panel-sized, CPU-scaled)
+-    const bool want_hw = K.shader || plane_env;
++    const bool want_hw = !D.on && (K.shader || plane_env);
+     if (K.b[0].fb && K.b[0].fmt == f &&
+         ((K.hw && want_hw && K.b[0].w >= w && K.b[0].h >= h) || (!K.hw && !want_hw && K.core_fmt == core_fmt)))
+         return true;
+@@ -519,6 +568,43 @@ static void cpu_scale(buf_t* b)
+     }
+ }
+ 
++static void add_dual(drmModeAtomicReq* r, int k)
++{
++    const buf_t* b = &D.scan[k];
++    drmModeAtomicAddProperty(r,D.plane,D.fb,b->fb);
++    drmModeAtomicAddProperty(r,D.plane,D.crtc_id,D.crtc);
++    drmModeAtomicAddProperty(r,D.plane,D.sx,0);
++    drmModeAtomicAddProperty(r,D.plane,D.sy,0);
++    drmModeAtomicAddProperty(r,D.plane,D.sw,(uint64_t)b->w<<16);
++    drmModeAtomicAddProperty(r,D.plane,D.sh,(uint64_t)b->h<<16);
++    drmModeAtomicAddProperty(r,D.plane,D.cx,0);
++    drmModeAtomicAddProperty(r,D.plane,D.cy,0);
++    drmModeAtomicAddProperty(r,D.plane,D.cw,b->w);
++    drmModeAtomicAddProperty(r,D.plane,D.ch,b->h);
++    if (D.need_modeset) {
++        drmModeAtomicAddProperty(r,D.conn,D.conn_crtc,D.crtc);
++        drmModeAtomicAddProperty(r,D.crtc,D.mode_id,D.blob);
++        drmModeAtomicAddProperty(r,D.crtc,D.active,1);
++    }
++}
++
++static bool draw_dual(int k, bool dupe)
++{
++    const uint32_t fmt = K.b[k].fmt;
++    // Reallocation occurs only after all previous commits complete.
++    if (D.scan[0].fb && D.scan[0].fmt != fmt)
++        for (int i=0;i<NBUF;i++) freebuf(&D.scan[i]);
++    for (int i=0;i<NBUF;i++)
++        if (!D.scan[i].fb && !mkbuf(&D.scan[i],D.w,D.h,fmt)) return false;
++    if (dupe) return true;
++    buf_t* top = &K.b[k], *bottom = &D.scan[k];
++    const unsigned h = (unsigned)K.mode.vdisplay+D.h, bytes = fmt==DRM_FORMAT_RGB565 ? 2 : 4;
++    arcade_picture_slice(top->map,top->pitch,top->w,top->h,0,h,K.cpu_src,K.cpu_pitch,K.src_w,K.src_h,bytes);
++    arcade_picture_slice(bottom->map,bottom->pitch,bottom->w,bottom->h,top->h,h,K.cpu_src,K.cpu_pitch,K.src_w,K.src_h,bytes);
++    top->lw = top->lh = 0; // fall back to a freshly cleared aspect-fit buffer if the second CRTC refuses
++    return true;
++}
++
+ static void add_plane_out(drmModeAtomicReq* r, const buf_t* b)
+ {
+     int x, y, w, h;
+@@ -543,7 +629,11 @@ bool bf_video_commit(bool dupe)
+     if (K.fd < 0 || K.pending >= 0) return false;
+     int k = dupe ? K.shown : K.drawing;
+     if (k < 0) return false;
+-    if (!dupe && !K.hw) cpu_scale(&K.b[k]);
++    if (D.on && !draw_dual(k,dupe)) {
++        D.on = false;
++        bf_log("kms: FBNeo dual buffer allocation failed; keeping the top panel");
++    }
++    if (!dupe && !K.hw && !D.on) cpu_scale(&K.b[k]);
+     if (implicit_sync < 0) implicit_sync = getenv("BANANAFRONT_SHADER_SYNC") && !strcmp(getenv("BANANAFRONT_SHADER_SYNC"), "implicit");
+     drmModeAtomicReq* r = drmModeAtomicAlloc();
+     int fence = -1;
+@@ -572,25 +662,48 @@ bool bf_video_commit(bool dupe)
+     } else
+         add_plane(r, &K.b[k], K.src_w, K.src_h);
+     add_overlay(r);
++    if (D.on) {
++        add_dual(r,k);
++        if (!D.tested && drmModeAtomicCommit(K.fd,r,DRM_MODE_ATOMIC_TEST_ONLY|DRM_MODE_ATOMIC_ALLOW_MODESET,NULL)) {
++            D.on = false;
++            bf_log("kms: FBNeo dual commit unsupported; keeping the top panel");
++            drmModeAtomicFree(r);
++            if (fence >= 0) close(fence);
++            return bf_video_commit(dupe);
++        }
++        D.tested = true;
++    }
+     uint32_t flags = DRM_MODE_ATOMIC_NONBLOCK | DRM_MODE_PAGE_FLIP_EVENT;
+-    if (K.need_modeset) flags = DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_ALLOW_MODESET;
++    if (K.need_modeset || (D.on && D.need_modeset)) flags = DRM_MODE_PAGE_FLIP_EVENT | DRM_MODE_ATOMIC_ALLOW_MODESET;
+     int ret = drmModeAtomicCommit(K.fd, r, flags, NULL);
+     drmModeAtomicFree(r);
+     if (fence >= 0) close(fence);
++    if (ret && D.on) {
++        D.on = false;
++        bf_log("kms: FBNeo dual commit failed (%s); keeping the top panel",strerror(-ret));
++        return bf_video_commit(dupe);
++    }
+     if (ret) {
+         static int warned;
+         if (warned++ < 5) bf_log("kms: commit failed: %s", strerror(-ret));
+         return false;
+     }
+     K.need_modeset = false;
++    if (D.on) { D.need_modeset = false; D.events = 3; }
+     K.pending = k;
+     K.drawing = -1;
+     return true;
+ }
+ 
+-static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, void* data)
++static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, unsigned crtc, void* data)
+ {
+     (void)fd; (void)seq; (void)sec; (void)usec; (void)data;
++    if (K.pending < 0) return;
++    if (D.events) {
++        if (crtc == K.crtc) D.events &= ~1u;
++        if (crtc == D.crtc) D.events &= ~2u;
++        if (D.events) return;
++    }
+     K.shown = K.pending;
+     K.pending = -1;
+     if (K.out_pending >= 0) { K.out_shown = K.out_pending; K.out_pending = -1; }
+@@ -599,7 +712,7 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, void* dat
+ 
+ void bf_video_events(void)
+ {
+-    drmEventContext ev = { .version = 2, .page_flip_handler = on_flip };
++    drmEventContext ev = { .version = 3, .page_flip_handler2 = on_flip };
+     drmHandleEvent(K.fd, &ev);
+ }
+ 
+@@ -771,6 +884,8 @@ void bf_video_close(void)
+     for (int i = 0; i < NBUF; i++) freebuf(&K.b[i]);
+     for (int i = 0; i < 2; i++) freebuf(&K.canvas[i]);
+     for (int i = 0; i < NBUF; i++) freebuf(&K.out[i]);
++    for (int i = 0; i < NBUF; i++) freebuf(&D.scan[i]);
++    if (D.blob) drmModeDestroyPropertyBlob(K.fd,D.blob);
+     for (int i = 0; i < 4; i++) freebuf(&K.ovb[i]);
+     free(K.cpu_src);
+     close(K.fd);
+diff --git a/src/main.c b/src/main.c
+index 3855718..0de45a5 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -49,6 +49,8 @@
+ 
+ __attribute__((weak)) bool bf_menu_run_pending(void) { return false; }
+ #include "video.h"
++#include "arcade_picture.h"
++#include "menu.h"
+ 
+ extern const char* bf_env_system_dir;
+ extern const char* bf_env_save_dir;
+@@ -187,12 +189,51 @@ static void stats_line(bool final)
+ // the scanout buffer, so the frame needs no copy: BananaNES on the RG DS 1.49 -> 1.34 ms/frame (nes, 03:40). The
+ // buffer is uncached (write-combined) memory - a core reading back what it drew would get slower, not wrong -
+ // so BANANAFRONT_DIRECT=0 turns it off for an A/B.
++static int arcade_layout;
++static char arcade_path[4096];
++bool bf_arcade_picture_enabled(void) { return *arcade_path != 0; }
++int bf_arcade_picture_get(void) { return arcade_layout; }
++void bf_arcade_picture_set(int value)
++{
++    if (!*arcade_path || value < ARCADE_PORTRAIT || value > ARCADE_DUAL) return;
++    char dir[sizeof arcade_path];
++    snprintf(dir, sizeof dir, "%s", arcade_path);
++    char* end = strrchr(dir, '/');
++    if (!end) return;
++    *end = 0;
++    bf_mkdirs(dir);
++    const char record[] = { (char)('0'+value), '\n' };
++    if (!bf_write_file(arcade_path, record, sizeof record)) {
++        bf_log("FBNeo: couldn't save the display mode");
++        bmenu_popup("Display mode", "Couldn't save setting", 2000);
++        return;
++    }
++    arcade_layout = value;
++    if ((value == ARCADE_DUAL) != bf_video_is_dual())
++        bmenu_popup("Display mode", "Apply after relaunch", 2000);
++}
++
++static void arcade_picture_load(void)
++{
++    if (!A.system || strcmp(A.system,"fbneo")) return;
++    char name[121];
++    const char* rom = getenv("BANANA_ROM");
++    if (!arcade_picture_name(name,sizeof name,rom && *rom ? rom : A.rom)) return;
++    int n = snprintf(arcade_path,sizeof arcade_path,"%s/fbneo-picture/%s",bf_data_dir(),name);
++    if (n < 0 || (size_t)n >= sizeof arcade_path) { *arcade_path = 0; return; }
++    FILE* f = fopen(arcade_path,"r");
++    if (!f) return;
++    const int c = fgetc(f);
++    fclose(f);
++    if (c >= '0' && c <= '2') arcade_layout = c-'0';
++}
++
+ static void* direct_buf;
+ static int direct_on = -1;
+ bool bf_direct_framebuffer(struct retro_framebuffer* fb)
+ {
+     if (direct_on < 0) direct_on = !getenv("BANANAFRONT_DIRECT") || atoi(getenv("BANANAFRONT_DIRECT"));
+-    if (!direct_on || bf_video_wants_xrgb() || g_core.fmt == RETRO_PIXEL_FORMAT_0RGB1555) return false;
++    if (!direct_on || (A.system && !strcmp(A.system,"fbneo")) || bf_video_wants_xrgb() || g_core.fmt == RETRO_PIXEL_FORMAT_0RGB1555) return false;
+     int pitch = 0;
+     void* p = bf_video_begin(fb->width, fb->height, g_core.fmt, g_core.av.geometry.aspect_ratio, &pitch);
+     if (!p) return false;
+@@ -222,14 +263,25 @@ static void video_frame_(const void* data, unsigned w, unsigned h, size_t pitch)
+         return;
+     }
+     last.data = data; last.w = w; last.h = h; last.pitch = pitch;
+-    const float aspect = g_core.av.geometry.aspect_ratio > 0 ? g_core.av.geometry.aspect_ratio : 0;
++    float aspect = g_core.av.geometry.aspect_ratio > 0 ? g_core.av.geometry.aspect_ratio : 0;
++    const bool arcade = A.system && !strcmp(A.system,"fbneo");
++    const int layout = bf_video_is_dual() ? ARCADE_DUAL : arcade_layout;
++    const unsigned turn = arcade ? arcade_picture_turn(g_core.rotation,w,h,layout) : 0;
++    const unsigned ow = (turn & 1) ? h : w, oh = (turn & 1) ? w : h;
++    if (arcade) aspect = arcade_picture_aspect(aspect,ow,oh);
++    if (arcade) bf_video_arcade_fit(layout != ARCADE_LANDSCAPE &&
++        (aspect > 0 ? aspect < 1.f : ow < oh));
+     int dp = 0;
+     const bool x8 = g_core.fmt == RETRO_PIXEL_FORMAT_XRGB8888 || bf_video_wants_xrgb();
+     const int fmt = x8 ? RETRO_PIXEL_FORMAT_XRGB8888 : RETRO_PIXEL_FORMAT_RGB565;
+-    uint8_t* dst = bf_video_begin(w, h, fmt, aspect, &dp);
++    uint8_t* dst = bf_video_begin(ow, oh, fmt, aspect, &dp);
+     if (!dst) return;
+     const uint8_t* src = data;
+-    if (x8 && g_core.fmt != RETRO_PIXEL_FORMAT_XRGB8888) {
++    if (turn) {
++        arcade_picture_copy(dst,(size_t)dp,src,pitch,w,h,turn,
++            g_core.fmt == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2, x8 ? 4 : 2,
++            g_core.fmt == RETRO_PIXEL_FORMAT_0RGB1555);
++    } else if (x8 && g_core.fmt != RETRO_PIXEL_FORMAT_XRGB8888) {
+         // 16-bit core picture into the shader's 32-bit input
+         const bool p565 = g_core.fmt == RETRO_PIXEL_FORMAT_RGB565;
+         for (unsigned y = 0; y < h; y++) {
+@@ -679,6 +731,7 @@ int main(int argc, char** argv)
+     sigaction(SIGUSR1, &sa, NULL);
+     signal(SIGPIPE, SIG_IGN);
+ 
++    arcade_picture_load();
+     if (!bf_core_open(A.core)) return 1;
+     bf_paths_init(&g_paths, A.rom, g_core.sys.library_name, A.saves, A.states, A.shots, A.bios, A.save_dir);
+     bf_env_system_dir = g_paths.system_dir;
+@@ -701,7 +754,10 @@ int main(int argc, char** argv)
+         bf_log("picture size: %s (%s%s)", N[A.scale], s >= 0 ? "Quick settings, " : "the launcher's",
+                s >= 0 ? (A.system && *A.system ? A.system : "no system") : "");
+     }
+-    bf_video_opts vo = { .screen = A.screen, .top_conn = top ? top : "DSI-2", .scale = A.scale };
++    const char* dual = getenv("BANANA_FBNEO_DUAL");
++    const bool use_dual = arcade_layout == ARCADE_DUAL && dual && !strcmp(dual,"1");
++    bf_video_opts vo = { .screen = use_dual ? 0 : A.screen, .top_conn = top ? top : "DSI-2",
++        .scale = A.scale, .arcade_dual = use_dual };
+     if (!bf_video_open(&vo)) { sram_save(true); bf_core_close(); return 1; }
+     if (A.shader && *A.shader) bf_video_shader(A.shader);
+     const double refresh = bf_video_refresh();
+diff --git a/src/menu_host.c b/src/menu_host.c
+index f2e8fcc..9563132 100644
+--- a/src/menu_host.c
++++ b/src/menu_host.c
+@@ -17,6 +17,7 @@
+ #include "menu.h"
+ #include "ra.h"
+ #include "video.h"
++#include "arcade_picture.h"
+ 
+ static bool menu_open, close_req;
+ static double next_service;
+@@ -175,13 +176,26 @@ static void sound_play(void* ctx, int id)
+ static const char* SH_NAME[] = { "", "zfast-lcd", "zfast-crt", "sharp-bilinear" };
+ static const char* SH_LABEL[] = { "Off", "Fast LCD", "Fast CRT", "Sharp pixels" };
+ static const char* SC_LABEL[] = { "Keep the shape", "Whole numbers", "Fill the screen" };
+-static int opt_count(void* ctx) { (void)ctx; return 2; }
+-static const char* opt_label(void* ctx, int i) { (void)ctx; return i == 0 ? "Shader" : "Picture size"; }
++extern bool bf_arcade_picture_enabled(void);
++extern int bf_arcade_picture_get(void);
++extern void bf_arcade_picture_set(int value);
++static const char* PIC_LABEL[] = { "Portrait (top)", "Landscape", "Both (relaunch)" };
++static int opt_count(void* ctx) { (void)ctx; return bf_arcade_picture_enabled() ? 3 : 2; }
++static const char* opt_label(void* ctx, int i)
++{
++    (void)ctx;
++    return i == 2 ? "Display mode" : i == 0 ? "Shader" : "Picture size";
++}
+ static int opt_values(void* ctx, int i) { (void)ctx; return i == 0 ? 4 : 3; }
+-static const char* opt_value_name(void* ctx, int i, int v) { (void)ctx; return i == 0 ? SH_LABEL[v & 3] : SC_LABEL[v % 3]; }
++static const char* opt_value_name(void* ctx, int i, int v)
++{
++    (void)ctx;
++    return i == 2 ? PIC_LABEL[v % 3] : i == 0 ? SH_LABEL[v & 3] : SC_LABEL[v % 3];
++}
+ static int opt_get(void* ctx, int i)
+ {
+     (void)ctx;
++    if (i == 2) return bf_arcade_picture_get();
+     if (i == 1) return (int)bf_video_get_scale();
+     const char* n = bf_video_shader_name();
+     for (int k = 1; k < 4; k++) if (!strcmp(n, SH_NAME[k])) return k;
+@@ -190,6 +204,7 @@ static int opt_get(void* ctx, int i)
+ static void opt_set(void* ctx, int i, int v)
+ {
+     (void)ctx;
++    if (i == 2) { bf_arcade_picture_set(v % 3); return; }
+     if (i == 1) {
+         bf_video_set_scale((enum bf_scale)(v % 3));
+         const char* sys = bf_system();
+diff --git a/src/video.h b/src/video.h
+index 7e2fc81..1f1f65f 100644
+--- a/src/video.h
++++ b/src/video.h
+@@ -10,9 +10,12 @@ typedef struct {
+     int screen;             // without a lease: 0 the top panel, 1 the bottom
+     const char* top_conn;   // the top panel's connector name (BANANA_TOP: DSI-2 on the RG DS)
+     enum bf_scale scale;
++    bool arcade_dual;      // ask for both panels; either safely acquired or single-panel fallback
+ } bf_video_opts;
+ 
+ bool bf_video_open(const bf_video_opts* o);
++bool bf_video_is_dual(void);
++void bf_video_arcade_fit(bool on);
+ // the core's next picture: a buffer of w x h in the core's format (fmt: RETRO_PIXEL_FORMAT_*) to write into
+ // (pitch in bytes); NULL on error. aspect: the picture's display aspect (w/h when 0)
+ void* bf_video_begin(unsigned w, unsigned h, int fmt, float aspect, int* pitch);
+diff --git a/src/video_null.c b/src/video_null.c
+index 25a272b..b607c14 100644
+--- a/src/video_null.c
++++ b/src/video_null.c
+@@ -117,3 +117,6 @@ const char* bf_video_shader_name(void) { return ""; }
+ static enum bf_scale sc;
+ void bf_video_set_scale(enum bf_scale s) { sc = s; }
+ enum bf_scale bf_video_get_scale(void) { return sc; }
++
++bool bf_video_is_dual(void) { return false; }
++void bf_video_arcade_fit(bool on) { (void)on; }

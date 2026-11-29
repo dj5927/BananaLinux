@@ -1,0 +1,4 @@
+# Pocket Native v53
+The full corresponding source is the v53 source archive in the release. To reproduce from the v51 Pocket Native v0.6.5 Banana source, apply system/native3ds/pocket-native-font-shader-v53.patch and unpack font-assets-v53.tar.gz into its root. Build with BUILD-BANANA.sh, same Cortex-A55 SDK. The 2x antialiased Korean menu atlas includes Noto Sans KR SIL OFL and uses a separate texture. Controls and the volume overlay are unchanged.
+
+BananaOS now creates the Mesa shader cache under the title's data/shader-cache/mesa before EGL startup. Collected manifests and saves are preserved. Startup shader prewarm is opt-in, with the same draw-time shader policy retained. The report showed read-only Mesa cache and long synchronous links, ending with SIGTERM, not a proven driver crash. RG DS hardware relaunch should be retested with the same title.

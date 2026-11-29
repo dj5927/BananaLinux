@@ -3202,7 +3202,27 @@ int main(int argc, char** argv)
 		auto easyPanel=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(lib.gameKey(game))+".panel","");
 		if(easyPanel.empty()) easyPanel=emulatorDefault("panel","auto");
 		if(nativeDuck) easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
-		bool panel = ((ra && (nativeRpg || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
+		// An explicit FBNeo dual-panel setting gives BananaFront both DRM outputs for the session.
+		// The same lowercase archive shortname is used by BananaFront's per-game setting.
+		std::string fbneoName;
+		if (sd.id == "fbneo" && ra) {
+			fbneoName=rom.substr(rom.find_last_of('/')+1);
+			if (auto dot=fbneoName.find_last_of('.'); dot!=std::string::npos) fbneoName.resize(dot);
+			for (char& c : fbneoName) if (c>='A' && c<='Z') c += 'a'-'A';
+			if (fbneoName.size()>120 || fbneoName.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")!=std::string::npos)
+				fbneoName.clear();
+		}
+		const auto fbneoFrontend=emulatorDefault("ra_frontend",getConfValue(o.data+"/settings.conf","ra_frontend",getConfValue("/etc/banana/settings.conf","ra_frontend","auto")));
+		std::string fbneoLayout;
+		if (!fbneoName.empty()) {
+			std::ifstream f("/data/bananafront/fbneo-picture/"+fbneoName);
+			std::getline(f, fbneoLayout);
+		}
+		const bool fbneoDual=!fbneoName.empty() && access("/usr/bin/bananafront",X_OK)==0 &&
+			(fbneoFrontend=="bananafront" || (fbneoFrontend!="retroarch" &&
+			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
+			fbneoLayout=="2";
+		bool panel = !fbneoDual && ((ra && (nativeRpg || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
 		const char* OUT = "/run/banana/retroarch.out";	// RetroArch's stdout, for the Pokémon companion
 		if (panel)
@@ -3387,6 +3407,8 @@ int main(int argc, char** argv)
 			sigprocmask(SIG_SETMASK, &none, nullptr);
 			setenv("BANANA_ROM", rom.c_str(), 1);
 			setenv("BANANA_SYSTEM", sd.id.c_str(), 1);
+			if (fbneoDual) setenv("BANANA_FBNEO_DUAL", "1", 1);
+			else unsetenv("BANANA_FBNEO_DUAL");
 			setenv("BANANA_GAME_KEY", lib.gameKey(game).c_str(), 1);
 			if(swanNative) setenv("BANANA_SWAN_MENU","1",1);
 			else unsetenv("BANANA_SWAN_MENU");
