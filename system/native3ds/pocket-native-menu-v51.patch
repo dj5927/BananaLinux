@@ -1,0 +1,813 @@
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -27,6 +27,7 @@
+ mod probe;
+ mod profile;
+ mod profiler;
++mod banana_volume;
+ mod readahead;
+ mod settings;
+ mod sound;
+@@ -320,6 +321,8 @@
+     let slow: Option<f64> = std::env::var("ZAKURO_SLOW_FRAMES").ok().and_then(|ms| ms.parse().ok());
+     prepare_shaders(&mut system, &font, &settings, &pad);
+     let hint = if probe.is_none() { hint::Hint::new(frame) } else { None };
++    let mut volume = banana_volume::Volume::new(zakuro_gpu::stacked() && probe.is_none()
++        && std::env::var_os("BANANA_NATIVE_TITLE").is_some());
+     loop {
+         let began = Instant::now();
+         let (mut keys, mut axes, fingers, second_touch, pad_used, osh_pb, motion) = {
+@@ -346,6 +349,12 @@
+         if let Some((_, scripted)) = keys_script.iter().rev().find(|(from, _)| *from <= tick) {
+             keys = scripted.clone();
+         }
++        // The same normal exit/save path applies in gameplay, settings, and touch/keyboard editing.
++        if input::exit_combo(&keys, &held, osh_pb) {
++            log::info!("BananaOS quick exit: FN + Start");
++            break;
++        }
++        let osd_changed = volume.update(&font, began);
+         // the touch controls moved and sized with the game paused under them,
+         // until Done or FN
+         if controls.editing() {
+@@ -354,7 +363,7 @@
+                 next = Instant::now();
+             } else {
+                 let edited = controls.edit_overlay(&font);
+-                system.present_panel(layout::shown(&settings), None, vec![edited], settings.smooth, false);
++                system.present_panel(layout::shown(&settings), None, volume.above(vec![edited]), settings.smooth, false);
+             }
+             held = keys;
+             std::thread::sleep(frame);
+@@ -381,7 +390,7 @@
+         let controls_overlay = on_screen.as_ref().map(|held| controls.overlay(&font, held));
+         tick += 1;
+         let pressed = |key: u16| keys.contains(&key) && !held.contains(&key);
+-        let [fn_pressed, start, select, l1, l2, r1] = [FN, START, SELECT, L1, L2, R1].map(pressed);
++        let [fn_pressed, select, l1, l2, r1] = [FN, SELECT, L1, L2, R1].map(pressed);
+         // FN pressed and let go on its own opens and closes the menu
+         if fn_pressed {
+             fn_alone = true;
+@@ -425,20 +434,25 @@
+             }
+             held = keys.clone();
+             if let Some(open) = &typing {
++                let needs_draw = !typing_drawn || osd_changed;
+                 if !typing_drawn {
+                     let mut canvas = Canvas::new(&font, PANEL);
+                     open.draw(&mut canvas);
+                     let mut drawn = canvas.finish();
+                     drawn.bottom = true;
+                     overlay = Some(Arc::new(drawn));
+-                    system.present_panel(areas, None, overlays(&overlay, &controls_overlay), settings.smooth, false);
+                     typing_drawn = true;
+                 }
++                if needs_draw {
++                    // Keep keyboard and volume in separate layers.
++                    system.present_panel(areas, None, volume.above(overlays(&overlay, &controls_overlay)), settings.smooth, false);
++                }
+                 std::thread::sleep(frame);
+                 continue;
+             }
+         }
+ 
++        let tapped=tapped || keys.contains(&FN)&&keys.contains(&crate::input::X)&&!held.contains(&crate::input::X);
+         if menu.open || tapped {
+             let action = if !menu.open {
+                 menu.show();
+@@ -447,7 +461,16 @@
+                 menu.open = false;
+                 Action::Resume
+             } else {
+-                menu.input(&keys, &mut settings, &mut game, &profile)
++                let mut menu_keys=keys.clone();
++                if zakuro_gpu::stacked() {
++                    let (w,h)=zakuro_gpu::layout_size();
++                    if let Some(&(_,x,y))=fingers.iter().find(|(_,_,y)| *y>=h as f32/2.0) {
++                        if y>=h as f32/2.0 {
++                            if let Some(key)=menu.touch_nav(x*640.0/w as f32,(y-h as f32/2.0)*960.0/h as f32) {menu_keys.insert(key);}
++                        }
++                    }
++                }
++                menu.input(&menu_keys, &mut settings, &mut game, &profile)
+             };
+             held = keys.clone();
+             match action {
+@@ -492,13 +515,14 @@
+             }
+             if menu.open {
+                 let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
+-                if !menu_drawn || drawn_controls != menu_controls {
++                if !menu_drawn || drawn_controls != menu_controls || osd_changed {
+                     if !menu_drawn {
+-                        let mut canvas = Canvas::new(&font, PANEL);
++                        let mut canvas = Canvas::new(&font, if zakuro_gpu::stacked() {(640,960)}else{PANEL});
+                         menu.draw(&mut canvas, &settings, &game, &profile, &title);
+-                        overlay = Some(Arc::new(canvas.finish()));
++                        let mut drawn=canvas.finish();drawn.whole=zakuro_gpu::stacked();
++                        overlay = Some(Arc::new(drawn));
+                     }
+-                    system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, false);
++                    system.present_panel(layout::shown(&settings), None, volume.above(overlays(&overlay, &controls_overlay)), settings.smooth, false);
+                     (menu_drawn, menu_controls) = (true, drawn_controls);
+                 }
+                 std::thread::sleep(frame);
+@@ -508,9 +532,6 @@
+ 
+         // L3 stands in for FN on handhelds with no FN
+         let hotkey = keys.contains(&FN) || keys.contains(&L3);
+-        if input::exit_combo(&keys, start, osh_pb) {
+-            break;
+-        }
+         if l2 {
+             tilt_from = (Instant::now(), false);
+         }
+@@ -684,9 +705,9 @@
+             rendered += 1;
+         }
+         let every = if interpolating { 60 / settings.interpolate_to as u64 } else { (60.0 / cap).ceil().max(1.0) as u64 };
+-        if !skip && frame_number >= presented + every {
+-            presented = frame_number;
+-            fps += 1;
++        let present_game = !skip && frame_number >= presented + every;
++        if present_game || osd_changed {
++            if present_game { presented = frame_number; fps += 1; }
+             let second = fps_since.elapsed() >= Duration::from_secs(1);
+             if second {
+                 (last_fps, fps, fps_since) = (fps, 0, Instant::now());
+@@ -717,7 +738,7 @@
+                 Cursor::Auto => !two_screens || cursor_moved.is_some_and(|moved| moved.elapsed() < Duration::from_secs(2)),
+             };
+             let pointer = areas[1].filter(|_| cursor_shown).map(|[x, y, width, height]| (x + (cursor.0 * width as f32 / 320.0) as i32, y + (cursor.1 * height as f32 / 240.0) as i32));
+-            system.present_panel(areas, pointer, overlays(&overlay, &controls_overlay), settings.smooth, interpolating);
++            system.present_panel(areas, pointer, volume.above(overlays(&overlay, &controls_overlay)), settings.smooth, interpolating && present_game);
+         }
+ 
+         if let Some(limit) = slow {
+--- a/frontend/src/input.rs
++++ b/frontend/src/input.rs
+@@ -174,8 +174,10 @@
+ }
+ 
+ /// whether Start with the function button, or the OSH PB's Select, exits.
+-pub fn exit_combo(keys: &HashSet<u16>, start_pressed: bool, osh: bool) -> bool {
+-    start_pressed && (keys.contains(&FN) || keys.contains(&L3) || osh && keys.contains(&SELECT))
++pub fn exit_combo(keys: &HashSet<u16>, held: &HashSet<u16>, osh: bool) -> bool {
++    let down = |set: &HashSet<u16>| set.contains(&START)
++        && (set.contains(&FN) || set.contains(&L3) || osh && set.contains(&SELECT));
++    down(keys) && !down(held)
+ }
+ 
+ pub fn read_pad(path: String, name: String, pad: Arc<Mutex<Pad>>) {
+@@ -762,11 +764,16 @@
+ 
+     #[test]
+     fn exit_combo_keeps_existing_shortcuts_and_adds_osh_pb_select() {
+-        assert!(exit_combo(&HashSet::from([FN]), true, false));
+-        assert!(exit_combo(&HashSet::from([L3]), true, false));
+-        assert!(exit_combo(&HashSet::from([SELECT]), true, true));
+-        assert!(!exit_combo(&HashSet::from([SELECT]), true, false));
+-        assert!(!exit_combo(&HashSet::from([SELECT]), false, true));
++        let none = HashSet::new();
++        let pair = HashSet::from([FN, START]);
++        assert!(exit_combo(&pair, &none, false));
++        assert!(exit_combo(&pair, &HashSet::from([FN]), false));
++        assert!(exit_combo(&pair, &HashSet::from([START]), false));
++        assert!(!exit_combo(&pair, &pair, false));
++        assert!(!exit_combo(&HashSet::from([START]), &none, false));
++        assert!(exit_combo(&HashSet::from([L3,START]), &none, false));
++        assert!(exit_combo(&HashSet::from([SELECT,START]), &none, true));
++        assert!(!exit_combo(&HashSet::from([SELECT,START]), &none, false));
+     }
+ 
+     #[test]
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -1,5 +1,7 @@
+-//! the menu a tap of FN opens: the game pauses under it, the d-pad moves and
+-//! changes, A picks, B or FN goes back to the game.
++#[path="banana_menu.rs"]
++mod banana_menu;
++// the menu a tap of FN opens: the game pauses under it, the d-pad moves and
++// changes, A picks, B or FN goes back to the game.
+ 
+ use std::collections::HashSet;
+ 
+@@ -23,6 +25,9 @@
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ enum Field {
++    DisplaySettings,
++    PerformanceSettings,
++    ControlSettings,
+     Layout,
+     Aspect,
+     Resolution,
+@@ -114,6 +119,9 @@
+ enum Page {
+     #[default]
+     Main,
++    Display,
++    Performance,
++    Controls,
+     Advanced,
+     Buttons,
+ }
+@@ -121,7 +129,7 @@
+ impl Field {
+     /// picked with A rather than changed with left and right.
+     fn action(self) -> bool {
+-        matches!(self, Field::Resume | Field::Advanced | Field::Reset | Field::Quit | Field::Restart | Field::Compatible | Field::Defaults | Field::Back | Field::EditControls | Field::Name | Field::Mapping | Field::Unmap)
++        matches!(self, Field::DisplaySettings | Field::PerformanceSettings | Field::ControlSettings | Field::Resume | Field::Advanced | Field::Reset | Field::Quit | Field::Restart | Field::Compatible | Field::Defaults | Field::Back | Field::EditControls | Field::Name | Field::Mapping | Field::Unmap)
+     }
+ }
+ 
+@@ -185,13 +193,10 @@
+     let toggles = |range: std::ops::RangeInclusive<usize>| range.map(Field::Toggle).collect();
+     let only = |fields: Vec<Field>| fields.into_iter().filter(|&field| useful(field)).collect();
+     match page {
+-        Page::Main => vec![
+-            ("화면", only(vec![Field::Layout, Field::Aspect, Field::Resolution, Field::Smooth, Field::Stretch, Field::Interpolate, Field::ShowFps, Field::ShowClock, Field::ShowBuilding, Field::ShowSaving, Field::Rotation])),
+-            ("성능", only(vec![Field::FrameCap, Field::Power])),
+-            ("이 게임", (0..profile.options.len()).map(Field::Option).collect()),
+-            ("조작", only(vec![Field::TouchSpeed, Field::Cursor, Field::Buttons, Field::LeftStick, Field::Dpad, Field::RightStick, Field::ReverseTiltX, Field::ReverseTiltY, Field::TouchControls, Field::EditControls, Field::Mapping])),
+-            ("게임", vec![Field::Resume, Field::Advanced, Field::Reset, Field::Quit]),
+-        ],
++        Page::Main => vec![("",vec![Field::Resume,Field::DisplaySettings,Field::PerformanceSettings,Field::ControlSettings,Field::Advanced,Field::Reset,Field::Quit])],
++        Page::Display => vec![("화면",only(vec![Field::Layout,Field::Aspect,Field::Resolution,Field::Smooth,Field::Stretch,Field::Interpolate,Field::ShowFps,Field::ShowClock,Field::ShowBuilding,Field::ShowSaving,Field::Rotation]))],
++        Page::Performance => vec![("성능",only(vec![Field::FrameCap,Field::Power,Field::FrameSkip])),("이 게임",(0..profile.options.len()).map(Field::Option).collect())],
++        Page::Controls => vec![("조작",only(vec![Field::TouchSpeed,Field::Cursor,Field::Buttons,Field::LeftStick,Field::Dpad,Field::RightStick,Field::ReverseTiltX,Field::ReverseTiltY,Field::TouchControls,Field::EditControls,Field::Mapping]))],
+         Page::Advanced => vec![
+             ("즉시 적용", vec![Field::Toggle(0), Field::Toggle(29), Field::Toggle(30), Field::FrameSkip]),
+             ("속도 최적화 · 재시작 필요", toggles(1..=11)),
+@@ -291,6 +296,9 @@
+         Field::ReverseTiltY => ("상하 기울기 반전", if settings.reverse_tilt_y { "켜기" } else { "끄기" }.into()),
+         Field::TouchControls => ("화면 터치 버튼", if settings.touch_controls { "켜기" } else { "끄기" }.into()),
+         Field::EditControls => ("터치 버튼 편집", "→".into()),
++        Field::DisplaySettings => ("화면 설정",String::new()),
++        Field::PerformanceSettings => ("성능 설정",String::new()),
++        Field::ControlSettings => ("조작 설정",String::new()),
+         Field::Resume => ("게임으로 돌아가기", String::new()),
+         Field::Advanced => ("고급 설정", "→".into()),
+         Field::Reset => ("게임 초기화", String::new()),
+@@ -382,7 +390,7 @@
+             };
+         }
+         Field::Unmap => game.buttons.clear(),
+-        Field::Resume | Field::Advanced | Field::Reset | Field::Quit | Field::Restart | Field::Back | Field::EditControls | Field::Name | Field::Mapping => {}
++        Field::DisplaySettings | Field::PerformanceSettings | Field::ControlSettings | Field::Resume | Field::Advanced | Field::Reset | Field::Quit | Field::Restart | Field::Back | Field::EditControls | Field::Name | Field::Mapping => {}
+     }
+ }
+ 
+@@ -413,6 +421,9 @@
+         Field::ReverseTiltY => "L2를 누른 채 오른쪽 스틱으로 기울입니다. 상하 방향을 반전합니다.",
+         Field::TouchControls => "화면에 조작 버튼을 표시합니다. 패드를 쓰면 자동으로 숨깁니다.",
+         Field::EditControls => "터치 버튼의 위치와 크기를 바꿉니다. 완료 또는 F로 마칩니다.",
++        Field::DisplaySettings => "화면 배치와 해상도, 표시 정보를 설정합니다.",
++        Field::PerformanceSettings => "프레임 제한과 성능, 게임별 옵션을 설정합니다.",
++        Field::ControlSettings => "버튼과 아날로그, 터치 조작을 설정합니다.",
+         Field::Resume => "게임으로 돌아갑니다. B 또는 F 버튼으로도 돌아갈 수 있습니다.",
+         Field::Advanced => "이 게임의 속도와 호환성 설정을 변경합니다.",
+         Field::Reset => "게임을 처음부터 다시 시작합니다.",
+@@ -478,16 +489,24 @@
+ impl Menu {
+     pub fn show(&mut self) {
+         (self.open, self.page, self.confirm) = (true, Page::Main, None);
++        self.cursor=0;self.last.clear();self.held=0;
+     }
+ 
+     /// back from the advanced settings to the entry that opened them.
+-    fn back(&mut self, profile: &Profile) -> Action {
+-        let from = if self.page == Page::Buttons { Field::Mapping } else { Field::Advanced };
+-        let fields: Vec<Field> = sections(Page::Main, profile).into_iter().flat_map(|(_, fields)| fields).collect();
+-        (self.page, self.confirm) = (Page::Main, None);
+-        self.cursor = fields.iter().position(|&field| field == from).unwrap_or(0);
++    fn back(&mut self, profile:&Profile)->Action {
++        let (page,from)=match self.page {
++            Page::Buttons=>(Page::Controls,Field::Mapping),
++            Page::Display=>(Page::Main,Field::DisplaySettings),
++            Page::Performance=>(Page::Main,Field::PerformanceSettings),
++            Page::Controls=>(Page::Main,Field::ControlSettings),
++            _=>(Page::Main,Field::Advanced),
++        };
++        let fields:Vec<Field>=sections(page,profile).into_iter().flat_map(|(_,f)|f).collect();
++        (self.page,self.confirm)=(page,None);
++        self.cursor=fields.iter().position(|&f|f==from).unwrap_or(0);
+         Action::Redraw
+     }
++    pub fn touch_nav(&self,x:f32,y:f32)->Option<u16> {banana_menu::touch_key(x,y)}
+ 
+     /// the keys held this frame, d-pad presses repeating while held.
+     pub fn input(&mut self, keys: &HashSet<u16>, settings: &mut Settings, game: &mut GameSettings, profile: &Profile) -> Action {
+@@ -496,6 +515,7 @@
+         let repeat = self.held == 0 || (self.held >= 18 && self.held.is_multiple_of(5));
+         let pressed = |key: u16| keys.contains(&key) && !self.last.contains(&key);
+         let (a, b) = (pressed(A), pressed(B));
++        let keys_changed=self.last!=*keys;
+         self.last = keys.clone();
+         let fields: Vec<Field> = sections(self.page, profile).into_iter().flat_map(|(_, fields)| fields).collect();
+         self.cursor = self.cursor.min(fields.len() - 1);
+@@ -523,13 +543,17 @@
+             return Action::Resume;
+         }
+         if !a {
+-            return Action::None;
++            return if keys_changed {Action::Redraw}else{Action::None};
+         }
+         match field {
+             Field::Resume => {
+                 self.open = false;
+                 Action::Resume
+             }
++            Field::DisplaySettings | Field::PerformanceSettings | Field::ControlSettings => {
++                self.page=match field {Field::DisplaySettings=>Page::Display,Field::PerformanceSettings=>Page::Performance,_=>Page::Controls};
++                self.cursor=0;Action::Redraw
++            }
+             Field::Advanced => {
+                 (self.page, self.cursor) = (Page::Advanced, 0);
+                 Action::Redraw
+@@ -557,103 +581,10 @@
+         }
+     }
+ 
+-    pub fn draw(&self, canvas: &mut Canvas, settings: &Settings, game: &GameSettings, profile: &Profile, title: &str) {
+-        canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([0, 0, 0], 150));
+-        let (x0, y0, x1, y1) = (120.0, 16.0, 520.0, 464.0);
+-        canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
+-        canvas.fill([x0 + 2.0, y0 + 2.0, x1 - 2.0, y0 + 30.0], rgba(HEADER, 255));
+-        canvas.outline([x0, y0, x1, y1], 2.0, rgba(EDGE, 255));
+-        let (heading, state) = match self.page {
+-            Page::Main => ("3DS_NATIVE", "일시정지"),
+-            Page::Advanced => ("고급 설정", "이 게임"),
+-            Page::Buttons => ("버튼 지정", "이 게임"),
+-        };
+-        canvas.text(BIG, heading, x0 + 14.0, y0 + 7.0, rgba(TEXT, 255), false);
+-        let mut left = x0 + 14.0 + canvas.measure(BIG, heading) + 16.0;
+-        if self.page == Page::Main {
+-            let version = concat!("PN ", env!("CARGO_PKG_VERSION"), " / b1");
+-            canvas.text(SMALL, version, left - 8.0, y0 + 9.0, rgba(DIM, 255), false);
+-            left += canvas.measure(SMALL, version);
+-        }
+-        let state = format!(" · {state}");
+-        let title = shortened(canvas, SMALL, title, x1 - 14.0 - left - canvas.measure(SMALL, &state));
+-        canvas.text(SMALL, &format!("{title}{state}"), x1 - 14.0, y0 + 9.0, rgba(DIM, 255), true);
+-
+-        // the headings and fields from the top of the list, scrolled to keep
+-        // the selected field in view
+-        let mut rows = Vec::new();
+-        let (mut y, mut index, mut selected) = (0.0, 0, 0.0);
+-        for (section, fields) in sections(self.page, profile) {
+-            y += 3.0;
+-            if !section.is_empty() {
+-                rows.push((y, None, section));
+-                y += ROW;
+-            }
+-            if fields.is_empty() {
+-                rows.push((y, None, "이 게임의 추가 설정이 없습니다"));
+-                y += ROW;
+-            }
+-            for field in fields {
+-                if index == self.cursor {
+-                    selected = y;
+-                }
+-                rows.push((y, Some((index, field)), ""));
+-                (y, index) = (y + ROW, index + 1);
+-            }
+-        }
+-        // two lines of help above the footer
+-        let help_top = y1 - 66.0;
+-        let (top, height) = (y0 + 41.0, help_top - 4.0 - (y0 + 41.0));
+-        let scroll = (selected + ROW - height).max(0.0);
+-        let more = match (scroll > 0.0, y - scroll > height) {
+-            (true, true) => "↑ ↓",
+-            (true, false) => "↑",
+-            (false, true) => "↓",
+-            (false, false) => "",
+-        };
+-        canvas.text(SMALL, more, (x0 + x1) / 2.0 + 6.0, y1 - 21.0, rgba(ACCENT, 255), false);
+-        for (y, field, text) in rows {
+-            let y = y - scroll;
+-            if y < 0.0 || y + ROW > height {
+-                continue;
+-            }
+-            let y = top + y;
+-            let Some((index, field)) = field else {
+-                let color = if text.starts_with("이 게임") { DIM } else { ACCENT };
+-                canvas.text(SMALL, text, x0 + if color == DIM { 22.0 } else { 14.0 }, y, rgba(color, 255), false);
+-                continue;
+-            };
+-            let selected = index == self.cursor;
+-            if selected {
+-                canvas.fill([x0 + 8.0, y - 2.0, x1 - 8.0, y + 17.0], rgba(HIGHLIGHT, 255));
+-            }
+-            let (name, value) = label(field, settings, game, profile);
+-            if self.confirm == Some(index) {
+-                let ask = match field {
+-                    Field::Quit => "종료할까요? 미저장 진행은 사라집니다",
+-                    Field::Restart => "재시작할까요? 미저장 진행은 사라집니다",
+-                    _ => "초기화할까요? 미저장 진행은 사라집니다",
+-                };
+-                canvas.text(BIG, ask, x0 + 22.0, y, rgba(WARNING, 255), false);
+-                canvas.text(SMALL, "A 다시 누르기", x1 - 18.0, y + 2.0, rgba(WARNING, 255), true);
+-            } else {
+-                canvas.text(BIG, &name, x0 + 22.0, y, rgba(if selected { [20, 24, 32] } else { TEXT }, 255), false);
+-                let value = if selected && field == Field::Layout { format!("<  {value}  >") } else { value };
+-                canvas.text(BIG, &value, x1 - 18.0, y, rgba(if selected { [20, 24, 32] } else { ACCENT }, 255), true);
+-            }
+-        }
+-        canvas.fill([x0 + 10.0, help_top, x1 - 10.0, help_top + 1.0], rgba([32, 48, 72], 255));
+-        let fields: Vec<Field> = sections(self.page, profile).into_iter().flat_map(|(_, fields)| fields).collect();
+-        if let Some(&field) = fields.get(self.cursor) {
+-            let lines = wrap(canvas, SMALL, help(field, profile), x1 - x0 - 28.0);
+-            for (line, text) in lines.iter().take(2).enumerate() {
+-                canvas.text(SMALL, text, x0 + 14.0, help_top + 6.0 + line as f32 * 16.0, rgba(DIM, 255), false);
+-            }
+-        }
+-        canvas.fill([x0 + 10.0, y1 - 27.0, x1 - 10.0, y1 - 26.0], rgba([32, 48, 72], 255));
+-        canvas.text(SMALL, "A 선택    B 뒤로", x0 + 14.0, y1 - 21.0, rgba(DIM, 255), false);
+-        canvas.text(SMALL, "좌우 변경", x1 - 14.0, y1 - 21.0, rgba(DIM, 255), true);
++    pub fn draw(&self,canvas:&mut Canvas,settings:&Settings,game:&GameSettings,profile:&Profile,title:&str) {
++        banana_menu::draw(self,canvas,settings,game,profile,title,zakuro_gpu::stacked());
+     }
++
+ }
+ 
+ /// the screen a start shows while it builds the shaders the game's list
+@@ -866,13 +797,14 @@
+         assert!(game.buttons.is_empty());
+         let mut menu = Menu { page: Page::Buttons, ..Menu::default() };
+         menu.back(&profile);
+-        let fields: Vec<Field> = sections(Page::Main, &profile).into_iter().flat_map(|(_, fields)| fields).collect();
++        let fields: Vec<Field> = sections(Page::Controls, &profile).into_iter().flat_map(|(_, fields)| fields).collect();
+         assert_eq!(fields[menu.cursor], Field::Mapping);
+     }
+ }
+ 
+ pub(crate) fn banana_preview(page:usize, canvas:&mut Canvas, settings:&Settings, game:&GameSettings, profile:&Profile) {
+     let mut menu=Menu::default();
+-    menu.page=match page { 1=>Page::Advanced, 2=>Page::Buttons, _=>Page::Main };
+-    menu.draw(canvas,settings,game,profile,"한글 게임 이름");
++    menu.page=match page {1=>Page::Advanced,2=>Page::Buttons,3=>Page::Display,4=>Page::Performance,5=>Page::Controls,_=>Page::Main};
++    if page==6 {menu.cursor=6;menu.confirm=Some(6);}
++    banana_menu::draw(&menu,canvas,settings,game,profile,"한글 게임 이름",true);
+ }
+--- a/frontend/src/font.rs
++++ b/frontend/src/font.rs
+@@ -11,6 +11,9 @@
+ /// the overlay's textures: one white texel for the boxes, the atlas, and a
+ /// white disc for round buttons.
+ const WHITE: u64 = 1;
++const SKIN: u64 = 5;
++const SKIN_BYTES: &[u8] = include_bytes!("../../assets/banana/menu-skin.rgba");
++include!("skin_rects.rs");
+ const ATLAS: u64 = 2;
+ const DISC: u64 = 3;
+ const DISC_SIZE: u32 = 64;
+@@ -37,6 +40,7 @@
+     size: [u32; 2],
+     /// the atlas as premultiplied white.
+     pixels: Arc<Vec<u8>>,
++    skin: Arc<Vec<u8>>,
+     /// the disc as premultiplied white, its edge smoothed.
+     disc: Arc<Vec<u8>>,
+ }
+@@ -76,7 +80,10 @@
+                 [((middle - x.hypot(y)).clamp(0.0, 1.0) * 255.0) as u8; 4]
+             })
+             .collect();
+-        Font { faces, size: [width as u32, height as u32], pixels: Arc::new(pixels), disc: Arc::new(disc) }
++        assert_eq!(&SKIN_BYTES[..4], b"BMS1");
++        assert_eq!(SKIN_BYTES.len(), 12+640*1024*4);
++        let skin=Arc::new(SKIN_BYTES[12..].to_vec());
++        Font { skin, faces, size: [width as u32, height as u32], pixels: Arc::new(pixels), disc: Arc::new(disc) }
+     }
+ }
+ 
+@@ -91,6 +98,8 @@
+ pub struct Canvas<'a> {
+     font: &'a Font,
+     boxes: OverlayMesh,
++    skins: OverlayMesh,
++    details: OverlayMesh,
+     discs: OverlayMesh,
+     text: OverlayMesh,
+     logo: Option<OverlayMesh>,
+@@ -113,7 +122,7 @@
+ impl<'a> Canvas<'a> {
+     pub fn new(font: &'a Font, (width, height): (u32, u32)) -> Canvas<'a> {
+         let mesh = |texture| OverlayMesh { texture, clip: [0, 0, width, height], vertices: Vec::new(), indices: Vec::new() };
+-        Canvas { font, boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), logo: None }
++        Canvas { font, skins: mesh(SKIN), details: mesh(WHITE), boxes: mesh(WHITE), discs: mesh(DISC), text: mesh(ATLAS), logo: None }
+     }
+ 
+     pub fn measure(&self, face: usize, text: &str) -> f32 {
+@@ -132,6 +141,22 @@
+         quad(&mut self.boxes, area, [0.0, 0.0, 1.0, 1.0], color);
+     }
+ 
++    /// Exact BananaOS painted component, at the original box origin.
++    pub fn skin(&mut self, kind:usize, x:f32, y:f32) {
++        let [sx,sy,w,h,ox,oy]=SKIN_RECTS[kind].map(|n|n as f32);
++        quad(&mut self.skins,[x-ox,y-oy,x-ox+w,y-oy+h],[sx/640.0,sy/1024.0,(sx+w)/640.0,(sy+h)/1024.0],[255;4]);
++    }
++    pub fn front_fill(&mut self,area:[f32;4],color:[u8;4]) {
++        quad(&mut self.details,area,[0.0,0.0,1.0,1.0],color);
++    }
++    pub fn sized_text(&mut self,face:usize,text:&str,x:f32,y:f32,scale:f32,color:[u8;4]) {
++        let start=self.text.vertices.len();
++        self.text(face,text,0.0,0.0,color,false);
++        for vertex in &mut self.text.vertices[start..] {
++            vertex.position=[x+vertex.position[0]*scale,y+vertex.position[1]*scale];
++        }
++    }
++
+     /// a frame width pixels wide inside the area.
+     pub fn outline(&mut self, [left, top, right, bottom]: [f32; 4], width: f32, color: [u8; 4]) {
+         for side in [[left, top, right, top + width], [left, bottom - width, right, bottom], [left, top, left + width, bottom], [right - width, top, right, bottom]] {
+@@ -179,7 +204,10 @@
+             OverlayTexture { id: ATLAS, offset: None, size: self.font.size, pixels: Arc::clone(&self.font.pixels), linear: false },
+             OverlayTexture { id: DISC, offset: None, size: [DISC_SIZE; 2], pixels: Arc::clone(&self.font.disc), linear: true },
+         ];
+-        let mut meshes = vec![self.boxes, self.discs, self.text];
++        if !self.skins.vertices.is_empty() {
++            textures.push(OverlayTexture {id:SKIN,offset:None,size:[640,1024],pixels:Arc::clone(&self.font.skin),linear:false});
++        }
++        let mut meshes = vec![self.boxes, self.skins, self.details, self.discs, self.text];
+         if let Some(logo) = self.logo {
+             let [width, height] = Canvas::logo_size().map(|side| side as u32);
+             textures.push(OverlayTexture { id: LOGO_ID, offset: None, size: [width, height], pixels: Arc::new(LOGO[4..].iter().flat_map(|&alpha| [alpha; 4]).collect()), linear: false });
+--- a/frontend/src/banana_preview.rs
++++ b/frontend/src/banana_preview.rs
+@@ -4,11 +4,15 @@
+ 
+ pub(crate) fn write(path: &Path, page: usize) -> std::io::Result<()> {
+     let font = Font::load();
+-    let mut canvas = Canvas::new(&font, (640, 480));
+-    menu::banana_preview(page, &mut canvas, &Settings::default(), &GameSettings::default(), &Profile::default());
++    let mut canvas = Canvas::new(&font, (640, 960));
++    if page >= 100 {
++        crate::banana_volume::draw(&mut canvas, (page - 100).min(100) as u8, 0.0);
++    } else {
++        menu::banana_preview(page, &mut canvas, &Settings::default(), &GameSettings::default(), &Profile::default());
++    }
+     let overlay = canvas.finish();
+     let textures: HashMap<_, _> = overlay.textures.iter().map(|t| (t.id, t)).collect();
+-    let mut image = vec![17u8; 640*480*3];
++    let mut image = vec![17u8; 640*960*3];
+     for mesh in &overlay.meshes {
+         let Some(texture) = textures.get(&mesh.texture) else { continue };
+         for quad in mesh.vertices.chunks_exact(4) {
+@@ -16,7 +20,7 @@
+             let left = a.position[0].floor().max(mesh.clip[0] as f32).max(0.0) as usize;
+             let top = a.position[1].floor().max(mesh.clip[1] as f32).max(0.0) as usize;
+             let right = b.position[0].ceil().min(mesh.clip[2] as f32).min(640.0) as usize;
+-            let bottom = b.position[1].ceil().min(mesh.clip[3] as f32).min(480.0) as usize;
++            let bottom = b.position[1].ceil().min(mesh.clip[3] as f32).min(960.0) as usize;
+             if b.position[0] <= a.position[0] || b.position[1] <= a.position[1] { continue }
+             for y in top..bottom { for x in left..right {
+                 let u = a.uv[0] + ((x as f32+0.5-a.position[0])/(b.position[0]-a.position[0]))*(b.uv[0]-a.uv[0]);
+@@ -34,7 +38,7 @@
+         }
+     }
+     let mut file = std::fs::File::create(path)?;
+-    file.write_all(b"P6\n640 480\n255\n")?;
++    file.write_all(b"P6\n640 960\n255\n")?;
+     file.write_all(&image)?;
+     println!("BANANA_MENU_PREVIEW_OK page={page} vertices={} atlas_bytes={}", overlay.meshes.iter().map(|m|m.vertices.len()).sum::<usize>(), textures.values().map(|t|t.pixels.len()).sum::<usize>());
+     Ok(())
+--- /dev/null
++++ b/frontend/src/banana_volume.rs
+@@ -0,0 +1,107 @@
++//! BananaOS owns the GPIO volume keys; observe bananad's OSD event, never touch the mixer.
++use std::{fs, os::unix::fs::MetadataExt, path::PathBuf, sync::Arc,
++          time::{Duration, Instant, SystemTime}};
++use crate::font::{Canvas, Font, rgba};
++const BIG: usize = 1;
++use zakuro_gpu::Overlay;
++
++type Stamp = (u64, i64, i64);
++fn stamp(m: &fs::Metadata) -> Stamp { (m.ino(), m.mtime(), m.mtime_nsec()) }
++fn percent(s: &str) -> Option<u8> {
++    let mut words = s.split_whitespace();
++    if words.next()? != "volume" { return None; }
++    let value = words.next()?.parse::<u8>().ok()?;
++    (value <= 100 && words.next().is_none()).then_some(value)
++}
++pub struct Volume {
++    path: Option<PathBuf>, seen: Option<Stamp>, poll: Instant, until: Option<Instant>,
++    began: Instant, value: u8, drawn: Option<(u8,i32)>, overlay: Option<Arc<Overlay>>,
++}
++impl Volume {
++    pub fn new(enabled: bool) -> Self {
++        Self::at(enabled.then(|| PathBuf::from("/run/banana/osd")), Instant::now())
++    }
++    fn at(path: Option<PathBuf>, now: Instant) -> Self {
++        let seen = path.as_deref().and_then(|p| fs::metadata(p).ok()).as_ref().map(stamp);
++        Self { path, seen, poll: now, until: None, began: now, value: 0, drawn: None, overlay: None }
++    }
++    fn check(&mut self, now: Instant) {
++        if now < self.poll { return; }
++        self.poll = now + Duration::from_millis(60);
++        let Some(path) = self.path.as_deref() else { return };
++        let Ok(m) = fs::metadata(path) else { return };
++        let id = stamp(&m);
++        if self.seen == Some(id) { return; }
++        self.seen = Some(id);
++        if !m.modified().ok().and_then(|t| SystemTime::now().duration_since(t).ok())
++            .is_some_and(|age| age < Duration::from_secs(2)) { return; }
++        if let Some(v) = fs::read_to_string(path).ok().and_then(|s| percent(&s)) {
++            if self.until.is_none_or(|t| t <= now) { self.began = now; }
++            self.value = v;
++            self.until = Some(now + Duration::from_millis(1500));
++        }
++    }
++    pub fn update(&mut self, font: &Font, now: Instant) -> bool {
++        self.check(now);
++        let state = self.until.filter(|until| *until > now).map(|until| {
++            let phase = (now.saturating_duration_since(self.began).min(until - now).as_secs_f32() / 0.16).clamp(0.,1.);
++            (self.value, (46. * (1.-phase).powi(2)).round() as i32)
++        });
++        if self.drawn == state { return false; }
++        self.drawn = state;
++        self.overlay = state.map(|(v, y)| {
++            let mut canvas = Canvas::new(font, (640, 480));
++            draw(&mut canvas, v, -(y as f32));
++            Arc::new(canvas.finish())
++        });
++        true
++    }
++    pub fn above(&self, mut content: Vec<Arc<Overlay>>) -> Vec<Arc<Overlay>> {
++        content.extend(self.overlay.iter().cloned());
++        content
++    }
++}
++pub(crate) fn draw(c: &mut Canvas, value: u8, y: f32) {
++    const VOL: [&str; 12] = ["............",".....#......","....##...#..","...###....#.","####.#..#..#","#..#.#...#..","#..#.#...#..","####.#..#..#","...###....#.","....##...#..",".....#......","............"];
++    const MUTE: [&str; 12] = ["............",".....#......","....##......","...###.#...#","####.#..#.#.","#..#.#...#..","#..#.#...#..","####.#..#.#.","...###.#...#","....##......",".....#......","............"];
++    c.skin(10,165.,y+4.);
++    let icon = if value==0 { (MUTE,[255,138,150]) } else { (VOL,[241,237,226]) };
++    for (r,line) in icon.0.iter().enumerate() { for (col,b) in line.bytes().enumerate() {
++        if b==b'#' {
++            let (x, yy) = (179.+2.*col as f32, y+13.+2.*r as f32);
++            c.front_fill([x,yy,x+2.,yy+2.],rgba(icon.1,255));
++        }
++    }}
++    for i in 0..10 {
++        let x=215.+19.*i as f32;
++        let color=if i < (u16::from(value)+5)/10 { [255,230,138] } else { [58,53,64] };
++        c.front_fill([x,y+17.,x+16.,y+33.],rgba(color,255));
++    }
++    let s=format!("{value}%");let width=c.measure(BIG,&s)*19./15.;
++    c.sized_text(BIG,&s,461.-width,y+15.,19./15.,rgba([255,230,138],255));
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn osd_reads_fresh_volume_only_and_times_out() {
++        let p=std::env::temp_dir().join(format!("pn-osd-test-{}",std::process::id()));
++        let path = |s:&str| p.with_extension(s);
++        fs::write(&p,"volume 15\n").unwrap();
++        let now=Instant::now();
++        let mut v=Volume::at(Some(p.clone()),now);
++        let font=Font::load();
++        assert!(!v.update(&font,now));
++        fs::write(path("n1"),"brightness 90\n").unwrap();fs::rename(path("n1"),&p).unwrap();
++        assert!(!v.update(&font,now+Duration::from_millis(61)));
++        fs::write(path("n2"),"volume 75\n").unwrap();fs::rename(path("n2"),&p).unwrap();
++        assert!(v.update(&font,now+Duration::from_millis(122)));
++        assert!(v.update(&font,now+Duration::from_millis(350)));
++        assert_eq!(v.drawn,Some((75,0)));
++        assert_eq!(v.above(vec![]).len(),1);
++        assert!(v.update(&font,now+Duration::from_millis(1623)));
++        assert!(v.above(vec![]).is_empty());
++        assert_eq!(percent("volume 0"),Some(0));
++        assert_eq!(percent("volume 101"),None);
++    }
++}
+--- /dev/null
++++ b/frontend/src/banana_menu.rs
+@@ -0,0 +1,106 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// BananaOS SA upper menu and lower navigation, using its own exported boxes.
++use super::*;
++const INK:[u8;3]=[241,237,226];
++const MUTED:[u8;3]=[163,157,142];
++const PICK_INK:[u8;3]=[28,27,33];
++const VALUE:[u8;3]=[255,210,63];
++fn fit(canvas:&Canvas,text:&str,size:f32,width:f32)->String {
++    let mut out=text.to_owned();
++    if canvas.measure(BIG,&out)*size/15.0<=width {return out}
++    while !out.is_empty() && canvas.measure(BIG,&format!("{out}..."))*size/15.0>width {out.pop();}
++    out.push_str("...");out
++}
++fn text(canvas:&mut Canvas,s:&str,x:f32,y:f32,size:f32,color:[u8;3]) {
++    canvas.sized_text(BIG,s,x,y,size/15.0,rgba(color,255));
++}
++fn selected(menu:&Menu,settings:&Settings,game:&GameSettings,profile:&Profile)->(Field,String,String) {
++    let fields:Vec<Field>=sections(menu.page,profile).into_iter().flat_map(|(_,f)|f).collect();
++    let field=fields[menu.cursor.min(fields.len()-1)];
++    let (name,value)=label(field,settings,game,profile);
++    (field,name,value)
++}
++fn heading(page:Page)->&'static str { match page {
++    Page::Main=>"메뉴",Page::Display=>"화면 설정",Page::Performance=>"성능 설정",
++    Page::Controls=>"조작 설정",Page::Advanced=>"고급 설정",Page::Buttons=>"버튼 지정",
++}}
++fn arrow(canvas:&mut Canvas,key:u16,cx:f32,cy:f32,color:[u8;3]) {
++    for r in 0..7 {
++        let t=if key==LEFT||key==UP {r}else{6-r};
++        let (x,y,w,h)=if key==LEFT||key==RIGHT {(cx+(r-3) as f32*3.0,cy-t as f32*3.0,3.0,(2*t+1) as f32*3.0)}
++            else {(cx-t as f32*3.0,cy+(r-3) as f32*3.0,(2*t+1) as f32*3.0,3.0)};
++        canvas.front_fill([x,y,x+w,y+h],rgba(color,255));
++    }
++}
++pub(super) fn draw(menu:&Menu,canvas:&mut Canvas,settings:&Settings,game:&GameSettings,profile:&Profile,title:&str,dual:bool) {
++    canvas.skin(0,0.0,0.0);canvas.skin(1,18.0,14.0);
++    text(canvas,heading(menu.page),36.0,27.0,25.0,INK);
++    let title=fit(canvas,title,16.0,275.0);
++    let width=canvas.measure(BIG,&title)*16.0/15.0;
++    text(canvas,&title,604.0-width,34.0,16.0,MUTED);
++    let fields:Vec<Field>=sections(menu.page,profile).into_iter().flat_map(|(_,f)|f).collect();
++    let quick=menu.page==Page::Main;
++    let per_page=if quick {7}else{5};
++    let first=menu.cursor/per_page*per_page;
++    for (row,&field) in fields.iter().skip(first).take(per_page).enumerate() {
++        let index=first+row;let on=index==menu.cursor;
++        let y=78.0+row as f32*if quick {48.0}else{58.0};
++        canvas.skin(if quick {if on {3}else{2}} else if on {5}else{4},18.0,y);
++        let color=if on {PICK_INK}else{INK};
++        let (name,value)=label(field,settings,game,profile);
++        if menu.confirm==Some(index) {
++            let ask=if field==Field::Quit {"게임을 종료할까요?"}else{"게임을 다시 시작할까요?"};
++            text(canvas,ask,36.0,y+if quick {11.0}else{17.0},20.0,color);
++            text(canvas,"A 확인",514.0,y+15.0,16.0,color);
++        } else {
++            let name=fit(canvas,&name,20.0,if quick {540.0}else{278.0});
++            text(canvas,&name,36.0,y+if quick {11.0}else{17.0},20.0,color);
++            if !quick&&!field.action() {
++                let value=fit(canvas,&value,18.0,242.0);
++                text(canvas,"<",320.0,y+17.0,18.0,color);
++                let w=canvas.measure(BIG,&value)*18.0/15.0;
++                text(canvas,&value,460.0-w/2.0,y+17.0,18.0,color);
++                text(canvas,">",592.0,y+17.0,18.0,color);
++            }
++        }
++    }
++    canvas.skin(9,18.0,427.0);text(canvas,"B 뒤로",32.0,437.0,19.0,INK);
++    if !quick {
++        let (field,_,_)=selected(menu,settings,game,profile);
++        for (i,line) in wrap(canvas,SMALL,help(field,profile),590.0/1.15).into_iter().take(2).enumerate() {
++            canvas.sized_text(SMALL,&line,24.0,375.0+i as f32*18.0,1.15,rgba(MUTED,255));
++        }
++        text(canvas,&format!("{} / {}",first/per_page+1,fields.len().div_ceil(per_page)),542.0,438.0,18.0,MUTED);
++    } else {text(canvas,"3DS_NATIVE",448.0,438.0,18.0,MUTED);}
++    if !dual {return}
++    let (field,name,value)=selected(menu,settings,game,profile);
++    let off=480.0;
++    canvas.skin(0,0.0,off);canvas.skin(1,18.0,off+14.0);
++    text(canvas,"메뉴",36.0,off+27.0,25.0,INK);
++    canvas.skin(6,18.0,off+82.0);
++    let name=fit(canvas,&name,24.0,560.0);
++    text(canvas,&name,36.0,off+96.0,24.0,INK);
++    let value=if menu.confirm.is_some() {"저장하지 않은 진행은 사라집니다. A 확인 · B 취소".to_owned()}
++        else if value.is_empty() {"상단 화면 메뉴".to_owned()}else{value};
++    let value=fit(canvas,&value,20.0,560.0);
++    text(canvas,&value,36.0,off+137.0,20.0,VALUE);
++    let nav=[LEFT,UP,RIGHT,B,DOWN,A];
++    let labels=["이전 값","위로","다음 값","뒤로","아래로","확인"];
++    for (i,key) in nav.into_iter().enumerate() {
++        let (x,y)=(18.0+(i%3) as f32*204.0,off+192.0+(i/3) as f32*114.0);
++        let on=menu.last.contains(&key);let color=if on {PICK_INK}else{INK};
++        canvas.skin(if on {8}else{7},x,y);
++        if matches!(key,LEFT|UP|RIGHT|DOWN) {arrow(canvas,key,x+98.0,y+32.0,color)}
++        else {text(canvas,if key==B {"B"}else{"A"},x+88.0,y+14.0,31.0,color);}
++        let w=canvas.measure(BIG,labels[i])*17.0/15.0;
++        text(canvas,labels[i],x+98.0-w/2.0,y+65.0,17.0,color);
++    }
++    let hint=if field==Field::Resume {"방향키 또는 아래 화면의 버튼으로 조작하세요."}else{"좌우: 값 변경  ·  A: 확인  ·  B: 뒤로"};
++    text(canvas,hint,22.0,off+438.0,16.0,MUTED);
++}
++pub(super) fn touch_key(x:f32,y:f32)->Option<u16> {
++    if !(18.0..622.0).contains(&x)||!(192.0..416.0).contains(&y) {return None}
++    let (column,row)=(((x-18.0)/204.0) as usize,((y-192.0)/114.0) as usize);
++    if column>=3||row>=2||x>=18.0+column as f32*204.0+196.0||y>=192.0+row as f32*114.0+106.0 {return None}
++    Some([LEFT,UP,RIGHT,B,DOWN,A][row*3+column])
++}
+--- /dev/null
++++ b/frontend/src/skin_rects.rs
+@@ -0,0 +1,14 @@
++// Generated with BananaOS RndsRaster; [x,y,w,h,origin_x,origin_y].
++pub const SKIN_RECTS: [[u32;6];11] = [
++ [0,0,640,480,0,0],
++ [0,480,608,58,0,0],
++ [0,540,607,47,0,0],
++ [0,590,607,47,0,0],
++ [0,640,607,57,0,0],
++ [0,700,607,57,0,0],
++ [0,760,608,100,0,0],
++ [0,870,199,109,0,0],
++ [210,870,199,109,0,0],
++ [420,870,107,45,0,0],
++ [0,981,310,42,0,0],
++];
