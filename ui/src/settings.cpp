@@ -134,6 +134,23 @@ namespace banana
 		return readLine("/etc/banana/board");
 	}
 
+    static std::string diskType(const std::string& disk)
+    {
+        if (disk.compare(0, 5, "/dev/") != 0) return "";
+        return readLine("/sys/class/block/" + disk.substr(5) + "/device/type");
+    }
+    static bool osSdPresent()
+    {
+        DIR* d = opendir("/sys/class/block"); if (!d) return false;
+        bool found = false;
+        while (dirent* e = readdir(d)) {
+            std::string n = e->d_name;
+            if (n.compare(0, 6, "mmcblk") != 0 || diskType("/dev/" + n) != "SD") continue;
+            std::ifstream f("/sys/class/block/" + n + "p2/uevent");
+            for (std::string ln; std::getline(f, ln);) if (ln == "PARTNAME=banana-root-a") found = true;
+        }
+        closedir(d); return found;
+    }
 	// a program in the background, not waited for (Wi-Fi coming up takes seconds)
 	static void spawn(const char* path, const char* arg, const char* arg2 = nullptr, const char* arg3 = nullptr, const char* arg4 = nullptr)
 	{
@@ -864,15 +881,20 @@ namespace banana
 				menu, "boxart_source", { "libretro", "libretro + Twilight", "Twilight first" }, { "libretro", "both", "twilight" });
 			items.back().hints = { "libretro's collections.", "libretro, then TwilightBoxart for the covers it lacks.", "TwilightBoxart first, where it has them." };
 		}
-		if (access("/run/banana/sd2/slot", F_OK) == 0)	// a second card slot (bananad's sd2 script): the RG DS Plus
-		add(S, "gear", "Second SD card", "Games on the card in the second slot.", menu, "sd2_roms", { "Show its games", "Off" }, { "on", "off" });
-		items.back().hints = { "Its games show with the others while it's in. exFAT or FAT32.", "Its games stay hidden." };
+		if (access("/run/banana/sd2/slot", F_OK) == 0) {
+            const bool internal = diskType(readLine("/run/banana/disk")) == "MMC";
+            add(S, "gear", internal ? "Game SD card" : "Second SD card", internal
+                ? "ROMs, BIOS and saves use the SD automatically. Insert it after eMMC has booted. Format SD card prepares an old OS card."
+                : "Games on the card in the second slot.", menu, "sd2_roms", { "Show its games", "Off" }, { "on", "off" }, internal ? Item::INFO : Item::CHOICE);
+            if (!internal) items.back().hints = { "Its games show with the others while it's in. exFAT or FAT32.", "Its games stay hidden." };
+        }
 		add(S, "gear", "First-time setup", "The first boot's setup again, a step at a time.", "", "setup", {}, {}, Item::PAGE);
 		add(S, "gear", "Reset system settings", "Puts the menu, display, sound, power and network settings back. Games and saves stay. Press A twice.",
 			"", "reset_system", { "" }, { "" }, Item::ACTION);
 		add(S, "gear", "Reset emulator settings", "Puts every emulator setting back to its default. Your games and saves are untouched. Press A twice.",
 			"", "reset_emulator", { "" }, { "" }, Item::ACTION);
 		add(S, "gear", "About", "", "", "about", {}, {}, Item::INFO);
+		add(S, "gear", "Current system", "", "", "boot_storage", {}, {}, Item::INFO);
 		if (!readCredits().empty())
 			add(S, "gear", "Credits", "The people who made this version of BananaOS: development, translations, testing and thanks. A opens the list.", "", "credits", {}, {}, Item::PAGE);
 		add(S, "gear", "Hotkeys", "The buttons that do something everywhere, and in the menu.", "", "hotkeys", {}, {}, Item::PAGE);
@@ -1032,7 +1054,7 @@ namespace banana
 			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Menu look", "Text on accent" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
-			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings" } },
+			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
 			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling" } },
@@ -1149,6 +1171,10 @@ namespace banana
 
 	void Settings::refreshInfo()
 	{
+		bootDisk = readLine(runDir + "/disk");
+        std::string mediaType = diskType(bootDisk);
+        bootMedia = mediaType == "MMC" ? "eMMC" : mediaType == "SD" ? "SD" : "Unknown storage";
+        bootOsSd = osSdPresent();
 		{ const char* tv = getenv("BANANA_VERSION"); version = tv ? tv : readLine("/etc/banana/version"); }	// (the tests: as the update script)
 		slot = readLine("/run/banana/slot");
 		{ const char* tb = getenv("BANANA_BOARD"); board = tb ? tb : readLine("/etc/banana/board"); }
@@ -1199,6 +1225,7 @@ namespace banana
 		std::string ra = readLine("/usr/share/retroarch/version");
 		if (!ra.empty()) a << " RetroArch " << ra << ", updated with BananaOS.";
 		about = a.str();
+		about += " " + lang::tr("System storage") + ": " + lang::tr(bootMedia) + " " + bootDisk + ".";
 	}
 
 	int Settings::groupOf(int item) const
@@ -1469,7 +1496,7 @@ namespace banana
                 return MOVED;
             }
 			if (it.key == "emmc_install") {
-                openUpdates(); emmcMode = true; emmcConsent = false; installView = true; applying = true;
+                openUpdates(); refreshInfo(); emmcMode = true; emmcConsent = false; installView = true; applying = true;
                 ustatus = "checking"; nextStatus2 = now + 500;
                 unlink((runDir + "/emmc-status").c_str());
                 spawn("/usr/libexec/banana/emmc-install", "probe");
@@ -2478,7 +2505,7 @@ namespace banana
 	{
 		const Item& cur = items[i];
 		std::string help = cur.help;
-		if (cur.kind == Item::INFO && cur.key != "hk") help = about;	// (Hotkeys' rows have their own)
+		if (cur.kind == Item::INFO && cur.key != "hk" && cur.key != "sd2_roms") help = about;	// (Hotkeys and game SD rows have their own)
 		if (cur.key == "wifi") help = "Wi-Fi: " + wifiInfo + ". Network, below, joins one; networks can also be written in banana/wifi.conf on a computer (see banana/README.txt).";
 		if (cur.key == "ssh")
 			help = "In WinSCP or FileZilla select SFTP, user root, port 22. Set an SSH password below. Only enable SSH on a trusted network.";
@@ -2506,6 +2533,11 @@ namespace banana
 		}
 		if ((cur.key == "hs_server" || cur.key == "hs_forget") && !message.empty()) help = message;
 		if ((cur.key == "switch" || cur.key == "ra_reset" || cur.key.compare(0, 10, "nds-reset-") == 0) && !message.empty()) help = message;
+        if (cur.key == "boot_storage") {
+            help = lang::tr("Running system") + ": " + version + " / " + lang::tr(bootMedia) + " / " + bootDisk + " / " + slot + ". ";
+            help += lang::tr("An OS SD can start an older system at power-on. To use internal eMMC, remove that SD before powering on, then insert it after boot.");
+            if (bootMedia == "eMMC" && bootOsSd) help += " " + lang::tr("A BananaOS boot SD is inserted. Remove it before the next power-on, or format it as a data card after eMMC boot.");
+        }
 		if (cur.key == "colors")
 		{
 			ScreenColors c = ScreenColors::load(data + "/screen-colors.conf");
@@ -2792,7 +2824,7 @@ namespace banana
 			{
 				if (const Item* b = itemByKey(it.mirror); b && b->at < (int)b->names.size()) v = b->names[b->at];
 			}
-			else if (it.kind == Item::INFO) v = (it.key == "hk" || it.key.find(".engine_info")!=std::string::npos) && !it.names.empty() ? it.names[0] : "";	// (Hotkeys: what it does)
+			else if (it.kind == Item::INFO) v = it.key == "boot_storage" ? bootMedia + " " + version : (it.key == "hk" || it.key.find(".engine_info")!=std::string::npos) && !it.names.empty() ? it.names[0] : "";	// (Hotkeys: what it does)
 			// a page's row: Network the network it is on; Update the packages waiting on the card; the others nothing
 			else if (it.kind == Item::PAGE && (it.key == "nds_superdrastic" || it.key == "nds_bananads"))	// the DS emulator chosen
 			{
@@ -2953,7 +2985,7 @@ namespace banana
 		if (bs && page == BSHARE && updateBshare(t)) changed = true;
 		if (page == ACHIEVEMENTS && achLoader && achLoader->gen() != achSeen) changed = true;	// (the list, a badge)
 		if (srv && updateServers(t)) changed = true;	// (also under the keyboard: a login answered; Files' row of the job)
-		if (page == UPDATES && applying && now >= nextStatus2)
+		if (page == UPDATES && (applying || (emmcMode && installView)) && now >= nextStatus2)
 		{
 			std::string before = ustatus;
 			pollUpdate();
@@ -3065,7 +3097,7 @@ namespace banana
 		if (pickLoading) return 150;	// (Choose games: the server's list as it comes)
 		if (page == ACHIEVEMENTS && achLoader && (achLoader->busy() || achLoader->fetchingBadges())) return 200;	// (the list, the badges as they come)
 		if (page == THEMES && thumbJob.running()) return 250;	// (the pictures as they come)
-		if (page == UPDATES && applying) return std::max(0, (int)(nextStatus2 - t));
+		if (page == UPDATES && (applying || (emmcMode && installView))) return std::max(0, (int)(nextStatus2 - t));
 		if (page == UPDATES && downloading) return std::max(0, (int)(nextDl - t));
 		if (page == BLUETOOTH && btEnabled) return std::max(0, (int)(btNextList - t));
 		if (testing) return 300;	// (the setup's Wi-Fi test: its lines as they come)
@@ -3865,6 +3897,18 @@ namespace banana
 	{
 		nextStatus2 = now + 500;
 		ustatus = readLine(runDir + (sdFormatMode ? "/sd-format-status" : emmcMode ? "/emmc-status" : "/update-status"));
+        if (emmcMode) {
+            std::string complete = readLine(runDir + "/emmc-result");
+            if (complete.compare(0, 9, "done eMMC") == 0) ustatus = complete;
+            else if (updated) { applying = false; ustatus = "done eMMC"; return; }
+            if (ustatus.compare(0, 9, "internal ") == 0) { applying = false; return; }
+            if (armed == 9200 && ustatus.compare(0, 6, "failed") == 0) {
+                std::string pid = readLine(runDir + "/awake.pid");
+                if (!pid.empty() && pid.find_first_not_of("0123456789") == std::string::npos && readLine("/proc/" + pid + "/cmdline").find("emmc-install") != std::string::npos) {
+                    ustatus = "checking"; applying = true; return;
+                }
+            }
+        }
         // The helper can take time to start on a busy SD. Never treat the old
         // probe result as permission to submit another destructive request.
         if (emmcMode && armed == 9200 && ustatus.compare(0, 6, "ready ") == 0) { ustatus = "checking"; return; }
@@ -4651,6 +4695,7 @@ namespace banana
         }
 		if (emmcMode && installView) {
             if (applying) return NONE;
+            if (updated && k == Key::Y) return POWEROFF;
             auto cancelEmmc = [&]() { emmcMode = false; emmcConsent = false; installView = false; page = LIST; armed = -1; return MOVED; };
             if (k == Key::B) return cancelEmmc();
             if (!updated && ustatus.compare(0, 6, "ready ") == 0) {
@@ -4663,6 +4708,7 @@ namespace banana
             emmcConsent = false;
             armed = 9200; applying = true; ustatus = "checking"; nextStatus2 = now + 500;
             unlink((runDir + "/emmc-status").c_str());
+            unlink((runDir + "/emmc-result").c_str());
             spawn("/usr/libexec/banana/emmc-install", "install", "ERASE-INTERNAL-EMMC");
             return MOVED;
         }
@@ -5681,19 +5727,29 @@ namespace banana
         SPal p = pal(light);
         const bool ready = ustatus.compare(0, 6, "ready ") == 0;
         const bool failed = ustatus.compare(0, 6, "failed") == 0;
+        const bool internal = ustatus.compare(0, 9, "internal ") == 0;
         be->beginScreen(0); box("screen", false, 0, 0, 640, 480);
-        wrapped("Install to eMMC", 30, 40, 170, 560, 2, p.ink);
-        wrapped("Experimental: physical eMMC boot still needs device testing.", 20, 40, 250, 560, 3, p.muted);
+        if (updated || internal) {
+            wrapped(updated ? "eMMC installation complete" : "Already running from eMMC", 31, 40, 105, 560, 2, p.ink);
+            wrapped(updated ? ustatus.substr(std::min<size_t>(10, ustatus.size())) : ustatus.substr(9), 21, 40, 190, 560, 2, p.ink);
+            wrapped(updated ? "Copy and readback verification completed successfully." : "The running system is on internal eMMC. Reinstallation is not needed.", 20, 40, 265, 560, 3, p.muted);
+            if (updated) wrapped("100%", 40, 40, 378, 560, 1, p.ink);
+            else if (bootOsSd) wrapped("An OS SD is inserted. Remove it before power-on to keep using eMMC.", 20, 40, 365, 560, 3, p.muted);
+        } else {
+            wrapped("Install to eMMC", 30, 40, 170, 560, 2, p.ink);
+            wrapped("Experimental: back up your internal storage before installation.", 20, 40, 250, 560, 3, p.muted);
+        }
         be->endScreen();
         be->beginScreen(1); box("screen", false, 0, 0, 640, 480);
-        wrapped(updated ? "eMMC installation complete" : failed ? "eMMC installation failed" : ready ? (armed == 9100 ? "Final installation consent (2/2)" : "eMMC installation warning (1/2)") : "Installing to eMMC", 27, 30, 28, 580, 2, p.ink);
-        std::string note = updated ? "Shut down, remove the BananaOS boot SD, insert a FAT32 or exFAT data SD, then power on. Missing game folders are created automatically."
+        wrapped(updated ? "eMMC installation complete" : internal ? "Already installed on eMMC" : failed ? "eMMC installation failed" : ready ? (armed == 9100 ? "Final installation consent (2/2)" : "eMMC installation warning (1/2)") : "Installing to eMMC", 27, 30, 28, 580, 2, p.ink);
+        std::string note = updated ? "Installation and verification are complete. Shut down now and REMOVE the boot SD. Power on without any SD to start eMMC. After eMMC boots, insert the SD and use System > Format SD card to make a data card. Leaving an OS SD inserted can start the old system again."
+            : internal ? "BananaOS is already installed and running from eMMC. No installation is needed. Insert a ROM SD after boot; System > Format SD card can prepare an old OS SD. To reinstall eMMC, first boot from a BananaOS SD card."
             : ready ? (armed == 9100
                 ? "Have you understood the risks, accepted responsibility and backed up your data? You are responsible for all problems caused by using this feature, including data loss, failure to boot and recovery costs. Agreeing erases internal eMMC and starts installation. It cannot be cancelled after it starts."
                 : "Installation erases the existing operating system and ALL files on internal eMMC. Installation failure or power loss may cause data loss or failure to boot. You are responsible for all problems caused by using this feature. Back up your important data yourself before continuing.")
             : failed ? ustatus.substr(8) : "Do not turn off power or remove the SD. The copied system is checked by reading it back.";
         wrapped(note, 20, 30, 108, 580, 8, p.muted);
-        if (!ready && !updated && !failed) wrapped(ustatus, 24, 30, 340, 580, 2, p.ink);
+        if (!ready && !updated && !failed && !internal) wrapped(ustatus, 24, 30, 340, 580, 2, p.ink);
         if (ready) {
             for (int choice = 0; choice < 2; ++choice) {
                 bool on = emmcConsent == (choice == 1);
@@ -5705,6 +5761,7 @@ namespace banana
             wrapped("Left/right: select. A: confirm. B: cancel.", 17, 30, 397, 580, 1, p.muted);
         }
         if (!applying) face("B", ready ? "Cancel" : "Back", 18, faceWidth("B", ready ? "Cancel" : "Back"));
+        if (updated) face("Y", "Shut down", 622 - faceWidth("Y", "Shut down"), faceWidth("Y", "Shut down"));
         be->endScreen();
     }
 

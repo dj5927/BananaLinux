@@ -98,3 +98,40 @@ Tests reproduce v44's immediate lock EAGAIN and duplicate dispatch under a stale
 ready response, validate bounded exclusion/cleanup and run real loop-disk copies.
 These reproductions identify code paths compatible with the photo, not the exact
 syscall on the unconnected physical device. Physical boot remains unverified.
+
+## v46 completion and current boot storage
+
+The user subsequently confirmed that their device boots internal v45 with the
+OS SD removed. An OS SD can select the older SD system at power-on; this is
+separate from whether installation or OTA to the internal system succeeded.
+The UI now shows the running version, storage type and system disk under
+System > Current system, and warns about an inserted BananaOS SD during eMMC
+boot. The internal game card row is informational because SD media routing is
+automatic; it no longer presents an unrelated second-card toggle.
+
+A read-only installer preview recognizes the actual root mounted from the
+internal MMC and displays Already installed on eMMC. It never offers consent
+or dispatches installation in that state. Direct CLI installation continues
+to require a validated SD root; mismatched runtime disk/root identity fails.
+
+Only after partition and bootloader readback, boot configuration, checked
+unmounts and final synchronization succeed does the installer publish its
+completion status and atomic /run/banana/emmc-result receipt. Optional JSON
+history and backup completion receipts cannot turn verified success into a
+failure if the source data partition is full. A fresh install clears the old
+runtime receipt while holding the storage lock. The UI keeps verified success
+visible even if a stale error arrives, and continues polling an open failed
+install view so a delayed verified receipt can recover the display.
+
+The completed screen shows 100%, a separate Y shutdown action, and these steps:
+shut down, remove the OS SD, power on without SD, then insert the card after
+eMMC boots and optionally choose Format SD card. No SD is erased automatically.
+New installations name internal root partitions banana-emmc-a/b and retain
+unique PARTUUID boot arguments, preventing shadowing of legacy SD root labels.
+Existing installations are not repartitioned by OTA and need no reinstall.
+
+Regression tests cover both boards and display sizes, delayed/stale errors,
+internal preview with repeated inputs, root identity, full-SD receipt failures,
+negative partition/loader readback and unmount paths, and real disposable loop
+installation with preserved source labels/settings. New v46 installation and
+power interruption have not been tested on physical hardware. NTFS is pending.

@@ -101,6 +101,13 @@ with tempfile.TemporaryDirectory(prefix='banana-v41-',dir='/var/tmp') as tmp:
   p=dict(source=source,target=target,capacity=capacity,layout=layout,guids=guids,slot='a',settings=[data/'banana'])
   m.install(p)
   assert (m.RUN/'emmc-status').read_text().startswith('done')
+  assert (m.RUN/'emmc-result').read_text().startswith('done eMMC ')
+  import json
+  receipt=json.loads((data/'banana/logs/emmc-last-install.json').read_text())
+  assert receipt['state']=='complete' and receipt['target']==target and receipt['slot']=='a'
+  assert list((data/'banana/backups').glob('emmc-*/INSTALL-COMPLETE.txt'))
+  assert [x['name'] for x in m.table(target)['partitions']][1:3]==['banana-emmc-a','banana-emmc-b']
+  assert [x['name'] for x in m.table(source)['partitions']][1:3]==['banana-root-a','banana-root-b']
   mount(target+'p4',m.WORK)
   assert (m.WORK/'banana/settings.conf').read_bytes()==b'language=ko\nface_layout=xbox\n'
   assert (m.WORK/'banana/emmc-install.conf').is_file()

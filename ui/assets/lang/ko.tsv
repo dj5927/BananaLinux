@@ -3217,3 +3217,19 @@ settings		old SD partitions did not disappear	기존 SD 파티션을 해제하�
 settings		SD partition table readback mismatch	SD 파티션 정보 검증에 실패했습니다.
 settings		SD filesystem readback mismatch	SD 파일시스템 검증에 실패했습니다.
 settings		SD write/read verification failed	SD 쓰기 및 읽기 검증에 실패했습니다.
+settings		Current system	현재 실행 중인 시스템
+settings		System storage	시스템 저장소
+settings		Running system	실행 중인 시스템
+settings		Unknown storage	저장소 확인 불가
+settings		Game SD card	게임 데이터 SD 카드
+settings		ROMs, BIOS and saves use the SD automatically. Insert it after eMMC has booted. Format SD card prepares an old OS card.	롬, BIOS, 저장 파일은 SD에서 자동으로 읽습니다. eMMC 부팅이 끝난 뒤 SD를 넣으세요. 기존 OS 카드는 SD 카드 포맷으로 준비할 수 있습니다.
+settings		An OS SD can start an older system at power-on. To use internal eMMC, remove that SD before powering on, then insert it after boot.	OS가 남은 SD를 꽂고 켜면 예전 시스템으로 부팅될 수 있습니다. eMMC를 사용하려면 SD를 빼고 전원을 켠 뒤 부팅이 끝나면 SD를 넣으세요.
+settings		A BananaOS boot SD is inserted. Remove it before the next power-on, or format it as a data card after eMMC boot.	바나나OS 부팅 SD가 삽입돼 있습니다. 다음에 켜기 전에 빼거나, eMMC 부팅 후 데이터 카드로 포맷하세요.
+settings		Already running from eMMC	이미 eMMC에서 실행 중
+settings		Already installed on eMMC	이미 eMMC에 설치되어 있습니다
+settings		The running system is on internal eMMC. Reinstallation is not needed.	현재 시스템은 내부 eMMC에서 실행 중입니다. 다시 설치할 필요가 없습니다.
+settings		An OS SD is inserted. Remove it before power-on to keep using eMMC.	OS가 남은 SD가 삽입돼 있습니다. eMMC로 부팅하려면 전원을 켜기 전에 빼주세요.
+settings		Copy and readback verification completed successfully.	시스템 복사와 읽기 재검증이 모두 완료됐습니다.
+settings		Experimental: back up your internal storage before installation.	시험 기능입니다. 설치 전에 내부 저장소의 중요 자료를 백업하세요.
+settings		Installation and verification are complete. Shut down now and REMOVE the boot SD. Power on without any SD to start eMMC. After eMMC boots, insert the SD and use System > Format SD card to make a data card. Leaving an OS SD inserted can start the old system again.	설치와 검증이 완료됐습니다. 전원을 끄고 부팅 SD를 반드시 빼세요. SD 없이 켜면 eMMC로 부팅됩니다. 부팅이 끝난 뒤 SD를 넣고 시스템 > SD 카드 포맷으로 데이터 카드를 만드세요. OS가 남은 SD를 꽂고 켜면 예전 시스템이 뜰 수 있습니다.
+settings		BananaOS is already installed and running from eMMC. No installation is needed. Insert a ROM SD after boot; System > Format SD card can prepare an old OS SD. To reinstall eMMC, first boot from a BananaOS SD card.	이미 바나나OS가 eMMC에 설치되어 실행 중입니다. 설치를 다시 할 필요가 없습니다. 부팅 후 롬 SD를 넣으세요. 기존 OS SD는 시스템 > SD 카드 포맷으로 준비할 수 있습니다. eMMC를 재설치하려면 바나나OS SD에서 부팅해야 합니다.

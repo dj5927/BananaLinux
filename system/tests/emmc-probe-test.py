@@ -11,6 +11,7 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-probe-',dir='/tmp') as tmp:
  def write(p,s):
   f=t/p.lstrip('/');f.parent.mkdir(parents=True,exist_ok=True);f.write_text(s);return f
  write('/etc/banana/board','rgds\n')
+ write('/etc/banana/version','0.5.3.6.46\n')
  write('/sys/class/block/mmcblk1/device/type','SD\n')
  write('/sys/class/block/mmcblk0/device/type','MMC\n')
  write('/sys/class/block/mmcblk0/ro','0\n');write('/sys/class/block/mmcblk0/size',str(8*1024**3//512))
@@ -33,6 +34,7 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-probe-',dir='/tmp') as tmp:
   raise AssertionError('unsafe probe accepted')
  with patch.object(m,'Path',mapped),patch.object(m,'table',return_value=source),patch.object(m.shutil,'which',return_value='/fixture/tool'):
   assert m.probe()['target']=='/dev/mmcblk0'
+  assert m.installed_info()==''
   # CONFIG_SWAP=n omits /proc/swaps entirely on production firmware.
   (t/'proc/swaps').unlink()
   for board in ('rgds','rgds-plus'):
@@ -57,4 +59,20 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-probe-',dir='/tmp') as tmp:
   write('/proc/mounts','tmpfs /data tmpfs rw 0 0\n');reject();write('/proc/mounts',mounts)
   write('/etc/banana/board','other');reject();write('/etc/banana/board','rgds-plus')
   assert m.probe()['target']=='/dev/mmcblk0'
+  # Preview internal boot without touching/probing an installation target.
+  (m.RUN/'disk').write_text('/dev/mmcblk0\n')
+  f=t/'sys/dev/block/179:34';f.unlink();f.symlink_to(t/'mmcblk0p2')
+  for board in ('rgds','rgds-plus'):
+   write('/etc/banana/board',board)
+   with patch.object(m,'probe',side_effect=AssertionError('internal preview probed a write target')),patch.object(m,'install',side_effect=AssertionError('internal preview installed')),patch.object(m.sys,'argv',['emmc-install','probe']):m.main()
+   assert (m.RUN/'emmc-status').read_text().strip()=='internal 0.5.3.6.46 /dev/mmcblk0'
+   # An explicit direct install still fails the strict SD-source check.
+   with patch.object(m,'install',side_effect=AssertionError('internal source installed')),patch.object(m.sys,'argv',['emmc-install','install','ERASE-INTERNAL-EMMC']):
+    try:m.main()
+    except RuntimeError as e:assert 'must run from SD' in str(e)
+    else:raise AssertionError('internal reinstall accepted')
+  f.unlink();f.symlink_to(t/'mmcblk1p2')
+  try:m.installed_info()
+  except RuntimeError as e:assert 'does not match internal' in str(e)
+  else:raise AssertionError('mismatched internal root accepted')
 print('EMMC_PREFLIGHT_BOTH_BOARDS_NO_SWAP_AND_UNSAFE_TARGET_REJECTIONS_PASS')

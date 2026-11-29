@@ -510,6 +510,8 @@ namespace banana
 		std::string sdFormatToken;
 		void renderSdFormat();
 		void renderEmmc();
+		std::string bootDisk, bootMedia;
+		bool bootOsSd = false;
 		std::string installVersion;
 		void renderInstall();
 		double nextStatus2 = 0;

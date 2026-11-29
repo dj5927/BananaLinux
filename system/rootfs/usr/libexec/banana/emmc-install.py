@@ -73,6 +73,34 @@ def status(text):
     temp.write_text(text + '\n')
     temp.replace(RUN / 'emmc-status')
 
+def installed_info():
+    """Read-only preview. Installation itself still requires an SD root."""
+    if os.geteuid()!=0:raise RuntimeError('root is required')
+    if Path('/etc/banana/board').read_text().strip() not in ('rgds','rgds-plus'):raise RuntimeError('unsupported handheld')
+    source=(RUN/'disk').read_text().strip()
+    if not source.startswith('/dev/mmcblk') or not source[11:].isdigit():return ''
+    if Path('/sys/class/block/'+source[5:]+'/device/type').read_text().strip()!='MMC':return ''
+    roots=[ln.split()[2] for ln in Path('/proc/self/mountinfo').read_text().splitlines() if ln.split()[4]=='/']
+    if not roots or Path('/sys/dev/block/'+roots[-1]).resolve().name not in (source[5:]+'p2',source[5:]+'p3'):
+        raise RuntimeError('running root does not match internal eMMC')
+    return 'internal '+Path('/etc/banana/version').read_text().strip()+' '+source
+
+def completed(p, backup):
+    """Publish success only after the final readback/flush and unmounts passed."""
+    try:version=Path('/etc/banana/version').read_text().strip()
+    except OSError:version='unknown'
+    line='done eMMC '+version+' '+p['target']+' '+p['slot']
+    # Receipt failures must not turn a verified installation into a failure.
+    records=((RUN/'emmc-result',line+'\n'),
+             (DATA/'banana/logs/emmc-last-install.json',json.dumps(dict(state='complete',version=version,target=p['target'],slot=p['slot'],source=p['source'],time=time.strftime('%Y-%m-%d %H:%M:%S')),ensure_ascii=False)+'\n'),
+             (backup/'INSTALL-COMPLETE.txt','Target: '+p['target']+'\nPartition UUIDs: '+','.join(p['guids'])+'\n'))
+    for dest,text in records:
+        try:
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            temp=dest.with_name(dest.name+'.new');temp.write_text(text,encoding='utf-8');temp.replace(dest)
+        except OSError as e:log('completion receipt warning: '+str(e))
+    status(line)
+
 def uuid():
     return Path('/proc/sys/kernel/random/uuid').read_text().strip()
 
@@ -104,7 +132,8 @@ def partition_plan(src, capacity):
         raise RuntimeError('eMMC needs at least 2 GiB for settings and runtimes')
     guids = [uuid() for _ in range(4)]
     lines = ['label: gpt', 'label-id: ' + uuid(), 'unit: sectors', '']
-    for i, name in enumerate(('boot', 'banana-root-a', 'banana-root-b')):
+    # Internal boot uses unique PARTUUIDs and must not shadow a legacy SD label.
+    for i, name in enumerate(('boot', 'banana-emmc-a', 'banana-emmc-b')):
         p = parts[i]
         lines.append('start={start}, size={size}, type={type}, uuid={u}, name="{n}"'.format(**p, u=guids[i], n=name))
     lines.append('start={}, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid={}, name="banana-data"'.format(start, guids[3]))
@@ -229,7 +258,7 @@ def install(p):
         # Runtime settings stay internal. User game folders are read from SD at boot.
         cmd('sync')
     finally:
-        run_tool(['umount',str(WORK)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        cmd('umount',str(WORK),stderr=subprocess.DEVNULL)
     try:
         phase('boot-configuration')
         cmd('mount','-t','vfat',target+'p1',str(WORK))
@@ -243,7 +272,7 @@ def install(p):
         cmd('sync')
         if conf.read_text()!=text: raise RuntimeError('boot configuration readback failed')
     finally:
-        run_tool(['umount',str(WORK)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        cmd('umount',str(WORK),stderr=subprocess.DEVNULL)
     # Loader readback independently from the partition table.
     phase('final-readback')
     cmd('blockdev','--flushbufs',target)
@@ -252,8 +281,7 @@ def install(p):
             f.seek(32768); return hashlib.sha256(f.read(16777216-32768)).hexdigest()
     if boot_hash(source)!=boot_hash(target): raise RuntimeError('bootloader readback mismatch')
     cmd('sync')
-    (backup/'INSTALL-COMPLETE.txt').write_text('Target: '+target+'\nPartition UUIDs: '+','.join(p['guids'])+'\n')
-    status('done eMMC')
+    completed(p,backup)
 
 def main():
     if sys.argv[1:] not in (['probe'],['install','ERASE-INTERNAL-EMMC']):
@@ -264,12 +292,18 @@ def main():
         acquire_lock(lock)
         status('checking')
         phase('preflight')
+        if sys.argv[1:] == ['probe']:
+            internal=installed_info()
+            if internal:
+                status(internal)
+                return
         p=probe()
         if sys.argv[1:] == ['probe']:
             # Complete diagnostic I/O while locked; publish readiness only
             # after the file descriptor closes below.
             log('probe checked')
         elif sys.argv[1:] == ['install','ERASE-INTERNAL-EMMC']:
+            (RUN/'emmc-result').unlink(missing_ok=True)
             (RUN/'awake.pid').write_text(str(os.getpid()))
             try: install(p)
             finally:

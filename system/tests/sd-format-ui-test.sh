@@ -46,7 +46,7 @@ ui() {
 if [ "${BANANA_UI_VISUAL_ONLY:-0}" = 1 ]; then
  ui 640x480 "$nav; shot filesystem-exfat-640x480; press a; shot warning-exfat-640x480; press right; press a; shot responsibility-exfat-640x480; press b"
  sleep 1
- out=/mnt/e/BananaOS-Korean-0.5.3.6.45/logs/sd-format-ui
+ out=/mnt/e/BananaOS-Korean-0.5.3.6.46/logs/sd-format-ui
  mkdir -p "$out"; cp "$r/tmp/sd-format-shots/"*.png "$out/"
  exit 0
 fi
@@ -71,5 +71,5 @@ for size in 640x480 1024x768; do
 done
 # Let the UI's detached rescan worker finish before unmounting the fixture.
 sleep 1
-out=/mnt/e/BananaOS-Korean-0.5.3.6.45/logs/sd-format-ui
+out=/mnt/e/BananaOS-Korean-0.5.3.6.46/logs/sd-format-ui
 mkdir -p "$out"; cp "$r/tmp/sd-format-shots/"*.png "$out/"

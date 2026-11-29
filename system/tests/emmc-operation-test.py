@@ -13,7 +13,7 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-operation-',dir='/tmp') as 
   if text.startswith('ready '):
    with open(m.RUN/'update-apply.lock','a') as free:fcntl.flock(free,fcntl.LOCK_EX|fcntl.LOCK_NB)
   original_status(text)
- with patch.object(m,'probe',return_value=p),patch.object(m,'status',checked_status),patch.object(m.sys,'argv',['emmc-install','probe']):m.main()
+ with patch.object(m,'installed_info',return_value=''),patch.object(m,'probe',return_value=p),patch.object(m,'status',checked_status),patch.object(m.sys,'argv',['emmc-install','probe']):m.main()
  calls=[]
  def installed(plan):calls.append('install');m.status('done fixture')
  with patch.object(m,'probe',return_value=p),patch.object(m,'install',installed),patch.object(m.sys,'argv',['emmc-install','install','ERASE-INTERNAL-EMMC']):
@@ -65,5 +65,23 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-operation-',dir='/tmp') as 
   except m.subprocess.CalledProcessError:pass
   else:raise AssertionError('failed tool accepted')
  assert len(starts)==1 and len(executed)==1
+ # Optional persistent receipts cannot convert verified completion to failure.
+ p.update(source='/dev/mmcblk1',slot='a',guids=['uuid1','uuid2','uuid3','uuid4'])
+ backup=m.DATA/'backup';backup.mkdir()
+ original_write=Path.write_text
+ def full_data(path,*args,**kwargs):
+  if str(path).startswith(str(m.DATA)):raise OSError(errno.ENOSPC,'fixture full SD')
+  return original_write(path,*args,**kwargs)
+ with patch.object(Path,'write_text',full_data):m.completed(p,backup)
+ assert (m.RUN/'emmc-status').read_text().startswith('done eMMC ')
+ assert (m.RUN/'emmc-result').read_text().startswith('done eMMC ')
+ # A fresh install removes any previous receipt before doing work. Failed work
+ # must not leave a stale successful result behind.
+ with patch.object(m,'probe',return_value=p),patch.object(m,'install',side_effect=RuntimeError('fixture verification failure')),patch.object(m.sys,'argv',['emmc-install','install','ERASE-INTERNAL-EMMC']):
+  try:m.main()
+  except RuntimeError as e:m.report_failure(e)
+  else:raise AssertionError('verification failure accepted')
+ assert not (m.RUN/'emmc-result').exists()
+ assert (m.RUN/'emmc-status').read_text().startswith('failed: ')
  assert (m.DATA/'banana/logs/emmc-install.log').is_file()
 print('EMMC_TRANSIENT_LOCK_WAIT_BUSY_EXCLUSION_STATUS_PRESERVATION_CLEANUP_AND_SPAWN_RETRY_PASS')
