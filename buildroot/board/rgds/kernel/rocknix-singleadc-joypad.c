@@ -162,9 +162,10 @@ static void set_tty_9600_8N1(struct file *filp)
 }
 
 struct banana_stick_profile {
-	bool enabled;
+	int version;
 	int dead[2];
 	struct banana_axis_cal axis[BANANA_ADC_AXES];
+	int reach[2][BANANA_ADC_DIRECTIONS];
 };
 
 struct joypad {
@@ -442,18 +443,23 @@ static ssize_t joystick_profile_show(struct device *dev,
 	struct joypad *joypad = dev_get_drvdata(dev);
 	struct banana_stick_profile p;
 	unsigned long flags;
+	int i, j, len;
 
 	spin_lock_irqsave(&joypad->calibration_lock, flags);
 	p = joypad->calibration;
 	spin_unlock_irqrestore(&joypad->calibration_lock, flags);
-	if (!p.enabled)
+	if (!p.version)
 		return sysfs_emit(buf, "0\n");
-	return sysfs_emit(buf, "1 %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
-			  p.dead[0], p.dead[1],
-			  p.axis[0].min, p.axis[0].center, p.axis[0].max,
-			  p.axis[1].min, p.axis[1].center, p.axis[1].max,
-			  p.axis[2].min, p.axis[2].center, p.axis[2].max,
-			  p.axis[3].min, p.axis[3].center, p.axis[3].max);
+	len = sysfs_emit(buf, "%d %d %d", p.version, p.dead[0], p.dead[1]);
+	for (i = 0; i < BANANA_ADC_AXES; i++)
+		len += sysfs_emit_at(buf, len, " %d %d %d",
+				     p.axis[i].min, p.axis[i].center, p.axis[i].max);
+	if (p.version == BANANA_ADC_PROFILE_VERSION) {
+		for (i = 0; i < ARRAY_SIZE(p.reach); i++)
+			for (j = 0; j < BANANA_ADC_DIRECTIONS; j++)
+				len += sysfs_emit_at(buf, len, " %d", p.reach[i][j]);
+	}
+	return len + sysfs_emit_at(buf, len, "\n");
 }
 
 static ssize_t joystick_profile_store(struct device *dev,
@@ -462,13 +468,14 @@ static ssize_t joystick_profile_store(struct device *dev,
 {
 	struct joypad *joypad = dev_get_drvdata(dev);
 	struct banana_stick_profile p = {};
-	int fields[3 + 3 * BANANA_ADC_AXES];
+	enum { axis_fields = 3 + 3 * BANANA_ADC_AXES };
+	int fields[axis_fields + 2 * BANANA_ADC_DIRECTIONS];
 	char *copy, *rest, *word;
 	unsigned long flags;
 	ssize_t ret = -EINVAL;
-	int n = 0, i;
+	int n = 0, i, j;
 
-	if (!count || count > 128 || memchr(buf, '\0', count))
+	if (!count || count > BANANA_ADC_PROFILE_BYTES || memchr(buf, '\0', count))
 		return -EINVAL;
 	copy = kstrndup(buf, count, GFP_KERNEL);
 	if (!copy)
@@ -483,11 +490,13 @@ static ssize_t joystick_profile_store(struct device *dev,
 	}
 	if (n == 1 && fields[0] == 0)
 		goto apply;
-	if (n != ARRAY_SIZE(fields) || fields[0] != 1 ||
-	    fields[1] < 0 || fields[1] > BANANA_ADC_DEAD_MAX ||
+	if ((n != axis_fields || fields[0] != 1) &&
+	    (n != ARRAY_SIZE(fields) || fields[0] != BANANA_ADC_PROFILE_VERSION))
+		goto out;
+	if (fields[1] < 0 || fields[1] > BANANA_ADC_DEAD_MAX ||
 	    fields[2] < 0 || fields[2] > BANANA_ADC_DEAD_MAX)
 		goto out;
-	p.enabled = true;
+	p.version = fields[0];
 	p.dead[0] = fields[1];
 	p.dead[1] = fields[2];
 	for (i = 0; i < BANANA_ADC_AXES; i++) {
@@ -496,6 +505,14 @@ static ssize_t joystick_profile_store(struct device *dev,
 		p.axis[i].max = fields[5 + 3 * i];
 		if (!banana_axis_valid(&p.axis[i]))
 			goto out;
+	}
+	if (p.version == BANANA_ADC_PROFILE_VERSION) {
+		for (i = 0; i < ARRAY_SIZE(p.reach); i++) {
+			for (j = 0; j < BANANA_ADC_DIRECTIONS; j++)
+				p.reach[i][j] = fields[axis_fields + i * BANANA_ADC_DIRECTIONS + j];
+			if (!banana_direction_valid(p.reach[i]))
+				goto out;
+		}
 	}
 apply:
 	spin_lock_irqsave(&joypad->calibration_lock, flags);
@@ -508,9 +525,17 @@ out:
 }
 static DEVICE_ATTR_RW(joystick_profile);
 
+static ssize_t joystick_profile_version_show(struct device *dev,
+					      struct device_attribute *attr, char *buf)
+{
+	return sysfs_emit(buf, "%d\n", BANANA_ADC_PROFILE_VERSION);
+}
+static DEVICE_ATTR_RO(joystick_profile_version);
+
 static struct attribute *joystick_calibration_attrs[] = {
 	&dev_attr_joystick_raw.attr,
 	&dev_attr_joystick_profile.attr,
+	&dev_attr_joystick_profile_version.attr,
 	NULL,
 };
 static const struct attribute_group joystick_calibration_group = {
@@ -587,14 +612,28 @@ static void joypad_adc_check(struct input_polled_dev *poll_dev)
 				raw[x] = banana_adc_clamp(adcx->invert ? -adcx->value : adcx->value);
 				raw[y] = banana_adc_clamp(adcy->invert ? -adcy->value : adcy->value);
 				mask |= BIT(x) | BIT(y);
-				if (profile.enabled) {
-					vx = banana_axis_scale(raw[x], &profile.axis[x]);
-					vy = banana_axis_scale(raw[y], &profile.axis[y]);
+				if (profile.version) {
+					int stick = x / 2;
+					int axis = 2 * stick;
+
+					/* The mux reads Y before X; use canonical (X,Y) for direction. */
+					vx = banana_axis_scale(raw[axis], &profile.axis[axis]);
+					vy = banana_axis_scale(raw[axis + 1], &profile.axis[axis + 1]);
 					mag = int_sqrt(vx * vx + vy * vy);
-					input_report_abs(poll_dev->input, adcx->report_type,
-							 banana_axis_radial(vx, mag, profile.dead[x / 2]));
-					input_report_abs(poll_dev->input, adcy->report_type,
-							 banana_axis_radial(vy, mag, profile.dead[y / 2]));
+					if (profile.reach[stick][0]) {
+						struct banana_direction d =
+							banana_stick_direction(vx, vy, profile.reach[stick]);
+						int side = d.major ? BANANA_ADC_LIMIT * d.minor / d.major : 0;
+						int target = int_sqrt(BANANA_ADC_LIMIT * BANANA_ADC_LIMIT + side * side);
+
+						vx = banana_axis_directional(vx, mag, target, d, profile.dead[stick]);
+						vy = banana_axis_directional(vy, mag, target, d, profile.dead[stick]);
+					} else {
+						vx = banana_axis_radial(vx, mag, profile.dead[stick]);
+						vy = banana_axis_radial(vy, mag, profile.dead[stick]);
+					}
+					input_report_abs(poll_dev->input, adcx->report_type, x & 1 ? vy : vx);
+					input_report_abs(poll_dev->input, adcy->report_type, y & 1 ? vy : vx);
 					continue;
 				}
 			}

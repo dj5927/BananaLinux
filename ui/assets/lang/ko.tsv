@@ -3397,3 +3397,26 @@ settings		Move both sticks fully in all four directions.	양쪽 스틱을 상하
 settings		Calibration ready. Save to apply it.	보정 준비 완료. 저장하면 적용됩니다.
 settings		Could not save calibration. Previous settings kept.	보정을 저장하지 못했습니다. 이전 설정을 유지합니다.
 settings		Calibration saved for all emulators.	보정을 저장했습니다. 모든 에뮬레이터에 적용됩니다.
+settings		Calibrate directions	방향별 보정
+settings		Directional calibration requires the updated kernel.	방향별 보정은 시스템 업데이트 후 사용할 수 있습니다.
+settings		Choose which stick to calibrate.	보정할 스틱을 선택하세요.
+settings		Custom directions	사용자 보정 적용
+settings		Standard directions	기본 방향 범위
+settings		The other stick keeps its current settings.	다른 스틱의 설정은 그대로 유지됩니다.
+settings		Raw direction for calibration	보정 전 스틱 방향
+settings		Push the stick all the way and hold it there.	스틱을 끝까지 밀고 그대로 유지하세요.
+settings		Hold the stick steady at its edge until Ready appears.	준비 완료가 표시될 때까지 스틱을 끝까지 밀고 있으세요.
+settings		Ready. Keep holding and press A.	준비 완료. 스틱을 유지한 채 A를 누르세요.
+settings		Keep holding steady.	스틱을 움직이지 말고 잠시 유지하세요.
+settings		Aim toward the marked direction on the top screen.	상단 화면에 표시된 방향으로 스틱을 미세요.
+settings		Directional calibration ready. Save to apply it.	방향별 보정 완료. 저장하면 적용됩니다.
+settings		Center/range updated. Recalibrate directions if needed.	중심과 범위를 바꿨습니다. 필요하면 방향도 다시 보정하세요.
+settings		Next direction	다음 방향
+settings		Stick right	오른쪽
+settings		Stick down-right	오른쪽 아래
+settings		Stick down	아래
+settings		Stick down-left	왼쪽 아래
+settings		Stick left	왼쪽
+settings		Stick up-left	왼쪽 위
+settings		Stick up	위
+settings		Stick up-right	오른쪽 위

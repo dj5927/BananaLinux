@@ -642,9 +642,10 @@ namespace banana
 		void renderPage();	// render()'s frame: the page open
 		void gameFrame();	// gameRender()'s frame: the game panel, a companion's view or the tiles
 
-		enum GamepadView { PAD_TEST, PAD_OPTIONS, PAD_CENTER, PAD_RANGE, PAD_RESET } gamepadView = PAD_TEST;
+		enum GamepadView { PAD_TEST, PAD_OPTIONS, PAD_CENTER, PAD_RANGE, PAD_RESET, PAD_DIRECTION_STICK, PAD_DIRECTION_HOLD } gamepadView = PAD_TEST;
 		int gamepadRow = 0;
 		double gamepadNext = 0;
+		bool gamepadDirectionSupported = false;
 		bool gamepadFn = false, gamepadHaveRaw = false, gamepadCanSave = false, gamepadProfileOk = false;
 		unsigned gamepadSeen = 0;
 		std::string gamepadRawPath, gamepadNotice;
@@ -652,6 +653,9 @@ namespace banana
 		gamepad::Axes gamepadRawAxes{};
 		gamepad::Profile gamepadEdit, gamepadBefore;
 		gamepad::Capture gamepadCapture;
+		gamepad::DirectionCapture gamepadDirectionCapture;
+		gamepad::Reach gamepadNewReach{};
+		int gamepadDirectionStick = 0, gamepadDirectionStep = 0;
 		void openGamepad();
 		Result pressGamepad(Key k);
 		Result touchGamepad(float x, float y);

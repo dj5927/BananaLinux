@@ -15,6 +15,7 @@ spec = importlib.util.spec_from_loader('cal', loader)
 cal = importlib.util.module_from_spec(spec)
 loader.exec_module(cal)
 example = '1 4 7 -720 0 720 -740 10 760 -755 -12 745 -701 5 731'
+example_v2 = '2' + example[1:] + ' 1800 2545 1800 1272 1800 1272 1800 2545' + ' 0' * 8
 
 
 class Calibration(unittest.TestCase):
@@ -44,6 +45,26 @@ class Calibration(unittest.TestCase):
         self.assertEqual(cal.main(['load']), 0)
         self.assertEqual(self.driver.read_text(), example + '\n')
 
+    def test_v2_save_restore_and_legacy_reset(self):
+        self.assertEqual(cal.main(['save', example_v2]), 0)
+        self.assertEqual(self.driver.read_text(), example_v2 + '\n')
+        self.assertEqual(self.profile.read_text(), example_v2 + '\n')
+        self.driver.write_text('0\n')
+        self.assertEqual(cal.main(['load']), 0)
+        self.assertEqual(self.driver.read_text(), example_v2 + '\n')
+        self.assertEqual(cal.main(['save', example]), 0)
+        self.assertEqual(self.profile.read_text(), example + '\n')
+        self.assertEqual(cal.main(['save', '0']), 0)
+        self.assertEqual(self.driver.read_text(), '0\n')
+
+    def test_v2_rollback_restores_full_directional_profile(self):
+        self.profile.write_text(example_v2 + '\n')
+        self.driver.write_text(example_v2 + '\n')
+        with patch.object(cal.os, 'replace', side_effect=OSError('read-only')), contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['save', example]), 1)
+        self.assertEqual(self.driver.read_text(), example_v2 + '\n')
+        self.assertEqual(self.profile.read_text(), example_v2 + '\n')
+
     def test_failed_replace_rolls_back(self):
         self.profile.write_text('0\n')
         with patch.object(cal.os, 'replace', side_effect=OSError('read-only')), contextlib.redirect_stderr(StringIO()):
@@ -62,7 +83,7 @@ class Calibration(unittest.TestCase):
 
     def test_malformed_input_has_no_side_effects(self):
         with contextlib.redirect_stderr(StringIO()):
-            for profile in ('', '1', '0\n0', '0\x00', example + ' 1', '0' * 130):
+            for profile in ('', '1', '0\n0', '0\x00', example + ' 1', '0' * 300, example_v2[:-2], example_v2 + ' 0', example_v2[:-1] + '-1'):
                 self.assertEqual(cal.main(['save', profile]), 1)
         self.assertFalse(self.profile.exists())
         self.assertEqual(self.driver.read_text(), '0\n')

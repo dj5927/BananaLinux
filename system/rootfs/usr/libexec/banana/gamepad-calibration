@@ -14,7 +14,7 @@ SYSFS = Path('/sys/bus/platform/devices')
 PROFILE = Path('/data/banana/gamepad-calibration.conf')
 LOCK = Path('/run/banana/gamepad-calibration.lock')
 DATA_FAILED = Path('/run/banana/data-failed')
-MAX_PROFILE = 128
+MAX_PROFILE = 256
 
 
 def normalize(profile):
@@ -22,7 +22,9 @@ def normalize(profile):
     if len(profile) > MAX_PROFILE:
         raise ValueError('profile is too long')
     result = profile.removesuffix('\n').strip(' \t')
-    if not re.fullmatch(r'(0|1(?:[ \t]+-?[0-9]{1,5}){14})', result):
+    fields = r'(?:[ \t]+-?[0-9]{1,5}){14}'
+    radii = r'(?:[ \t]+[0-9]{1,4}){16}'
+    if not re.fullmatch(r'0|1' + fields + r'|2' + fields + radii, result):
         raise ValueError('invalid profile format')
     return ' '.join(result.split()) + '\n'
 
