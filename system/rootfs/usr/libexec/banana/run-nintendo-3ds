@@ -4,7 +4,7 @@ set -eu
 mkdir -p /run/banana
 export SKULL_SA_LOG_FILE=/run/banana/nintendo-3ds.log
 exec > "$SKULL_SA_LOG_FILE" 2>&1
-printf '%s\n' 'Nintendo 3DS / Azahar SA (r17) launch'
+printf '%s\n' 'Nintendo 3DS / Azahar SA (r18) launch'
 sa_dir=/usr/lib/banana/nintendo-3ds
 [ "$#" = 1 ] && [ -f "$1" ] || exit 64
 [ -z "${BANANA_DRM_LEASE_FD:-}" ] || { echo 'SA b3 requires both panels'; exit 69; }

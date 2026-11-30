@@ -13,11 +13,11 @@ import sys
 import tarfile
 import tempfile
 
-REQUIRED = {'azahar', 'panvk/libvulkan.so.1', 'panvk/libvulkan_panfrost.so',
+REQUIRED = {'azahar', 'title-overrides.ini', 'panvk/libvulkan.so.1', 'panvk/libvulkan_panfrost.so',
             'panvk/panvk_icd.json', 'panvk/libudev.so.1', 'panvk/libcap.so.2',
             'fonts/shared_font.bin', 'fonts/bx.bin'}
 OPTIONAL = ['panvk/MESA-LICENSE.txt', 'panvk/MESA-MIT.txt', 'panvk/MESA-SGI-B-2.0.txt', 'panvk/libcap2-COPYRIGHT.txt', 'panvk/libudev1-COPYRIGHT.txt', 'panvk/libvulkan1-COPYRIGHT.txt']
-NAME = 'banana-nintendo-3ds-r17.tar.gz'
+NAME = 'banana-nintendo-3ds-r18.tar.gz'
 MAX_ARCHIVE = 75 * 1024**2
 MAX_RUNTIME = 80 * 1024**2
 ORIGIN = 'https://github.com/dj5927/BananaLinux/releases/download/'
@@ -81,7 +81,7 @@ def install(data, manifest, curl='curl'):
         raise RuntimeError('invalid Nintendo 3DS firmware manifest')
     parent=data/'banana/emulators/nintendo-3ds'
     parent.mkdir(parents=True,exist_ok=True)
-    dest=parent/('r17-'+manifest['sha256'][:12])
+    dest=parent/('r18-'+manifest['sha256'][:12])
     with (parent/'.install.lock').open('ab') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         marker=dest/'.ready'

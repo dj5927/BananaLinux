@@ -7,3 +7,15 @@ The save path `/data/saves/3ds/SkullAzaharSA-b2/` intentionally remains stable. 
 Settings → System → Gamepad Test shows input from the built-in pad. Let go of the sticks for center measurement, then sweep both sticks through their full travel. Set the left and right deadzones independently and save. Updates are applied at the built-in input device, not separately in each emulator. Emulator-specific deadzone or response curves may still apply on top. External gamepads keep their own configuration. Factory reset restores the stock intake and does not modify emulator settings.
 
 The r17 engine and the PanVK stack have separate corresponding-source assets on the same GitHub release. The engine path in the release is verified using the reference firmware SDK; the root filesystem and built-in gamepad Driver can be rebuilt from the firmware source and kernel configuration.
+
+### Required settings by title (r18)
+
+The firmware-pinned runtime includes `title-overrides.ini`. It is selected by the
+exact ROM title ID before launch. Listed options take priority over saved values,
+are marked as locked in the menu and cannot be changed there. Unlisted settings
+and the original saved values are retained. Standalone Nintendo 3DS only.
+
+Eight IDs are included initially: Korean Fire Emblem if and US Fire Emblem Fates
+Special Edition use full stereo rendering (right-eye omission disabled); Japanese,
+US and European Xenoblade Chronicles 3D and Fire Emblem Warriors require New 3DS mode.
+These compatibility rules do not guarantee graphics accuracy or full speed.

@@ -7,7 +7,7 @@ import sys
 assets=Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix='n3ds-qa-') as tmp:
  for board in ('rgds','rgds-plus'):
-    stem=f'banana-{board}-0.5.3.6.62.update'
+    stem=f'banana-{board}-0.5.3.6.63.update'
     outer=assets/f'{stem}.tar'
     base=Path(tmp)/board
     root=base/'root'
@@ -31,6 +31,22 @@ with tempfile.TemporaryDirectory(prefix='n3ds-qa-') as tmp:
         raise PermissionError(1, 'Operation not permitted')
     with patch('pathlib.Path.symlink_to', links_unsupported):
         result=mod.install(data,conf,curl='/nonexistent')
+    from configparser import ConfigParser
+    ini=ConfigParser()
+    assert ini.read(result/'title-overrides.ini')
+    assert len(ini.sections())==8
+    assert ini['0004000000188E00']['right_skip']=='0'
+    assert ini['0004000000179800']['right_skip']=='0'
+    assert all(ini[x]['new_3ds']=='1' for x in ini.sections()
+               if x not in ('0004000000188E00','0004000000179800'))
+    from configparser import ConfigParser
+    ini=ConfigParser()
+    assert ini.read(result/'title-overrides.ini')
+    assert len(ini.sections())==8
+    assert ini['0004000000188E00']['right_skip']=='0'
+    assert ini['0004000000179800']['right_skip']=='0'
+    assert all(ini[x]['new_3ds']=='1' for x in ini.sections()
+               if x not in ('0004000000188E00','0004000000179800'))
     loader_alias=result/'panvk/libvulkan.so'
     assert not loader_alias.is_symlink()
     assert loader_alias.read_bytes()==(result/'panvk/libvulkan.so.1').read_bytes()
