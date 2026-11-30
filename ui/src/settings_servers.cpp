@@ -32,6 +32,7 @@
 #include <map>
 #include <set>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
 using rnds::Color;
@@ -1015,35 +1016,62 @@ namespace banana
 			return !local && playsZip() && (askZips ? !unpackZips : !(askUnpack && !others));
 		}
 
-		// where this server folder's downloads went last time (still a folder on a card, or a system's), else where its
-		// first file belongs, else the roms folder
+		// Remembers explicit destinations, but otherwise chooses the system's
+		// folder on a writable SD first when the handheld boots from eMMC.
 		void guess()
 		{
-			std::string last = srv.target(chosenDir);
-			size_t colon = last.find(':');
-			if (colon != std::string::npos)
-			{
-				std::string id = last.substr(0, colon), rel = last.substr(colon + 1);
-				for (auto& c : cards)
-				{
-					std::string p = rel.empty() ? c.root : c.root + "/" + rel;
-					if (c.id == id && (isDir(p) || sysfolders::byRel(folders, rel) >= 0) && !inBanana(p)) { dest = p; how = LAST; return; }
-				}
-			}
-			std::string root = cards.empty() ? ui->romRoot : cards[0].root;
 			int g = -1;
 			if (!chosen.empty())
 			{
 				const Item& it = chosen[0];
 				g = sysfolders::suggest(folders, it.dir ? "" : it.name, it.dir ? fetch::joinPath(chosenDir, it.name) : chosenDir);
 			}
+			const std::string suffix = g >= 0 ? folders[g].rel : "roms";
+			const auto* automatic = ui->defaultDownloadCard(cards, suffix);
+			const std::string last = srv.target(chosenDir);
+			const auto colon = last.find(':');
+			if (colon != std::string::npos)
+			{
+				std::string id = last.substr(0, colon), rel = last.substr(colon + 1);
+				const std::string explicitPrefix = "explicit-";
+				const bool explicitTarget = id.compare(0, explicitPrefix.size(), explicitPrefix) == 0;
+				if (explicitTarget) id.erase(0, explicitPrefix.size());
+				// Older versions remembered even generated defaults. Only an
+				// untagged default-looking MMC target yields to a ready SD;
+				// custom destinations and any new explicit selection stay.
+				const bool oldDefault = !explicitTarget && id == "data"
+					&& (rel == "roms" || sysfolders::byRel(folders, rel) >= 0);
+				if (!(oldDefault && automatic && automatic->id == "sd2"))
+					for (const auto& c : cards)
+					{
+						if (c.id != id) continue;
+						const std::string p = rel.empty() ? c.root : c.root + "/" + rel;
+						if ((isDir(p) || sysfolders::byRel(folders, rel) >= 0)
+						    && !inBanana(p) && ui->writableDownloadFolder(c, p))
+						{
+							dest = p;
+							how = LAST;
+							return;
+						}
+					}
+			}
+			const std::string root = automatic ? automatic->root : ui->romRoot;
 			how = g >= 0 ? BY_TYPE : ROMS;
-			dest = root + "/" + (g >= 0 ? folders[g].rel : std::string("roms"));
+			dest = root + "/" + suffix;
+			// If eMMC's ROM folder still aliases a removed/read-only SD,
+			// use a regular directory on eMMC rather than writing through it.
+			if (automatic && automatic->id == "data" && ui->filesBootedEmmc()
+			    && !ui->writableDownloadFolder(*automatic, dest))
+			{
+				const std::string fallback = root + "/Downloads";
+				if (ui->writableDownloadFolder(*automatic, fallback)) { dest = fallback; how = ROMS; }
+			}
 		}
 
 		void startTarget(const std::vector<Item>& what, const std::string& from, From o, const std::string& here)
 		{
 			local = false;
+			cards = files::cards(ui->romRoot);	// card removal/insertion can happen in the source list
 			chosen = what;
 			chosenDir = from;
 			origin = o;
@@ -1156,9 +1184,10 @@ namespace banana
 			// a password typed for this session goes to the runner, in a file only it reads (once)
 			auto t = typed.find(srv.id);
 			if (!srv.guest && t != typed.end()) nas::writeSecret(paths.password(srv.id), t->second);
-			// where this folder's downloads went: the same next time
-			std::string rel = relOf(dest), there = card.id + ":" + rel;
-			if (srv.target(chosenDir) != there)
+			// The user's explicit choice is sticky; generated defaults are not.
+			const bool emmc = ui->filesBootedEmmc();
+			std::string rel = relOf(dest), there = (emmc ? "explicit-" : "") + card.id + ":" + rel;
+			if ((!emmc || how == CHOSEN || how == HERE) && srv.target(chosenDir) != there)
 			{
 				// (the list's copy too: the server opened again this time goes to the same place)
 				for (fetch::ServerRec* s : { &srv, serverById(srv.id) })
@@ -1366,7 +1395,7 @@ namespace banana
 				for (size_t i = 0; i < cards.size(); i++) if (&cards[i] == c) at = (int)i;
 				const files::Card& to = cards[(at + d + (int)cards.size()) % (int)cards.size()];
 				std::string rel = relOf(dest);
-				retarget(rel.empty() ? to.root : to.root + "/" + rel, how);
+				retarget(rel.empty() ? to.root : to.root + "/" + rel, CHOSEN);
 				break;
 			}
 			case T_UNPACK: unpack = !unpack; break;
@@ -1514,8 +1543,8 @@ namespace banana
 			case A_DOWNLOAD:
 				if (ui->fileHub)
 				{
-					std::string destination = ui->fileHubDestination();
-					if (destination.empty()) { message = "Folder is unavailable."; return MOVED; }
+					std::string destination;
+					if (!ui->fileHubDestination(destination)) { message = "Folder is unavailable."; return MOVED; }
 					startTarget(targets, dir, FROM_SERVER, destination);
 				}
 				else startTarget(targets, dir, FROM_SERVER, "");
@@ -1796,7 +1825,9 @@ namespace banana
 					How h = how;
 					chosen = targets;
 					chosenDir = dir;
-					guess();
+					std::string here;
+					if (ui->fileHub && ui->fileHubDestination(here, false) && !here.empty()) { dest = here; how = HERE; }
+					else guess();
 					t.help = "Into " + where(dest) + (how == BY_TYPE ? ", by the files' type" : how == LAST ? ", as last time" : "") +
 						": the next page says where, and any folder on a card can be chosen there.";
 					chosen = c; chosenDir = cd; dest = d; how = h;
@@ -2078,6 +2109,48 @@ namespace banana
 	};
 
 	// ---- Settings' side -------------------------------------------------------------------------------------------
+	bool Settings::filesBootedEmmc() const
+	{
+		if (bootMedia == "eMMC") return true;
+		if (bootMedia == "SD") return false;
+		// Files can open directly from the Home tile without a Settings refresh.
+		// The emmc-media helper creates this marker only after identifying MMC.
+		if (isFile(runDir + "/sd2/emmc-media")) return true;
+		const std::string disk = fetch::baseName(firstLine(runDir + "/disk"));
+		if (disk.size() <= 6 || disk.compare(0, 6, "mmcblk") != 0
+		    || disk.find_first_not_of("0123456789", 6) != std::string::npos) return false;
+		return firstLine("/sys/class/block/" + disk + "/device/type") == "MMC";
+	}
+
+	bool Settings::writableDownloadFolder(const files::Card& card, const std::string& path)
+	{
+		if (!card.dev || !files::inside(path, card.root)) return false;
+		struct stat st{};
+		if (stat(card.root.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_dev != card.dev) return false;
+		// A system folder may not have been created yet. Check the existing
+		// parent, but never climb out of the physical card's mount.
+		for (std::string p = path; files::inside(p, card.root); p = files::parent(p))
+		{
+			if (stat(p.c_str(), &st) == 0)
+			{
+				struct statvfs v{};
+				return S_ISDIR(st.st_mode) && st.st_dev == card.dev && access(p.c_str(), W_OK | X_OK) == 0
+					&& statvfs(p.c_str(), &v) == 0 && !(v.f_flag & ST_RDONLY);
+			}
+			if (errno != ENOENT || p == card.root) break;
+		}
+		return false;
+	}
+
+	const files::Card* Settings::defaultDownloadCard(const std::vector<files::Card>& cards,
+		const std::string& relative) const
+	{
+		if (filesBootedEmmc())
+			for (const auto& c : cards)
+				if (c.id == "sd2" && writableDownloadFolder(c, c.root + "/" + relative)) return &c;
+		return cards.empty() ? nullptr : &cards.front();
+	}
+
 	Settings::Servers& Settings::servers()
 	{
 		if (!srv)

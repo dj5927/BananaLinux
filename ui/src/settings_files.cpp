@@ -126,6 +126,7 @@ namespace banana
 		std::vector<files::Entry> hubEntries;
 		dev_t hubDevice = 0;
 		int hubSel = 0, hubTop = 0;
+		bool hubExplicitDest = false;
 
 		bool hubOpen(const std::string& path)
 		{
@@ -153,13 +154,16 @@ namespace banana
 			hubRoot.clear();
 			hubEntries.clear();
 			hubSel = hubTop = 0;
+			hubExplicitDest = false;
 			hubError = "Folder is unavailable.";
 			const auto available = files::cards(ui->romRoot);
+			const auto* initial = ui->defaultDownloadCard(available, "roms");
 			struct stat st{};
-			if (available.empty() || stat(available[0].root.c_str(), &st) != 0) return;
-			hubRoot = available[0].root;
+			if (!initial || stat(initial->root.c_str(), &st) != 0) return;
+			hubRoot = initial->root;
 			hubDevice = st.st_dev;
-			if (!hubOpen(ui->romRoot)) hubOpen(hubRoot);
+			const std::string folder = initial->id == "sd2" ? hubRoot + "/roms" : ui->romRoot;
+			if (!hubOpen(folder)) hubOpen(hubRoot);
 		}
 
 		Result hubKey(Key k)
@@ -167,7 +171,10 @@ namespace banana
 			if (k == Key::SELECT) { if (hubDir.empty()) hubStart(); else hubOpen(hubDir); return MOVED; }
 			if (k == Key::B)
 			{
-				if (!hubDir.empty() && hubDir != hubRoot) hubOpen(files::parent(hubDir));
+				if (!hubDir.empty() && hubDir != hubRoot)
+				{
+					if (hubOpen(files::parent(hubDir))) hubExplicitDest = true;
+				}
 				else ui->fileHubLocal = false;
 				return MOVED;
 			}
@@ -184,7 +191,7 @@ namespace banana
 			{
 				const auto& e = hubEntries[hubSel];
 				if (!e.dir) return NONE;
-				hubOpen(pathJoin(hubDir, e.name));
+				if (hubOpen(pathJoin(hubDir, e.name))) hubExplicitDest = true;
 				return MOVED;
 			}
 			default: return NONE;
@@ -1387,9 +1394,13 @@ namespace banana
 	void Settings::drawFileHubLocal() { if (fm) fm->hubDraw(); }
 	Settings::Result Settings::pressFileHubLocal(Key k) { return fm ? fm->hubKey(k) : NONE; }
 	void Settings::refreshFileHubLocal() { if (fm && !fm->hubDir.empty()) fm->hubOpen(fm->hubDir); }
-	std::string Settings::fileHubDestination()
+	bool Settings::fileHubDestination(std::string& destination, bool validate)
 	{
-		return fm && !fm->hubDir.empty() && fm->hubOpen(fm->hubDir) ? fm->hubDir : "";
+		destination.clear();
+		if (!fm || (filesBootedEmmc() && !fm->hubExplicitDest)) return true;
+		if (fm->hubDir.empty() || (validate && !fm->hubOpen(fm->hubDir))) return false;
+		destination = fm->hubDir;
+		return true;
 	}
 	std::vector<Settings::Chip> Settings::fileHubChips()
 	{

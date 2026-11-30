@@ -3314,3 +3314,51 @@ menu		A opens the completed downloads.	A를 눌러 완료된 다운로드를 확
 menu		Y clears only the history after confirmation. The files stay on the card.	Y를 눌러 확인하면 내역만 지웁니다. 받은 파일은 그대로 남습니다.
 menu		A opens Download history. The files stay on the card.	A를 눌러 다운로드 내역을 확인합니다. 받은 파일은 그대로 남습니다.
 menu		History changed. Check the list and try again.	다운로드 내역이 바뀌었습니다. 목록을 확인하고 다시 시도하세요.
+menu	file-chip	Actions	작업
+menu	file-chip	Add	추가
+menu	file-chip	Back	뒤로
+menu	file-chip	Cancel	취소
+menu	file-chip	Cancel!	취소확인
+menu	file-chip	Change	변경
+menu	file-chip	Choose	선택
+menu	file-chip	Clear	지우기
+menu	file-chip	Clear history	내역삭제
+menu	file-chip	Close	닫기
+menu	file-chip	Confirm	확인
+menu	file-chip	Confirm clear	삭제확인
+menu	file-chip	Connect	연결
+menu	file-chip	Delete	삭제
+menu	file-chip	Device	기기
+menu	file-chip	Done	완료
+menu	file-chip	Download	받기
+menu	file-chip	Download here	여기받기
+menu	file-chip	Download history	받은내역
+menu	file-chip	Edit	편집
+menu	file-chip	Hub	허브
+menu	file-chip	Mark	선택
+menu	file-chip	New folder	새폴더
+menu	file-chip	Open	열기
+menu	file-chip	Password	암호
+menu	file-chip	Paste	붙여넣기
+menu	file-chip	Remote	외부
+menu	file-chip	Resume	계속
+menu	file-chip	Save	저장
+menu	file-chip	Settings	설정
+menu	file-chip	Show	보기
+menu	file-chip	Stop	중지
+menu	file-chip	Stop!	중지확인
+menu	file-chip	Trust	신뢰
+menu	file-chip	Type	입력
+menu	file-chip	Unmark	선택해제
+menu	file-chip	Unpack	압축풀기
+menu	file-chip	Unpack here	여기풀기
+menu	file-chip	Up	위로
+menu	file-chip	OK	확인
+menu	file-chip	Enter	입력
+menu	file-chip	Erase	지우기
+menu	file-chip	Space	공백
+menu	file-chip	Del	삭제
+menu	file-chip	Clear all	모두삭제
+menu	file-chip	Caps	대문자
+menu	file-chip	Keyboard	키보드
+menu	file-chip	Shift	전환

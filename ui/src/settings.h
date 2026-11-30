@@ -33,6 +33,7 @@
 #include <vector>
 
 namespace banana::gba { class Host; }
+namespace banana::files { struct Card; }
 
 namespace banana
 {
@@ -731,8 +732,12 @@ namespace banana
 		std::vector<Chip> fileHubChips();
 		Result touchFileHubLocal(float cy);
 		Result pressFileHubLocal(Key k);
-		std::string fileHubDestination();
+		// Empty successful destination: the top pane has not chosen a folder.
+		bool fileHubDestination(std::string& destination, bool validate = true);
 		void refreshFileHubLocal();
+		bool filesBootedEmmc() const;
+		static bool writableDownloadFolder(const files::Card& card, const std::string& path);
+		const files::Card* defaultDownloadCard(const std::vector<files::Card>& cards, const std::string& relative) const;
 		std::string systemsConf = "/etc/banana/systems.conf", romRoot = "/data/roms";
 		Result pressFiles(Key k);
 		Result touchFiles(float cx, float cy);
@@ -944,6 +949,7 @@ namespace banana
 		void icon(const std::string& name, float x, float y, int scale);
 		void iconCentred(const std::string& name, float cx, float y, int scale);
 		void arrow(bool right, float x, float y, const rnds::Color& c);
+		std::string fileChipLabel(const std::string& label) const;
 		void face(const std::string& key, const std::string& label, float x, float w);
 		float faceWidth(const std::string& key, const std::string& label, float most = FACE_MAX);
 		// a page's buttons along the bottom panel: B and the page's others from the left, its main one (right) at the

@@ -2232,10 +2232,21 @@ namespace banana
 		be->draw(it->second.tex, std::round(X(x)), std::round(X(y)), (float)it->second.tex->w, (float)it->second.tex->h, c);
 	}
 
+	std::string Settings::fileChipLabel(const std::string& label) const
+	{
+		const bool fileBar = page == FILES || page == SERVERS ||
+			(page == KEYBOARD && (entryBack == FILES || entryBack == SERVERS));
+		if (!fileBar || lang::current().code != "ko" || label.empty() || rawText) return label;
+		return lang::tr("file-chip", label);
+	}
+
 	float Settings::faceWidth(const std::string& key, const std::string& label, float most)
 	{
 		// At most FACE_MAX wide; labels are fitted once in face(), never animated.
-		return std::min(most, 15 + 12 + text(key, true, 16, 0, 0, Color(), false, 0, true) + 8 + text(label, true, 19, 0, 0, Color(), false, 0, true) + 18);
+		const float keyWidth = text(key, true, 16, 0, 0, Color(), false, 0, true);
+		const std::string caption = fileChipLabel(label);
+		AsNamed named(*this, rawText || caption != label);
+		return std::min(most, 15 + 12 + keyWidth + 8 + text(caption, true, 19, 0, 0, Color(), false, 0, true) + 18);
 	}
 
 	// the menu's B / A chips (RndsUI's drawFace)
@@ -2251,9 +2262,11 @@ namespace banana
 		// geometry and the shared touch layout exactly where they were.
 		if (room > 0)
 		{
+			const std::string caption = fileChipLabel(label);
+			AsNamed named(*this, rawText || caption != label);
 			float size = 19;
-			while (size > 15 && text(label, true, size, 0, 0, p.ink, false, 0, true) > room) --size;
-			textFit(label, true, size, x + 15 + kw + 8, 431 + (19 - size) * 0.5f, room, p.ink, false);
+			while (size > 15 && text(caption, true, size, 0, 0, p.ink, false, 0, true) > room) --size;
+			textFit(caption, true, size, x + 15 + kw + 8, 431 + (19 - size) * 0.5f, room, p.ink, false);
 		}
 	}
 
