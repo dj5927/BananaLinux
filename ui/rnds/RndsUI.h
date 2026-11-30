@@ -55,6 +55,7 @@ namespace rnds
 		int achA = 0, achB = 0;	// unlocked / total
 		std::string achLabel;	// "28 / 50 achievements" (lower case; drawn upper)
 		bool fav = false;
+		bool folder = false;
 	};
 
 	class Source
@@ -77,6 +78,9 @@ namespace rnds
 		virtual void selectSystem(int i) = 0;	// the home cursor moved
 		virtual void selectGame(int i) = 0;		// the library cursor moved
 		virtual int openLibrary(int sys) = 0;	// home -> library: the game index to start on
+        virtual int openFolder(int) { return -1; }
+        virtual int backLibrary() { return -1; }
+        virtual std::string libraryPath() const { return {}; }
 		virtual void backToHome() = 0;			// library -> home
 		virtual void launch(int game) = 0;		// the ready screen's game (library index)
 		virtual void toggleSystemFav(int sys) = 0;

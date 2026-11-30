@@ -613,8 +613,10 @@ namespace rnds
 		std::u32string plateStart()
 		{
 			Translator tf = translator();
-			std::u32string t = tf ? tf(U"Start") : U"Start";
-			return t == U"Start" ? U"START" : t;
+			const bool folder=ui->mView==LIBRARY && game(ui->mGame).folder;
+            const auto label=folder?U"Open":U"Start";
+            std::u32string t = tf ? tf(label) : label;
+			return t == U"Start" ? U"START" : (t == U"Open" ? U"OPEN" : t);
 		}
 		// a line laid out as it is (not through the translator: text looked up already)
 		TextLine lineAsIs(const std::u32string& text, const TStyle& t)
@@ -711,6 +713,35 @@ namespace rnds
 			if (auto e = find(key)) return e->sp;
 			return put(key, G_ICON, b, smooth, 0, 0).sp;
 		}
+
+        Sprite folderSprite(const std::string& path,float cw,float ch)
+        {
+            const int dw=std::max(1,(int)std::lround(X(cw))),dh=std::max(1,(int)std::lround(X(ch)));
+            const std::string key="folder:"+std::to_string(dw)+"x"+std::to_string(dh)+":"+path;
+            if(auto e=find(key))return e->sp;
+            request(key,G_CART,true,[path,dw,dh](float&,float&)->Bitmap{
+                Bitmap art=path.empty()?Bitmap():decodeFile(path);
+                if(art.empty()){
+                    art.w=32;art.h=28;art.px.assign(32*28*4,0);
+                    const auto rect=[&](int x0,int y0,int x1,int y1,uint32_t color){
+                        for(int y=y0;y<y1;y++)for(int x=x0;x<x1;x++){
+                            auto* p=&art.px[(size_t(y)*art.w+x)*4];
+                            p[0]=uint8_t(color>>24);p[1]=uint8_t(color>>16);p[2]=uint8_t(color>>8);p[3]=255;
+                        }
+                    };
+                    rect(2,3,14,9,0xa97b22ff);rect(2,7,30,25,0xa97b22ff);
+                    rect(4,5,13,10,0xf6d874ff);rect(4,9,28,13,0xf6d874ff);
+                    rect(2,11,30,25,0xa97b22ff);rect(4,13,28,23,0xf2c94cff);
+                    rect(4,13,28,15,0xffe69aff);
+                }
+                float w,h;containSize(art.w,art.h,dw,dh,w,h);
+                const int iw=std::max(1,(int)std::lround(w)),ih=std::max(1,(int)std::lround(h));
+                Bitmap canvas;canvas.w=dw;canvas.h=dh;canvas.px.assign(size_t(dw)*dh*4,0);
+                blit(canvas,resize(art,iw,ih),(dw-iw)/2,(dh-ih)/2);
+                return canvas;
+            });
+            return Sprite();
+        }
 
 		// what goes on a cartridge's label: the real card's label art (its scan), else the label art the media tool
 		// made from the cover, else the cover without its NINTENDO DS strip
@@ -1163,6 +1194,11 @@ namespace rnds
 			else if (ui->mView == LIBRARY)
 			{
 				if (src->gameCount() == 0) return;
+                if(game(ui->mGame).folder){
+                    const int next=src->openFolder(ui->mGame);
+                    if(next>=0){ui->mGame=next;gameCache.clear();shellKey.clear();src->cue("select");render(false);}
+                    return;
+                }
 				ui->mView = LAUNCH;
 				launchFromHome = false;
 				startInsert();
@@ -1192,7 +1228,7 @@ namespace rnds
 				launchAt = -1;
 				if (launchFromHome)
 				{
-					int g = src->openLibrary(ui->mSys);
+                    int g = src->libraryPath().empty()?src->openLibrary(ui->mSys):ui->mGame;
 					if (g >= 0) ui->mGame = g;
 				}
 				ui->mView = LIBRARY;
@@ -1201,6 +1237,8 @@ namespace rnds
 			}
 			else if (ui->mView == LIBRARY)
 			{
+                const int previous=src->backLibrary();
+                if(previous>=0){ui->mGame=previous;gameCache.clear();shellKey.clear();render(false);return;}
 				src->backToHome();
 				ui->mView = HOME;
 				render(false);
@@ -1210,6 +1248,7 @@ namespace rnds
 		void toggleFav()
 		{
 			if (ui->mView == LIBRARY && src->gameCount() == 0) return;	// nothing to favourite
+			if(ui->mView==LIBRARY && game(ui->mGame).folder)return;
 			if (ui->mView != LAUNCH) src->cue("fav");
 			if (ui->mView == HOME) { src->toggleSystemFav(ui->mSys); sysCache.clear(); }
 			else if (ui->mView == LIBRARY) { src->toggleGameFav(ui->mGame); gameCache.clear(); }
@@ -1298,7 +1337,7 @@ namespace rnds
 				auto& gm = game(ui->mGame);
 				title = gm.title;
 				named = true;
-				sub = v == LAUNCH ? "Ready" : gm.sub;
+				sub = v == LAUNCH ? "Ready" : (!src->libraryPath().empty()?src->libraryPath():gm.sub);
 			}
 			{
 				Verbatim vb(named);
@@ -1331,7 +1370,8 @@ namespace rnds
 			{
 				g.left = Face{ "B", "Back", 0, ACT_BACK };
 				if (src->gameCount() == 0) g.right = Face{ "", "No games", 2, ACT_NONE };	// nothing to favourite
-				else g.right = Face{ "Y", "Fav", game(ui->mGame).fav ? 1 : 0, ACT_FAV };
+				else if(game(ui->mGame).folder)g.right=Face{ "A", "Open", 0, ACT_OPEN };
+                else g.right = Face{ "Y", "Fav", game(ui->mGame).fav ? 1 : 0, ACT_FAV };
 			}
 			else
 			{
@@ -1609,6 +1649,7 @@ namespace rnds
 		void drawCover(const GameInfo& gm, const SysInfo& sy, float ry)
 		{
 			const float cx = 163, cy = 263;		// the cover's centre at rest
+            if(gm.folder){drawSprite(folderSprite(gm.box,184,184),cx-92,cy-92+ry);return;}
 			CacheEntry* ce = coverArt(gm.box);
 			bool pending = ce == nullptr && !gm.box.empty();
 			if (ce && !ce->sp.valid()) ce = nullptr;
@@ -1683,6 +1724,14 @@ namespace rnds
 			std::string subText = launch ? "Starting..." : gm.sub;
 			const float subW = W - (launch ? 16 : 0);
 
+            if(gm.folder){
+                float y=230-float(tl.size())*32.5f-4+ry;
+                for(const auto& title:tl){drawLine(title,tt,L,y,32.5f,INK);y+=32.5f;}
+                drawText("Folder",tsb,L,230+ry,MUTED,24);
+                drawText(gm.plays,ts(true,24),L,278+ry,INK,28);
+                drawText("Games",ts(false,15),L,309+ry,MUTED,20);
+                return;
+            }
 			// the stats: values over labels, the columns as wide as their text
 			std::string vals[3] = { gm.plays, gm.last, gm.time };
 			std::string labs[3] = { "Plays", "Last played", "Time" };
@@ -2096,7 +2145,8 @@ namespace rnds
 					}
 					else
 					{
-						Sprite c = cart(artOf(game(i)), 92.3077f, 96);
+                        const auto& item=game(i);
+                        Sprite c = item.folder?folderSprite(item.box,92.3077f,96):cart(artOf(item),92.3077f,96);
 						drawSprite(c, 273.846f, ry + 16, &xf);
 					}
 				}

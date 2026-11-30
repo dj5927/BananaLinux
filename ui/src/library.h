@@ -33,6 +33,8 @@ namespace banana
 		time_t last = 0;
 		int achA = -1, achB = 0;	// RetroAchievements: unlocked / total, as the emulator last said (-1: never said)
 		bool fav = false;
+		bool folder = false;
+		int folderGames = 0;
 	};
 
 	struct Shelf
@@ -41,6 +43,7 @@ namespace banana
 		bool favorites = false;		// the Favorites collection
 		bool recent = false;		// the Recently played collection (also favorites = true: copies, sysOf)
 		bool search = false;		// the Search collection (also favorites = true: a collection of copies, sysOf)
+		std::vector<Game> folders; // navigation entries, never counted as ROMs or copied to collections
 		std::vector<Game> games;	// favourites: copies, with sysOf giving each one's own system
 		std::vector<int> sysOf;
 		int order = 0;				// its place in systems.conf
@@ -79,7 +82,14 @@ namespace banana
 		int currentShelf() const { return lib; }
 		// the game's own system and entry, for a game of the current shelf (favourites point into their system)
 		const SystemDef& systemOf(int game) const;
-		const Game& gameAt(int game) const { return shelves[lib].games[game]; }
+		const Game& gameAt(int game) const;
+        bool isFolder(int game) const;
+        int openFolder(int game) override;
+        int backLibrary() override;
+        std::string libraryPath() const override;
+        int focusGame(int sys, const std::string& path);
+        std::string folderScope() const { return scope; }
+        int setFolder(int sys, const std::string& path);
 		// after a game ran: one more play, its time, now as its last play; and its RetroAchievements progress when the
 		// emulator wrote it (unlocked total in /run/banana/ra-progress, docs/EMULATORS.md), achB 0 when it didn't
 		void recordPlay(int game, long seconds, int achA = -1, int achB = 0);
@@ -109,7 +119,7 @@ namespace banana
 		void selectGame(int) override {}
 		int openLibrary(int sys) override;
 		void backToHome() override {}
-		void launch(int game) override { launchGame = game; }
+		void launch(int game) override { if (game >= 0 && game < gameCount() && !isFolder(game)) launchGame = game; }
 		void toggleSystemFav(int sys) override;
 		void toggleGameFav(int game) override;
 		int resumeGame(int sys) override;
@@ -142,6 +152,14 @@ namespace banana
 		int lib = 0, home = 0, launchGame = -1;
 		bool changed = false;
 		std::string query;
+        std::string scope;
+        std::set<std::string> folderNames;
+        std::vector<int> visible; // nonnegative: games; -1-index: folders of this shelf
+        void rebuildView();
+        int rowForGame(int raw) const;
+        int rawGame(int row) const;
+        int viewShelf=-1;
+        std::map<std::string,std::vector<int>> scopeRows;
 
 		void loadDefs();
 		void loadLooks();

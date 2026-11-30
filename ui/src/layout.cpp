@@ -1690,9 +1690,15 @@ namespace banana
 			if (act == "fav") { src->toggleSystemFav(c); d->rebuild(); return true; }
 			return false;
 		}
-		if (act == "open" || act == "launch") { if (n == 0) return false; launch(c); return true; }
+		if (act == "open" || act == "launch") {
+            if(n==0)return false;
+            if(src->game(c).folder){const int next=src->openFolder(c);if(next<0)return false;mGame=next;d->rebuild();d->scroll=float(mGame);d->enteredAt=d->now;d->moveDir=1;return true;}
+            launch(c);return true;
+        }
 		if (act == "back")
 		{
+            const int previous=src->backLibrary();
+            if(previous>=0){mGame=previous;d->rebuild();d->scroll=float(mGame);d->enteredAt=d->now;d->moveDir=-1;return true;}
 			src->backToHome();
 			mView = rnds::UI::HOME;
 			d->rebuild();

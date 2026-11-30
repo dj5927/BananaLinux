@@ -639,7 +639,7 @@ static bool launchPath(Host& lib, const std::string& want)
 {
 	for (int s = 0; s < lib.systemCount(); s++)
 		for (int i = 0; i < (int)lib.shelf(s).games.size(); i++)
-			if (lib.shelf(s).games[i].path == want && !lib.shelf(s).favorites) { lib.openLibrary(s); lib.launch(i); return true; }
+			if (lib.shelf(s).games[i].path == want && !lib.shelf(s).favorites) { const int row=lib.focusGame(s,want);if(row<0)return false;lib.launch(row);return true; }
 	return false;
 }
 
@@ -696,13 +696,15 @@ template <class U> static void afterDelete(Host& lib, U& ui, const std::vector<s
 {
 	std::string id = lib.systemCount() ? lib.shelf(ui.systemIndex()).def.id : "";
 	int g = ui.gameIndex();
+    const auto folder=lib.folderScope();
 	for (auto& f : gone) logf("deleted %s", f.c_str());
 	lib.scan();
 	ui.dataChanged();
 	for (int i = 0; i < lib.systemCount(); i++)
 		if (lib.shelf(i).def.id == id)
 		{
-			int n = lib.openLibrary(i) >= 0 ? lib.gameCount() : 0;
+			lib.setFolder(i,folder);int n=lib.gameCount();
+            if(n==0 && !lib.folderScope().empty()){ui.setLibrary(i,0);return;}
 			if (n > 0) { ui.setLibrary(i, std::min(std::max(0, g), n - 1)); logf("deleted: %s's list again, %d games", id.c_str(), n); return; }
 			ui.setHome(i);
 			logf("deleted: %s's last game, the home row", id.c_str());
@@ -919,6 +921,14 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			ui.setHome(at);
 			logf("homeid %s: tile %d", id.c_str(), at);
 		}
+        else if(op=="romlist") {
+            logf("romlist scope=%s rows=%d",lib.folderScope().c_str(),lib.gameCount());
+            for(int i=0;i<lib.gameCount();i++)logf("romrow %d folder=%d title=%s rel=%s box=%s",i,lib.isFolder(i),lib.gameAt(i).title.c_str(),lib.gameAt(i).rel.c_str(),lib.gameAt(i).box.c_str());
+        }
+        else if(op=="romquery") {
+            std::string q;std::getline(cs>>std::ws,q);lib.setSearch(q);ui.dataChanged();
+            const int shelf=lib.searchShelf();if(shelf>=0){lib.openLibrary(shelf);ui.setLibrary(shelf,0);}else ui.setHome(0);
+        }
 		else if (op == "lib") { int s = 0, g = 0; cs >> s >> g; lib.openLibrary(s); ui.setLibrary(s, g); }
 		// gameend: the last launched game (or app) has ended, the menu back as runGame brings it back
 		else if (op == "gameend")
@@ -966,7 +976,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			// that is there - a search with no result has none; a script that did either crashed the test run)
 			if (!settings.isOpen() && ui.view() == rnds::UI::LAUNCH && (it->second == Key::SELECT || it->second == Key::START)) { logf("press %s: ignored (launching)", b.c_str()); continue; }
 			if (!settings.isOpen() && it->second == Key::SELECT) { settings.openSearch(lib.searchQuery()); logf("press select: search open"); continue; }
-			if (!settings.isOpen() && it->second == Key::X && ui.view() == rnds::UI::LIBRARY && ui.gameIndex() >= 0 && ui.gameIndex() < lib.gameCount())
+			if (!settings.isOpen() && it->second == Key::X && ui.view() == rnds::UI::LIBRARY && ui.gameIndex() >= 0 && ui.gameIndex() < lib.gameCount() && !lib.isFolder(ui.gameIndex()))
 			{
 				const std::string& path = lib.gameAt(ui.gameIndex()).path;
 				std::string key = lib.gameKey(ui.gameIndex());
@@ -993,7 +1003,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 					std::string path = g >= 0 && g < lib.gameCount() ? lib.gameAt(g).path : "";
 					lib.setGameTitles(settings.gameKey, settings.gameName, settings.gameSort);
 					ui.dataChanged();
-					for (int i = 0; i < lib.gameCount(); i++) if (lib.gameAt(i).path == path) { ui.setLibrary(sys, i); break; }
+					{const int row=lib.focusGame(sys,path);if(row>=0)ui.setLibrary(sys,row);}
 					logf("titles %s: \"%s\" / \"%s\"", settings.gameKey.c_str(), settings.gameName.c_str(), settings.gameSort.c_str());
 				}
 				if (r == Settings::DELETED) afterDelete(lib, ui, settings.deletedFiles);
@@ -2638,7 +2648,7 @@ int main(int argc, char** argv)
 			std::string path = g >= 0 && g < lib.gameCount() ? lib.gameAt(g).path : "";
 			lib.setGameTitles(settingsView.gameKey, settingsView.gameName, settingsView.gameSort);
 			ui->dataChanged();
-			for (int i = 0; i < lib.gameCount(); i++) if (lib.gameAt(i).path == path) { ui->setLibrary(sys, i); break; }
+			{const int row=lib.focusGame(sys,path);if(row>=0)ui->setLibrary(sys,row);}
 			logf("titles %s: \"%s\" / \"%s\"", settingsView.gameKey.c_str(), settingsView.gameName.c_str(), settingsView.gameSort.c_str());
 			sound.play("select");
 			break;
@@ -2709,7 +2719,7 @@ int main(int argc, char** argv)
 			// game's name and sort title
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			int g = ui->gameIndex();
-			if (ui->view() == rnds::UI::LIBRARY && g >= 0 && g < lib.gameCount())
+			if (ui->view() == rnds::UI::LIBRARY && g >= 0 && g < lib.gameCount() && !lib.isFolder(g))
 			{
 				const std::string& path = lib.gameAt(g).path;
 				std::string key = lib.gameKey(g);

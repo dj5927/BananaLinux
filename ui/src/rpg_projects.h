@@ -98,7 +98,7 @@ inline Project inspect(const fs::path& dir,const std::string& id) {
 }
 inline void scan(const fs::path& root,const std::string& id,std::vector<Project>& result,
                  const std::string& rel="",int depth=0) {
-    if(depth>=3) return; // one game folder, with up to two grouping directories
+    if(depth>=3 || std::count(rel.begin(),rel.end(),'/')>=32) return; // one game folder, with up to two grouping directories
     for(const auto& e:entries(rel.empty()?root:root/fs::path(rel))) {
         const auto n=e.path().filename().string();
         if(ignored(n)) continue;
@@ -118,7 +118,7 @@ inline void scan(const fs::path& root,const std::string& id,std::vector<Project>
             // Don't descend into an invalid project/asset folder and mistake
             // embedded test data for a separate game.
             auto l=lower(n);
-            if(l!="data" && l!="graphics" && l!="audio") scan(root,id,result,next,depth+1);
+            if(l!="data" && l!="graphics" && l!="audio") scan(root,id,result,next,n.size()>1 && n[0]=='_'?0:depth+1);
         }
     }
 }

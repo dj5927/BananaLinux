@@ -104,7 +104,7 @@ inline std::string romTitle(const fs::path& rom) {
 }
 inline void scan(const fs::path& root, std::vector<Project>& out, std::vector<std::string>* watch = nullptr,
                  const std::string& rel = "", unsigned depth = 0) {
-    if (depth > 8) return;
+    if (depth > 8 || std::count(rel.begin(),rel.end(),'/')>=32) return;
     const auto here = root / fs::path(rel);
     if (watch) watch->push_back(here.string());
     fs::path rom, code;
@@ -117,7 +117,7 @@ inline void scan(const fs::path& root, std::vector<Project>& out, std::vector<st
         const auto n = e.path().filename().string();
         if (skip(n)) continue;
         std::error_code ec;
-        if (e.is_directory(ec) && !ec) scan(root, out, watch, rel.empty() ? n : rel+"/"+n, depth+1);
+        if (e.is_directory(ec) && !ec) scan(root, out, watch, rel.empty() ? n : rel+"/"+n, n.size()>1 && n[0]=='_'?0:depth+1);
     }
 }
 }
