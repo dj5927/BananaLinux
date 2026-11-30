@@ -7,7 +7,7 @@ import sys
 assets=Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix='n3ds-qa-') as tmp:
  for board in ('rgds','rgds-plus'):
-    stem=f'banana-{board}-0.5.3.6.60.update'
+    stem=f'banana-{board}-0.5.3.6.61.update'
     outer=assets/f'{stem}.tar'
     base=Path(tmp)/board
     root=base/'root'
@@ -26,7 +26,14 @@ with tempfile.TemporaryDirectory(prefix='n3ds-qa-') as tmp:
     data=base/'data'; updates=data/'banana/updates'; updates.mkdir(parents=True)
     (updates/outer.name).symlink_to(outer)
     conf=json.loads((root/selected[1]).read_text())
-    result=mod.install(data,conf,curl='/nonexistent')
+    from unittest.mock import patch
+    def links_unsupported(*_args,**_kwargs):
+        raise PermissionError(1, 'Operation not permitted')
+    with patch('pathlib.Path.symlink_to', links_unsupported):
+        result=mod.install(data,conf,curl='/nonexistent')
+    loader_alias=result/'panvk/libvulkan.so'
+    assert not loader_alias.is_symlink()
+    assert loader_alias.read_bytes()==(result/'panvk/libvulkan.so.1').read_bytes()
     assert result.resolve().is_relative_to(data/'banana/emulators/nintendo-3ds') and (result/'azahar').is_file()
     (updates/outer.name).unlink()
     assert mod.install(data,conf,curl='/nonexistent')==result

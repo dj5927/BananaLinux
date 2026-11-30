@@ -66,7 +66,12 @@ def extract(archive, staging):
             path.chmod(0o755 if n=='azahar' else 0o644)
         if not REQUIRED<=names:
             raise RuntimeError('Nintendo 3DS runtime archive is incomplete')
-        (staging/'panvk/libvulkan.so').symlink_to('libvulkan.so.1')
+        # /data may be exFAT or another filesystem without symbolic links.
+    # Match the packaged loader bytes; this alias is needed by Azahar's dlopen.
+    loader = staging / 'panvk/libvulkan.so.1'
+    alias = staging / 'panvk/libvulkan.so'
+    shutil.copyfile(loader, alias)
+    alias.chmod(0o644)
 
 def install(data, manifest, curl='curl'):
     if (not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',manifest['ota_version']) or
