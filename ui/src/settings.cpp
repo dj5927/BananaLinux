@@ -779,6 +779,46 @@ namespace banana
 					add(sec.c_str(),"gamepad",c.label,c.help,df,(p.first+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
 				}
 			}
+            {
+                const std::string id="n3ds", sec=emulatorDefaultsSection("Nintendo 3DS");
+                page(id,"Nintendo 3DS");
+                add(sec.c_str(),"gamepad","Emulator","Settings apply on the next launch. A game override or a required compatibility rule takes priority.","","n3ds.engine_info",{"Azahar (SA)"},{""},Item::INFO);
+                const auto choice=[&](const char* key,const char* label,const char* hint,const char* def,
+                                      std::vector<std::string> names,std::vector<std::string> values) {
+                    add(sec.c_str(),"gamepad",label,hint,df,(id+"."+key).c_str(),std::move(names),std::move(values));
+                    items.back().def=def;
+                };
+                const auto toggle=[&](const char* key,const char* label,const char* hint,bool on) {
+                    choice(key,label,hint,on?"1":"0",{"Off","On"},{"0","1"});
+                };
+                const auto tri=[&](const char* key,const char* label,const char* hint) {
+                    choice(key,label,hint,"-1",{"Auto","Off","On"},{"-1","0","1"});
+                };
+                toggle("apk","APK fast shaders","Uses the fast APK shader path.",true);
+                toggle("hardware","Hardware shaders","Processes shaders on the GPU.",true);
+                toggle("accurate","Accurate shader multiplication","More accurate multiplication. The APK shader path can override it.",true);
+                toggle("right_skip","Skip right-eye rendering","May improve speed but breaks some games.",true);
+                choice("scale","Internal resolution","A higher scale is sharper but slower. Low-memory mode uses 1x.","1",{"1x","2x","3x","4x"},{"1","2","3","4"});
+                tri("async","Async shaders","Compiles shaders asynchronously. Some effects can be delayed.");
+                tri("disk","Disk shader cache","Keeps compiled shader data on storage.");
+                tri("dup","Skip duplicate frames","Avoids presenting unchanged frames.");
+                choice("skip_present","Frame skip","Skips more presented frames without changing game speed.","0",{"Off","1","2"},{"0","1","2"});
+                choice("texture_filter","Texture filter","Changes how game textures are enhanced.","0",{"Off","Anime4K","Bicubic","ScaleForce","xBRZ","MMPX"},{"0","1","2","3","4","5"});
+                choice("texture_sampling","Texture sampling","Selects the texture sampling method.","0",{"Game controlled","Nearest","Linear"},{"0","1","2"});
+                toggle("custom_textures","Custom textures","Loads texture packs where available. Disabled in low-memory mode.",false);
+                choice("clock","3DS CPU clock","Sets the emulated CPU speed. Changing it may affect compatibility.","100",{"100%","80%","70%","60%"},{"100","80","70","60"});
+                toggle("new_3ds","New 3DS mode","Uses the New Nintendo 3DS hardware model.",false);
+                choice("region","3DS region","Sets the emulated system region.","-1",{"Auto","Japan","North America","Europe","Australia","China","Korea","Taiwan"},{"-1","0","1","2","3","4","5","6"});
+                choice("language","3DS language","Sets the emulated system language.","-1",{"System default","Japanese","English","French","German","Italian","Spanish","Simplified Chinese","Korean","Dutch","Portuguese","Russian","Traditional Chinese"},{"-1","0","1","2","3","4","5","6","7","8","9","10","11"});
+                choice("font_mode","Shared font","Sets the default 3DS game font.","0",{"Original","Korean","BX/UX"},{"0","1","2"});
+                toggle("show_fps","Show FPS","Displays the current frame rate on the game screen.",false);
+                toggle("audio_stretch","Audio stretching","Adjusts audio playback during slowdowns.",false);
+                toggle("fe_ghosting","Fire Emblem ghosting fix","Applies the ghosting fix only to supported Fire Emblem titles.",false);
+                toggle("jit","Shader JIT","Enables shader just-in-time compilation.",true);
+                toggle("cpu_jit","CPU JIT","Enables CPU just-in-time compilation.",true);
+                tri("stream_cache","Mali stream cache","Changes Vulkan stream-buffer memory behavior.");
+                toggle("gpu_timing","3DS GPU timings","Simulates the original 3DS GPU timings.",false);
+            }
 			page("gameandwatch","Game & Watch");
 			const std::string gw=emulatorDefaultsSection("Game & Watch");
 			add(gw.c_str(),"gamepad","Emulator","Game & Watch uses its dedicated MAME engine.","","gameandwatch.engine_info",{"MAME (SA)"},{""},Item::INFO);
@@ -1439,7 +1479,7 @@ namespace banana
 				v.push_back({raButtonsKey(sys),raButtonsSection(sys)});
 				v.push_back({emulatorDefaultsKey(sys.id),emulatorDefaultsSection(sys.label)});
 			}
-			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"gameandwatch","Game & Watch"},{"nds","Nintendo DS"}})
+			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"}})
 				v.push_back({emulatorDefaultsKey(p.first),emulatorDefaultsSection(p.second)});
 			return v;
 		}();
@@ -2681,7 +2721,7 @@ namespace banana
 		openSection("Emulators");
 		std::vector<std::string> keys;
 		for(const auto& it:items) if(it.section=="Emulators" && it.kind==Item::PAGE) keys.push_back(it.key);
-		if(keys.size()!=18) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
+		if(keys.size()!=19) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
 		for(const auto& key:keys) {
 			openSection("Emulators");
 			for(size_t i=0;i<items.size();++i) if(items[i].section=="Emulators"&&items[i].key==key) sel=int(i);
@@ -2696,6 +2736,16 @@ namespace banana
 			log("PASS "+key+" A opens "+page->section+" ("+std::to_string(choices)+" choices)");
 			if(press(Key::B)!=MOVED || items[sel].section!="Emulators" || items[sel].key!=key) return false;
 		}
+        openSection(emulatorDefaultsSection("Nintendo 3DS"));
+        int cfg3ds=0;
+        for(size_t i=0;i<items.size();++i) {
+            if(items[i].section!=emulatorDefaultsSection("Nintendo 3DS"))continue;
+            if(items[i].kind==Item::CHOICE)++cfg3ds;
+            if(items[i].key=="n3ds.scale")sel=int(i);
+        }
+        if(cfg3ds!=24 || items[sel].key!="n3ds.scale" ||
+           press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf","n3ds.scale","")!="2") return false;
+        log("PASS Nintendo 3DS defaults persist through the handheld settings page");
 		// Exercise a real save through the same choice handler; then verify the
 		// game options expose inheritance separately from an explicit Auto.
 		for(const auto& sys:{std::string("easyrpg"),std::string("mkxp")}) {
