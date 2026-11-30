@@ -1,0 +1,18 @@
+; Optional file: /data/saves/3ds/SkullAzaharSA-b2/stability.ini
+; Values below match fix3 shader behavior; PanVK disk cache is isolated in fix4.
+[graphics]
+async_shader_compilation = 1
+disk_shader_cache = 1
+mesa_shader_cache = 1
+use_skip_duplicate_frames = 1
+
+; To compare one affected ROM only, copy the 16-character ROM settings key
+; from /run/banana/skull-azahar-sa-b3.log into the [rom:...] section.
+; [rom:0123456789abcdef]
+; async_shader_compilation = 0
+; disk_shader_cache = 0
+; mesa_shader_cache = 0
+
+[performance]
+gpu_decoder_thread = 1
+shader_workers = 1

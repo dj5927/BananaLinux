@@ -8,6 +8,8 @@ mkdir -p "$D/saves/nds" "$D/states/nds" "$D/saves/psx" "$D/states/psx" "$D/saves
 mkdir -p "$D/bios/psx" "$D/bios/dc" "$D/bios/dreamcast" "$D/bios/fbneo"
 mkdir -p "$D/bios/rtp/2000" "$D/bios/rtp/2003" "$D/bios/easyrpg-player/Font" "$D/bios/easyrpg-player/Soundfont"
 mkdir -p "$D/bios/mkxp/rtp/xp" "$D/bios/mkxp/rtp/vx" "$D/bios/mkxp/rtp/vxace" "$D/bios/mkxp/rtp/fonts" "$D/bios/mkxp/fonts" "$D/bios/mkxp/soundfonts"
+LAYOUT_SCRIPT_DIR=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)
+[ ! -x "$LAYOUT_SCRIPT_DIR/nintendo-3ds-data" ] || "$LAYOUT_SCRIPT_DIR/nintendo-3ds-data" "$D"
 awk '/^\[/{if(id!="")print (f!=""?f:id); id=substr($0,2,length($0)-2); f=""} /^folder *=/{sub(/^folder *= */,""); f=$0} END{if(id!="")print (f!=""?f:id)}' "$SYSTEMS" |
 while IFS= read -r f; do
     # Absolute app paths and parent traversal never become directories on the card.

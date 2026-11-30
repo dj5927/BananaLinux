@@ -2,6 +2,7 @@
 // banana-ui: buttons and touch from evdev. Every input device that has buttons or a touchscreen is opened; the
 // buttons are mapped to the UI's (Nintendo layout, as the RG DS's joypad driver reports them), and the touchscreen
 // on the bottom panel's I2C bus becomes taps and drags on screen 1.
+#include "gamepad_calibration.h"
 #include <functional>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@ namespace banana
 		int code = 0;			// the evdev code of a button (L2 and L, back: the game panel's Companion button)
 		int screen = 1;
 		float x = 0, y = 0;		// panel px
+		unsigned gamepadButton = 0;	// physical button bit, independent of synthetic stick navigation
 		double t = 0;			// when the kernel had it: CLOCK_MONOTONIC ms (BANANA_FRAME_STATS's press-to-panel delay)
 	};
 
@@ -37,6 +39,7 @@ namespace banana
 		int fds(int* out, int max) const;	// the device and watch fds, up to max: no allocation in the frame loop
 		// a touchscreen on that screen (0 top, 1 bottom): the RG DS has one on each, the RG DS Plus only the bottom one
 		bool hasTouch(int screen) const;
+		gamepad::Pad gamepadSnapshot() const;
 		// read what is waiting on fd; events go to sink
 		void read(int fd, const std::function<void(const InputEvent&)>& sink);
 
@@ -44,6 +47,9 @@ namespace banana
 		struct Dev
 		{
 			int fd = -1;
+			bool builtinPad = false;
+			unsigned padButtons = 0, padAxes = 0;
+			int padAxis[4] = {0, 1, 3, 4};	// EV_ABS: X,Y,RX,RY or the right stick's Z/RZ pair
 			bool touch = false, pointer = false;	// pointer: an absolute pointer whose button is BTN_LEFT
 			int screen = 1;
 			int minX = 0, maxX = 0, minY = 0, maxY = 0;

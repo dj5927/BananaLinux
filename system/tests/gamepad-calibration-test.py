@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Host regression tests (no physical device needed); real evdev needs device QA."""
+import contextlib
+import importlib.machinery
+import importlib.util
+from io import StringIO
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+path = Path(__file__).resolve().parents[1] / 'rootfs/usr/libexec/banana/gamepad-calibration'
+loader = importlib.machinery.SourceFileLoader('cal', str(path))
+spec = importlib.util.spec_from_loader('cal', loader)
+cal = importlib.util.module_from_spec(spec)
+loader.exec_module(cal)
+example = '1 4 7 -720 0 720 -740 10 760 -755 -12 745 -701 5 731'
+
+
+class Calibration(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.tmp = Path(self.directory.name)
+        self.sysfs = self.tmp / 'sys/rocknix-singleadc-joypad'
+        self.sysfs.mkdir(parents=True)
+        self.driver = self.sysfs / 'joystick_profile'
+        self.driver.write_text('0\n')
+        self.profile = self.tmp / 'calibration.conf'
+        self.lock = self.tmp / 'lock'
+        self.data_failed = self.tmp / 'data-failed'
+        self.addCleanup(patch.stopall)
+        patch.multiple(cal, SYSFS=self.sysfs.parent, PROFILE=self.profile, LOCK=self.lock,
+                       DATA_FAILED=self.data_failed).start()
+
+    def test_save_restore_reset(self):
+        self.assertEqual(cal.main(['save', example]), 0)
+        self.assertEqual(self.driver.read_text(), example + '\n')
+        self.assertEqual(self.profile.read_text(), example + '\n')
+        self.assertEqual(cal.main(['save', '0']), 0)
+        self.assertEqual(self.driver.read_text(), '0\n')
+        self.assertEqual(self.profile.read_text(), '0\n')
+        self.profile.write_text(example + '\n')
+        self.assertEqual(cal.main(['load']), 0)
+        self.assertEqual(self.driver.read_text(), example + '\n')
+
+    def test_failed_replace_rolls_back(self):
+        self.profile.write_text('0\n')
+        with patch.object(cal.os, 'replace', side_effect=OSError('read-only')), contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['save', example]), 1)
+        self.assertEqual(self.driver.read_text(), '0\n')
+        self.assertEqual(self.profile.read_text(), '0\n')
+        self.assertFalse(list(self.tmp.glob('.gamepad-calibration.*')))
+
+    def test_readonly_drive_fails_before_driver(self):
+        self.profile.write_text('0\n')
+        with patch.object(cal.os, 'fsync', side_effect=OSError('read-only')), contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['save', example]), 1)
+        self.assertEqual(self.driver.read_text(), '0\n')
+        self.assertEqual(self.profile.read_text(), '0\n')
+        self.assertFalse(list(self.tmp.glob('.gamepad-calibration.*')))
+
+    def test_malformed_input_has_no_side_effects(self):
+        with contextlib.redirect_stderr(StringIO()):
+            for profile in ('', '1', '0\n0', '0\x00', example + ' 1', '0' * 130):
+                self.assertEqual(cal.main(['save', profile]), 1)
+        self.assertFalse(self.profile.exists())
+        self.assertEqual(self.driver.read_text(), '0\n')
+
+    def test_real_driver_rejection_keeps_old_file(self):
+        self.profile.write_text('0\n')
+        with patch.object(cal, 'write_profile', side_effect=OSError('driver rejects values')), contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['save', example]), 1)
+        self.assertEqual(self.profile.read_text(), '0\n')
+        self.assertEqual(self.driver.read_text(), '0\n')
+
+    def test_reject_ram_backed_profile(self):
+        self.data_failed.touch()
+        with contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['save', example]), 1)
+        self.assertFalse(self.profile.exists())
+        self.assertEqual(self.driver.read_text(), '0\n')
+
+    def test_legacy_boot_no_support(self):
+        self.driver.unlink()
+        self.profile.write_text(example)
+        self.assertEqual(cal.main(['load']), 0)
+        with contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['save', example]), 1)
+        self.assertEqual(self.profile.read_text(), example)
+
+    def test_symlink_not_replaced_or_read(self):
+        target = self.tmp / 'rogue-target'
+        target.write_text(example)
+        self.profile.symlink_to(target)
+        with contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['load']), 1)
+            self.assertEqual(cal.main(['save', example]), 1)
+        self.assertTrue(self.profile.is_symlink())
+        self.assertEqual(self.driver.read_text(), '0\n')
+
+
+if __name__ == '__main__':
+    unittest.main()

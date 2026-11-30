@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Recover/install one firmware-pinned runtime, then exec its standalone launcher."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+REQUIRED = {'azahar', 'panvk/libvulkan.so.1', 'panvk/libvulkan_panfrost.so',
+            'panvk/panvk_icd.json', 'panvk/libudev.so.1', 'panvk/libcap.so.2'}
+OPTIONAL = ['panvk/MESA-LICENSE.txt', 'panvk/MESA-MIT.txt', 'panvk/MESA-SGI-B-2.0.txt', 'panvk/libcap2-COPYRIGHT.txt', 'panvk/libudev1-COPYRIGHT.txt', 'panvk/libvulkan1-COPYRIGHT.txt']
+NAME = 'banana-nintendo-3ds-r17.tar.gz'
+MAX_ARCHIVE = 75 * 1024**2
+MAX_RUNTIME = 80 * 1024**2
+ORIGIN = 'https://github.com/dj5927/BananaLinux/releases/download/'
+
+def digest(path):
+    with path.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+def verified(path, manifest):
+    return path.is_file() and path.stat().st_size == manifest['size'] and digest(path) == manifest['sha256']
+
+def recover(data, manifest, out):
+    for board in ('universal','rgds','rgds-plus'):
+        stem = 'banana-' + board + '-' + manifest['ota_version'] + '.update'
+        for folder in (data/'banana/updates', data/'updates'):
+            ota = folder/(stem+'.tar')
+            if not ota.is_file():
+                continue
+            try:
+                with tarfile.open(ota, 'r:') as tf:
+                    member = tf.getmember(stem+'/'+NAME)
+                    if not member.isfile() or member.size != manifest['size']:
+                        continue
+                    with tf.extractfile(member) as src, out.open('wb') as dst:
+                        shutil.copyfileobj(src, dst, 1024**2)
+                if verified(out,manifest):
+                    return True
+            except (OSError, KeyError, tarfile.TarError) as exc:
+                print('Nintendo 3DS: OTA runtime not usable:', exc, file=sys.stderr)
+    return False
+
+def extract(archive, staging):
+    with tarfile.open(archive, 'r:gz') as tf:
+        names=set()
+        total=0
+        for entry in tf:
+            n=entry.name
+            total += entry.size
+            if not entry.isfile() or n in names or n not in REQUIRED | set(OPTIONAL) or total > MAX_RUNTIME:
+                raise RuntimeError('invalid Nintendo 3DS runtime archive')
+            names.add(n)
+            path=staging/n
+            path.parent.mkdir(parents=True,exist_ok=True)
+            with tf.extractfile(entry) as src,path.open('xb') as dst:
+                shutil.copyfileobj(src,dst,1024**2)
+            path.chmod(0o755 if n=='azahar' else 0o644)
+        if not REQUIRED<=names:
+            raise RuntimeError('Nintendo 3DS runtime archive is incomplete')
+        (staging/'panvk/libvulkan.so').symlink_to('libvulkan.so.1')
+
+def install(data, manifest, curl='curl'):
+    if (not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',manifest['ota_version']) or
+        not re.fullmatch('[0-9a-f]{64}',manifest['sha256']) or
+        not isinstance(manifest['size'], int) or not 0<manifest['size']<=MAX_ARCHIVE or
+        manifest['url'] != ORIGIN+'v'+manifest['ota_version']+'/'+NAME):
+        raise RuntimeError('invalid Nintendo 3DS firmware manifest')
+    parent=data/'banana/emulators/nintendo-3ds'
+    parent.mkdir(parents=True,exist_ok=True)
+    dest=parent/('r17-'+manifest['sha256'][:12])
+    with (parent/'.install.lock').open('ab') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        marker=dest/'.ready'
+        if marker.is_file() and marker.read_text().strip()==manifest['sha256'] and all((dest/n).is_file() for n in REQUIRED) and (dest/'panvk/libvulkan.so').is_file() and os.access(dest/'azahar',os.X_OK):
+            return dest
+        with tempfile.TemporaryDirectory(prefix='.install-',dir=parent) as temp:
+            temp=Path(temp)
+            archive=temp/NAME
+            manual=data/'banana/updates'/NAME
+            if verified(manual,manifest):
+                shutil.copyfile(manual,archive)
+            elif not recover(data,manifest,archive):
+                print('Nintendo 3DS: downloading firmware-pinned runtime',file=sys.stderr)
+                subprocess.run([curl, '-fL', '--proto', '=https', '--proto-redir', '=https',
+                                '--connect-timeout', '15', '--max-time', '180', '--max-filesize',
+                                str(manifest['size']), '--retry', '1', '-o', str(archive),
+                                manifest['url']], check=True)
+            if not verified(archive,manifest):
+                raise RuntimeError('Nintendo 3DS runtime checksum mismatch')
+            staging=temp/'payload'
+            staging.mkdir()
+            extract(archive,staging)
+            (staging/'.ready').write_text(manifest['sha256']+'\n')
+            old=temp/'invalid'
+            if dest.exists():
+                os.replace(dest,old)
+            try:
+                os.replace(staging,dest)
+            except BaseException:
+                if old.exists():
+                    os.replace(old,dest)
+                raise
+    return dest
+
+def main():
+    if len(sys.argv)!=3:
+        return 64
+    try:
+        manifest=json.loads(Path('/usr/share/banana/nintendo-3ds/runtime.json').read_text())
+        runtime=install(Path('/data'),manifest)
+        launcher='/usr/lib/banana/nintendo-3ds/run-panvk.py'
+        env=dict(os.environ,SKULL_SA_PANVK_PATH=str(runtime/'panvk'))
+        os.execve('/usr/bin/python3',['/usr/bin/python3',launcher,str(runtime/'azahar'),*sys.argv[1:]],env)
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError) as exc:
+        print('Nintendo 3DS:',exc,file=sys.stderr,flush=True)
+        return 69
+
+if __name__=='__main__':
+    raise SystemExit(main())

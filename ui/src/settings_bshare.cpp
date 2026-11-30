@@ -155,7 +155,7 @@ namespace banana
 			if (p > 0) while (waitpid(p, nullptr, 0) < 0 && errno == EINTR) {}
 		}
 
-		std::string files(long long n) { return std::to_string(n) + (n == 1 ? " file" : " files"); }
+		std::string fileCountLabel(long long n) { return std::to_string(n) + (n == 1 ? " file" : " files"); }
 
 		long long countFiles(const std::string& dir, int depth = 0)
 		{
@@ -702,7 +702,7 @@ namespace banana
 				{
 					int left = std::max(0, 60 - (int)((steadyMs() - reqSince) / 1000));
 					t.title = reqFrom + " wants to send";
-					t.accent = files(reqFiles) + ", " + bytes(reqBytes) + "  ·  " + std::to_string(left) + " s";
+					t.accent = fileCountLabel(reqFiles) + ", " + bytes(reqBytes) + "  ·  " + std::to_string(left) + " s";
 					t.help = "First: " + reqFirst + ".";
 					t.hint = cur && cur->kind == K_DECLINE ? "Nothing is saved." : !location.empty() ? "Everything goes into " + shown(location) + "." :
 						"Games go into their system's folder, everything else into banana/received.";
@@ -722,7 +722,7 @@ namespace banana
 						if (tot > 0) { t.a = (double)atoll(rc[4].c_str()) / tot; t.aLabel = bytes(atoll(rc[4].c_str())) + " of " + bytes(tot); }
 						t.hint.clear();
 					}
-					else if (rc.size() >= 4 && (rc[0] == "done" || rc[0] == "partly")) t.hint = "Last: " + files(atoll(rc[2].c_str())) + " from " + rc[1] + ".";
+					else if (rc.size() >= 4 && (rc[0] == "done" || rc[0] == "partly")) t.hint = "Last: " + fileCountLabel(atoll(rc[2].c_str())) + " from " + rc[1] + ".";
 				}
 				break;
 			case LOCATION:

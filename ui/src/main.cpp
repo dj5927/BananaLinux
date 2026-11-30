@@ -2488,6 +2488,7 @@ int main(int argc, char** argv)
 	input.open(o.touch, disp.width(), disp.height());
 	float scale = disp.height() / 480.0f;
 	Settings settingsView(&be, o.assets, o.data, scale, variant);
+	settingsView.gamepadSample = [&input] { return input.gamepadSnapshot(); };
 	settingsView.thumbArgs = "--assets " + shellQuote(o.assets) + " --splash " + shellQuote(o.splash) + " --banana " + shellQuote(o.banana) +
 		" --systems " + shellQuote(o.systems) + " --roms " + shellQuote(o.roms);	// (the theme gallery's pictures)
 	settingsView.setSystems(shelfSystems(lib));
@@ -2685,6 +2686,13 @@ int main(int argc, char** argv)
 	auto handle = [&](const InputEvent& ev)
 	{
 		// (the bottom screen's idle dim is a game-panel thing only, so its touch handling is in gamePanel's own sink)
+		if (settingsView.gamepadOpen() && (ev.type == InputEvent::PRESS || ev.type == InputEvent::RELEASE))
+		{
+			std::lock_guard<std::mutex> l(worker.uiLock);
+			rep.key = Key::NONE;
+			applySettings(settingsView.gamepadInput(ev));
+			return;
+		}
 		if (ev.key == Key::OTHER) return;	// (back, L3, R3: the game panel's Companion buttons; nothing in the menu)
 		if (ev.type == InputEvent::PRESS || ev.type == InputEvent::TOUCH_DOWN) { boost.frame(nowMs()); fstat.press(ev.t); }	// what it starts drawn fast
 		if (ev.type == InputEvent::PRESS || ev.type == InputEvent::TOUCH_DOWN)

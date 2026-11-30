@@ -25,6 +25,32 @@ namespace banana
 		return (bits[n / (8 * sizeof(long))] >> (n % (8 * sizeof(long)))) & 1;
 	}
 
+	static unsigned padButton(int code)
+	{
+		using namespace gamepad;
+		switch (code) {
+		case BTN_DPAD_UP: return 1u << Up;
+		case BTN_DPAD_DOWN: return 1u << Down;
+		case BTN_DPAD_LEFT: return 1u << Left;
+		case BTN_DPAD_RIGHT: return 1u << Right;
+		case BTN_EAST: return 1u << A;
+		case BTN_SOUTH: return 1u << B;
+		case BTN_NORTH: return 1u << X;
+		case BTN_WEST: return 1u << Y;
+		case BTN_TL: return 1u << L1;
+		case BTN_TR: return 1u << R1;
+		case BTN_TL2: return 1u << L2;
+		case BTN_TR2: return 1u << R2;
+		case BTN_THUMBL: return 1u << L3;
+		case BTN_THUMBR: return 1u << R3;
+		case BTN_SELECT: return 1u << Select;
+		case BTN_START: return 1u << Start;
+		case BTN_MODE: return 1u << Fn;
+		case BTN_Z: return 1u << Back;
+		default: return 0;
+		}
+	}
+
 	static Key mapKey(int code)
 	{
 		switch (code)
@@ -102,6 +128,21 @@ namespace banana
 				for (int k = KEY_ESC; k < KEY_MAX && !any; k++)
 					if (testBit(keys, k) && mapKey(k) != Key::NONE) any = true;	// (OTHER too: the back button, BTN_Z, is alone on its own adc-keys device; the menu ignores OTHER)
 				if (!any) { ::close(fd); continue; }
+				char name[128] = {};
+				if (ioctl(fd, EVIOCGNAME(sizeof name), name) >= 0)
+					dv.builtinPad = strstr(name, "retrogame") != nullptr || strstr(name, "RetroGame") != nullptr;
+				for (int k = BTN_MISC; k <= KEY_MAX; ++k)
+					if (testBit(keys, k)) dv.padButtons |= padButton(k);
+				if (testBit(abs, ABS_HAT0X)) dv.padButtons |= (1u << gamepad::Left) | (1u << gamepad::Right);
+				if (testBit(abs, ABS_HAT0Y)) dv.padButtons |= (1u << gamepad::Up) | (1u << gamepad::Down);
+				if (dv.padButtons) {
+					if (!(testBit(abs, ABS_RX) && testBit(abs, ABS_RY))) {
+						dv.padAxis[2] = ABS_Z;
+						dv.padAxis[3] = ABS_RZ;
+					}
+					for (int a = 0; a < 4; ++a)
+						if (testBit(abs, dv.padAxis[a])) dv.padAxes |= 1u << a;
+				}
 				// a pad's left stick: moves the cursor as the d-pad does (its range from the driver)
 				if (testBit(abs, ABS_X) && testBit(abs, ABS_Y))
 					for (int a = 0; a < 2; a++)
@@ -150,6 +191,38 @@ namespace banana
 	{
 		for (auto& d : devs) if (d.touch && d.screen == screen) return true;
 		return false;
+	}
+
+	gamepad::Pad Input::gamepadSnapshot() const
+	{
+		using namespace gamepad;
+		Pad out;
+		const Dev* analog = nullptr;
+		for (const auto& d : devs) {
+			if (d.touch || !d.padButtons) continue;
+			unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1] = {};
+			if (ioctl(d.fd, EVIOCGKEY(sizeof keys), keys) < 0) continue;
+			out.present |= d.padButtons;
+			for (int k = BTN_MISC; k <= KEY_MAX; ++k)
+				if (testBit(keys, k)) out.down |= padButton(k);
+			for (int h = 0; h < 2; ++h) {
+				input_absinfo hat{};
+				if (ioctl(d.fd, EVIOCGABS(h ? ABS_HAT0Y : ABS_HAT0X), &hat) == 0)
+					out.down |= hat.value < 0 ? 1u << (h ? Up : Left) : hat.value > 0 ? 1u << (h ? Down : Right) : 0;
+			}
+			if (d.padAxes && (!analog || (d.builtinPad && !analog->builtinPad))) analog = &d;
+		}
+		if (analog) for (int i = 0; i < 4; ++i) {
+			if (!(analog->padAxes & (1u << i))) continue;
+			input_absinfo axis{};
+			if (ioctl(analog->fd, EVIOCGABS(analog->padAxis[i]), &axis) != 0 || axis.minimum >= axis.maximum) continue;
+			const int64_t mid = ((int64_t)axis.maximum + axis.minimum + 1) / 2;
+			const int64_t d = (int64_t)axis.value - mid;
+			const int64_t span = d < 0 ? mid - axis.minimum : axis.maximum - mid;
+			out.axes[i] = span <= 0 ? 0 : (int)std::clamp(d * kFull / span, (int64_t)-kFull, (int64_t)kFull);
+			out.analog |= 1u << i;
+		}
+		return out;
 	}
 
 	void Input::read(int fd, const std::function<void(const InputEvent&)>& sink)
@@ -207,6 +280,7 @@ namespace banana
 					o.type = e.value ? InputEvent::PRESS : InputEvent::RELEASE;
 					o.key = k;
 					o.code = e.code;
+					o.gamepadButton = padButton(e.code);
 					sink1(o, e);
 				}
 				else if (e.type == EV_ABS && dv->stick && (e.code == ABS_X || e.code == ABS_Y))
@@ -224,8 +298,10 @@ namespace banana
 				{
 					int& last = e.code == ABS_HAT0X ? dv->hatX : dv->hatY;
 					Key neg = e.code == ABS_HAT0X ? Key::LEFT : Key::UP, pos = e.code == ABS_HAT0X ? Key::RIGHT : Key::DOWN;
-					if (last != 0) { InputEvent o; o.type = InputEvent::RELEASE; o.key = last < 0 ? neg : pos; sink1(o, e); }
-					if (e.value != 0) { InputEvent o; o.type = InputEvent::PRESS; o.key = e.value < 0 ? neg : pos; sink1(o, e); }
+					if (last != 0) { InputEvent o; o.type = InputEvent::RELEASE; o.key = last < 0 ? neg : pos; o.code = e.code; sink1(o, e); }
+					if (e.value != 0) { InputEvent o; o.type = InputEvent::PRESS; o.key = e.value < 0 ? neg : pos; o.code = e.code;
+						o.gamepadButton = 1u << (e.code == ABS_HAT0X ? (e.value < 0 ? gamepad::Left : gamepad::Right) : (e.value < 0 ? gamepad::Up : gamepad::Down));
+						sink1(o, e); }
 					last = e.value;
 				}
 			}

@@ -831,6 +831,7 @@ namespace banana
 		add(W, "phone", "Home server", "Your games, box art and saves from a server at home: Romhost or RomM.",
 			"", "homesync", {}, {}, Item::PAGE);
 		const char* S = "System";
+		add(S, "gamepad", "Gamepad test", "Test buttons, the directional pad and sticks. Calibrate the built-in sticks and set deadzones for every emulator.", "", "gamepad_test", {}, {}, Item::PAGE);
 		{
 			// the languages there are files for, each in its own name; the help names who translated them
 			std::vector<std::string> names, codes;
@@ -1057,7 +1058,7 @@ namespace banana
 			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Menu look", "Text on accent" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
-			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Force reinstall eMMC OS", "Back up settings to SD", "Restore settings from SD" } },
+			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Gamepad test", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Force reinstall eMMC OS", "Back up settings to SD", "Restore settings from SD" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
 			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling" } },
@@ -1478,6 +1479,7 @@ namespace banana
 			if (it.key == "developer") { recordEvent("settings", "Developer options"); openSection("Developer options"); return MOVED; }
 			if (it.key == "scrape") { startScrape(); return MOVED; }
 			if (it.key == "colors") { openColors(); return MOVED; }
+		if (it.key == "gamepad_test") { openGamepad(); return MOVED; }
 			if (it.key == "speaker_eq_page") { openEq(); return MOVED; }
 			if (it.key == "share_account") { startEntry(ENTRY_SMB_USER, "File sharing", "Name", LIST, shareUser()); return MOVED; }
 			if (it.key == "ssh_password") { sshNewPassword.clear(); startEntry(ENTRY_SSH_PASS, "SSH password", "New password", LIST); return MOVED; }
@@ -1718,6 +1720,7 @@ namespace banana
 		if (page == ACHIEVEMENTS) return pressAch(k);
 		if (page == ARTPICK) return pressArt(k);
 		if (page == COLORS) return pressColors(k);
+		if (page == GAMEPAD) return pressGamepad(k);
 		if (page == SPEAKEREQ) return pressEq(k);
 		if (page == UPDATES) return pressUpdates(k);
 		if (page == SETUP) return pressSetup(k);
@@ -1920,6 +1923,7 @@ namespace banana
 		if (page == ACHIEVEMENTS) return touchAch(cx, cy);
 		if (page == ARTPICK) return touchArt(cx, cy);
 		if (page == COLORS) return touchColors(cx, cy);
+		if (page == GAMEPAD) return touchGamepad(cx, cy);
 		if (page == SPEAKEREQ) return touchEq(cx, cy);
 		if (page == THEMES) return touchThemes(cx, cy);
 		if (page == CREDITS) { if (downY >= 418 && downY <= 466 && downX < 320) return pressCredits(Key::B); return NONE; }
@@ -2796,6 +2800,7 @@ namespace banana
 		if (page == ACHIEVEMENTS) { renderAch(); return; }
 		if (page == ARTPICK) { renderArt(); return; }
 		if (page == COLORS) { renderColors(); return; }
+		if (page == GAMEPAD) { renderGamepad(); return; }
 		if (page == SPEAKEREQ) { renderEq(); return; }
 		if (page == UPDATES) { renderUpdates(); return; }
 		if (page == SETUP) { renderSetup(); return; }
@@ -3007,7 +3012,7 @@ namespace banana
 		bool scrapeChanged = pollScrape(t);
 		scrapeChanged |= pollSync(t);
 		scrapeChanged |= pollPickGames();
-		bool changed0 = false;
+		bool changed0 = page == GAMEPAD && updateGamepad(t);
 		if (raCheck)
 		{
 			// (a reference of its own for the lock: the reset below can drop the last one, and the guard would unlock
@@ -3169,6 +3174,7 @@ namespace banana
 
 	int Settings::pageWake(double t) const
 	{
+		if (page == GAMEPAD) return std::max(0, (int)(gamepadNext - t));
 		if (scanJob.running() || statusJob.running() || artJob.running() || checkJob.running() || volJob.running() || betaJob.running()) return 100;
 		if (btListJob.running() || btScanJob.running() || btActJob.running()) return 100;
 		if (pickLoading) return 150;	// (Choose games: the server's list as it comes)

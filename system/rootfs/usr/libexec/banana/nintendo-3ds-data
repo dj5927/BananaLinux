@@ -1,0 +1,18 @@
+#!/bin/sh
+# Keep the established path: moving the 3DS data risks losing prior profiles and state.
+set -eu
+d=${1:?media root required}
+s="$d/saves/3ds/SkullAzaharSA-b2"
+mkdir -p "$d/roms/3ds" "$s/cache" "$s/logs" "$s/profiles" "$s/fonts" "$s/lizahar-games"
+# Prior private test packages allowed user-provided font overrides in their runtime.
+# Import only known local files into the writable user fonts directory, without replacing anything.
+for n in shared_font.bin bx.bin; do
+    old="$d/store/skull-azahar-sa-b3/fonts/$n"
+    new="$s/fonts/$n"
+    [ -f "$old" ] && [ ! -L "$old" ] && [ ! -e "$new" ] && [ ! -L "$new" ] || continue
+    t=$(mktemp "$s/fonts/.import-XXXXXX") || continue
+    if cp "$old" "$t"; then
+        ln "$t" "$new" 2>/dev/null || (set -C; cat "$t" > "$new") 2>/dev/null || :
+    fi
+    rm -f "$t"
+done

@@ -100,6 +100,10 @@ data || {
 # Apply validated settings before defaults, SD binds and the frontend can write.
 /usr/libexec/banana/userdata-backup apply-pending || :
 /usr/libexec/banana/data-layout
+# Restore the handheld stick profile before bananad and the frontend open the pad.
+if [ -f /data/banana/gamepad-calibration.conf ]; then
+    /usr/libexec/banana/gamepad-calibration load || logger -t banana "Gamepad calibration could not be restored"
+fi
 if [ -e /data/banana/emmc-install.conf ]; then
     flock /run/banana/sd2.lock /usr/libexec/banana/sd2 scan
 fi

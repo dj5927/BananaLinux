@@ -88,8 +88,24 @@ BEGIN {
     if (nid[1] == 0) { printf "systems-merge: %s has no [system] in it: only the image'"'"'s list is used\n", card > "/dev/stderr"; exit 3 }
     printf "# The systems list in use: %s, with %s merged over it per system (systems-merge, at the menu'"'"'s start).\n", img, card
     printf "# Generated: change the card'"'"'s file, not this one.\n"
+    # Old preview entries share roms/3ds with the shipped Nintendo 3DS.
+    # Suppress only known preview launcher/ID pairs at merge time. Never edit the card.
+    for (i = 1; i <= nid[1]; i++) {
+        id = ids[1, i]
+        if (!((1, id, "run") in val) || !((1, id, "folder") in val)) continue
+        run = val[1, id, "run"]
+        if (id ~ /^n3ds(-azahar-sa-b[123]|-skull-sa|-dual|-vulkan)?$/ &&
+            val[1, id, "folder"] == "3ds" &&
+            run ~ /[\/](skull-azahar-sa-b[123]|skull-sa[^\/]*|skull-vulkan|skull-3ds[^\/]*)\//) {
+            if (id == "n3ds") {
+                # Retain user customization except the old prototype launcher and label.
+                delete val[1, id, "run"]
+                delete val[1, id, "name"]
+            } else retired[id] = 1
+        }
+    }
     for (i = 1; i <= nid[0]; i++) emit(ids[0, i])
-    for (i = 1; i <= nid[1]; i++) if (!((0, ids[1, i]) in seen) && own(ids[1, i])) emit(ids[1, i])
+    for (i = 1; i <= nid[1]; i++) if (!retired[ids[1, i]] && !((0, ids[1, i]) in seen) && own(ids[1, i])) emit(ids[1, i])
 }' > "$TMP"; then
     mv -f "$TMP" "$OUT"
 else

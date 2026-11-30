@@ -216,6 +216,9 @@ namespace banana
 		Result press(Key k);
 		Result touch(float x, float y, bool down);	// bottom panel, device px
 		void render();
+		bool gamepadOpen() const { return mOpen && page == GAMEPAD; }
+		std::function<gamepad::Pad()> gamepadSample;
+		Result gamepadInput(const InputEvent& e);
 		// the textures the pages keep (the headless test's mem): their entries, the bytes they hold, the byte budget
 		struct CacheStats { size_t entries = 0, bytes = 0, budget = 0; };
 		CacheStats cacheStats() const;
@@ -286,7 +289,7 @@ namespace banana
 		std::string about, wifiInfo, ip;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
-		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS } page = LIST;
+		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD } page = LIST;
 		// Home server > Choose games: the server's games (banana-sync games), a system at a time, ticked to sync
 		struct PickGame { std::string sys, key, title; long long bytes = 0; bool on = false, there = false; };
 		std::vector<PickGame> pickGames;
@@ -639,6 +642,21 @@ namespace banana
 		void renderPage();	// render()'s frame: the page open
 		void gameFrame();	// gameRender()'s frame: the game panel, a companion's view or the tiles
 
+		enum GamepadView { PAD_TEST, PAD_OPTIONS, PAD_CENTER, PAD_RANGE, PAD_RESET } gamepadView = PAD_TEST;
+		int gamepadRow = 0;
+		double gamepadNext = 0;
+		bool gamepadFn = false, gamepadHaveRaw = false, gamepadCanSave = false, gamepadProfileOk = false;
+		unsigned gamepadSeen = 0;
+		std::string gamepadRawPath, gamepadNotice;
+		gamepad::Pad gamepadLast;
+		gamepad::Axes gamepadRawAxes{};
+		gamepad::Profile gamepadEdit, gamepadBefore;
+		gamepad::Capture gamepadCapture;
+		void openGamepad();
+		Result pressGamepad(Key k);
+		Result touchGamepad(float x, float y);
+		void renderGamepad();
+		bool updateGamepad(double t);
 		void build();
 		void load(Item& it);
 		Result change(int dir);

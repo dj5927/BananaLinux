@@ -3362,3 +3362,38 @@ menu	file-chip	Clear all	모두삭제
 menu	file-chip	Caps	대문자
 menu	file-chip	Keyboard	키보드
 menu	file-chip	Shift	전환
+settings		Gamepad test	게임패드 테스트
+settings		Test buttons, the directional pad and sticks. Calibrate the built-in sticks and set deadzones for every emulator.	버튼, 방향키, 스틱을 테스트합니다. 내장 스틱 보정과 데드존 설정은 모든 에뮬레이터에 적용됩니다.
+settings		Analog sticks	아날로그 스틱
+settings		Preview of unsaved settings	저장 전 설정 미리보기
+settings		Live output sent to games	게임에 전달되는 실제 입력
+settings		Left stick	왼쪽 스틱
+settings		Right stick	오른쪽 스틱
+settings		No stick detected	스틱이 감지되지 않음
+settings		Press any button or move either stick.	버튼을 누르거나 스틱을 움직여 보세요.
+settings		F + SELECT: Calibration	F + SELECT: 보정 설정
+settings		F + START: Back to settings	F + START: 설정으로 돌아가기
+settings		Calibrate the built-in sticks for all emulators.	모든 에뮬레이터에 적용될 내장 스틱을 보정합니다.
+settings		Calibration is unavailable on this device.	이 기기에서 보정을 사용할 수 없습니다.
+settings		You can still test buttons and sticks.	버튼과 스틱은 테스트할 수 있습니다.
+settings		Calibrate sticks	스틱 보정
+settings		Left deadzone	왼쪽 데드존
+settings		Right deadzone	오른쪽 데드존
+settings		Save and apply	저장 및 적용
+settings		Inside the deadzone, the stick stays neutral.	데드존 안의 미세한 움직임은 입력으로 인식하지 않습니다.
+settings		Restore factory calibration?	기본 스틱 값으로 되돌릴까요?
+settings		This removes the custom center, range and deadzones.	사용자 지정 중심, 범위, 데드존을 해제합니다.
+settings		1. Set both sticks down	1. 양쪽 스틱에서 손을 떼세요
+settings		2. Move both sticks to their edges	2. 양쪽 스틱을 끝까지 움직이세요
+settings		Keep them still until the bar fills.	막대가 찰 때까지 움직이지 마세요.
+settings		Turn both sticks all the way around, then press A.	양쪽 스틱을 큰 원으로 돌린 뒤 A를 누르세요.
+settings		Calibration	보정 설정
+settings		Factory	기본값
+settings		Done	완료
+settings		The sticks moved. Set them down and try again.	스틱이 움직였습니다. 손을 떼고 다시 시도하세요.
+settings		Could not restore the factory calibration.	기본 스틱 값으로 되돌리지 못했습니다.
+settings		Factory calibration restored.	기본 스틱 값으로 되돌렸습니다.
+settings		Move both sticks fully in all four directions.	양쪽 스틱을 상하좌우 끝까지 움직이세요.
+settings		Calibration ready. Save to apply it.	보정 준비 완료. 저장하면 적용됩니다.
+settings		Could not save calibration. Previous settings kept.	보정을 저장하지 못했습니다. 이전 설정을 유지합니다.
+settings		Calibration saved for all emulators.	보정을 저장했습니다. 모든 에뮬레이터에 적용됩니다.

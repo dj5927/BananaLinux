@@ -16,6 +16,9 @@
 #include <linux/of.h>
 #include <linux/pwm.h>
 #include "rocknix-joypad.h"
+#include "banana-joystick-calibration.h"
+#include <linux/slab.h>
+#include <linux/spinlock.h>
 
 #include <linux/kthread.h>
 #include <linux/tty.h>
@@ -158,6 +161,12 @@ static void set_tty_9600_8N1(struct file *filp)
 	tty_set_termios(tty, &newt);
 }
 
+struct banana_stick_profile {
+	bool enabled;
+	int dead[2];
+	struct banana_axis_cal axis[BANANA_ADC_AXES];
+};
+
 struct joypad {
 	struct device *dev;
 	int poll_interval;
@@ -191,6 +200,12 @@ struct joypad {
 	int bt_adc_scale;
 	/* joystick deadzone control */
 	int bt_adc_deadzone;
+
+	/* Protect coherent profile and last complete ADC sample independently of FF. */
+	spinlock_t calibration_lock;
+	struct banana_stick_profile calibration;
+	int calibration_raw[BANANA_ADC_AXES];
+	bool calibration_sampled;
 
 	struct mutex lock;
 
@@ -383,6 +398,125 @@ static struct attribute_group joypad_rumble_attr_group = {
 	.attrs = joypad_rumble_attrs,
 };
 
+/*
+ * These attributes are only exposed for the two RG DS models' built-in ADC
+ * controller. No extra input device; all consumers see the same calibrated pad.
+ */
+static bool joypad_supports_calibration(const struct joypad *joypad)
+{
+	return !joypad->use_miyoo_serial && joypad->amux_count == BANANA_ADC_AXES;
+}
+
+static int joypad_calibration_axis(int abs)
+{
+	switch (abs) {
+	case ABS_X: return 0;
+	case ABS_Y: return 1;
+	case ABS_RX: return 2;
+	case ABS_RY: return 3;
+	default: return -1;
+	}
+}
+
+static ssize_t joystick_raw_show(struct device *dev,
+				 struct device_attribute *attr, char *buf)
+{
+	struct joypad *joypad = dev_get_drvdata(dev);
+	unsigned long flags;
+	int raw[BANANA_ADC_AXES];
+	bool sampled;
+
+	spin_lock_irqsave(&joypad->calibration_lock, flags);
+	memcpy(raw, joypad->calibration_raw, sizeof(raw));
+	sampled = joypad->calibration_sampled;
+	spin_unlock_irqrestore(&joypad->calibration_lock, flags);
+	if (!sampled)
+		return -EAGAIN;
+	return sysfs_emit(buf, "%d %d %d %d\n", raw[0], raw[1], raw[2], raw[3]);
+}
+static DEVICE_ATTR_RO(joystick_raw);
+
+static ssize_t joystick_profile_show(struct device *dev,
+				     struct device_attribute *attr, char *buf)
+{
+	struct joypad *joypad = dev_get_drvdata(dev);
+	struct banana_stick_profile p;
+	unsigned long flags;
+
+	spin_lock_irqsave(&joypad->calibration_lock, flags);
+	p = joypad->calibration;
+	spin_unlock_irqrestore(&joypad->calibration_lock, flags);
+	if (!p.enabled)
+		return sysfs_emit(buf, "0\n");
+	return sysfs_emit(buf, "1 %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n",
+			  p.dead[0], p.dead[1],
+			  p.axis[0].min, p.axis[0].center, p.axis[0].max,
+			  p.axis[1].min, p.axis[1].center, p.axis[1].max,
+			  p.axis[2].min, p.axis[2].center, p.axis[2].max,
+			  p.axis[3].min, p.axis[3].center, p.axis[3].max);
+}
+
+static ssize_t joystick_profile_store(struct device *dev,
+				      struct device_attribute *attr,
+				      const char *buf, size_t count)
+{
+	struct joypad *joypad = dev_get_drvdata(dev);
+	struct banana_stick_profile p = {};
+	int fields[3 + 3 * BANANA_ADC_AXES];
+	char *copy, *rest, *word;
+	unsigned long flags;
+	ssize_t ret = -EINVAL;
+	int n = 0, i;
+
+	if (!count || count > 128 || memchr(buf, '\0', count))
+		return -EINVAL;
+	copy = kstrndup(buf, count, GFP_KERNEL);
+	if (!copy)
+		return -ENOMEM;
+	rest = strim(copy);
+	while ((word = strsep(&rest, " \t")) != NULL) {
+		if (!*word)
+			continue;
+		if (n == ARRAY_SIZE(fields) || kstrtoint(word, 10, &fields[n]))
+			goto out;
+		n++;
+	}
+	if (n == 1 && fields[0] == 0)
+		goto apply;
+	if (n != ARRAY_SIZE(fields) || fields[0] != 1 ||
+	    fields[1] < 0 || fields[1] > BANANA_ADC_DEAD_MAX ||
+	    fields[2] < 0 || fields[2] > BANANA_ADC_DEAD_MAX)
+		goto out;
+	p.enabled = true;
+	p.dead[0] = fields[1];
+	p.dead[1] = fields[2];
+	for (i = 0; i < BANANA_ADC_AXES; i++) {
+		p.axis[i].min = fields[3 + 3 * i];
+		p.axis[i].center = fields[4 + 3 * i];
+		p.axis[i].max = fields[5 + 3 * i];
+		if (!banana_axis_valid(&p.axis[i]))
+			goto out;
+	}
+apply:
+	spin_lock_irqsave(&joypad->calibration_lock, flags);
+	joypad->calibration = p;
+	spin_unlock_irqrestore(&joypad->calibration_lock, flags);
+	ret = count;
+out:
+	kfree(copy);
+	return ret;
+}
+static DEVICE_ATTR_RW(joystick_profile);
+
+static struct attribute *joystick_calibration_attrs[] = {
+	&dev_attr_joystick_raw.attr,
+	&dev_attr_joystick_profile.attr,
+	NULL,
+};
+static const struct attribute_group joystick_calibration_group = {
+	.attrs = joystick_calibration_attrs,
+};
+
 /*----------------------------------------------------------------------------*/
 static void joypad_gpio_check(struct input_polled_dev *poll_dev)
 {
@@ -410,6 +544,16 @@ static void joypad_adc_check(struct input_polled_dev *poll_dev)
 	struct joypad *joypad = poll_dev->private;
 	int nbtn;
 	int mag;
+	bool calibrated = joypad_supports_calibration(joypad);
+	struct banana_stick_profile profile = {};
+	int raw[BANANA_ADC_AXES] = {}, mask = 0;
+	unsigned long flags;
+
+	if (calibrated) {
+		spin_lock_irqsave(&joypad->calibration_lock, flags);
+		profile = joypad->calibration;
+		spin_unlock_irqrestore(&joypad->calibration_lock, flags);
+	}
 
 	/* Assumes an even number of axes and that joystick axis pairs are sequential */
 	/* e.g. left stick Y immediately follows left stick X */
@@ -433,7 +577,30 @@ static void joypad_adc_check(struct input_polled_dev *poll_dev)
 		}
 		adcy->value = adcy->value - adcy->cal;
 
-		/* Scaled Radial Deadzone */
+		if (calibrated) {
+			int x = joypad_calibration_axis(adcx->report_type);
+			int y = joypad_calibration_axis(adcy->report_type);
+
+			if (x >= 0 && y >= 0) {
+				int vx, vy;
+
+				raw[x] = banana_adc_clamp(adcx->invert ? -adcx->value : adcx->value);
+				raw[y] = banana_adc_clamp(adcy->invert ? -adcy->value : adcy->value);
+				mask |= BIT(x) | BIT(y);
+				if (profile.enabled) {
+					vx = banana_axis_scale(raw[x], &profile.axis[x]);
+					vy = banana_axis_scale(raw[y], &profile.axis[y]);
+					mag = int_sqrt(vx * vx + vy * vy);
+					input_report_abs(poll_dev->input, adcx->report_type,
+							 banana_axis_radial(vx, mag, profile.dead[x / 2]));
+					input_report_abs(poll_dev->input, adcy->report_type,
+							 banana_axis_radial(vy, mag, profile.dead[y / 2]));
+					continue;
+				}
+			}
+		}
+
+		/* Scaled Radial Deadzone (the factory path is unchanged). */
 		/* https://web.archive.org/web/20190129113357/http://www.third-helix.com/2013/04/12/doing-thumbstick-dead-zones-right.html */
 		mag = int_sqrt((adcx->value * adcx->value) + (adcy->value * adcy->value));
 		if (joypad->bt_adc_deadzone) {
@@ -471,6 +638,12 @@ static void joypad_adc_check(struct input_polled_dev *poll_dev)
 		input_report_abs(poll_dev->input,
 			adcy->report_type,
 			adcy->invert ? adcy->value * (-1) : adcy->value);
+	}
+	if (mask == BIT(BANANA_ADC_AXES) - 1) {
+		spin_lock_irqsave(&joypad->calibration_lock, flags);
+		memcpy(joypad->calibration_raw, raw, sizeof(raw));
+		joypad->calibration_sampled = true;
+		spin_unlock_irqrestore(&joypad->calibration_lock, flags);
 	}
 	input_sync(poll_dev->input);
 }
@@ -1375,6 +1548,7 @@ static int joypad_probe(struct platform_device *pdev)
 	}
 
 	mutex_init(&joypad->lock);
+	spin_lock_init(&joypad->calibration_lock);
 	platform_set_drvdata(pdev, joypad);
 
 	/* poll input device setup */
@@ -1409,6 +1583,12 @@ static int joypad_probe(struct platform_device *pdev)
 		 */
 		INIT_DELAYED_WORK(&joypad->miyoo_init_work, miyoo_delayed_init_workfn);
 		schedule_delayed_work(&joypad->miyoo_init_work, 10 * HZ);
+	}
+
+	if (joypad_supports_calibration(joypad)) {
+		error = devm_device_add_group(dev, &joystick_calibration_group);
+		if (error)
+			dev_warn(dev, "joystick calibration unavailable: %d\n", error);
 	}
 
 	dev_info(dev, "probe success\n");
