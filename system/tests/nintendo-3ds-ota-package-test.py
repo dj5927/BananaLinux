@@ -7,7 +7,7 @@ import sys
 assets=Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory(prefix='n3ds-qa-') as tmp:
  for board in ('rgds','rgds-plus'):
-    stem=f'banana-{board}-0.5.3.6.64.update'
+    stem=f'banana-{board}-0.5.3.6.65.update'
     outer=assets/f'{stem}.tar'
     base=Path(tmp)/board
     root=base/'root'

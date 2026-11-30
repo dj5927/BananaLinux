@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 
 
 SYSFS = Path('/sys/bus/platform/devices')
@@ -15,6 +16,9 @@ PROFILE = Path('/data/banana/gamepad-calibration.conf')
 LOCK = Path('/run/banana/gamepad-calibration.lock')
 DATA_FAILED = Path('/run/banana/data-failed')
 MAX_PROFILE = 256
+BOOT_WAIT = 2.0
+RETRY_DELAY = 0.10
+TRANSIENT = (errno.ENOENT, errno.ENODEV, errno.EAGAIN, errno.EBUSY)
 
 
 def normalize(profile):
@@ -40,6 +44,25 @@ def write_profile(path, profile):
         out.write(profile)
 
 
+def apply_saved(sysfs, path, wait):
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError('refusing a symbolic link')
+    saved = read_profile(path)
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            if read_profile(sysfs) == saved:
+                return False
+            write_profile(sysfs, saved)
+            if read_profile(sysfs) != saved:
+                raise OSError(errno.EAGAIN, 'driver profile did not match after restore')
+            return True
+        except OSError as exc:
+            if exc.errno not in TRANSIENT or time.monotonic() >= deadline:
+                raise
+            time.sleep(RETRY_DELAY)
+
+
 def persist(sysfs, path, profile):
     profile = normalize(profile)
     if path.is_symlink() or path.parent.is_symlink():
@@ -54,6 +77,8 @@ def persist(sysfs, path, profile):
             os.fsync(out.fileno())
         write_profile(sysfs, profile)
         try:
+            if read_profile(sysfs) != profile:
+                raise OSError(errno.EIO, 'driver profile did not match after saving')
             os.replace(temp, path)
         except OSError:
             write_profile(sysfs, previous)
@@ -67,6 +92,8 @@ def persist(sysfs, path, profile):
         except OSError as exc:
             # exFAT support varies. The file itself was flushed; it has already
             # replaced the prior profile, so do not roll back the live profile.
+            # Complete the rename on filesystems where directory fsync is unavailable.
+            os.sync()
             if exc.errno not in (errno.EINVAL, errno.EROFS, errno.ENOTSUP):
                 print(f'gamepad-calibration: directory flush: {exc}', file=sys.stderr)
     finally:
@@ -77,28 +104,30 @@ def persist(sysfs, path, profile):
 
 
 def main(argv):
-    if (argv != ['load'] and not (len(argv) == 2 and argv[0] == 'save')):
-        print('usage: gamepad-calibration load | save PROFILE', file=sys.stderr)
+    loading = argv in (['load'], ['load', '--boot'])
+    boot = argv == ['load', '--boot']
+    if not loading and not (len(argv) == 2 and argv[0] == 'save'):
+        print('usage: gamepad-calibration load [--boot] | save PROFILE', file=sys.stderr)
         return 2
     try:
-        # No calibration file/no applicable device must never stop regular boot.
-        if argv == ['load'] and not PROFILE.exists():
+        # A missing calibration file must never stop regular boot.
+        if loading and (DATA_FAILED.exists() or not PROFILE.exists()):
             return 0
-        if argv[0] == 'save' and DATA_FAILED.exists():
+        if not loading and DATA_FAILED.exists():
             raise ValueError('settings storage is unavailable; the profile would not survive reboot')
         with LOCK.open('a') as lock:
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             sysfs = SYSFS / 'rocknix-singleadc-joypad' / 'joystick_profile'
-            if not sysfs.is_file():
-                if argv == ['load']:
-                    return 0
-                raise ValueError('built-in stick calibration is not supported by this kernel')
-            if argv == ['load']:
-                if PROFILE.is_symlink() or PROFILE.parent.is_symlink():
-                    raise ValueError('refusing a symbolic link')
-                write_profile(sysfs, read_profile(PROFILE))
-            else:
+            if boot:
+                if apply_saved(sysfs, PROFILE, BOOT_WAIT):
+                    print('gamepad-calibration: restored and verified the saved profile')
+            elif loading:
+                if sysfs.is_file():
+                    apply_saved(sysfs, PROFILE, 0)
+            elif sysfs.is_file():
                 persist(sysfs, PROFILE, argv[1])
+            else:
+                raise ValueError('built-in stick calibration is not supported by this kernel')
         return 0
     except (OSError, ValueError) as exc:
         print(f'gamepad-calibration: {exc}', file=sys.stderr)

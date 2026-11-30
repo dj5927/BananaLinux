@@ -17,4 +17,9 @@ done
 # a card file it can't read is left out, and said so in this log)
 /usr/libexec/banana/systems-merge 2>> $LOG
 [ -s /run/banana/systems.conf ] && export BANANA_SYSTEMS=/run/banana/systems.conf
+# Recheck before opening input: the driver's sysfs may have appeared after rcS.
+if [ -f /data/banana/gamepad-calibration.conf ]; then
+    /usr/libexec/banana/gamepad-calibration load --boot >> /run/banana/gamepad-restore.log 2>&1 ||
+        logger -t banana "Gamepad calibration could not be restored; saved profile retained"
+fi
 exec /usr/bin/banana-ui >> $LOG 2>&1
