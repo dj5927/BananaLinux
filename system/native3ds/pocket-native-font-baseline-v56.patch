@@ -1,0 +1,60 @@
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -108,7 +108,7 @@
+         return;
+     }
+ 
+-    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana v55 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
++    if args.first().is_some_and(|s| s == "--version") { println!("3DS_NATIVE Banana v56 / Pocket Native {} / source 39b1661c", env!("CARGO_PKG_VERSION")); return; }
+     let probing = args.first().is_some_and(|arg| arg == "--probe");
+     if probing {
+         args.remove(0);
+--- a/tools/banana/build-korean-shared-font.py
++++ b/tools/banana/build-korean-shared-font.py
+@@ -14,14 +14,18 @@
+     txt="./NotoSansKR.ttf"
+     return sys.argv[1] if len(sys.argv)>1 else txt
+ f=ImageFont.truetype(inp(),17);f.set_variation_by_axes([550])
+-W=512; CEL=19; STEP=CEL+1; COL=W//STEP; rows=COL
+-capacity=COL*rows; sheet_size=W*W//2
+ ranges=[(0x20,0x7e),(0xa0,0xff),(0x1100,0x1112),(0x1161,0x1175),(0x11a8,0x11c2),
+         (0x2000,0x2044),(0x3000,0x301f),(0x3041,0x3096),(0x30a1,0x30fa),
+         (0x3131,0x318e),(0xac00,0xd7a3),(0xff01,0xff5e)]
+ codes=[c for a,b in ranges for c in range(a,b+1)]
++boxes=[f.getbbox(chr(c),anchor='ls') for c in codes]
++BASELINE=-min(t for _,t,_,_ in boxes)
++CEL=max(BASELINE+max(b for _,_,_,b in boxes),19)
++W=512;STEP=CEL+1;COL=W//STEP;rows=COL
++capacity=COL*rows;sheet_size=W*W//2
+ n=(len(codes)+capacity-1)//capacity
+-assert n*sheet_size < 3*1024*1024
++print("Common baseline:", BASELINE, "Cell:",CEL,"Sheets:",n)
++assert n*sheet_size < 6*1024*1024
+ sheet=bytearray(n*sheet_size); widths=bytearray()
+ tbl=[[morton(x,y) for x in range(W)] for y in range(W)]
+ hangul_painted=0
+@@ -31,7 +35,8 @@
+     glyph_w=min(CEL,max(r-l,round(f.getlength(ch)),1))
+     adv=min(CEL,max(1,round(f.getlength(ch))))
+     # Fit the visible glyph within the cell; pin a common baseline.
+-    top=max(0,min(14+t,CEL-max(0,b-t)))
++    top=BASELINE+t
++    assert top>=0 and BASELINE+b<=CEL, (hex(c),t,b,CEL,BASELINE)
+     bitmap=Image.new('L',(CEL,CEL),0)
+     ImageDraw.Draw(bitmap).text((-l,top-t),ch,font=f,fill=255,anchor='ls')
+     bounds=bitmap.getbbox()
+@@ -54,12 +59,12 @@
+ finf=20;tglp=52
+ # Align the GPU sheets at 0x80 relative to the CFNU start.
+ sheet_at=0x80
+-t=block(b'TGLP',P('<BBBBI6HI',CEL,CEL,14,CEL,sheet_size,n,11,COL,rows,W,W,sheet_at)+bytes(sheet_at-tglp-32)+sheet)
++t=block(b'TGLP',P('<BBBBI6HI',CEL,CEL,BASELINE,CEL,sheet_size,n,11,COL,rows,W,W,sheet_at)+bytes(sheet_at-tglp-32)+sheet)
+ cwdh=tglp+len(t)
+ w=block(b'CWDH',P('<HHI',0,len(codes)-1,0)+widths)
+ cmap=cwdh+len(w)
+ alt=codes.index(ord('?'))
+-finfo=block(b'FINF',P('<BBHbBBBIII4B',1,20,alt,0,CEL,17,1,tglp+8,cwdh+8,cmap+8,CEL,CEL,14,0))
++finfo=block(b'FINF',P('<BBHbBBBIII4B',1,max(20,CEL),alt,0,CEL,17,1,tglp+8,cwdh+8,cmap+8,CEL,CEL,BASELINE,0))
+ assert len(finfo)==32
+ m=[]; index=0
+ for a,b in ranges:

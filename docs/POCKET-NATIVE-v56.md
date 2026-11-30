@@ -1,0 +1,3 @@
+# Pocket Native v56 Korean font baseline
+The built-in Korean shared font now paints every glyph on a common baseline, using cells sized for the face's metrics. Character mapping and horizontal advances are unchanged. Per-game opt-in and local patch font precedence are unchanged. In BX, Korean was reported readable on v55 with alignment pending. v56 physical alignment and UX are unverified.
+Apply pocket-native-font-baseline-v56.patch and unpack font-assets-v56.tar.gz on the exact v55 Pocket Native source, then build with BUILD-BANANA.sh and the Cortex-A55 cross compiler. The full corresponding source is included in the release asset.
