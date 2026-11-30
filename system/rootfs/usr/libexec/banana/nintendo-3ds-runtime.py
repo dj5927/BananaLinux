@@ -14,7 +14,8 @@ import tarfile
 import tempfile
 
 REQUIRED = {'azahar', 'panvk/libvulkan.so.1', 'panvk/libvulkan_panfrost.so',
-            'panvk/panvk_icd.json', 'panvk/libudev.so.1', 'panvk/libcap.so.2'}
+            'panvk/panvk_icd.json', 'panvk/libudev.so.1', 'panvk/libcap.so.2',
+            'fonts/shared_font.bin', 'fonts/bx.bin'}
 OPTIONAL = ['panvk/MESA-LICENSE.txt', 'panvk/MESA-MIT.txt', 'panvk/MESA-SGI-B-2.0.txt', 'panvk/libcap2-COPYRIGHT.txt', 'panvk/libudev1-COPYRIGHT.txt', 'panvk/libvulkan1-COPYRIGHT.txt']
 NAME = 'banana-nintendo-3ds-r17.tar.gz'
 MAX_ARCHIVE = 75 * 1024**2

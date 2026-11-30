@@ -30,7 +30,16 @@ with tempfile.TemporaryDirectory(prefix='n3ds-qa-') as tmp:
     assert result.resolve().is_relative_to(data/'banana/emulators/nintendo-3ds') and (result/'azahar').is_file()
     (updates/outer.name).unlink()
     assert mod.install(data,conf,curl='/nonexistent')==result
+    from hashlib import file_digest
+    for name, expected in {
+        'bx.bin':'e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e',
+        'shared_font.bin':'4486aeeeabb9fa68b33635a31defc1505b2a514c0a3f84bd49c543bd099c30a5',
+    }.items():
+        with (result/'fonts'/name).open('rb') as f:
+            assert file_digest(f,'sha256').hexdigest()==expected, name
     for p in result.rglob('*'):
-        assert not p.name.lower().endswith(('.rom','.3ds','.cia','.bin','.key'))
+        assert not p.name.lower().endswith(('.rom','.3ds','.cia','.key'))
+        if p.suffix.lower()=='.bin':
+            assert p.relative_to(result).as_posix() in ('fonts/shared_font.bin','fonts/bx.bin'), p
     squash.unlink()
     print('NINTENDO_3DS_OFFLINE_OTA_AND_REUSE_PASS',board,conf['sha256'])
