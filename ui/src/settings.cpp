@@ -1264,6 +1264,7 @@ namespace banana
 
 	void Settings::close()
 	{
+		fileHub = fileHubLocal = false;
 		mOpen = false;
 		page = LIST;
 		wizard = false;
@@ -2248,17 +2249,49 @@ namespace banana
 		textFit(label, true, 19, x + 15 + kw + 8, 431, w - (15 + kw + 8) - 18, p.ink, true);
 	}
 
-	// where each chip goes: the left ones from 18 on, 8 apart; the right ones from 622 back
+	// Both the drawn chips and touch targets use the same bounded two-ended layout.
 	std::vector<float> Settings::chipXs(const std::vector<Chip>& cs, std::vector<float>& ws)
 	{
+		constexpr float EDGE = 18, RIGHT = 622, SPACE = RIGHT - EDGE;
 		std::vector<float> xs(cs.size());
 		ws.resize(cs.size());
-		float left = 18, right = 622;
+		float wanted = 0, gap = 8;
 		for (size_t i = 0; i < cs.size(); i++)
 		{
 			ws[i] = faceWidth(cs[i].face, cs[i].label);
-			if (cs[i].right) { right -= ws[i]; xs[i] = right; right -= 8; }
-			else { xs[i] = left; left += ws[i] + 8; }
+			wanted += ws[i];
+		}
+		const float gaps = cs.size() > 1 ? (float)(cs.size() - 1) : 0.f;
+		if (wanted + gap * gaps > SPACE)
+		{
+			// Keep the full keycaps, including START, and squeeze only the
+			// label area when a translated five-chip row doesn't fit.
+			std::vector<float> fixed(cs.size());
+			float reserved = 0;
+			for (size_t i = 0; i < cs.size(); i++)
+			{
+				fixed[i] = std::min(ws[i], 53 + text(cs[i].face, true, 16, 0, 0, Color(), false, 0, true));
+				reserved += fixed[i];
+			}
+			if (gaps > 0) gap = std::max(0.f, std::min(gap, (SPACE - reserved) / gaps));
+			const float available = SPACE - gap * gaps;
+			if (available < reserved)
+			{
+				// Defensive fallback if a future bar adds more keycaps than
+				// can fit even without labels or spaces between chips.
+				for (size_t i = 0; i < cs.size(); i++) ws[i] = available * fixed[i] / reserved;
+			}
+			else
+			{
+				const float factor = wanted > reserved ? std::min(1.f, (available - reserved) / (wanted - reserved)) : 0.f;
+				for (size_t i = 0; i < cs.size(); i++) ws[i] = fixed[i] + (ws[i] - fixed[i]) * factor;
+			}
+		}
+		float left = EDGE, right = RIGHT;
+		for (size_t i = 0; i < cs.size(); i++)
+		{
+			if (cs[i].right) { right -= ws[i]; xs[i] = right; right -= gap; }
+			else { xs[i] = left; left += ws[i] + gap; }
 		}
 		return xs;
 	}
@@ -2403,12 +2436,23 @@ namespace banana
 	// that runs from when it was first drawn picked. Returns the width drawn (the box's or less)
 	float Settings::textFit(const std::string& t, bool medium, float size, float x, float top, float width, const Color& c, bool picked, bool right)
 	{
+		return textFitImpl(t, medium, size, x, top, width, c, picked, right, t, 0);
+	}
+
+	float Settings::fileNameFit(const std::string& name, float x, float top, float width, const Color& c, bool picked, const std::string& location)
+	{
+		const std::string key = picked ? std::string(1, '\0') + location + '\0' + name : std::string();
+		return textFitImpl(name, true, 20, x, top, width, c, picked, false, key, rnds::MARQUEE_PAUSE - 1000);
+	}
+
+	float Settings::textFitImpl(const std::string& t, bool medium, float size, float x, float top, float width, const Color& c, bool picked, bool right, const std::string& key, double initialAdvance)
+	{
 		float w = text(t, medium, size, 0, 0, c, false, 0, true);
 		if (w <= width) { text(t, medium, size, right ? x + width - w : x, top, c); return w; }
 		if (!picked) { std::string f = fit(t, medium, size, width); float fw = text(f, medium, size, 0, 0, c, false, 0, true); text(f, medium, size, right ? x + width - fw : x, top, c); return fw; }
 		double now = steadyMs();
-		auto it = mqSince.find(t);
-		if (it == mqSince.end() || it->second.second + 1 < mqFrame) it = mqSince.insert_or_assign(t, std::make_pair(now, mqFrame)).first;	// (picked anew: from the start)
+		auto it = mqSince.find(key);
+		if (it == mqSince.end() || it->second.second + 1 < mqFrame) it = mqSince.insert_or_assign(key, std::make_pair(now - initialAdvance, mqFrame)).first;	// (picked anew: from the start)
 		it->second.second = mqFrame;
 		bool moving; double wake;
 		float off = rnds::marqueeOffset(now - it->second.first, w - width, &moving, &wake);
@@ -3702,7 +3746,7 @@ namespace banana
 		if (!pw.empty())	// (what was typed, as it is)
 		{
 			AsNamed named(*this);
-			std::string shown = fitEnd(entry == ENTRY_SSH_PASS || entry == ENTRY_SSH_CONFIRM ? std::string(pw.size(), '*') : pw, true, 22, 480);
+			std::string shown = fitEnd(entrySecret || entry == ENTRY_SSH_PASS || entry == ENTRY_SSH_CONFIRM ? std::string(pw.size(), '*') : pw, true, 22, 480);
 			w = text(shown, true, 22, 0, 0, p.ink, false, 0, true);
 			text(shown, true, 22, 70, 165, p.ink);
 		}
@@ -3753,7 +3797,7 @@ namespace banana
 			else
 			{
 				AsNamed named(*this);	// (what was typed, as it is)
-				std::string t = fitEnd(entry == ENTRY_SSH_PASS || entry == ENTRY_SSH_CONFIRM ? std::string(pw.size(), '*') : pw, true, 24, room);
+				std::string t = fitEnd(entrySecret || entry == ENTRY_SSH_PASS || entry == ENTRY_SSH_CONFIRM ? std::string(pw.size(), '*') : pw, true, 24, room);
 				tw = text(t, true, 24, 0, 0, p.ink, false, 0, true);
 				text(t, true, 24, 38, 27, p.ink);
 			}
@@ -6599,6 +6643,7 @@ namespace banana
 	// ---- the keyboard's purposes, and the accounts file -------------------------------------------------------
 	void Settings::startEntry(Entry e, const std::string& title, const std::string& sub, Page back, const std::string& start)
 	{
+		entrySecret = false;
 		entry = e; entryTitle = title; entrySub = sub; entryBack = back;
 		entryHelp.clear();
 		// (a name on the card: 255 characters on exFAT and FAT32, up to 3 bytes each; files::nameProblem says what it takes)

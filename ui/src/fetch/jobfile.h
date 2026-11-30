@@ -67,5 +67,17 @@ namespace banana
 		Status parseStatus(const std::string& line);
 		// a job's "done": its title, and its items downloaded, unpacked, failed and left packed
 		Status summary(const Job& j, const std::vector<Outcome>& outs);
+
+		struct HistoryEntry
+		{
+			std::string path, title;
+			int64_t when = 0;
+			std::size_t items = 0;
+			Status result;
+		};
+		// Finished network downloads only, not local unpacking, newest first.
+		std::vector<HistoryEntry> downloadHistory(const std::string& dir, const std::vector<HistoryEntry>& cached);
+		// Clear exactly the confirmed snapshot. Never uses paths inside a job.
+		bool clearDownloadHistory(const std::string& dir, const std::vector<std::string>& paths);
 	}
 }

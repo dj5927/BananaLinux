@@ -61,7 +61,7 @@ namespace banana
 	{
 		enum Sub { CARDS, SETTINGS, FOLDER, ACTIONS, CLASH, JOB, SUBS };
 		// what each row does
-		enum Kind { R_CARD, R_ENTRY, R_JOB, R_SERVER, R_ADD, R_OPTIONS, A_PASTE, A_COPY, A_MOVE, A_RENAME, A_DELETE, A_UNPACK, A_FOLDER,
+		enum Kind { R_CARD, R_ENTRY, R_JOB, R_SERVER, R_ADD, R_OPTIONS, R_HUB, R_MYBOX, R_TERABOX, R_HISTORY, A_PASTE, A_COPY, A_MOVE, A_RENAME, A_DELETE, A_UNPACK, A_FOLDER,
 			A_MARKALL, A_UNMARKALL, A_CLEAR, C_KEEP, C_REPLACE, C_SKIP, J_ITEM };
 		// choosing a folder for the server pages (pick): a download's, an unpacking's
 		enum Pick { NO_PICK, PICK_DOWNLOAD, PICK_UNPACK };
@@ -121,7 +121,105 @@ namespace banana
 		std::set<std::string> parts;
 		std::vector<std::string> unpackables;		// the archives among the actions' targets (full paths)
 		Pick pick = NO_PICK;
-		std::string pickWhat;						// what the folder is chosen for ("3 files from NAS")
+		std::string pickWhat;
+		std::string hubDir, hubRoot, hubError;
+		std::vector<files::Entry> hubEntries;
+		dev_t hubDevice = 0;
+		int hubSel = 0, hubTop = 0;
+
+		bool hubOpen(const std::string& path)
+		{
+			struct stat st{}, root{};
+			std::vector<files::Entry> next;
+			std::string why;
+			if (hubRoot.empty() || !files::inside(path, hubRoot) || inBanana(path)
+				|| lstat(hubRoot.c_str(), &root) != 0 || root.st_dev != hubDevice
+				|| lstat(path.c_str(), &st) != 0 || !S_ISDIR(st.st_mode) || st.st_dev != hubDevice
+				|| !files::list(path, next, why, false))
+			{
+				hubError = "Folder is unavailable.";
+				return false;
+			}
+			if (path != hubDir) hubSel = hubTop = 0;
+			hubDir = path;
+			hubError.clear();
+			hubEntries.swap(next);
+			return true;
+		}
+
+		void hubStart()
+		{
+			hubDir.clear();
+			hubRoot.clear();
+			hubEntries.clear();
+			hubSel = hubTop = 0;
+			hubError = "Folder is unavailable.";
+			const auto available = files::cards(ui->romRoot);
+			struct stat st{};
+			if (available.empty() || stat(available[0].root.c_str(), &st) != 0) return;
+			hubRoot = available[0].root;
+			hubDevice = st.st_dev;
+			if (!hubOpen(ui->romRoot)) hubOpen(hubRoot);
+		}
+
+		Result hubKey(Key k)
+		{
+			if (k == Key::SELECT) { if (hubDir.empty()) hubStart(); else hubOpen(hubDir); return MOVED; }
+			if (k == Key::B)
+			{
+				if (!hubDir.empty() && hubDir != hubRoot) hubOpen(files::parent(hubDir));
+				else ui->fileHubLocal = false;
+				return MOVED;
+			}
+			if (hubEntries.empty()) return NONE;
+			int n = (int)hubEntries.size();
+			hubSel = std::max(0, std::min(n - 1, hubSel));
+			switch (k)
+			{
+			case Key::UP: hubSel = (hubSel + n - 1) % n; return MOVED;
+			case Key::DOWN: hubSel = (hubSel + 1) % n; return MOVED;
+			case Key::LEFT: hubSel = std::max(0, hubSel - ROWS); return MOVED;
+			case Key::RIGHT: hubSel = std::min(n - 1, hubSel + ROWS); return MOVED;
+			case Key::A:
+			{
+				const auto& e = hubEntries[hubSel];
+				if (!e.dir) return NONE;
+				hubOpen(pathJoin(hubDir, e.name));
+				return MOVED;
+			}
+			default: return NONE;
+			}
+		}
+
+		void hubDraw()
+		{
+			const SPal p = pal(ui->light);
+			auto* be = ui->be;
+			be->beginScreen(0);
+			ui->box("screen", false, 0, 0, 640, 480);
+			const bool onPane = ui->fileHubLocal;
+			ui->box(onPane ? "pick" : "bubble", onPane, 18, 14, 604, 54);
+			ui->text("Device storage", true, 22, 38, 29, onPane ? p.onPick : p.ink);
+			{ Settings::AsNamed name(*ui, true); ui->text(ui->fit(hubDir, true, 18, 570), true, 18, 38, 77, p.muted); }
+			int n = (int)hubEntries.size();
+			hubSel = std::max(0, std::min(hubSel, n - 1));
+			hubTop = std::max(0, std::min(hubTop, hubSel));
+			if (hubSel >= hubTop + ROWS) hubTop = hubSel - ROWS + 1;
+			for (int i = 0; i < ROWS && i + hubTop < n; ++i)
+			{
+				const auto& e = hubEntries[i + hubTop];
+				bool on = onPane && i + hubTop == hubSel;
+				const float y = 110 + i * 55;
+				const Color c = on ? p.onPick : p.ink;
+				ui->box(on ? "pick" : "slot", on, 18, y, 604, 48);
+				glyph(e.dir ? 0 : 1, 38, y + 15, c);
+				Settings::AsNamed named(*ui, true);
+				ui->fileNameFit(e.name, 67, y + 13, 528, c, on, hubDir);
+			}
+			if (n == 0 && hubError.empty()) ui->text("An empty folder.", true, 20, 38, 112, p.muted);
+			ui->text(hubError.empty() ? "L: Device   R: Remote" : hubError, true, 18, 38, 437, hubError.empty() ? p.muted : p.accent);
+			be->endScreen();
+		}						// what the folder is chosen for ("3 files from NAS")
 
 		// ---- the basics ---------------------------------------------------------------------------------------------
 		void log(const std::string& m) { if (ui->log) ui->log("files: " + m); }
@@ -332,6 +430,15 @@ namespace banana
 				std::string label, value, title, state;
 				bool warn = false;
 				if (!pick && ui->fetchJobRow(label, value, title, state, warn)) add(label, value, R_JOB)->warn = warn;
+				if (!pick && ui->fileHub)
+				{
+					add("Download history", "", R_HISTORY);
+					add("Add a server", "", R_ADD);
+					add("Add MYBOX", "", R_MYBOX)->glyph = 3;
+					add("Add TeraBox", "", R_TERABOX)->glyph = 3;
+					for (size_t i = 0; i < servers.size(); i++) add(servers[i].title, servers[i].protocol, R_SERVER, (int)i)->glyph = 3;
+					break;
+				}
 				for (size_t i = 0; i < cards.size(); i++)
 				{
 					files::Space sp;
@@ -339,11 +446,13 @@ namespace banana
 				}
 				if (pick) break;
 				for (size_t i = 0; i < servers.size(); i++) add(servers[i].title, servers[i].protocol, R_SERVER, (int)i)->glyph = 3;
+				add("Download history", "", R_HISTORY);
 				break;
 			}
 			case SETTINGS:
 				add("Add a server", "", R_ADD);
 				add("Download options", "", R_OPTIONS);
+				add("FileHub", "Two screens", R_HUB)->glyph = 3;
 				break;
 			case FOLDER:
 				// (the words only for the rows on screen and the one chosen: a folder may hold thousands of names, and its
@@ -469,6 +578,7 @@ namespace banana
 				if (pick && sub == FOLDER) return cur && entries[cur->index].dir ? activate(*cur) : dir.empty() ? NONE : choose();
 				return cur ? activate(*cur) : (sub == FOLDER ? openActions() : NONE);
 			case Key::X:
+				if (sub == CARDS && !pick && !ui->fileHub) { Row hub; hub.kind = R_HUB; return activate(hub); }
 				if (sub == FOLDER && pick) return newFolder();
 				return sub == FOLDER ? openActions() : NONE;
 			case Key::Y:
@@ -554,12 +664,22 @@ namespace banana
 		{
 			switch (row.kind)
 			{
+			case R_HUB:
+				ui->fileHub = true;
+				ui->fileHubLocal = false;
+				sub = CARDS;
+				hubStart();
+				sel[CARDS] = top[CARDS] = 0;
+				return MOVED;
 			case R_CARD: openDir(cards[row.index].root); return MOVED;
 			// (the servers' pages: settings_servers.cpp's)
 			case R_JOB: message.clear(); ui->openFetchJob(); return MOVED;
+			case R_HISTORY: message.clear(); ui->openDownloadHistory(); return MOVED;
 			case R_SERVER: message.clear(); ui->openServer(servers[row.index].id); return MOVED;
 			case R_ADD: message.clear(); ui->editServer(""); return MOVED;
 			case R_OPTIONS: message.clear(); ui->openServerOptions(); return MOVED;
+			case R_MYBOX: message.clear(); ui->addFileHubCloud("mybox"); return MOVED;
+			case R_TERABOX: message.clear(); ui->addFileHubCloud("terabox"); return MOVED;
 			case A_UNPACK:
 				marked.clear();
 				sub = FOLDER;
@@ -880,6 +1000,8 @@ namespace banana
 					t.accent = state;
 					t.help = "A shows each file. It carries on in the background while you play (paused) or the menu shows anything else; with the lid closed it finishes before the handheld sleeps.";
 				}
+				else if (kind == R_HISTORY)
+					t.help = "A opens the completed downloads.";
 				else if (kind == R_SERVER)
 				{
 					const Settings::ServerInfo& v = servers[cur->index];
@@ -1063,6 +1185,8 @@ namespace banana
 			std::vector<Row> r = rows();
 			Top t = topPanel(r);
 			rnds::Backend* be = ui->be;
+			if (ui->fileHub && !pick && sub == CARDS) hubDraw();
+			else {
 			be->beginScreen(0);
 			ui->box("screen", false, 0, 0, 640, 480);
 			ui->box("hero", false, 18, 20, 604, 436);
@@ -1077,6 +1201,7 @@ namespace banana
 				if (!t.meterLine.empty()) ui->text(ui->fit(t.meterLine, false, 18, 540), false, 18, 50, 354, p.muted);
 			}
 			be->endScreen();
+			}
 
 			be->beginScreen(1);
 			ui->box("screen", false, 0, 0, 640, 480);
@@ -1084,7 +1209,7 @@ namespace banana
 			std::string count = r.empty() ? "" : sub == JOB ? plural((long long)r.size(), "item", "items") : std::to_string(sel[sub] + 1) + " / " + std::to_string(r.size());
 			if (sub == FOLDER && !marked.empty()) count = std::to_string(marked.size()) + " marked";
 			float cw = ui->text(count, true, 17, 0, 0, p.muted, false, 0, true);
-			std::string head = sub == CARDS ? (pick ? "Choose a folder" : "Files") : sub == SETTINGS ? "Files' settings" : sub == ACTIONS ? "What to do" : sub == CLASH ? "Already here" :
+			std::string head = sub == CARDS ? (pick ? "Choose a folder" : ui->fileHub ? "Remote storage" : "Files") : sub == SETTINGS ? "Files' settings" : sub == ACTIONS ? "What to do" : sub == CLASH ? "Already here" :
 				sub == JOB ? t.label : dir.empty() ? "Files" : headerPath(where(dir), 22, 540 - cw);
 			ui->text(ui->fit(head, true, 22, 540 - cw), true, 22, 38, 28, p.ink);
 			ui->text(count, true, 17, 602 - cw, 31, p.muted);
@@ -1106,7 +1231,12 @@ namespace banana
 				if (row.glyph >= 0) { glyph(row.glyph, lx, y + 19, c); lx += 30; }
 				std::string v = row.value.empty() ? "" : ui->fit(row.value, true, 19, 300);
 				float vw = v.empty() ? 0 : ui->text(v, true, 19, 0, 0, vc, false, 0, true);
-				{ Settings::AsNamed named(*ui, row.kind == R_ENTRY || row.kind == R_SERVER); ui->text(ui->fit(row.label, true, 20, 586 - vw - 16 - lx), true, 20, lx, y + 16, c); }	// (names as they are)
+				{
+					Settings::AsNamed named(*ui, row.kind == R_ENTRY || row.kind == R_SERVER);
+					const float room = 586 - vw - 16 - lx;
+					if (row.kind == R_ENTRY) ui->fileNameFit(row.label, lx, y + 16, room, c, on, "card:" + dir);
+					else ui->text(ui->fit(row.label, true, 20, room), true, 20, lx, y + 16, c);
+				}	// (names as they are)
 				if (!v.empty()) ui->text(v, true, 19, 586 - vw, y + 17, vc);
 			}
 			if (r.empty() && sub == FOLDER) ui->text(dir.empty() ? "Nothing to show." : "An empty folder.", true, 20, 38, 98, p.muted);
@@ -1121,15 +1251,20 @@ namespace banana
 			const Row* cur = sel[sub] < (int)r.size() ? &r[sel[sub]] : nullptr;
 			const files::Card* c = cardOf(dir);
 			bool atRoot = dir.empty() || !c || dir == c->root;
-			std::vector<Settings::Chip> cs = { { Key::B, "B", sub == CARDS ? (pick ? "Cancel" : "Close") :
+			std::vector<Settings::Chip> cs = { { Key::B, "B", sub == CARDS ? (pick ? "Cancel" : ui->fileHub ? "Back" : "Close") :
 				sub == FOLDER ? (atRoot ? "Back" : "Up") : sub == CLASH ? "Cancel" : "Back" } };
 			std::string a;
 			switch (sub)
 			{
 			case CARDS:
-				a = !cur ? "" : cur->kind == R_SERVER ? "Connect" : "Open";
+				a = !cur ? "" : cur->kind == R_SERVER ? "Connect" : cur->kind == R_ADD ? "Add" : "Open";
 				if (cur && cur->kind == R_SERVER) cs.push_back({ Key::Y, "Y", "Edit" });
-				if (!pick) cs.push_back({ Key::START, "START", "Settings" });
+				if (!pick && !ui->fileHub) { cs.push_back({ Key::X, "X", "Hub" }); cs.push_back({ Key::START, "START", "Settings" }); }
+				if (ui->fileHub && !pick)
+				{
+					if (ui->fileHubLocal) return ui->fileHubChips();
+					cs.push_back({ Key::L, "L", "Device" });
+				}
 				break;
 			case SETTINGS: a = !cur ? "" : cur->kind == R_ADD ? "Add" : "Open"; break;
 			case FOLDER:
@@ -1210,8 +1345,9 @@ namespace banana
 		fm->home();
 		fm->message = msg;
 		// (back from a new server's page or the options': Files' settings, where they were opened from)
-		if (focus == "add" || focus == "options") fm->sub = Files::SETTINGS;
+		if (!fileHub && (focus == "add" || focus == "options")) fm->sub = Files::SETTINGS;
 		if (focus == "job") fm->focus(Files::R_JOB, -1);
+		else if (focus == "history") fm->focus(Files::R_HISTORY, -1);
 		else if (focus == "add") fm->focus(Files::R_ADD, -1);
 		else if (focus == "options") fm->focus(Files::R_OPTIONS, -1);
 		else if (focus.compare(0, 7, "server:") == 0)
@@ -1248,8 +1384,62 @@ namespace banana
 			if (stat((c.root + "/roms").c_str(), &st) == 0 && S_ISDIR(st.st_mode)) sd2Scan();
 		}
 	}
-	Settings::Result Settings::pressFiles(Key k) { if (!fm) return NONE; fm->cardsBack(); return fm->press(k); }
-	Settings::Result Settings::touchFiles(float cx, float cy) { if (!fm) return NONE; fm->cardsBack(); return fm->touch(cx, cy); }
+	void Settings::drawFileHubLocal() { if (fm) fm->hubDraw(); }
+	Settings::Result Settings::pressFileHubLocal(Key k) { return fm ? fm->hubKey(k) : NONE; }
+	void Settings::refreshFileHubLocal() { if (fm && !fm->hubDir.empty()) fm->hubOpen(fm->hubDir); }
+	std::string Settings::fileHubDestination()
+	{
+		return fm && !fm->hubDir.empty() && fm->hubOpen(fm->hubDir) ? fm->hubDir : "";
+	}
+	std::vector<Settings::Chip> Settings::fileHubChips()
+	{
+		return {{Key::R, "R", "Remote"}, {Key::B, "B", "Up"}, {Key::UP, "", "↑"}, {Key::DOWN, "", "↓"}, {Key::A, "A", "Open", true}};
+	}
+	Settings::Result Settings::touchFileHubLocal(float cy)
+	{
+		if (downY >= 418 && downY <= 466)
+		{
+			Key k = chipAt(fileHubChips(), downX);
+			if (k == Key::R) { fileHubLocal = false; return MOVED; }
+			return pressFileHubLocal(k);
+		}
+		if (std::fabs(cy - downY) > 40) return pressFileHubLocal(cy < downY ? Key::RIGHT : Key::LEFT);
+		fileHubLocal = false;
+		return MOVED;
+	}
+	Settings::Result Settings::pressFiles(Key k)
+	{
+		if (!fm) return NONE;
+		fm->cardsBack();
+		if (fileHub && !fm->pick && fm->sub == Files::CARDS)
+		{
+			if (k == Key::L || k == Key::R) { fileHubLocal = k == Key::L; return MOVED; }
+			if (fileHubLocal) return pressFileHubLocal(k);
+			if (k == Key::START) return NONE;
+			if (k == Key::B)
+			{
+				fileHub = false;
+				fm->home();
+				return MOVED;
+			}
+		}
+		return fm->press(k);
+	}
+	Settings::Result Settings::touchFiles(float cx, float cy)
+	{
+		if (!fm) return NONE;
+		fm->cardsBack();
+		if (fileHub && !fm->pick && fm->sub == Files::CARDS)
+		{
+			if (fileHubLocal) return touchFileHubLocal(cy);
+			if (downY >= 418 && downY <= 466)
+			{
+				const auto k = chipAt(fm->chips(fm->rows()), downX);
+				if (k == Key::L || k == Key::B) return pressFiles(k);
+			}
+		}
+		return fm->touch(cx, cy);
+	}
 	void Settings::renderFiles() { if (fm) { fm->cardsBack(); fm->render(); } }
 	bool Settings::updateFiles(double t) { return fm && fm->update(t); }
 	int Settings::filesWake(double t) const { return fm ? fm->wake(t) : -1; }

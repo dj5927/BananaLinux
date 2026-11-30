@@ -47,7 +47,9 @@ namespace banana
 			std::string id, name, protocol, host, user, password, domain, start, encoding = "utf-8", hostkey;
 			int port = 0;
 			bool guest = false, tls = false;
-			int defaultPort() const { return protocol == "sftp" ? 22 : protocol == "smb" ? 445 : 21; }
+			bool cloud() const { return protocol == "mybox" || protocol == "terabox"; }
+			std::string cloudHost() const { return protocol == "mybox" ? "open-api.mybox.naver.com" : protocol == "terabox" ? "www.terabox.com" : ""; }
+			int defaultPort() const { return cloud() ? 443 : protocol == "sftp" ? 22 : protocol == "smb" ? 445 : 21; }
 			int portOrDefault() const { return port > 0 ? port : defaultPort(); }
 		};
 

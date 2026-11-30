@@ -385,6 +385,7 @@ namespace banana
 		std::string entryHelp;		// what the keyboard is for, when the purpose says it itself (Files' names, Bshare's PINs)
 		size_t entryMax = 63;		// the longest text (Wi-Fi's 63; a path or an address is longer)
 		Page entryBack = NETWORKS;
+		bool entrySecret = false;
 		void startEntry(Entry e, const std::string& title, const std::string& sub, Page back, const std::string& start = "");
 		Result finishEntry();
 		std::string account(const char* key);
@@ -724,6 +725,14 @@ namespace banana
 		// Files (settings_files.cpp): its pages' state, the job copying, moving or deleting (fileops.h)
 		struct Files;
 		std::shared_ptr<Files> fm;
+		bool fileHub = false, fileHubLocal = false;
+		void drawFileHubLocal();
+		struct Chip;
+		std::vector<Chip> fileHubChips();
+		Result touchFileHubLocal(float cy);
+		Result pressFileHubLocal(Key k);
+		std::string fileHubDestination();
+		void refreshFileHubLocal();
 		std::string systemsConf = "/etc/banana/systems.conf", romRoot = "/data/roms";
 		Result pressFiles(Key k);
 		Result touchFiles(float cx, float cy);
@@ -756,9 +765,11 @@ namespace banana
 		bool fetchJobRow(std::string& label, std::string& value, std::string& title, std::string& state, bool& warn);
 		std::set<std::string> fetchParts();	// the .part files the job at work still writes (Files leaves them alone)
 		void openServer(const std::string& id);
+		void addFileHubCloud(const std::string& protocol);
 		void editServer(const std::string& id);	// "" a new one
 		void openServerOptions();
 		void openFetchJob();
+		void openDownloadHistory();
 		std::string pasteDownload(const RemoteClip& c, const std::string& dir);	// "" when its page opened, else why not
 		void unpackArchives(const std::vector<std::string>& archives, const std::string& dir);
 		void folderPicked(const std::string& dir);
@@ -912,6 +923,8 @@ namespace banana
 		// text in a box of `width`: as it is when it fits, else cut with "...", or scrolling while picked (a marquee);
 		// right: against the box's right edge
 		float textFit(const std::string& t, bool medium, float size, float x, float top, float width, const rnds::Color& c, bool picked, bool right = false);
+		float fileNameFit(const std::string& name, float x, float top, float width, const rnds::Color& c, bool picked, const std::string& location);
+		float textFitImpl(const std::string& t, bool medium, float size, float x, float top, float width, const rnds::Color& c, bool picked, bool right, const std::string& key, double initialAdvance);
 		void marqueeFrame();
 		static constexpr float FACE_MAX = 196;	// a button chip's widest (the bottom bar's B / Y / A)	// (each render: the marquees drawn this frame start counting)
 		std::map<std::string, std::pair<double, long>> mqSince;	// a marquee's text -> when it was first drawn picked, the frame last drawn

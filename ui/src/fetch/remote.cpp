@@ -20,6 +20,8 @@ namespace banana
 #endif
 		std::unique_ptr<Backend> makeSftp(const Server& s);
 		std::unique_ptr<Backend> makeFtp(const Server& s);
+		std::unique_ptr<Backend> makeMybox(const Server& s);
+		std::unique_ptr<Backend> makeTerabox(const Server& s);
 
 		static const char* const WORDS[] = { "ok", "auth", "hostkey", "not_found", "denied", "no_resume", "network", "timeout",
 			"stopped", "local", "no_space", "fat32", "password", "wrong_password", "unsafe", "no_memory", "unsupported", "other" };
@@ -42,6 +44,8 @@ namespace banana
 #endif
 			if (s.protocol == "sftp") return makeSftp(s);
 			if (s.protocol == "ftp") return makeFtp(s);
+			if (s.protocol == "mybox") return makeMybox(s);
+			if (s.protocol == "terabox") return makeTerabox(s);
 			return nullptr;
 		}
 

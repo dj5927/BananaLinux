@@ -20,6 +20,9 @@
 #include "sysfolders.h"
 #include "fetch/names.h"
 #include <algorithm>
+#include <array>
+#include <cerrno>
+#include <fcntl.h>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -50,6 +53,48 @@ namespace banana
 			return s;
 		}
 
+		enum class KeyFile { Missing, Invalid, Loaded };
+		KeyFile keyFile(const std::string& data, const std::string& protocol, std::string& key)
+		{
+			if (protocol != "mybox" && protocol != "terabox") return KeyFile::Missing;
+			const bool naver = protocol == "mybox";
+			const int dir = open((data + "/filehub-keys").c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+			if (dir < 0) return errno == ENOENT ? KeyFile::Missing : KeyFile::Invalid;
+			const int fd = openat(dir, naver ? "naver.txt" : "terabox.txt", O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+			const int openError = errno;
+			close(dir);
+			if (fd < 0) return openError == ENOENT ? KeyFile::Missing : KeyFile::Invalid;
+			struct stat st;
+			std::array<char, 4161> bytes;
+			size_t n = 0;
+			bool ok = fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size >= 0 &&
+			          static_cast<uintmax_t>(st.st_size) < bytes.size();
+			while (ok && n < bytes.size())
+			{
+				const auto got = read(fd, bytes.data() + n, bytes.size() - n);
+				if (got < 0 && errno == EINTR) continue;
+				if (got <= 0) { ok = got == 0; break; }
+				n += static_cast<size_t>(got);
+			}
+			close(fd);
+			if (!ok || n == bytes.size()) return KeyFile::Invalid;
+			std::string raw(bytes.data(), n);
+			if (raw.compare(0, 3, "\xef\xbb\xbf") == 0) raw.erase(0, 3);
+			const auto start = raw.find_first_not_of(" \t\r\n");
+			if (start == std::string::npos) return KeyFile::Invalid;
+			raw = raw.substr(start, raw.find_last_not_of(" \t\r\n") - start + 1);
+			if (naver && raw.compare(0, 7, "Bearer ") == 0) raw.erase(0, 7);
+			if (!naver && fetch::lower(raw.substr(0, 5)) == "ndus=") raw.erase(0, 5);
+			if (raw.empty() || (!naver && raw.size() < 10) || raw.size() > 4096) return KeyFile::Invalid;
+			for (unsigned char c : raw)
+			{
+				const bool alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+				if (!alnum && (c == 0 || !std::strchr(naver ? "-_.~+/=" : "._~%+-/=:", c))) return KeyFile::Invalid;
+			}
+			key = std::move(raw);
+			return KeyFile::Loaded;
+		}
+
 		bool isFile(const std::string& p)
 		{
 			struct stat st;
@@ -76,7 +121,7 @@ namespace banana
 
 		std::string protoLabel(const fetch::ServerRec& s)
 		{
-			return s.protocol == "ftp" && s.tls ? "FTPS" : upper(s.protocol);
+			return s.protocol == "mybox" ? "MYBOX" : s.protocol == "terabox" ? "TeraBox" : s.protocol == "ftp" && s.tls ? "FTPS" : upper(s.protocol);
 		}
 
 		std::string address(const fetch::ServerRec& s)
@@ -111,13 +156,13 @@ namespace banana
 
 	struct Settings::Servers
 	{
-		enum Sub { BROWSE, ACTIONS, TARGET, STATUS, EDIT, OPTIONS, SUBS };
+		enum Sub { BROWSE, ACTIONS, TARGET, STATUS, EDIT, OPTIONS, HISTORY, SUBS };
 		enum Ask { NOTHING, CONNECT, LIST, WALK, INSPECT, PUT, FORGET, TRUST, REMEMBER, RECONNECT };
 		enum Field { F_NONE, F_NAME, F_HOST, F_PORT, F_USER, F_PASSWORD, F_DOMAIN, F_START, F_LOGIN, F_STATUS, F_ARCHIVE };
 		// what each row does
 		enum Kind { B_ITEM, A_DOWNLOAD, A_COPY, A_MARKALL, A_UNMARKALL,
 			E_NAME, E_PROTOCOL, E_HOST, E_PORT, E_GUEST, E_USER, E_PASSWORD, E_REMEMBER, E_DOMAIN, E_START, E_TLS, E_ENCODING, E_SAVE, E_DELETE,
-			T_FOLDER, T_CARD, T_UNPACK, T_ZIPS, T_DELETE, T_EXISTING, T_GO, S_ITEM, S_CANCEL, O_UNPACK, O_DELETE, O_UNWRAP, O_HIDDEN, K_TRUST };
+			T_FOLDER, T_CARD, T_UNPACK, T_ZIPS, T_DELETE, T_EXISTING, T_GO, S_ITEM, S_CANCEL, O_UNPACK, O_DELETE, O_UNWRAP, O_HIDDEN, K_TRUST, H_ITEM, H_CLEAR };
 		// where a page was opened from, which leaving it goes back to
 		enum From { FROM_ROOT, FROM_SERVER, FROM_FILES };
 		// how the target folder came: guessed from the files, where this server's folder went last, the roms folder (no
@@ -198,9 +243,14 @@ namespace banana
 		bool restartAfter = false;	// the runner was at work then: it goes on with the jobs after it
 		From statusFrom = FROM_ROOT;
 		std::string statusDir;		// (FROM_FILES: the folder in Files)
+		// history is separate from the active/resumable status and queue.
+		std::vector<fetch::HistoryEntry> history;
+		std::vector<std::string> confirmHistory;
+		double historyNext = 0;
 		// edit
 		fetch::ServerRec draft;
 		std::string draftPassword, putPassword;
+		bool passwordFromFile = false;
 		bool passwordTyped = false, putTyped = false, existingServer = false, portTouched = false;
 
 		// ---- the basics ---------------------------------------------------------------------------------------------
@@ -291,12 +341,39 @@ namespace banana
 			armed = -1;
 		}
 
+		bool jobCloud() const
+		{
+			for (const auto& s : servers) if (s.id == job.server) return s.cloud();
+			return false;
+		}
+
+		static const char* credential(const fetch::ServerRec& s)
+		{
+			return s.protocol == "mybox" ? "MYBOX PAT" : "TeraBox NDUS";
+		}
+
 		void keyboard(Field f, const std::string& title, const std::string& what, const std::string& start, const std::string& help)
 		{
 			field = f;
 			message.clear();
 			ui->startEntry(ENTRY_SERVER, title, what, SERVERS, start);
+			if ((f == F_PASSWORD && draft.cloud()) || (f == F_LOGIN && srv.cloud()) ||
+				(f == F_STATUS && jobCloud()))
+			{
+				ui->entrySecret = true;
+				ui->entryMax = 4096;
+			}
 			ui->entryHelp = help + " START when it is typed.";
+		}
+
+		void cloudKeyboard(Field f, const fetch::ServerRec& s)
+		{
+			std::string initial;
+			const auto source = keyFile(paths.data, s.protocol, initial);
+			const char* help = source == KeyFile::Loaded ? "Credential loaded from file." :
+			                   source == KeyFile::Invalid ? "The key file is invalid. Enter the credential manually." :
+			                   "Enter the credential on this device.";
+			keyboard(f, credential(s), s.title(), initial, help);
 		}
 
 		// ---- the cards ------------------------------------------------------------------------------------------------
@@ -344,7 +421,8 @@ namespace banana
 			if (!now && t < stNext) return false;
 			stNext = t + 500;
 			std::string before = statusLine + "|" + jobPath + "|" + std::to_string(outcomes.size()) + "|" + std::to_string(finished);
-			std::vector<std::string> pending = fetch::pendingJobs(paths.jobs()), done = fetch::finishedJobs(paths.jobs());
+			std::vector<std::string> pending = fetch::pendingJobs(paths.jobs());
+			const auto done = pending.empty() ? fetch::finishedJobs(paths.jobs()) : std::vector<std::string>();
 			jobPath = !pending.empty() ? pending[0] : !done.empty() ? done[0] : "";
 			finished = pending.empty() && !jobPath.empty();
 			jobsBehind = pending.empty() ? 0 : (int)pending.size() - 1;
@@ -354,6 +432,73 @@ namespace banana
 			statusLine = firstLine(paths.status());
 			st = fetch::parseStatus(statusLine);
 			return before != statusLine + "|" + jobPath + "|" + std::to_string(outcomes.size()) + "|" + std::to_string(finished);
+		}
+
+		std::vector<std::string> historyPaths() const
+		{
+			std::vector<std::string> out;
+			out.reserve(history.size());
+			for (const auto& h : history) out.push_back(h.path);
+			return out;
+		}
+
+		bool pollHistory(bool now)
+		{
+			const auto t = steady();
+			if (!now && t < historyNext) return false;
+			historyNext = t + 1500;
+			auto next = fetch::downloadHistory(paths.jobs(), history);
+			const bool changed = next.size() != history.size()
+				|| !std::equal(next.begin(), next.end(), history.begin(), [](const auto& a, const auto& b) {
+					return a.path == b.path && a.when == b.when;
+				});
+			if (changed)
+			{
+				history = std::move(next);
+				const int last = std::max(0, (int)history.size() - 1);
+				sel[HISTORY] = std::min(sel[HISTORY], last);
+				top[HISTORY] = std::min(top[HISTORY], sel[HISTORY]);
+			}
+			return changed;
+		}
+
+		void showHistory()
+		{
+			armed = -1;
+			confirmHistory.clear();
+			message.clear();
+			sel[HISTORY] = top[HISTORY] = 0;
+			pollHistory(true);
+			go(HISTORY);
+		}
+
+		Result clearHistory()
+		{
+			pollHistory(true);
+			const auto shown = historyPaths();
+			if (armed == H_CLEAR && shown != confirmHistory)
+			{
+				armed = -1;
+				confirmHistory.clear();
+				message = "History changed. Check the list and try again.";
+				return MOVED;
+			}
+			if (shown.empty()) return NONE;
+			if (armed != H_CLEAR)
+			{
+				armed = H_CLEAR;
+				confirmHistory = shown;
+				message = "Press Y again to clear the download history. Downloaded files and unfinished transfers will be kept.";
+				return MOVED;
+			}
+			armed = -1;
+			const bool ok = fetch::clearDownloadHistory(paths.jobs(), confirmHistory);
+			confirmHistory.clear();
+			message = ok ? "History cleared. Downloaded files and unfinished transfers were kept."
+				: "Some history records could not be cleared.";
+			pollHistory(true);
+			pollStatus(true);
+			return ACTED;
 		}
 
 		bool running() { return nas::runner(paths) != 0; }
@@ -531,11 +676,33 @@ namespace banana
 					x->warn = o && (o->what == "failed" || o->what == "packed");
 				}
 				break;
+			case HISTORY:
+				r.reserve(history.size());
+				for (size_t i = 0; i < history.size(); ++i)
+				{
+					const auto& h = history[i];
+					auto* x = add(h.title.empty() ? "Download" : h.title, date(h.when), H_ITEM, (int)i);
+					x->warn = h.result.failed > 0;
+				}
+				break;
 			case EDIT:
 			{
 				const fetch::ServerRec& d = draft;
 				bool ftp = d.protocol == "ftp", smb = d.protocol == "smb", sftp = d.protocol == "sftp";
 				add("Name", d.name.empty() ? "(the address)" : d.name, E_NAME);
+				if (d.cloud())
+				{
+					const std::string value = passwordTyped ? (draftPassword.empty() ? "Empty" : passwordFromFile ? "Loaded from file" : "Entered") : !d.sealed.empty() ? "Kept" : "None";
+					add(credential(d), value, E_PASSWORD)->warn = value == "None" || value == "Empty";
+					add("Remember credential", d.remember ? "Yes" : "No", E_REMEMBER)->choice = true;
+					add("Save", "", E_SAVE);
+					if (existingServer)
+					{
+						auto* item = add("Delete this server", "", E_DELETE);
+						if (armed == E_DELETE) { item->value = "Press A again"; item->warn = true; }
+					}
+					break;
+				}
 				add("Protocol", ftp ? "FTP" : sftp ? "SFTP" : "SMB", E_PROTOCOL)->choice = true;
 				add("Address", d.host.empty() ? "Type it" : d.host, E_HOST)->warn = d.host.empty();
 				add("Port", std::to_string(d.port > 0 ? d.port : d.defaultPort()), E_PORT);
@@ -594,6 +761,11 @@ namespace banana
 
 		void askLogin()
 		{
+			if (srv.cloud())
+			{
+				cloudKeyboard(F_LOGIN, srv);
+				return;
+			}
 			std::string who = (srv.user.empty() ? "" : srv.user + "@") + srv.host;
 			keyboard(F_LOGIN, "Password for", who, "", srv.remember ? "It is kept on the card, sealed for this handheld (Remember password)."
 				: "It isn't kept: Files asks for it again next time (the server's Remember password is off).");
@@ -879,7 +1051,7 @@ namespace banana
 			walked = existingAsked = false;
 			existing = SKIP;
 			files.clear();
-			if (o == FROM_FILES) { dest = here; how = HERE; }
+			if (o == FROM_FILES || !here.empty()) { dest = here; how = HERE; }
 			else guess();
 			defaults();
 			sel[TARGET] = top[TARGET] = 0;
@@ -1106,7 +1278,7 @@ namespace banana
 			draft = s ? *s : fetch::ServerRec();
 			if (!s) { draft.protocol = "smb"; draft.remember = true; draft.encoding = "utf-8"; }
 			draftPassword.clear();
-			passwordTyped = false;
+			passwordFromFile = passwordTyped = false;
 			portTouched = s && s->port > 0 && s->port != s->defaultPort();
 			sel[EDIT] = top[EDIT] = 0;
 			message.clear();
@@ -1115,6 +1287,11 @@ namespace banana
 
 		void save()
 		{
+			if (draft.cloud() && ((passwordTyped && draftPassword.empty()) || (!existingServer && !passwordTyped)))
+			{
+				message = "Enter the cloud credential first.";
+				return;
+			}
 			if (draft.host.empty()) { message = "The server's address is needed: an IP address like 192.168.1.10, or its name."; return; }
 			bool plainFtp = draft.protocol == "ftp" && !draft.tls && !draft.guest;
 			if (plainFtp && armed != E_SAVE)
@@ -1206,6 +1383,12 @@ namespace banana
 			if (waiting() && k != Key::B) return NONE;	// (an answer is coming)
 			std::vector<Row> r = rows();
 			int n = (int)r.size();
+			if (sub == HISTORY && armed == H_CLEAR && k != Key::Y && k != Key::B)
+			{
+				armed = -1;
+				confirmHistory.clear();
+				message.clear();
+			}
 			int& s = sel[sub];
 			int& t = top[sub];
 			if (s >= n) s = std::max(0, n - 1);
@@ -1269,6 +1452,7 @@ namespace banana
 				}
 				return NONE;
 			case Key::Y:
+				if (sub == HISTORY) return clearHistory();
 				if (sub == STATUS && canCancel())
 				{
 					if (armed != S_CANCEL)
@@ -1290,6 +1474,7 @@ namespace banana
 				}
 				return NONE;
 			case Key::SELECT:
+				if (sub == HISTORY) { message.clear(); pollHistory(true); return MOVED; }
 				if (sub == BROWSE && listed) { list(dir); return MOVED; }
 				return NONE;
 			default:
@@ -1326,7 +1511,15 @@ namespace banana
 				if (it.link) { linkTried = it.name; list(fetch::joinPath(dir, it.name)); return MOVED; }
 				return openActions(cur);	// (a file: what can be done with it)
 			}
-			case A_DOWNLOAD: startTarget(targets, dir, FROM_SERVER, ""); return MOVED;
+			case A_DOWNLOAD:
+				if (ui->fileHub)
+				{
+					std::string destination = ui->fileHubDestination();
+					if (destination.empty()) { message = "Folder is unavailable."; return MOVED; }
+					startTarget(targets, dir, FROM_SERVER, destination);
+				}
+				else startTarget(targets, dir, FROM_SERVER, "");
+				return MOVED;
 			case A_COPY:
 			{
 				RemoteClip c;
@@ -1347,7 +1540,10 @@ namespace banana
 			case E_HOST: keyboard(F_HOST, "Server", "Its address", draft.host, fieldHelp(E_HOST)); return MOVED;
 			case E_PORT: keyboard(F_PORT, "Server", "Its port", std::to_string(draft.port > 0 ? draft.port : draft.defaultPort()), fieldHelp(E_PORT)); return MOVED;
 			case E_USER: keyboard(F_USER, "Server", "The user", draft.user, fieldHelp(E_USER)); return MOVED;
-			case E_PASSWORD: keyboard(F_PASSWORD, "Server", "The password", "", fieldHelp(E_PASSWORD)); return MOVED;
+			case E_PASSWORD:
+				if (draft.cloud()) cloudKeyboard(F_PASSWORD, draft);
+				else keyboard(F_PASSWORD, "Server", "The password", "", fieldHelp(E_PASSWORD));
+				return MOVED;
 			case E_DOMAIN: keyboard(F_DOMAIN, "Server", "Its domain", draft.domain, fieldHelp(E_DOMAIN)); return MOVED;
 			case E_START: keyboard(F_START, "Server", "The start folder", draft.start, fieldHelp(E_START)); return MOVED;
 			case E_PROTOCOL: case E_GUEST: case E_REMEMBER: case E_TLS: case E_ENCODING:
@@ -1390,7 +1586,7 @@ namespace banana
 				return MOVED;
 			case S_ITEM:
 			{
-				// a finished job: A clears it; one stopped or waiting: A goes on; an archive left packed: Files, on it
+				// A on a finished download opens history; stopped/waiting jobs can resume.
 				if (!cancelling.empty()) return NONE;	// (a job being cancelled isn't resumed)
 				const fetch::Outcome* o = cur ? outcome(cur->index) : nullptr;
 				if (o && o->what == "packed" && cur->index < (int)job.items.size())
@@ -1402,6 +1598,7 @@ namespace banana
 				}
 				if (finished)
 				{
+					if (!isUnpack()) { showHistory(); return MOVED; }
 					unlink(jobPath.c_str());
 					unlink((jobPath + ".done").c_str());
 					pollStatus(true);
@@ -1443,6 +1640,7 @@ namespace banana
 				else go(BROWSE);
 				return MOVED;
 			case STATUS: leaveStatus(); return MOVED;
+			case HISTORY: confirmHistory.clear(); message.clear(); ui->filesRoot("history", ""); return MOVED;
 			case EDIT: message.clear(); ui->filesRoot(existingServer ? "server:" + draft.id : "add", ""); return MOVED;
 			case OPTIONS: message.clear(); ui->filesRoot("options", ""); return MOVED;
 			default: return MOVED;
@@ -1460,6 +1658,12 @@ namespace banana
 				return k == Key::NONE ? NONE : press(k);
 			}
 			if (waiting()) return NONE;
+			if (sub == HISTORY && armed == H_CLEAR)
+			{
+				armed = -1;
+				confirmHistory.clear();
+				message.clear();
+			}
 			int& s = sel[sub];
 			int& t = top[sub];
 			// a swipe up or down scrolls a page, wherever it started (first: one that starts on a row isn't a tap on it)
@@ -1510,7 +1714,7 @@ namespace banana
 				break;
 			}
 			case F_USER: draft.user = text; break;
-			case F_PASSWORD: draftPassword = text; passwordTyped = true; break;
+			case F_PASSWORD: draftPassword = text; passwordFromFile = false; passwordTyped = true; break;
 			case F_DOMAIN: draft.domain = text; break;
 			case F_START: draft.start = text.empty() ? "" : fetch::cleanPath(text); break;
 			case F_LOGIN:
@@ -1647,7 +1851,8 @@ namespace banana
 						break;
 					}
 				}
-				t.help = finished ? "A clears it (the files stay on the card). Your games show in the menu when you go back to it."
+				t.help = finished ? (isUnpack() ? "A clears it (the files stay on the card). Your games show in the menu when you go back to it."
+					: "A opens Download history. The files stay on the card.")
 					: !cancelling.empty() ? "The job stops, then what it hasn't finished is deleted."
 					: st.state == "need" ? "A types the password. Y cancels the download."
 					: !running() ? "A goes on from where it stopped. Y cancels it: what it hasn't finished is deleted."
@@ -1655,6 +1860,16 @@ namespace banana
 				if (jobsBehind > 0) t.help += " " + plural(jobsBehind, "more job waits", "more jobs wait") + " after this one.";
 				break;
 			}
+			case HISTORY:
+				t.label = "Download history";
+				t.title = cur ? cur->label : "No completed downloads.";
+				if (cur && cur->index >= 0)
+				{
+					const auto& h = history[cur->index];
+					t.accent = cur->value + " / " + plural((long long)h.items, "item", "items");
+					t.help = "Y clears only the history after confirmation. The files stay on the card.";
+				}
+				break;
 			case OPTIONS:
 				t.label = "Download options";
 				t.title = cur ? cur->label : "";
@@ -1685,6 +1900,7 @@ namespace banana
 			case TARGET: return local ? "Unpack where" : "Download where";
 			case STATUS: return finished ? (isUnpack() ? "Last unpacking" : "Last download") : isUnpack() ? "Unpacking" : "Downloading";
 			case OPTIONS: return "Download options";
+			case HISTORY: return "Download history";
 			default: return "";
 			}
 		}
@@ -1694,6 +1910,7 @@ namespace banana
 			if (waiting()) return "...";
 			if (sub == BROWSE) return listed ? "An empty folder." : "Not connected.";
 			if (sub == STATUS) return "Nothing to download.";
+			if (sub == HISTORY) return "No completed downloads.";
 			return "";
 		}
 
@@ -1713,6 +1930,9 @@ namespace banana
 			std::vector<Row> r = rows();
 			Top t = topPanel(r);
 			rnds::Backend* be = ui->be;
+			if (ui->fileHub && (sub == BROWSE || sub == ACTIONS) && message.empty() && !waiting() && listed)
+				ui->drawFileHubLocal();
+			else {
 			be->beginScreen(0);
 			ui->box("screen", false, 0, 0, 640, 480);
 			ui->box("hero", false, 18, 20, 604, 436);
@@ -1729,6 +1949,7 @@ namespace banana
 				ui->text(plural((long long)outcomes.size(), "done", "done") + " of " + std::to_string(st.n), false, 16, 50, 398, p.muted);
 			}
 			be->endScreen();
+			}
 
 			be->beginScreen(1);
 			ui->box("screen", false, 0, 0, 640, 480);
@@ -1756,7 +1977,17 @@ namespace banana
 				std::string v = row.value.empty() ? "" : ui->fit(row.value, true, 19, row.choice ? 300 : 330);
 				float vw = v.empty() ? 0 : ui->text(v, true, 19, 0, 0, vc, false, 0, true);
 				float room = (row.choice ? 556 - vw - 16 : 586 - vw) - lx - 16;
-				{ Settings::AsNamed named(*ui, row.kind == B_ITEM || row.kind == S_ITEM); ui->text(ui->fit(row.label, true, 20, room), true, 20, lx, y + 16, c); }	// (names as they are)
+				{
+					Settings::AsNamed named(*ui, row.kind == B_ITEM || row.kind == S_ITEM || row.kind == H_ITEM);
+					if (row.kind == B_ITEM)
+					{
+						const bool focused = on && (!ui->fileHub || !ui->fileHubLocal);
+						ui->fileNameFit(row.label, lx, y + 16, room, c, focused, "remote:" + srv.id + ":" + dir);
+					}
+					else if (row.kind == H_ITEM)
+						ui->fileNameFit(row.label, lx, y + 16, room, c, on, "download-history");
+					else ui->text(ui->fit(row.label, true, 20, room), true, 20, lx, y + 16, c);
+				}	// (names as they are)
 				if (v.empty()) continue;
 				if (row.choice)
 				{
@@ -1774,6 +2005,8 @@ namespace banana
 		// the buttons, drawn and tapped from this one list: B on the left (and the page's others after it), A on the right
 		std::vector<Settings::Chip> chips(const std::vector<Row>& r)
 		{
+			if (ui->fileHub && ui->fileHubLocal && (sub == BROWSE || sub == ACTIONS) && listed && message.empty() && !waiting())
+				return ui->fileHubChips();
 			const Row* cur = sel[sub] < (int)r.size() ? &r[sel[sub]] : nullptr;
 			std::vector<Settings::Chip> cs = { { Key::B, "B", sub == BROWSE && listed && dir != "/" ? "Up" : "Back" } };
 			std::string a;
@@ -1789,14 +2022,18 @@ namespace banana
 				a = !cur ? "" : items[cur->index].dir || items[cur->index].link ? "Open" : "Actions";
 				if (cur) cs.push_back({ Key::Y, "Y", marked.count(items[cur->index].name) ? "Unmark" : "Mark" });
 				if (cur) cs.push_back({ Key::X, "X", "Actions" });
+				if (ui->fileHub && message.empty() && !waiting()) cs.push_back({ Key::L, "L", "Device" });
 				break;
 			case ACTIONS: a = cur ? "Choose" : ""; break;
 			case TARGET: a = !cur ? "" : cur->kind == T_GO ? (local ? "Unpack" : "Download") : cur->kind == T_FOLDER ? "Choose" : "Change"; break;
 			case STATUS:
-				a = !cancelling.empty() ? "" : finished ? "Clear" : st.state == "need" ? "Password" : !running() && !jobPath.empty() ? "Resume" : "";
+				a = !cancelling.empty() ? "" : finished ? (isUnpack() ? "Clear" : "Download history") : st.state == "need" ? "Password" : !running() && !jobPath.empty() ? "Resume" : "";
 				if (cancelling.empty() && cur && cur->index >= 0 && outcome(cur->index) && outcome(cur->index)->what == "packed") a = "Show";
 				if (!finished && running() && cancelling.empty()) cs.push_back({ Key::X, "X", armed == S_ITEM ? "Stop!" : "Stop" });
 				if (canCancel()) cs.push_back({ Key::Y, "Y", armed == S_CANCEL ? "Cancel!" : "Cancel" });
+				break;
+			case HISTORY:
+				if (!history.empty()) cs.push_back({ Key::Y, "Y", armed == H_CLEAR ? "Confirm clear" : "Clear history", true });
 				break;
 			case OPTIONS: a = cur ? "Change" : ""; break;
 			default: break;
@@ -1822,6 +2059,7 @@ namespace banana
 			if (cancelled()) changed = true;
 			// (the job's page, and Files' row for it, while a job is at work)
 			if ((sub == STATUS || (!jobPath.empty() && !finished)) && pollStatus(false)) changed = true;
+			if (ui->page == SERVERS && sub == HISTORY && pollHistory(false)) changed = true;
 			(void)t;
 			return changed;
 		}
@@ -1835,6 +2073,7 @@ namespace banana
 			if (session.busy() && !ui->wakeHost) sooner(50);	// (no one to wake the loop when the answer is in: looked for)
 			if (!cancelling.empty()) sooner(100);	// (the runner's end, which the job's deletion waits for)
 			if ((sub == STATUS || !finished) && !jobPath.empty()) sooner(std::max(0, (int)(stNext - steady())));
+			if (ui->page == SERVERS && sub == HISTORY) sooner(std::max(0, (int)(historyNext - steady())));
 			(void)t;
 			return w;
 		}
@@ -1885,6 +2124,7 @@ namespace banana
 		Servers& v = servers();
 		if (v.jobPath.empty()) return false;
 		bool unpacking = v.isUnpack();
+		if (v.finished && !unpacking) return false;
 		label = v.finished ? (unpacking ? "Last unpacking" : "Last download") : unpacking ? "Unpacking" : "Download";
 		value = v.jobState(true);
 		title = v.job.title;
@@ -1920,6 +2160,30 @@ namespace banana
 		v.connect(*s);
 	}
 
+	void Settings::addFileHubCloud(const std::string& protocol)
+	{
+		if (!fileHub || (protocol != "mybox" && protocol != "terabox")) return;
+		Servers& v = servers();
+		v.prepare();
+		page = SERVERS;
+		v.edit(nullptr);
+		v.draft.protocol = protocol;
+		v.draft.host = v.draft.cloudHost();
+		v.draft.tls = true;
+		v.draft.remember = false;
+		v.draft.name = protoLabel(v.draft);
+		v.sel[Servers::EDIT] = 1;
+		const auto imported = keyFile(v.paths.data, protocol, v.draftPassword);
+		if (imported == KeyFile::Loaded)
+		{
+			v.passwordTyped = v.passwordFromFile = true;
+			v.sel[Servers::EDIT] = 3; // Save, not an automatic connection.
+			v.message = "Credential loaded from file. START saves.";
+		}
+		else if (imported == KeyFile::Invalid)
+			v.message = "The key file is invalid. Enter the credential manually.";
+	}
+
 	void Settings::editServer(const std::string& id)
 	{
 		Servers& v = servers();
@@ -1948,6 +2212,14 @@ namespace banana
 		v.sel[Servers::STATUS] = v.top[Servers::STATUS] = 0;
 		v.pollStatus(true);
 		v.go(Servers::STATUS);
+	}
+
+	void Settings::openDownloadHistory()
+	{
+		Servers& v = servers();
+		v.prepare();
+		page = SERVERS;
+		v.showHistory();
 	}
 
 	std::string Settings::pasteDownload(const RemoteClip& c, const std::string& dir)
@@ -2012,8 +2284,34 @@ namespace banana
 		if (srv) srv->close();
 	}
 
-	Settings::Result Settings::pressServers(Key k) { return srv ? srv->press(k) : NONE; }
-	Settings::Result Settings::touchServers(float cx, float cy) { return srv ? srv->touch(cx, cy) : NONE; }
+	Settings::Result Settings::pressServers(Key k)
+	{
+		if (!srv) return NONE;
+		if (fileHub && (srv->sub == Servers::BROWSE || srv->sub == Servers::ACTIONS)
+		    && srv->listed && srv->message.empty() && !srv->waiting())
+		{
+			if (k == Key::L || k == Key::R) { fileHubLocal = k == Key::L; return MOVED; }
+			if (fileHubLocal) return pressFileHubLocal(k);
+		}
+		const bool status = srv->sub == Servers::STATUS;
+		const auto result = srv->press(k);
+		if (fileHub && status && srv->sub != Servers::STATUS) refreshFileHubLocal();
+		return result;
+	}
+	Settings::Result Settings::touchServers(float cx, float cy)
+	{
+		if (!srv) return NONE;
+		if (fileHub && (srv->sub == Servers::BROWSE || srv->sub == Servers::ACTIONS)
+		    && srv->listed && srv->message.empty() && !srv->waiting())
+		{
+			if (fileHubLocal) return touchFileHubLocal(cy);
+			if (downY >= 418 && downY <= 466 && chipAt(srv->chips(srv->rows()), downX) == Key::L) return pressServers(Key::L);
+		}
+		const bool status = srv->sub == Servers::STATUS;
+		const auto result = srv->touch(cx, cy);
+		if (fileHub && status && srv->sub != Servers::STATUS) refreshFileHubLocal();
+		return result;
+	}
 	void Settings::renderServers() { if (srv) srv->render(); }
 	bool Settings::updateServers(double t) { return srv && srv->update(t); }
 	int Settings::serversWake(double t) const { return srv ? srv->wake(t) : -1; }

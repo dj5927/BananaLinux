@@ -7,6 +7,9 @@
 #include <fcntl.h>
 #include <fstream>
 #include <sstream>
+#include <cerrno>
+#include <map>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace banana
@@ -187,6 +190,91 @@ namespace banana
 			std::vector<std::string> v = named(dir, ".finished");
 			std::reverse(v.begin(), v.end());
 			return v;
+		}
+
+		// Keep unfinished jobs and their journals out of history. In the runner's
+		// two-rename finish, the .job.done sidecar can briefly still be in place.
+		static bool missingAt(int fd, const std::string& name)
+		{
+			struct stat s;
+			return fstatat(fd, name.c_str(), &s, AT_SYMLINK_NOFOLLOW) < 0 && errno == ENOENT;
+		}
+
+		static bool completedAt(int fd, const std::string& name, struct stat& stamp)
+		{
+			const std::string ext = ".finished";
+			if (name.size() <= ext.size() || name.front() == '.' || name.find('/') != std::string::npos
+			    || name.find('\0') != std::string::npos || name.compare(name.size() - ext.size(), ext.size(), ext) != 0)
+				return false;
+			const std::string base = name.substr(0, name.size() - ext.size());
+			if (fstatat(fd, name.c_str(), &stamp, AT_SYMLINK_NOFOLLOW) != 0 || !S_ISREG(stamp.st_mode)
+			    || !missingAt(fd, base + ".job") || !missingAt(fd, base + ".job.done"))
+				return false;
+			struct stat side;
+			if (fstatat(fd, (name + ".done").c_str(), &side, AT_SYMLINK_NOFOLLOW) == 0)
+			{
+				if (!S_ISREG(side.st_mode)) return false;
+				stamp.st_mtime = std::max(stamp.st_mtime, side.st_mtime);
+			}
+			else if (errno != ENOENT) return false;
+			return true;
+		}
+
+		static bool networkDownload(const Job& j)
+		{
+			return !j.server.empty() && std::any_of(j.items.begin(), j.items.end(), [](const JobItem& it) { return !it.extract; });
+		}
+
+		std::vector<HistoryEntry> downloadHistory(const std::string& dir, const std::vector<HistoryEntry>& cached)
+		{
+			std::vector<HistoryEntry> result;
+			int fd = open(dir.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+			if (fd < 0) return result;
+			std::map<std::string, const HistoryEntry*> old;
+			for (const auto& record : cached) old.emplace(record.path, &record);
+			for (const auto& path : finishedJobs(dir))
+			{
+				struct stat stamp;
+				if (!completedAt(fd, path.substr(dir.size() + 1), stamp)) continue;
+				auto entry = old.find(path);
+				if (entry != old.end() && entry->second->when == stamp.st_mtime)
+				{
+					result.push_back(*entry->second);
+					continue;
+				}
+				Job j;
+				if (!readJob(path, j) || !networkDownload(j)) continue;
+				const std::size_t count = std::count_if(j.items.begin(), j.items.end(), [](const JobItem& it) { return !it.extract; });
+				result.push_back({path, j.title, stamp.st_mtime, count, summary(j, readOutcomes(path + ".done"))});
+			}
+			close(fd);
+			return result;
+		}
+
+		bool clearDownloadHistory(const std::string& dir, const std::vector<std::string>& paths)
+		{
+			int fd = open(dir.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW);
+			if (fd < 0) return paths.empty();
+			bool ok = true;
+			const std::string prefix = dir + "/";
+			for (const auto& path : paths)
+			{
+				if (path.compare(0, prefix.size(), prefix) != 0) { ok = false; continue; }
+				const std::string name = path.substr(prefix.size());
+				struct stat stamp;
+				Job j;
+				if (!completedAt(fd, name, stamp) || !readJob(path, j) || !networkDownload(j))
+				{
+					ok = false;
+					continue;
+				}
+				// Nominate only the exact metadata names in the downloads folder.
+				// Unlinkat never follows links or a path named inside JobItem.
+				if (unlinkat(fd, name.c_str(), 0) != 0) { ok = false; continue; }
+				if (unlinkat(fd, (name + ".done").c_str(), 0) != 0 && errno != ENOENT) ok = false;
+			}
+			close(fd);
+			return ok;
 		}
 
 		std::string formatStatus(const Status& s)

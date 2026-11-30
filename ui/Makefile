@@ -59,7 +59,7 @@ banana-bshare: src/bshare.cpp src/json.cpp src/json.h
 # Files' servers: SMB, SFTP and FTP, the downloads and the unpacking, run by banana-ui while there is work
 # (settings_servers.cpp). SMB=0 builds it without libsmb2, for a computer that has none.
 SMB ?= 1
-FETCH_SRC = $(wildcard src/fetch/*.cpp) src/zipdir.cpp
+FETCH_SRC = $(wildcard src/fetch/*.cpp) src/zipdir.cpp src/json.cpp
 FETCH_PKGS = libcurl libssh2 libssl libcrypto zlib
 ifeq ($(SMB),1)
 FETCH_PKGS += libsmb2

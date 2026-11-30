@@ -428,16 +428,6 @@ namespace banana
 				}
 			}
 
-			// the last few finished jobs stay, for Files' job page to show what happened
-			void prune(const std::string& dir)
-			{
-				std::vector<std::string> done = finishedJobs(dir);
-				for (size_t i = 5; i < done.size(); i++)
-				{
-					unlink(done[i].c_str());
-					unlink((done[i] + ".done").c_str());
-				}
-			}
 		}
 
 		int runJobs(const Paths& p)
@@ -483,7 +473,7 @@ namespace banana
 					}
 					if (e == End::WAITING) break;
 					std::string finished = finish(jobs[0]);
-					prune(p.jobs());
+					// Keep completed records for Download history until the user clears it.
 					// (said once the job is .finished: that is what the menu's pop-up counts)
 					sf.write(done, true);
 					announce(p, finished);

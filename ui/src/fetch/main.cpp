@@ -212,6 +212,7 @@ namespace
 		{
 			SecretBox box;
 			if (!box.open(p.key())) return;
+			if (cur.cloud() && !box.bound()) return;
 			std::string sealed = box.seal(cur.password, cur);
 			if (sealed.empty()) return;
 			bool kept = false;
@@ -317,7 +318,7 @@ namespace
 				else { kv[k] = v; if (k == "password") setPassword = true; }
 			}
 			SecretBox box;
-			bool boxOk = box.open(p.key()), sealedNow = false;
+			bool boxOk = box.open(p.key()), sealedNow = false, noBoundStore = false;
 			ServerRec saved;
 			bool ok = updateServers(p.servers(), [&](std::vector<ServerRec>& list)
 			{
@@ -345,6 +346,16 @@ namespace
 				if (!s->start.empty()) s->start = cleanPath(s->start);
 				s->tls = get("tls", s->tls ? "yes" : "no") == "yes";
 				s->encoding = get("encoding", s->encoding.empty() ? "utf-8" : s->encoding);
+				if (s->cloud())
+				{
+					s->host = s->cloudHost();
+					s->port = 443;
+					s->guest = false;
+					s->user.clear();
+					s->domain.clear();
+					s->tls = true;
+					if (s->remember && (!boxOk || !box.bound())) { noBoundStore = true; return false; }
+				}
 				// another address may be another server: its pinned key goes (the targets stay: usually the same
 				// NAS at a new address)
 				bool moved = existing && (old.host != s->host || old.portOrDefault() != s->portOrDefault() || old.protocol != s->protocol);
@@ -367,6 +378,7 @@ namespace
 				saved = *s;
 				return true;
 			});
+			if (noBoundStore) { say(errLine(Result(Err::LOCAL, "Turn off Remember credential: secure storage is unavailable."))); return; }
 			if (!ok) { say(errLine(Result(Err::LOCAL, "Couldn't write banana/nas.conf on the card."))); return; }
 			if (sealedNow) noteUnbound(p, box, saved);
 			say(line({ "ok", newId_ }));
