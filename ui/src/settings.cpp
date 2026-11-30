@@ -2234,7 +2234,7 @@ namespace banana
 
 	float Settings::faceWidth(const std::string& key, const std::string& label, float most)
 	{
-		// at most FACE_MAX wide (three fit in the bar; most: a bar with fewer): a longer label (a translation) scrolls in it (face)
+		// At most FACE_MAX wide; labels are fitted once in face(), never animated.
 		return std::min(most, 15 + 12 + text(key, true, 16, 0, 0, Color(), false, 0, true) + 8 + text(label, true, 19, 0, 0, Color(), false, 0, true) + 18);
 	}
 
@@ -2246,7 +2246,15 @@ namespace banana
 		float kw = 12 + text(key, true, 16, 0, 0, p.ink, false, 0, true);
 		box("kbd", false, x + 15, 430.5f, kw, 23);
 		text(key, true, 16, x + 21, 432.5f, p.kbdInk);
-		textFit(label, true, 19, x + 15 + kw + 8, 431, w - (15 + kw + 8) - 18, p.ink, true);
+		const float room = std::max(0.f, w - (15 + kw + 8) - 18);
+		// Reduce crowded captions before using a static ellipsis. Keep keycap
+		// geometry and the shared touch layout exactly where they were.
+		if (room > 0)
+		{
+			float size = 19;
+			while (size > 15 && text(label, true, size, 0, 0, p.ink, false, 0, true) > room) --size;
+			textFit(label, true, size, x + 15 + kw + 8, 431 + (19 - size) * 0.5f, room, p.ink, false);
+		}
 	}
 
 	// Both the drawn chips and touch targets use the same bounded two-ended layout.

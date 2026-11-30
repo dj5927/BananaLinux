@@ -1981,11 +1981,9 @@ namespace banana
 					Settings::AsNamed named(*ui, row.kind == B_ITEM || row.kind == S_ITEM || row.kind == H_ITEM);
 					if (row.kind == B_ITEM)
 					{
-						const bool focused = on && (!ui->fileHub || !ui->fileHubLocal);
+						const bool focused = on && !items[row.index].dir && (!ui->fileHub || !ui->fileHubLocal);
 						ui->fileNameFit(row.label, lx, y + 16, room, c, focused, "remote:" + srv.id + ":" + dir);
 					}
-					else if (row.kind == H_ITEM)
-						ui->fileNameFit(row.label, lx, y + 16, room, c, on, "download-history");
 					else ui->text(ui->fit(row.label, true, 20, room), true, 20, lx, y + 16, c);
 				}	// (names as they are)
 				if (v.empty()) continue;

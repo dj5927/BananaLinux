@@ -214,7 +214,7 @@ namespace banana
 				ui->box(on ? "pick" : "slot", on, 18, y, 604, 48);
 				glyph(e.dir ? 0 : 1, 38, y + 15, c);
 				Settings::AsNamed named(*ui, true);
-				ui->fileNameFit(e.name, 67, y + 13, 528, c, on, hubDir);
+				ui->fileNameFit(e.name, 67, y + 13, 528, c, on && !e.dir, hubDir);
 			}
 			if (n == 0 && hubError.empty()) ui->text("An empty folder.", true, 20, 38, 112, p.muted);
 			ui->text(hubError.empty() ? "L: Device   R: Remote" : hubError, true, 18, 38, 437, hubError.empty() ? p.muted : p.accent);
@@ -1234,7 +1234,7 @@ namespace banana
 				{
 					Settings::AsNamed named(*ui, row.kind == R_ENTRY || row.kind == R_SERVER);
 					const float room = 586 - vw - 16 - lx;
-					if (row.kind == R_ENTRY) ui->fileNameFit(row.label, lx, y + 16, room, c, on, "card:" + dir);
+					if (row.kind == R_ENTRY) ui->fileNameFit(row.label, lx, y + 16, room, c, on && !entries[row.index].dir, "card:" + dir);
 					else ui->text(ui->fit(row.label, true, 20, room), true, 20, lx, y + 16, c);
 				}	// (names as they are)
 				if (!v.empty()) ui->text(v, true, 19, 586 - vw, y + 17, vc);
