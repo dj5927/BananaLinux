@@ -949,7 +949,6 @@ namespace banana
 			add(S, "gear", "Time zone", "Your time zone, for the clock and your games. Summer time is included.",
 				menu, "timezone", names, tzs);
 		}
-        add(S, "gear", "Force reinstall eMMC OS", "Reinstalls this version into the unused eMMC system slot, verifies it and restarts. Settings and SD data are kept.", "", "emmc_reinstall", {}, {}, Item::PAGE);
         add(S, "gear", "Back up settings to SD", "Saves user themes, system, emulator and Store app settings to the game SD. Built-in themes stay on eMMC.", "", "userdata_backup", {}, {}, Item::PAGE);
         add(S, "gear", "Restore settings from SD", "Restores the latest verified settings backup after restarting. Backed-up files replace current settings; games and saves stay.", "", "userdata_restore", {}, {}, Item::PAGE);
 		add(S, "gear", "Format SD card", "Boot from eMMC, then insert one SD. Erases ALL SD partitions and creates game folders.", "", "sd_format", {}, {}, Item::PAGE);
@@ -1150,7 +1149,7 @@ namespace banana
 			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Menu look", "Text on accent" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
-			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Gamepad test", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Force reinstall eMMC OS", "Back up settings to SD", "Restore settings from SD" } },
+			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Gamepad test", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Back up settings to SD", "Restore settings from SD" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
 			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling" } },
@@ -1592,7 +1591,6 @@ namespace banana
 			if (it.key == "hs_sync") { if (syncing()) stopSync(); else startSync(); return MOVED; }
 			if (it.key == "hs_pick") { openPickGames(); return MOVED; }
 			if (it.key == "credits") { openCredits(); return MOVED; }
-            if (it.key == "emmc_reinstall") { openReinstall(); return MOVED; }
             if (it.key == "userdata_backup" || it.key == "userdata_restore") {
                 openUpdates(); userdataMode = true; userdataRestore = it.key == "userdata_restore";
                 userdataToken.clear(); emmcConsent = false; installView = true; applying = true;

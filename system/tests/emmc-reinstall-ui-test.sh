@@ -9,7 +9,7 @@ base=$2; interp=$3
 t=$(mktemp -d /var/tmp/banana-emmc-reinstall-ui.XXXXXX)
 r="$t/root"
 mount --make-rprivate /
-trap 'umount -R "$r" >/dev/null 2>&1 || :; rm -rf "$t"' EXIT
+trap 'umount -l -R "$r" >/dev/null 2>&1 || :; rm -rf "$t"' EXIT
 mkdir -p "$r" "$t/upper" "$t/work"
 mount -t overlay overlay -o "lowerdir=$base,upperdir=$t/upper,workdir=$t/work" "$r"
 mkdir -p "$r$(dirname "$interp")"
@@ -44,11 +44,17 @@ chmod +x "$r/usr/libexec/banana/emmc-reinstall"
 printf '#!/bin/sh\nexit 0\n' > "$r/usr/libexec/banana/sd2"
 chmod +x "$r/usr/libexec/banana/sd2"
 
+cat > "$r/usr/libexec/banana/emmc-install" <<'EOF'
+#!/bin/sh
+echo 'internal /dev/mmcblk0 current system' > /run/banana/emmc-status
+EOF
+chmod +x "$r/usr/libexec/banana/emmc-install"
+
 ui() {
  chroot "$r" /usr/bin/banana-ui --headless /tmp/emmc-reinstall-shots/ --size "$1" --data /data/banana --roms /data/roms --systems /etc/banana/systems.conf --script "$2" 2> "$t/ui.log" || { cat "$t/ui.log"; exit 1; }
 }
 for size in 640x480 1024x768; do
- nav='home 0; press start; press r; press r; press r; press r; press r; press a; press up; press up; press up; press up; press up; press a; sleep 700; upstate'
+ nav='home 0; press start; press r; press r; press r; press r; press r; press a; press up; press a; sleep 700; press x; sleep 700; upstate'
  for flow in 'press b' 'press a' 'press right; press a; press a' 'press right; press a; press right; press b'; do
   : > "$r/run/banana/emmc-reinstall-commands"
   ui "$size" "$nav; $flow"
@@ -64,11 +70,6 @@ for size in 640x480 1024x768; do
  rm "$r/run/banana/fail-probe"
  echo "EMMC_REINSTALL_UI_TWO_CONSENTS_DEFAULT_CANCEL_DELAYED_READY_SINGLE_DISPATCH_COMPLETE_FAILURE_PASS $size"
 done
-cat > "$r/usr/libexec/banana/emmc-install" <<'EOF'
-#!/bin/sh
-echo 'internal /dev/mmcblk0 current system' > /run/banana/emmc-status
-EOF
-chmod +x "$r/usr/libexec/banana/emmc-install"
 for size in 640x480 1024x768; do
  : > "$r/run/banana/emmc-reinstall-commands"
  ui "$size" 'home 0; press start; press r; press r; press r; press r; press r; press a; press up; press a; sleep 700; press x; sleep 700; upstate; press b'
@@ -77,5 +78,6 @@ for size in 640x480 1024x768; do
  echo "EMMC_ALREADY_INSTALLED_X_OPENS_SAFE_OS_REINSTALL_PASS $size"
 done
 sleep 1
-out=/mnt/e/BananaOS-Korean-0.5.3.6.49/logs/emmc-reinstall-ui
-mkdir -p "$out"; cp "$r/tmp/emmc-reinstall-shots/"*.png "$out/"
+if [ -n "${BANANA_UI_TEST_SHOTS:-}" ]; then
+ mkdir -p "$BANANA_UI_TEST_SHOTS"; cp "$r/tmp/emmc-reinstall-shots/"*.png "$BANANA_UI_TEST_SHOTS/"
+fi
