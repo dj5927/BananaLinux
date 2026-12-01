@@ -16,13 +16,15 @@ int main() {
     double mean=0;
     for(unsigned i=0;i<frames;++i) {
       const double r=la.frame(2.0, start+stamp(i,speed),period);
-      assert(r<=2.0 && r>=0.05);
+      assert(r<=2.0 && r>=1.0);
       if(i>=frames/2)mean+=r;
     }
     return mean/(frames/2);
   };
   assert(std::abs(run(2.0,240,0)-2.0)<0.015);
   assert(std::abs(run(1.35,240,0xfffffff0u)-1.35)<0.018);
+  assert(std::abs(run(0.60,240,0)-1.0)<0.001); // A cache/stall may underrun, never time-stretch below 1x.
+  assert(std::abs(run(2.0,240,0xfffffff0u)-2.0)<0.015);
   FastAudioRate rate;
   assert(rate.frame(2.0,0,period)==2.0);
   assert(rate.frame(0.0,5,period)==0.0); // 1x or uncapped route reset
