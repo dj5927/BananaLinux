@@ -49,6 +49,56 @@ namespace banana
 		};
 	}
 
+	bool VirtualMouse::open()
+	{
+		close();
+		fd = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+		if (fd < 0) fd = ::open("/dev/input/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+		if (fd < 0) return false;
+		uinput_setup us{};
+		us.id.bustype = BUS_USB;
+		us.id.vendor = 0x1209;
+		us.id.product = 2;
+		us.id.version = 1;
+		snprintf(us.name, sizeof us.name, "Banana touch mouse");
+		if (ioctl(fd, UI_SET_EVBIT, EV_KEY) < 0 || ioctl(fd, UI_SET_EVBIT, EV_REL) < 0 ||
+			ioctl(fd, UI_SET_RELBIT, REL_X) < 0 || ioctl(fd, UI_SET_RELBIT, REL_Y) < 0 ||
+			ioctl(fd, UI_SET_KEYBIT, BTN_LEFT) < 0 || ioctl(fd, UI_SET_KEYBIT, BTN_RIGHT) < 0 ||
+			ioctl(fd, UI_DEV_SETUP, &us) < 0 || ioctl(fd, UI_DEV_CREATE) < 0)
+		{
+			::close(fd);
+			fd = -1;
+			return false;
+		}
+		usleep(60000);
+		return true;
+	}
+	void VirtualMouse::event(int type, int code, int value)
+	{
+		if (!ready()) return;
+		input_event ev{};
+		ev.type = type; ev.code = code; ev.value = value;
+		put(fd, ev);
+	}
+	void VirtualMouse::move(int dx, int dy)
+	{
+		if (dx) event(EV_REL, REL_X, dx);
+		if (dy) event(EV_REL, REL_Y, dy);
+		if (dx || dy) event(EV_SYN, SYN_REPORT, 0);
+	}
+	void VirtualMouse::button(int index, bool down)
+	{
+		event(EV_KEY, index == 1 ? BTN_RIGHT : BTN_LEFT, down);
+		event(EV_SYN, SYN_REPORT, 0);
+	}
+	void VirtualMouse::close()
+	{
+		if (!ready()) return;
+		ioctl(fd, UI_DEV_DESTROY);
+		::close(fd);
+		fd = -1;
+	}
+
 	bool VirtualKeyboard::open(const char* name)
 	{
 		close();

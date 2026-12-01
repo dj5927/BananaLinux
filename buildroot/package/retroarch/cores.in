@@ -57,6 +57,34 @@ config BR2_PACKAGE_LIBRETRO_PICODRIVE
 	help
 	  Mega Drive, Master System, Mega CD and 32X.
 
+config BR2_PACKAGE_LIBRETRO_BEETLE_PCE_FAST
+	bool "libretro-beetle-pce-fast"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  PC Engine and PC Engine CD-ROM.
+
+config BR2_PACKAGE_LIBRETRO_BEETLE_WSWAN
+	bool "libretro-beetle-wswan"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  WonderSwan and WonderSwan Color.
+
+config BR2_PACKAGE_LIBRETRO_BEETLE_NGP
+	bool "libretro-beetle-ngp"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Neo Geo Pocket and Neo Geo Pocket Color.
+
+config BR2_PACKAGE_LIBRETRO_BLUEMSX
+	bool "libretro-bluemsx"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  MSX and MSX2; includes free C-BIOS for cartridges.
+
 config BR2_PACKAGE_LIBRETRO_VICE
 	bool "libretro-vice"
 	default y
@@ -116,3 +144,11 @@ config BR2_PACKAGE_LIBRETRO_CHEATS_NDS
 	help
 	  libretro-database's Action Replay cheats for the Nintendo DS,
 	  read by BananaDS's Cheats.
+
+config BR2_PACKAGE_LIBRETRO_DOSBOX_PURE
+	bool "libretro-dosbox-pure"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_aarch64
+	help
+	  DOSBox Pure with a touch mouse and keyboard in the Banana game panel.

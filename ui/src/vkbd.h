@@ -17,6 +17,20 @@ namespace banana
 	// callback only keeps the state until process_key runs; RETRO_DEVICE_KEYBOARD is read at the frame too) never
 	// saw a press and release that came in between two frames, and an on-screen tap is exactly that. A thread of
 	// its own sends the releases, so the panel never waits for them.
+	class VirtualMouse
+	{
+	public:
+		~VirtualMouse() { close(); }
+		bool open();
+		bool ready() const { return fd >= 0; }
+		void move(int dx, int dy);
+		void button(int index, bool down);
+		void close();
+	private:
+		void event(int type, int code, int value);
+		int fd = -1;
+	};
+
 	class VirtualKeyboard
 	{
 	public:

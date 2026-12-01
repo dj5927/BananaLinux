@@ -13,6 +13,21 @@ setting() {
     [ -n "$v" ] || v=$(sed -n "/^ *$1 *= */{s///;h};\${x;p}" /etc/banana/settings.conf 2>/dev/null)
     printf '%s' "$v"
 }
+# Seed only the free C-BIOS machines and media databases, without replacing any user files.
+# BusyBox cp -nR skips existing directories wholesale, so seed individual files.
+if [ "${BANANA_SYSTEM:-}" = msx ] || [ "$1" = bluemsx ]; then
+    msx_seed=/usr/share/libretro/bluemsx
+    for seed_dir in "$msx_seed/Databases" "$msx_seed"/Machines/*; do
+        [ -d "$seed_dir" ] || continue
+        bios_dir=/data/bios/${seed_dir#"$msx_seed/"}
+        mkdir -p "$bios_dir" || continue
+        for seed_file in "$seed_dir"/*; do
+            [ -f "$seed_file" ] || continue
+            cp -n "$seed_file" "$bios_dir/" ||
+                echo 'run-retroarch: could not prepare a bundled MSX file' >&2
+        done
+    done
+fi
 # Settings > Other systems > Frontend (ra_frontend): BananaOS's own BananaFront instead of RetroArch for the 2D
 # systems (the same cores, saves, states and settings; RetroArch stays as the fallback). Auto: BananaFront only for the
 # systems checked on it (BF_SYSTEMS, both handhelds: stress ROM at least as fast, saves carried over, a game played);
@@ -24,7 +39,7 @@ if [ "$BANANA_SYSTEM" = fbneo ]; then
     [ -f /data/bios/fbneo/hiscore.dat ] || cp /usr/share/banana/fbneo/hiscore.dat /data/bios/fbneo/hiscore.dat
 fi
 case $BANANA_SYSTEM in
-n64|psx|"") ;;
+n64|psx|dos|"") ;;
 *)
     case $(setting ra_frontend) in
     bananafront) bf=1 ;;

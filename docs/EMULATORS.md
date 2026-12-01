@@ -360,3 +360,19 @@ start, BananaOS first restores its driver and then tries software 3D; it does no
 restart a running game following a later driver crash. Physical libMali is a
 handheld test target; the ARM64 Vulkan renderer has also been exercised against
 Mesa's software Vulkan driver, which does not validate Mali compatibility.
+
+### PC Engine, WonderSwan, MSX and Neo Geo Pocket
+
+The system list uses the standard BananaOS lower-screen RetroArch panel. Game folders are under the active ROM storage's `roms` folder.
+
+| Platform | ROM folder | Included core | Media / firmware |
+| --- | --- | --- | --- |
+| PC Engine | `pcengine` | Beetle PCE Fast | HuCard `.pce`; no BIOS needed |
+| PC Engine CD | `pcenginecd` | Beetle PCE Fast | `.chd`, `.cue`, `.ccd`, `.toc`, `.m3u`; put your own `syscard3.pce` in `/data/bios` |
+| WonderSwan | `wonderswan` | Beetle WonderSwan | `.ws`, `.pc2` |
+| WonderSwan Color | `wonderswancolor` | Beetle WonderSwan | `.wsc` |
+| MSX | `msx` | blueMSX | C-BIOS for cartridges; disks and tapes require your own compatible disk/tape-capable machine files in `/data/bios/Machines` |
+| Neo Geo Pocket | `ngp` | Beetle NeoPop | `.ngp` |
+| Neo Geo Pocket Color | `ngpc` | Beetle NeoPop | `.ngc`, `.ngpc`, `.npc` |
+
+For multi-file CD images, copy the cue sheet and all tracks together, then launch the cue sheet. The MSX set seeds only the free C-BIOS machines and media databases, without replacing your existing files.

@@ -363,6 +363,7 @@ namespace banana
 		gQuitConfirm=gQuitF=false; gQuitDown=-1; gQuitHeld.clear();
 		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch;
 		gFlash = gDown = -1; gSeen = -1; awardsSeen = 0; wake = false;
+		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear();
 		gSwanMenu=gSwanOptions=gSwanF=false;
 		gSwanRow=0; gSwanDown=-1; gSwanConfirm=0;
@@ -650,6 +651,9 @@ namespace banana
 
 	std::string Settings::gamePanelView() const
 	{
+		if (gKeysOpen && vmouse) return "keyboard";
+		if (gMouseOpen) return "mouse";
+		if (vmouse && !gAchOpen) return "controls";
 		if (gAchOpen) return "achievements";
 		if (gbaPanel.active() || !gameComp || !gameComp->active()) return gbaPanel.view();
 		return gcView == GC_GAME ? "game" : std::string("gc:") + gcomp::pageIdName(gcView);
@@ -716,11 +720,26 @@ namespace banana
 		if (gIconTex) be->draw(gIconTex, std::round(X(638)) - gIconTex->w, std::round(X(2)), (float)gIconTex->w, (float)gIconTex->h, Color(1, 1, 1, 1));
 	}
 
-	void Settings::gameTouchMove(float x, float y) { gbaPanel.touchMove((int)x, (int)y, now); }
+	void Settings::gameTouchMove(float x, float y)
+	{
+		if (!gMouseOpen) { gbaPanel.touchMove((int)x, (int)y, now); return; }
+		if (!vmouse || !gMouseDrag || gKeysOpen) return;
+		x /= s; y /= s;
+		if (!gMouseMoved && std::abs(x - gMouseX) + std::abs(y - gMouseY) < 5) return;
+		int dx = int(x - gMouseX), dy = int(y - gMouseY);
+		if (dx || dy) {
+			vmouse->move(dx, dy);
+			gMouseX += dx; gMouseY += dy; gMouseMoved = true;
+		}
+	}
 
 	bool Settings::gameUpdate(double t)
 	{
 		now = t;
+		if (gMouseTapUntil > 0 && now >= gMouseTapUntil) {
+			if (vmouse && gMouseButton != 0) vmouse->button(0, false);
+			gMouseTapUntil = 0;
+		}
 		if(gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation") {
 			if(gPortStart<0) gPortStart=t;
 			int seconds=int((t-gPortStart)/1000);
@@ -797,6 +816,28 @@ namespace banana
 		if(gQuitConfirm) return gameQuitTouch(lx,ly,down);
 		if(swanMenuActive()) return swanMenuTouch(lx,ly,down);
 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation") return rpgPanelTouch(lx,ly,down);
+		if (gMouseOpen && !gKeysOpen && vmouse)
+		{
+			if (down) {
+				gMouseDrag = lx >= 16 && lx < 624 && ly >= 66 && ly < 380;
+				gMouseMoved = false;
+				gMouseX = lx; gMouseY = ly;
+				if (!gMouseDrag && ly >= 398 && ly < 458 && ((lx >= 16 && lx < 160) || (lx >= 172 && lx < 316))) {
+					gMouseButton = lx < 160 ? 0 : 1;
+					vmouse->button(gMouseButton, true);
+				}
+			} else {
+				if (gMouseButton >= 0) vmouse->button(gMouseButton, false);
+				else if (gMouseDrag && !gMouseMoved) { vmouse->button(0, true); gMouseTapUntil = now + 60; }
+				else if (!gMouseDrag && ly >= 398 && ly < 458) {
+					if (lx >= 328 && lx < 472 && vkbd) {
+						gKeysOpen = true; gKeysFromMouse = true; gKeyPage = 0; gKeyTyped.clear();
+					} else if (lx >= 484 && lx < 628) gMouseOpen = false;
+				}
+				gMouseDrag = false; gMouseButton = -1;
+			}
+			return G_NONE;
+		}
 		int hit = -1;
 		// the on-screen keyboard (the Keys tile): a key types on the press, the bar's pages and Done on the release
 		if (gKeysOpen)
@@ -814,7 +855,7 @@ namespace banana
 						case 4: gameKeyTap(KEY_SPACE, false, nullptr); break;
 						case 5: gameKeyTap(KEY_ENTER, false, nullptr); break;
 						case 6: gameKeyTap(KEY_BACKSPACE, false, nullptr); break;
-						case 7: gKeysOpen = false; break;
+						case 7: gKeysOpen = false; gMouseOpen = gKeysFromMouse; gKeysFromMouse = false; break;
 						}
 					return G_NONE;
 				}
@@ -868,7 +909,7 @@ namespace banana
 			return G_NONE;
 		}
 		// the achievements box: a tap opens the save states there; a slot tapped twice loads it, a tap above closes it
-		if (gamePage && !gStateBase.empty() && !down && lx >= 18 && lx < 622)
+		if (gSysId != "scummvm" && gamePage && !gStateBase.empty() && !down && lx >= 18 && lx < 622)
 		{
 			if (!gStates && ly >= 80 && ly < 286) { gStates = true; gSlotSel = -1; gameStatesScan(); return G_NONE; }
 			if (gStates && ly < 80) { gStates = false; return G_NONE; }
@@ -883,11 +924,14 @@ namespace banana
 				return G_LOADSLOT;
 			}
 		}
-		const int ntiles = vkbd && gTouch ? 6 : 5;
-		const float tstep = ntiles == 6 ? 102 : 122, tw = ntiles == 6 ? 96 : 114;
-		for (int i = 0; i < ntiles; i++)
+		int ids[7];
+		const int ntiles = gameTileIds(ids);
+		const float tstep = ntiles == 7 ? 87 : (ntiles == 6 ? 102 : 122);
+		const float tw = ntiles == 7 ? 80 : (ntiles == 6 ? 96 : 114), left = 18;
+		for (int n = 0; n < ntiles; ++n)
 		{
-			float tx = 18 + i * tstep;
+			const int i = ids[n];
+			float tx = left + n * tstep;
 			if (lx >= tx && lx < tx + tw && ly >= 300 && ly < 420) hit = i;
 		}
 		// the game companion's pages: the tab bar, a page's screens (the pager), a list's row opened or closed (the menu
@@ -923,9 +967,10 @@ namespace banana
 		gFlashUntil = now + 220;
 		if (hit < 0 || hit != was) { gFlash = -1; return G_NONE; }
 		static const GameAction acts[6] = { G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_NONE };
+		if (hit == 6) { gMouseOpen = true; return G_NONE; }
 		if (hit == 5)	// the panel's keyboard
 		{
-			gKeysOpen = true; gKeyPage = 0; gKeyTyped.clear();
+			if (vkbd) { gKeysOpen = true; gKeysFromMouse = false; gKeyPage = 0; gKeyTyped.clear(); }
 			fprintf(stderr, "game panel: keyboard open (%s)\n", vkbd && vkbd->ready() ? "the virtual keyboard is there" : "no virtual keyboard");
 			return G_NONE;
 		}
@@ -946,6 +991,35 @@ namespace banana
 		{
 			gKeyTyped += label;
 			if (gKeyTyped.size() > 46) gKeyTyped.erase(0, gKeyTyped.size() - 46);
+		}
+	}
+
+	int Settings::gameTileIds(int* ids) const
+	{
+		int count = 0;
+		for (int i = 0; i < 7; ++i) {
+			if (i == 3 && gSysId == "scummvm") continue;
+			if (i == 5 && !(vkbd && gTouch)) continue;
+			if (i == 6 && !(vmouse && gTouch)) continue;
+			ids[count++] = i;
+		}
+		return count;
+	}
+
+	void Settings::gameMouseFrame(const SPal& p)
+	{
+		const bool ko = lang::current().code == "ko";
+		text(ko ? "터치 마우스" : "Touch mouse", true, 24, 16, 12, p.ink);
+		box("slot", false, 16, 66, 608, 314);
+		text(ko ? "드래그: 이동 / 톡: 클릭" : "Drag to move / Tap to click", false, 20, 194, 204, p.muted);
+		const char* labels[] = { ko ? "왼쪽 클릭" : "Left click", ko ? "오른쪽 클릭" : "Right click",
+			ko ? "키보드" : "Keyboard", ko ? "뒤로" : "Back" };
+		for (int j = 0; j < 4; ++j) {
+			if (j == 2 && !vkbd) continue;
+			const int x = 16 + j * 156;
+			const bool pressed = gMouseButton == j;
+			box(pressed ? "pick" : "slot", pressed, x, 398, 144, 60);
+			text(labels[j], true, 18, x + 13, 416, pressed ? p.onPick : p.ink);
 		}
 	}
 
@@ -1810,7 +1884,8 @@ namespace banana
 		}
 		gamePanelBegin(gScreen);
 		box("screen", false, 0, 0, 640, 480);
-		if (gKeysOpen) { gameKeysFrame(p); gamePanelEnd(); return; }	// (the panel is the keyboard while it is open)
+		if (gKeysOpen) { gameKeysFrame(p); gamePanelEnd(); return; }
+		if (gMouseOpen && vmouse) { gameMouseFrame(p); gamePanelEnd(); return; }	// (the panel is the keyboard while it is open)
 		if (gAchOpen) { gameAchFrame(p); gamePanelEnd(); return; }	// (and the achievements list while it is)
 		bool pk = companion && companion->active();
 		if (gbaPanel.pagesShown())
@@ -1848,7 +1923,7 @@ namespace banana
 		if (gStates) gameStatesFrame(p);
 		else {
 		box("slot", false, 18, 80, 604, 206);
-		if (!gStateBase.empty() && gTouch)
+		if (gSysId != "scummvm" && !gStateBase.empty() && gTouch)
 		{
 			float hw = text("Tap: save states", false, 13, 0, 0, p.muted, false, 0, true);
 			text("Tap: save states", false, 13, 600 - hw, 264, p.muted);
@@ -1945,11 +2020,14 @@ namespace banana
 		}
 		}
 		// ---- the tiles: RetroArch's commands by touch, and their buttons
-		const int ntiles = vkbd && gTouch ? 6 : 5;
-		const float tstep = ntiles == 6 ? 102 : 122, tw = ntiles == 6 ? 96 : 114;
-		for (int i = 0; i < ntiles; i++)
+		int ids[7];
+		const int ntiles = gameTileIds(ids);
+		const float tstep = ntiles == 7 ? 87 : (ntiles == 6 ? 102 : 122);
+		const float tw = ntiles == 7 ? 80 : (ntiles == 6 ? 96 : 114), left = 18;
+		for (int n = 0; n < ntiles; ++n)
 		{
-			float x = 18 + i * tstep, y = 300;
+			const int i = ids[n];
+			float x = left + n * tstep, y = 300;
 			bool on = gFlash == i;
 			box(on ? "pick" : "slot", on, x, y, tw, 120);
 			Color fg = on ? p.onPick : (i == 4 ? Color::hex(0xff8a96) : p.ink);
@@ -1957,12 +2035,15 @@ namespace banana
 			float ix = std::round(X(x + tw / 2) - 6 * k), iy = std::round(X(y + 16));
 			for (int r = 0; r < 12; r++)
 				for (int c = 0; c < 12; c++)
-					if (GTILES[i].icon[r][c] == '#') be->fill(ix + c * k, iy + r * k, (float)k, (float)k, fg);
+					if (i == 6 ? ((r == 1 || r == 10) && c >= 3 && c <= 8) ||
+					((c == 2 || c == 9) && r >= 2 && r <= 9) || (r <= 4 && r >= 2 && (c == 5 || c == 6)) :
+					GTILES[i].icon[r][c] == '#') be->fill(ix + c * k, iy + r * k, (float)k, (float)k, fg);
 			// (the document's own translation for this panel: its "Fast" is fast-forward, the settings' is speed)
-			std::string lb = lang::tr("Second screen (RetroArch games)", GTILES[i].label);
+			std::string lb = i == 6 ? (lang::current().code == "ko" ? "마우스" : "Mouse") :
+				lang::tr("Second screen (RetroArch games)", GTILES[i].label);
 			float lw = text(lb, true, 19, 0, 0, fg, false, 0, true);
 			text(lb, true, 19, x + tw / 2 - lw / 2, y + 60, fg);
-			std::string kk = GTILES[i].keys;
+			std::string kk = i == 6 ? "" : GTILES[i].keys;
 			float kw = text(kk, false, 14, 0, 0, p.muted, false, 0, true);
 			text(kk, false, 14, x + tw / 2 - kw / 2, y + 90, on ? p.onPickAccent : p.muted);
 		}

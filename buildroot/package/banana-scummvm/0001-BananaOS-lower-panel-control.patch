@@ -1,0 +1,114 @@
+--- a/backends/events/sdl/sdl-events.cpp
++++ b/backends/events/sdl/sdl-events.cpp
+@@ -19,6 +19,13 @@
+  *
+  */
+ 
++#if defined(__linux__)
++#define FORBIDDEN_SYMBOL_EXCEPTION_getenv
++#include <fcntl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
+ #include "common/scummsys.h"
+ 
+ #if defined(SDL_BACKEND)
+@@ -709,7 +716,83 @@
+ }
+ #endif
+ 
++#if defined(__linux__) && SDL_VERSION_ATLEAST(2, 0, 0)
++// In a BananaOS session, lower-panel taps are owned by Banana UI. Its
++// virtual mouse and keyboard still arrive as ordinary SDL events.
++static bool bananaTouchPanel() {
++	const char *mode = getenv("BANANA_SCUMM_TOUCH_PANEL");
++	return mode && mode[0] == '1' && mode[1] == 0;
++}
++
++// Read at most one command from Banana UI per poll. This runs on the main
++// thread, so engine dialogs can safely use the existing pause token and GUI.
++static bool bananaPanelEvent(Common::Event &event) {
++	static const bool panel = bananaTouchPanel();
++	if (!panel)
++		return false;
++	static int fd = []() {
++		const char *path = getenv("BANANA_RA_CMD");
++		if (!path || strcmp(path, "/run/banana/retroarch.cmd") != 0)
++			return -1;
++		int result = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
++		if (result < 0)
++			return -1;
++		struct stat info;
++		if (fstat(result, &info) != 0 || !S_ISFIFO(info.st_mode)) {
++			close(result);
++			return -1;
++		}
++		return result;
++	}();
++	if (fd < 0)
++		return false;
++	static char line[64];
++	static uint length = 0;
++	static bool overflow = false;
++	char c;
++	for (uint i = 0; i < sizeof(line) && read(fd, &c, 1) == 1; ++i) {
++		if (c != '\n') {
++			if (length < sizeof(line) - 1)
++				line[length++] = c;
++			else
++				overflow = true;
++			continue;
++		}
++		line[length] = 0;
++		length = 0;
++		const bool bad = overflow;
++		overflow = false;
++		if (bad)
++			return false;
++		if (strcmp(line, "QUIT") == 0) {
++			event.type = Common::EVENT_QUIT;
++			return true;
++		}
++		if (!g_engine || g_engine->isPaused() || g_gui.isActive())
++			return false;
++		if (strcmp(line, "MENU_TOGGLE") == 0) {
++			event.type = Common::EVENT_MAINMENU;
++			return true;
++		}
++		if (strcmp(line, "SAVE_STATE") == 0 && g_engine->canSaveGameStateCurrently()) {
++			PauseToken pause = g_engine->pauseEngine();
++			g_engine->saveGameDialog();
++		} else if (strcmp(line, "LOAD_STATE") == 0 && g_engine->canLoadGameStateCurrently()) {
++			PauseToken pause = g_engine->pauseEngine();
++			g_engine->loadGameDialog();
++		}
++		return false;
++	}
++	return false;
++}
++#endif
++
+ bool SdlEventSource::pollEvent(Common::Event &event) {
++#if defined(__linux__) && SDL_VERSION_ATLEAST(2, 0, 0)
++	if (bananaPanelEvent(event))
++		return true;
++#endif
++
+ #if SDL_VERSION_ATLEAST(2, 0, 0)
+ 	finishSimulatedMouseClicks();
+ 
+@@ -738,6 +821,13 @@
+ 
+ 	SDL_Event ev;
+ 	while (SDL_PollEvent(&ev)) {
++#if defined(__linux__) && SDL_VERSION_ATLEAST(2, 0, 0)
++		static const bool panel = bananaTouchPanel();
++		if (panel && (ev.type == SDL_FINGERDOWN || ev.type == SDL_FINGERUP || ev.type == SDL_FINGERMOTION ||
++		              (ev.type == SDL_MOUSEMOTION && ev.motion.which == SDL_TOUCH_MOUSEID) ||
++		              ((ev.type == SDL_MOUSEBUTTONDOWN || ev.type == SDL_MOUSEBUTTONUP) && ev.button.which == SDL_TOUCH_MOUSEID)))
++			continue;
++#endif
+ 		preprocessEvents(&ev);
+ 
+ #if SDL_VERSION_ATLEAST(2, 0, 0)

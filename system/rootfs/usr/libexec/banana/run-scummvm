@@ -1,0 +1,55 @@
+#!/bin/sh
+# Native ScummVM; a descriptor is data (not a shell script or CLI arguments).
+set -eu
+export LANG=C.UTF-8 LC_CTYPE=C.UTF-8
+entry=${1:-}
+case "$entry" in /*) ;; *) echo "ScummVM: expected an absolute game entry" >&2; exit 2 ;; esac
+case "$entry" in *.[sS][cC][uU][mM][mM][vV][mM]) ;; *) echo "ScummVM: expected .scummvm" >&2; exit 2 ;; esac
+[ -f "$entry" ] && [ ! -L "$entry" ] || exit 2
+game=${entry%/*}; [ -n "$game" ] || game=/
+data=${BANANA_SCUMMVM_DATA:-/data}
+cfg="$data/banana/scummvm"
+saves="$data/saves/scummvm"
+log="$data/banana/logs/scummvm.log"
+mkdir -p "$cfg" "$saves" "${log%/*}"
+exec >"$log" 2>&1
+printf 'ScummVM: Launch %s\n' "$entry"
+
+# Empty descriptor: detect a supported game in the same folder. A single
+# game or engine:game ID can disambiguate or select an existing config entry.
+# Never pass a leading option or run anything contained inside a ROM.
+target=$(head -c 256 "$entry" | sed -n '1{s/\r$//; p;}')
+case "$target" in
+    '') ;;
+    -*|*[!a-zA-Z0-9._:-]*) echo "ScummVM: invalid target ID in descriptor"; exit 2 ;;
+esac
+. "$(dirname "$0")/emulator-defaults"
+layout=$(BANANA_FACE_SETTINGS="$data/banana/settings.conf" face_layout)
+face_sdl_mapping "$layout"
+export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-kmsdrm}"
+export SDL_KMSDRM_FIRST="${BANANA_TOP:-DSI-2}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run}"
+export BANANA_SCUMM_TOUCH_PANEL=0
+if [ -n "${BANANA_DRM_LEASE_FD:-}" ]; then
+    export LD_LIBRARY_PATH="/usr/lib/banana/ports/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export BANANA_SCUMM_TOUCH_PANEL=1
+else
+    . "$(dirname "$0")/one-panel"
+    one_panel_dark top
+    trap 'one_panel_restore' EXIT
+fi
+bin=${BANANA_SCUMMVM_BIN:-/usr/bin/scummvm}
+[ -x "$bin" ] || { echo "ScummVM: native executable is missing"; exit 127; }
+export HOME="$cfg" XDG_CONFIG_HOME="$cfg" XDG_DATA_HOME="$cfg"
+cd "$game"
+set -- --config="$cfg/scummvm.ini" --savepath="$saves" --path="$game" --extrapath=/usr/share/scummvm --themepath=/usr/share/scummvm --fullscreen --joystick=0
+if [ -z "$target" ]; then
+    set -- "$@" --auto-detect
+else
+    set -- "$@" "$target"
+fi
+# Keep the lease, pid and lower-panel control path in the actual emulator.
+if [ -n "${BANANA_DRM_LEASE_FD:-}" ]; then
+    exec "$bin" "$@"
+fi
+"$bin" "$@"

@@ -1,0 +1,15 @@
+config BR2_PACKAGE_BANANA_SCUMMVM
+	bool "ScummVM standalone"
+	depends on BR2_aarch64
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_SDL2
+	select BR2_PACKAGE_ZLIB
+	select BR2_PACKAGE_FREETYPE
+	select BR2_PACKAGE_LIBPNG
+	select BR2_PACKAGE_LIBVORBIS
+	select BR2_PACKAGE_JPEG
+	select BR2_PACKAGE_LIBTHEORA
+	help
+	  Native ScummVM for adventure games, with a separate BananaOS
+	  lower panel for the touch mouse and keyboard.

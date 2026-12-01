@@ -1251,6 +1251,26 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			if (settings.rpgConfirmation()!=n) { logf("FAIL rpgconfirm %d",settings.rpgConfirmation()); return 2; }
 			logf("PASS rpgconfirm %d",n);
 		}
+		else if (op == "computerpanel")
+		{
+			std::string id; cs >> id;
+			if (id != "dos" && id != "scummvm" && id != "pce") return 2;
+			static VirtualKeyboard testKeyboard;
+			static VirtualMouse testMouse;
+			settings.gameSystem(id);
+			settings.gameKeyboard(id == "pce" ? nullptr : &testKeyboard);
+			settings.gameMouse(id == "pce" ? nullptr : &testMouse);
+			settings.gameOpen(id == "dos" ? "DOS Test" : id == "scummvm" ? "ScummVM Test" : "PC Engine Test", id, 1, true);
+		}
+		else if (op == "computerassert")
+		{
+			std::string expected; cs >> expected;
+			if (settings.gamePanelView() != expected) {
+				logf("FAIL computer panel: expected %s, found %s", expected.c_str(), settings.gamePanelView().c_str());
+				return 2;
+			}
+			logf("PASS computer panel %s", expected.c_str());
+		}
 		else if (op == "gamepanel")
 		{
 			// gamepanel <screen> <rom>: the game panel for a RetroArch game on the other screen, with the Pokémon
@@ -2825,6 +2845,8 @@ int main(int argc, char** argv)
 	// the game panel's on-screen keyboard (a computer's game): a virtual keyboard of its own, made before the game
 	// starts so the emulator sees it as a keyboard plugged in, gone when the game ends (vkbd.h)
 	VirtualKeyboard vkbd;
+	VirtualMouse vmouse;
+	bool mouseOn = false;
 	bool keysOn = false;
 	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative)
 	{
@@ -2839,6 +2861,8 @@ int main(int argc, char** argv)
 		const bool nativePort=gameSysId=="ports";
 		const bool nativeEasy=gameSysId=="psp" || gameSysId=="dreamcast" || gameSysId=="duckstation";
 		const bool nativeControl=nativeRpg || nativePort || nativeEasy;
+		const bool scummPanel=gameSysId=="scummvm";
+		bool scummHotkey=false;
 		SwanMenuPause swanPause;
 		std::string swanReply;
 		auto swanSend=[&](const char* c) {
@@ -2890,6 +2914,7 @@ int main(int argc, char** argv)
 			settingsView.gameProjectKey(projectKey);
 			settingsView.swanNative(swanNative);
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
+			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
 			settingsView.gameOpen(title, sysName, panelScreen, input.hasTouch(panelScreen));
 			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && paint && disp.rpgMenuAvailable());
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
@@ -3108,12 +3133,21 @@ int main(int argc, char** argv)
 								}
 							} else {
                                 Settings::GameAction a;
-                                if(settingsView.gameConfirmKey(ev,a)) {swanAction(a);want=true;bottomIdle.activity(nowMs());}
+                                if(scummPanel && ev.key==Key::MENU) scummHotkey=true;
+                                if(scummPanel && scummHotkey && ev.key==Key::START)
+                                {
+                                    swanAction(Settings::G_QUIT);
+                                    scummHotkey=false;
+                                    want=true;
+                                    bottomIdle.activity(nowMs());
+                                }
+                                else if(settingsView.gameConfirmKey(ev,a)) {swanAction(a);want=true;bottomIdle.activity(nowMs());}
                                 else if(settingsView.gameButton(ev.code,nowMs())) want=true;
                             }
 							return;
 						}
 						if (ev.type == InputEvent::RELEASE) {
+							if(scummPanel && ev.key==Key::MENU) scummHotkey=false;
 							if(!nativeControl && !swanNative) {std::lock_guard<std::mutex> l(worker.uiLock);Settings::GameAction a;settingsView.gameConfirmKey(ev,a);}
 							if(swanNative) { std::lock_guard<std::mutex> l(worker.uiLock); Settings::GameAction a; settingsView.swanKeyEvent(ev,a); }
 							if (nativeControl) { std::lock_guard<std::mutex> l(worker.uiLock); Settings::GameAction a; settingsView.rpgKeyEvent(ev,a); }
@@ -3213,6 +3247,7 @@ int main(int argc, char** argv)
 			sd.run.find("run-rpg") != std::string::npos ||
 			(sd.run.find("run-pico8") != std::string::npos && (emulatorDefault("pico_engine","auto")=="fake08" || access("/data/roms/pico-8/pico8_64", F_OK) != 0));
 		const bool nativeRpg = sd.id == "mkxp" || sd.id == "easyrpg";
+		const bool nativeScumm = sd.id == "scummvm" && sd.run.find("run-scummvm") != std::string::npos;
 		const bool nativePort = sd.id == "ports";
 		const auto psCore=getConfValue(o.data+"/settings.conf","core.psx","");
 		const auto effectivePSCore=psCore.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):psCore;
@@ -3249,18 +3284,18 @@ int main(int argc, char** argv)
 			(fbneoFrontend=="bananafront" || (fbneoFrontend!="retroarch" &&
 			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
 			fbneoLayout=="2";
-		bool panel = !fbneoDual && ((ra && (nativeRpg || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
+		bool panel = !fbneoDual && ((ra && (nativeRpg || sd.id == "dos" || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
 		const char* OUT = "/run/banana/retroarch.out";	// RetroArch's stdout, for the Pokémon companion
 		if (panel)
 		{
 			// the panel RetroArch is set to use (Settings > Other systems > Screen: video_monitor_index 2 the top, 1 the
 			// bottom)
-			gameScreen = nativeRpg || nativePort || nativeEasy ? 0 : (emulatorDefault("video_monitor_index",getConfValue("/data/retroarch/retroarch.cfg", "video_monitor_index", "2")) == "1" ? 1 : 0);
+			gameScreen = nativeRpg || nativePort || nativeEasy || nativeScumm || sd.id == "dos" ? 0 : (emulatorDefault("video_monitor_index",getConfValue("/data/retroarch/retroarch.cfg", "video_monitor_index", "2")) == "1" ? 1 : 0);
 			leaseFd = disp.lease(gameScreen);
 			unlink(FIFO);
 			unlink("/run/banana/retroarch.log");	// (the last game's: the panel must not read it as this one's)
-			if (!nativeRpg && !nativePort && !nativeEasy && !compLink.create()) logf("companion: no shared memory: %s", strerror(errno));
+			if (!nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !compLink.create()) logf("companion: no shared memory: %s", strerror(errno));
 			if (leaseFd >= 0 && mkfifo(FIFO, 0600) == 0) cmdFd = ::open(FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);	// (read too: RetroArch never sees an end)
 			if (leaseFd < 0 || cmdFd < 0)
 			{
@@ -3288,7 +3323,9 @@ int main(int argc, char** argv)
 		// in; and only when the game panel's screen has a touchscreen (the RG DS Plus's top one has none: its games'
 		// panel is the bottom one)
 		keysOn = false;	// (the last game's: only a computer's game has the Keys tile)
-		if (panel && (sd.id == "c64" || sd.id == "zxspectrum"))
+		mouseOn = false;
+		const bool pointerPanel = sd.id == "dos" || sd.id == "scummvm";
+		if (panel && (pointerPanel || sd.id == "msx" || sd.id == "c64" || sd.id == "zxspectrum"))
 		{
 			if (!input.hasTouch(1 - gameScreen))
 				logf("on-screen keyboard: the game panel's screen (%d) has no touchscreen", 1 - gameScreen);
@@ -3296,6 +3333,8 @@ int main(int argc, char** argv)
 			{
 				errno = 0;
 				keysOn = vkbd.open();
+				if (pointerPanel && !(mouseOn = vmouse.open()))
+					logf("touch mouse: virtual pointer unavailable");
 				if (keysOn) logf("on-screen keyboard: the game panel's Keys tile (a virtual keyboard on /dev/uinput)");
 				else logf("on-screen keyboard: no virtual keyboard: %s", strerror(errno ? errno : EINVAL));
 			}
@@ -3559,12 +3598,14 @@ int main(int argc, char** argv)
 				int a, b;
 				if (settingsView.gameProgress(a, b)) std::ofstream(PROGRESS) << a << " " << b << "\n";	// RetroArch's, as the panel had it
 				settingsView.gameKeyboard(nullptr);
+				settingsView.gameMouse(nullptr);
 				settingsView.gameClose();
 				settingsView.companion = nullptr;
 				settingsView.gameComp = nullptr;
 				settingsView.link = nullptr;
 			}
-			vkbd.close();	// (the game's keyboard gone from /dev/input as the game is)
+			vkbd.close();
+			vmouse.close();	// (the game's keyboard gone from /dev/input as the game is)
 			if(cmdFd>=0) ::close(cmdFd);
 			unlink(FIFO);
 			if (outFd >= 0) { ::close(outFd); unlink(OUT); }
@@ -3610,6 +3651,8 @@ int main(int argc, char** argv)
 			double ms = nowMs() - stormFrom;
 			if (c >= 0 && ms > 50 && (c - stormIrqs) * 1000 / ms > 20000) disp.stormCheck();	// (calm: ~120 a second)
 		}
+		if (nativeScumm && pid > 0 && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
+			settingsView.popup("ScummVM", "Launch failed. See /data/banana/logs/scummvm.log.");
 		if (sd.id == "3ds_native") {
             std::ifstream failure("/run/banana/3ds-native.error");
             std::string message;

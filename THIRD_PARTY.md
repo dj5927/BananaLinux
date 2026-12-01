@@ -36,8 +36,24 @@ Downloaded at build time, not kept here: RetroArch (GPL-3.0) and its cores (gpSP
 Mupen64Plus-Next: GPL-2.0; mGBA: MPL-2.0; libretro's GLSL shaders: per shader, mostly GPL/public domain; RGUI's bitmap fonts from libretro/retroarch-assets rgui/font (CC BY 4.0; the Chinese/Japanese ones from PixelMPlus, free licence; the Korean one Galmuri, SIL OFL 1.1); Snes9x and PicoDrive: non-commercial licences), MAME 0.289 built with only its Game & Watch driver (mame-gnw: GPL-2.0+; Banana's patches to it in buildroot/patches/mame-gnw under the same licence), libudev-zero (ISC), for Files' servers libsmb2 (LGPL-2.1+), libssh2 (BSD-3-Clause), libcurl (curl) and 7-Zip's 7zz (LGPL-2.1+ with the unRAR restriction for its RAR codecs; BSD for its LZFSE, Zstandard and xxHash parts, see its DOC/License.txt), Linux, U-Boot, Buildroot and its packages, SuperDrastic (MIT) and DraStic
 (proprietary freeware by Exophase, the build ROCKNIX packages; not redistributed by this repository).
 
+The additional libretro system cores use [Beetle PCE Fast](https://github.com/libretro/beetle-pce-fast-libretro),
+[Beetle WonderSwan](https://github.com/libretro/beetle-wswan-libretro) and [Beetle NeoPop](https://github.com/libretro/beetle-ngp-libretro)
+(GPL-2.0; see each COPYING), plus [blueMSX](https://github.com/libretro/blueMSX-libretro) (BSD-like and GPL components;
+see license.txt). Only the BSD-licensed C-BIOS and media databases ship from the blueMSX machine data.
+Our Buildroot recipes pin the corresponding source in `buildroot/package/libretro-{beetle-pce-fast,beetle-wswan,beetle-ngp,bluemsx}`.
+
 ## Pocket Native (3DS_NATIVE)
 
 Pocket Native 0.6.5, upstream 39b1661cfc82b41a9ce2635dbde834823c7930ec, MIT. Native Korean frontend changes, font assets and corresponding build recipe are in system/native3ds; dependency and font notices are installed alongside the runtime. Official Pocket Native logos are excluded. No ROM or console system data is included.
 
 DSCore is GPL-3.0-or-later; the pinned [RG DS Core source](https://github.com/kleinrein/rgds-core/tree/a9691b9e4408518594adfe07211cd716f000f9b6/dscore) and the BananaOS changes in buildroot/package/banana-dscore are its corresponding source inputs. No BIOS dump is packaged.
+
+**DOSBox Pure** is built as a libretro core from the pinned source in
+[libretro/dosbox-pure](https://github.com/libretro/dosbox-pure) (GPL-2.0-or-later).
+The AArch64 Buildroot recipe follows [RG DS Core](https://github.com/kleinrein/rgds-core).
+No DOS software or firmware is bundled with the core.
+
+**ScummVM (standalone)** is [ScummVM 2.9.1](https://www.scummvm.org/downloads/) (GPL-3.0-or-later).
+The original source archive, its hash, and BananaOS SDL input/control patch are referenced by
+`buildroot/package/banana-scummvm`. Engine data, GUI themes and font/format notices come from
+that release; no adventure game files are distributed.

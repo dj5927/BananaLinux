@@ -38,6 +38,7 @@ namespace banana::files { struct Card; }
 namespace banana
 {
 	struct SPal;	// (settings_draw.h: the palette)
+	class VirtualMouse;
 	class VirtualKeyboard;	// (vkbd.h: the panel's keyboard, on /dev/uinput)
 	class Settings
 	{
@@ -113,6 +114,7 @@ namespace banana
 		// the panel's on-screen keyboard (a computer's game: C64, ZX Spectrum): the virtual keyboard the emulator
 		// reads as a USB one (vkbd.h), made before the game starts. null: no Keys tile on the panel
 		void gameKeyboard(VirtualKeyboard* k) { vkbd = k; }
+		void gameMouse(VirtualMouse* m) { vmouse = m; }
 		// the game's file (before gameOpen): its save states' names (RetroArch's: <name>.state, .state1 ... in
 		// /data/states, thumbnails <state>.png) for the panel's States view (a tap on the achievements box)
 		void gameRom(const std::string& rom, const std::string& stateDir = "/data/states");
@@ -861,6 +863,13 @@ namespace banana
 		// vkbd is the emulator's own keyboard (vkbd.h), made before the game started and gone after it; the Keys tile
 		// opens the pages, a tap types the key into the game
 		VirtualKeyboard* vkbd = nullptr;
+		VirtualMouse* vmouse = nullptr;
+		bool gMouseOpen = false, gMouseDrag = false, gMouseMoved = false, gKeysFromMouse = false;
+		int gMouseButton = -1;
+		float gMouseX = 0, gMouseY = 0;
+		double gMouseTapUntil = 0;
+		int gameTileIds(int* ids) const;
+		void gameMouseFrame(const SPal& p);
 		bool gKeysOpen = false;
 		int gKeyPage = 0, gKeyShift = 0;
 		std::string gKeyTyped;
