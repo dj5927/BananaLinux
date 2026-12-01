@@ -1,4 +1,6 @@
 #include "library.h"
+#include "shelf_order.h"
+#include "settings_defaults.h"
 #include "rom_folders.h"
 #include "rpg_projects.h"
 #include "native3ds_projects.h"
@@ -623,6 +625,13 @@ namespace banana
 		shelves.clear();
 		MediaIndex media;
 		std::map<std::string, std::string> modes = shelfModes();
+		std::vector<std::string> defaults;
+		for (const auto& def : defs) defaults.push_back(def.id);
+		const auto config = readSettings(dataDir);
+		const auto saved = config.find(shelf_order::key);
+		const auto order = shelf_order::resolve(defaults, saved == config.end() ? "" : saved->second);
+		std::unordered_map<std::string, int> rank;
+		for (size_t i = 0; i < order.size(); ++i) rank.emplace(order[i], (int)i);
 		for (auto& def : defs)
 		{
 			if (hidden.count(def.id)) continue;
@@ -630,7 +639,7 @@ namespace banana
 			if (mode == "hide") continue;
 			Shelf sh;
 			sh.def = def;
-			sh.order = (int)(&def - &defs[0]);
+			sh.order = rank.at(def.id);
 			auto rootList = roots();
 			for (size_t ri = 0; ri < rootList.size(); ri++)
 			{
@@ -806,8 +815,8 @@ namespace banana
 		// the configured order, favourite systems first
 		std::stable_sort(shelves.begin(), shelves.end(), [this](const Shelf& a, const Shelf& b)
 		{
-			int fa = (int)favSystems.count(a.def.id), fb = (int)favSystems.count(b.def.id);
-			return fa != fb ? fa > fb : a.order < b.order;
+			return shelf_order::before(favSystems.count(a.def.id) != 0, a.order,
+			                           favSystems.count(b.def.id) != 0, b.order);
 		});
 		// Favorites: a collection after the systems (its place among them as a favourite itself), when not empty
 		Shelf fav;

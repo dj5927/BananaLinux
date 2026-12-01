@@ -1140,22 +1140,31 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			}
 			else logf("mem: RSS%s%s", rss.c_str(), sc);
 		}
+		else if (op == "shelf-order")
+		{
+			std::string ids;
+			for (int i = 0; i < lib.systemCount(); ++i) ids += " " + lib.shelf(i).def.id;
+			logf("shelf-order:%s", ids.c_str());
+		}
 		else if (op == "touch")
 		{
-			// touch <screen> <x> <y>: a tap, in px of a 640x480 panel
-			int scr = 1; float x = 0, y = 0;
+			// touch <screen> <x> <y> [<release x> <release y>], in px of a 640x480 panel
+			int scr = 1; float x = 0, y = 0, x2 = 0, y2 = 0;
 			cs >> scr >> x >> y;
+			if (!(cs >> x2 >> y2)) { x2 = x; y2 = y; }
 			float k = o.h / 480.0f;
 			if (settings.isOpen() && scr == 1)
 			{
 				settings.touch(x * k, y * k, true);
-				logf("touch %.0f %.0f: settings result %d", x, y, (int)settings.touch(x * k, y * k, false));
+				const auto result = settings.touch(x2 * k, y2 * k, false);
+				if (result == Settings::SHELVES) afterShelves(lib, ui);
+				logf("touch %.0f %.0f: settings result %d", x, y, (int)result);
 				if (settings.takeSetupFinished()) logf("setup finished: the welcome");
 			}
 			else
 			{
 				ui.touch(scr, x * k, y * k, true);
-				logf("touch %.0f %.0f: %s", x, y, ui.touch(scr, x * k, y * k, false) ? "used" : "unused");
+				logf("touch %.0f %.0f: %s", x, y, ui.touch(scr, x2 * k, y2 * k, false) ? "used" : "unused");
 			}
 		}
 		else if (op == "rpgpanel")

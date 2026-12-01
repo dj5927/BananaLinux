@@ -25,6 +25,7 @@ fail=0
 # the systems list: the card's systems.conf merged over the image's per system (systems-merge), and the history of old
 # defaults it uses up to date with git (tools/systems-history.sh)
 sh "$HERE/tests/systems-merge.sh" || fail=1
+sh "$HERE/tests/shelf-order.sh" || fail=1
 sh "$HERE/../tools/systems-history.sh" --check || fail=1
 # the Pokémon companion's decoder (on data made from the documented layouts), and the made-up game and replies it
 # leaves in $OUT for the game panel's run below

@@ -74,10 +74,12 @@ def extract(archive, staging):
     alias.chmod(0o644)
 
 def install(data, manifest, curl='curl'):
+    asset_version = manifest.get('asset_version', manifest['ota_version'])
     if (not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',manifest['ota_version']) or
+        not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',asset_version) or
         not re.fullmatch('[0-9a-f]{64}',manifest['sha256']) or
         not isinstance(manifest['size'], int) or not 0<manifest['size']<=MAX_ARCHIVE or
-        manifest['url'] != ORIGIN+'v'+manifest['ota_version']+'/'+NAME):
+        manifest['url'] != ORIGIN+'v'+asset_version+'/'+NAME):
         raise RuntimeError('invalid Nintendo 3DS firmware manifest')
     parent=data/'banana/emulators/nintendo-3ds'
     parent.mkdir(parents=True,exist_ok=True)

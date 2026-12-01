@@ -1,5 +1,6 @@
 #include <ctime>
 #include "settings.h"
+#include "shelf_order.h"
 #include "swanstation_menu.h"
 #include "rpg_projects.h"
 #include "settings_draw.h"
@@ -1516,6 +1517,7 @@ namespace banana
 		if (it.kind == Item::PAGE)
 		{
 			if (dir <= 0) return NONE;
+			if (it.key == "shelf_order_page") { openShelfOrder(); return MOVED; }
 			if (it.key == "developer") { recordEvent("settings", "Developer options"); openSection("Developer options"); return MOVED; }
 			if (it.key == "scrape") { startScrape(); return MOVED; }
 			if (it.key == "colors") { openColors(); return MOVED; }
@@ -1761,6 +1763,7 @@ namespace banana
 		if (page == ARTPICK) return pressArt(k);
 		if (page == COLORS) return pressColors(k);
 		if (page == GAMEPAD) return pressGamepad(k);
+		if (page == SHELF_ORDER) return pressShelfOrder(k);
 		if (page == SPEAKEREQ) return pressEq(k);
 		if (page == UPDATES) return pressUpdates(k);
 		if (page == SETUP) return pressSetup(k);
@@ -1882,6 +1885,11 @@ namespace banana
 	{
 		// one row a system, after everything else (its own section, opened from Display & sound's Shown systems)
 		items.erase(std::remove_if(items.begin(), items.end(), [](const Item& it) { return it.section == "Shown systems"; }), items.end());
+		Item reorder;
+		reorder.section = "Shown systems"; reorder.icon = "picture"; reorder.label = "Reorder systems";
+		reorder.key = "shelf_order_page"; reorder.kind = Item::PAGE;
+		reorder.help = "Move systems in any order. Favorite systems still appear first on the home screen.";
+		items.push_back(reorder);
 		for (auto& sy : shelfSystems)
 		{
 			Item it;
@@ -1892,6 +1900,161 @@ namespace banana
 			load(items.back());
 		}
 	}
+	static constexpr int ORDER_ROWS = 6, ORDER_Y = 63, ORDER_PITCH = 55, ORDER_H = 49;
+
+	void Settings::openShelfOrder()
+	{
+		orderDefaults.clear();
+		for (const auto& sys : shelfSystems) orderDefaults.push_back(sys.first);
+		orderAtOpen = shelf_order::resolve(orderDefaults,
+		    getConfValue(data + "/settings.conf", shelf_order::key, ""));
+		orderEdit = orderAtOpen;
+		orderBeforeGrab.clear();
+		orderSel = orderTop = 0;
+		orderHolding = false;
+		message.clear();
+		page = SHELF_ORDER;
+	}
+
+	void Settings::moveShelfOrder(int target)
+	{
+		if (orderEdit.empty()) return;
+		target = std::clamp(target, 0, (int)orderEdit.size() - 1);
+		if (orderHolding && target != orderSel) {
+			auto id = orderEdit[orderSel];
+			orderEdit.erase(orderEdit.begin() + orderSel);
+			orderEdit.insert(orderEdit.begin() + target, std::move(id));
+		}
+		orderSel = target;
+		orderTop = std::clamp(orderTop, std::max(0, orderSel - ORDER_ROWS + 1), orderSel);
+		orderTop = std::min(orderTop, std::max(0, (int)orderEdit.size() - ORDER_ROWS));
+	}
+
+	Settings::Result Settings::pressShelfOrder(Key k)
+	{
+		switch (k) {
+		case Key::UP: case Key::DOWN: case Key::L: case Key::R:
+			moveShelfOrder(orderSel + (k == Key::UP ? -1 : k == Key::DOWN ? 1 : k == Key::L ? -ORDER_ROWS : ORDER_ROWS));
+			return MOVED;
+		case Key::A:
+			if (orderEdit.empty()) return NONE;
+			orderHolding = !orderHolding;
+			if (orderHolding) orderBeforeGrab = orderEdit;
+			else orderBeforeGrab.clear();
+			return MOVED;
+		case Key::B:
+			if (orderHolding) {
+				const auto id = orderEdit[orderSel];
+				orderEdit = std::move(orderBeforeGrab);
+				orderHolding = false;
+				moveShelfOrder((int)(std::find(orderEdit.begin(), orderEdit.end(), id) - orderEdit.begin()));
+			} else {
+				message.clear();
+				page = LIST;
+			}
+			return MOVED;
+		case Key::X:
+			orderHolding = false;
+			orderBeforeGrab.clear();
+			orderEdit = orderDefaults;
+			moveShelfOrder(0);
+			message.clear();
+			return MOVED;
+		case Key::START:
+			if (orderEdit == orderAtOpen) { message.clear(); page = LIST; return MOVED; }
+			{
+				const std::string path = data + "/settings.conf";
+				const auto value = orderEdit == orderDefaults ? "" : shelf_order::serialize(orderEdit);
+				setConfValue(path, shelf_order::key, value);
+				if (getConfValue(path, shelf_order::key, "") != value) {
+					message = "Couldn't save the system order.";
+					return MOVED;
+				}
+			}
+			orderHolding = false;
+			orderBeforeGrab.clear();
+			message.clear();
+			page = LIST;
+			return SHELVES;
+		default: return NONE;
+		}
+	}
+
+	std::vector<Settings::Chip> Settings::shelfOrderChips() const
+	{
+		return {{Key::B, "B", "Cancel"}, {Key::X, "X", "Default order"},
+		        {Key::A, "A", orderHolding ? "Place" : "Pick up"}, {Key::START, "START", "Save", true}};
+	}
+
+	Settings::Result Settings::touchShelfOrder(float x, float y)
+	{
+		auto row = [&](float px, float py) {
+			if (px < 18 || px > 622 || py < ORDER_Y) return -1;
+			const int r = (int)((py - ORDER_Y) / ORDER_PITCH);
+			if (r >= ORDER_ROWS || orderTop + r >= (int)orderEdit.size()
+			    || py > ORDER_Y + r * ORDER_PITCH + ORDER_H) return -1;
+			return orderTop + r;
+		};
+		if (downY >= 418 && downY <= 466 && y >= 418 && y <= 466)
+			return pressShelfOrder(chipAt(shelfOrderChips(), x));
+		if (downY < 57 && y < 57 && x >= 485)
+			return pressShelfOrder(x < 552 ? Key::L : Key::R);
+		const int from = row(downX, downY), to = row(x, y);
+		if (from < 0 || to < 0) return NONE;
+		if (orderHolding) {
+			moveShelfOrder(to);
+			return pressShelfOrder(Key::A);
+		}
+		if (from != to) {
+			moveShelfOrder(from);
+			orderHolding = true;
+			moveShelfOrder(to);
+			orderHolding = false;
+			return MOVED;
+		}
+		if (to != orderSel) { moveShelfOrder(to); return MOVED; }
+		return pressShelfOrder(Key::A);
+	}
+
+	void Settings::renderShelfOrder()
+	{
+		const auto p = pal(light);
+		be->beginScreen(0);
+		box("screen", false, 0, 0, 640, 480);
+		box("hero", false, 18, 20, 604, 436);
+		icon("picture", 50, 58, 3);
+		textFit("Reorder systems", true, 30, 154, 76, 444, p.ink, false);
+		wrapped("Move systems in any order. Favorite systems still appear first on the home screen.",
+		        20, 48, 161, 540, 4, p.ink);
+		wrapped("A: pick up or place. Up/Down: move. L/R: jump one page. Drag a row to move it.",
+		        20, 48, 249, 540, 4, p.muted);
+		wrapped(message.empty() ? "START saves the order. Back without saving to discard changes." : message,
+		        20, 48, 337, 540, 4, message.empty() ? p.muted : p.accent);
+		be->endScreen();
+
+		be->beginScreen(1);
+		box("screen", false, 0, 0, 640, 480);
+		box("bubble", false, 18, 14, 604, 41);
+		textFit(orderHolding ? "Moving system" : "System order", true, 19, 34, 23, 320, p.ink, false);
+		text(orderEdit.empty() ? "0 / 0" : std::to_string(orderSel + 1) + " / " + std::to_string(orderEdit.size()),
+		     true, 16, 382, 26, p.muted);
+		text("L <", true, 16, 495, 26, orderTop > 0 ? p.ink : p.muted);
+		text("> R", true, 16, 565, 26, orderTop + ORDER_ROWS < (int)orderEdit.size() ? p.ink : p.muted);
+		for (int r = 0; r < ORDER_ROWS && orderTop + r < (int)orderEdit.size(); ++r) {
+			const int i = orderTop + r, y = ORDER_Y + r * ORDER_PITCH;
+			const bool picked = i == orderSel;
+			box(picked ? "pick" : "slot", picked, 18, y, 604, ORDER_H);
+			const auto c = picked ? p.onPick : p.ink;
+			const auto it = std::find_if(shelfSystems.begin(), shelfSystems.end(),
+			    [&](const auto& sys) { return sys.first == orderEdit[i]; });
+			text(std::to_string(i + 1), true, 17, 39, y + 15, c);
+			textFit(it == shelfSystems.end() ? orderEdit[i] : it->second, true, 20, 90, y + 13, 461, c, false);
+			if (picked && orderHolding) text("< >", true, 18, 563, y + 13, c);
+		}
+		drawChips(shelfOrderChips());
+		be->endScreen();
+	}
+
 	int Settings::powerGroup() const
 	{
 		for (int g = 0; g < (int)groups.size(); g++) if (groups[g] == "Power") return g;
@@ -1964,6 +2127,7 @@ namespace banana
 		if (page == ARTPICK) return touchArt(cx, cy);
 		if (page == COLORS) return touchColors(cx, cy);
 		if (page == GAMEPAD) return touchGamepad(cx, cy);
+		if (page == SHELF_ORDER) return touchShelfOrder(cx, cy);
 		if (page == SPEAKEREQ) return touchEq(cx, cy);
 		if (page == THEMES) return touchThemes(cx, cy);
 		if (page == CREDITS) { if (downY >= 418 && downY <= 466 && downX < 320) return pressCredits(Key::B); return NONE; }
@@ -2851,6 +3015,7 @@ namespace banana
 		if (page == ARTPICK) { renderArt(); return; }
 		if (page == COLORS) { renderColors(); return; }
 		if (page == GAMEPAD) { renderGamepad(); return; }
+		if (page == SHELF_ORDER) { renderShelfOrder(); return; }
 		if (page == SPEAKEREQ) { renderEq(); return; }
 		if (page == UPDATES) { renderUpdates(); return; }
 		if (page == SETUP) { renderSetup(); return; }

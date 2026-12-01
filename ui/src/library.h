@@ -46,7 +46,7 @@ namespace banana
 		std::vector<Game> folders; // navigation entries, never counted as ROMs or copied to collections
 		std::vector<Game> games;	// favourites: copies, with sysOf giving each one's own system
 		std::vector<int> sysOf;
-		int order = 0;				// its place in systems.conf
+		int order = 0;				// its rank from settings, falling back to systems.conf
 	};
 
 	class Library : public rnds::Source

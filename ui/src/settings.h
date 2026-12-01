@@ -289,7 +289,17 @@ namespace banana
 		std::string about, wifiInfo, ip;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
-		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD } page = LIST;
+		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD, SHELF_ORDER } page = LIST;
+		// Shown systems > manual order. Edits remain staged until START.
+		std::vector<std::string> orderDefaults, orderAtOpen, orderEdit;
+		int orderSel = 0, orderTop = 0;
+		bool orderHolding = false;
+		std::vector<std::string> orderBeforeGrab;
+		void openShelfOrder();
+		void moveShelfOrder(int target);
+		Result pressShelfOrder(Key k);
+		Result touchShelfOrder(float x, float y);
+		void renderShelfOrder();
 		// Home server > Choose games: the server's games (banana-sync games), a system at a time, ticked to sync
 		struct PickGame { std::string sys, key, title; long long bytes = 0; bool on = false, there = false; };
 		std::vector<PickGame> pickGames;
@@ -981,6 +991,7 @@ namespace banana
 		Key chipAt(const std::vector<Chip>& cs, float x);	// Key::NONE with no chips
 		std::vector<float> chipXs(const std::vector<Chip>& cs, std::vector<float>& ws);
 		std::vector<Chip> keyboardChips();
+		std::vector<Chip> shelfOrderChips() const;
 		std::vector<Chip> achChips(int n);	// the Achievements page's buttons: Back, and L / R Page for a list longer than the panel
 		static constexpr int ROWS = 5;
 		static constexpr float SETUP_Y = 82, SETUP_PITCH = 66, SETUP_H = 58;	// the setup's choices on the bottom panel

@@ -322,7 +322,6 @@ settings		Password for {network}	{network} 비밀번호
 settings		Shift	Shift
 settings		Space	공백
 settings		Del	지우기
-settings		Done	완료
 settings		Wi-Fi networks	Wi-Fi 네트워크
 settings		Wi-Fi is off	Wi-Fi 꺼짐
 settings		Joining {network}	{network}에 연결 중
@@ -2854,7 +2853,6 @@ systems		EasyRPG	EasyRPG
 systems		MKXP	MKXP
 settings		EasyRPG	EasyRPG
 settings		EasyRPG buttons	EasyRPG 버튼
-settings		MKXP buttons	MKXP 버튼
 settings		This RPG Maker system uses BananaFront and its native game menu.	이 RPG 만들기 게임은 바나나OS 기본 프론트엔드와 일시 정지 메뉴로 실행합니다.
 settings		RGSS version	RGSS 버전
 settings		Automatically detect XP, VX or VX Ace, or select a version for this game only. The setting takes effect next launch.	XP, VX, VX Ace를 자동 인식하거나 이 게임의 버전을 지정합니다. 다음 실행부터 적용합니다.
@@ -3420,59 +3418,66 @@ settings		Stick left	왼쪽
 settings		Stick up-left	왼쪽 위
 settings		Stick up	위
 settings		Stick up-right	오른쪽 위
-Nintendo 3DS	Nintendo 3DS
-Nintendo 3DS defaults	Nintendo 3DS 기본 설정
-Settings apply on the next launch. A game override or a required compatibility rule takes priority.	다음 게임 실행부터 적용됩니다. 게임별 설정과 필수 호환 설정이 우선합니다.
-APK fast shaders	APK 빠른 셰이더
-Hardware shaders	하드웨어 셰이더
-Accurate shader multiplication	정확한 셰이더 곱셈
-Skip right-eye rendering	입체 우안 렌더 생략
-Internal resolution	내부 해상도
-Async shaders	비동기 셰이더
-Disk shader cache	디스크 셰이더 캐시
-Skip duplicate frames	중복 프레임 생략
-Frame skip	프레임 스킵
-Texture filter	텍스처 필터
-Texture sampling	텍스처 샘플링
-Game controlled	게임 기본
-Nearest	최근접
-Linear	선형
-Custom textures	커스텀 텍스처
-3DS CPU clock	3DS CPU 클럭
-New 3DS mode	New 3DS 모드
-3DS region	기기 지역
-3DS language	기기 언어
-System default	시스템 기본
-Shared font	공유 폰트
-Original	순정
-Show FPS	프레임 표시
-Audio stretching	오디오 늘이기
-Fire Emblem ghosting fix	파엠 잔상 제거
-Shader JIT	셰이더 JIT
-CPU JIT	CPU JIT
-Mali stream cache	Mali 스트림 캐시
-3DS GPU timings	3DS GPU 타이밍
-Uses the fast APK shader path.	APK의 빠른 셰이더 방식을 사용합니다.
-Processes shaders on the GPU.	GPU에서 셰이더를 처리합니다.
-More accurate multiplication. The APK shader path can override it.	셰이더 곱셈을 더 정확히 계산합니다. APK 방식을 켜면 이 값이 적용되지 않을 수 있습니다.
-May improve speed but breaks some games.	일부 게임에서 빨라지지만 화면이나 진행에 문제가 생길 수 있습니다.
-A higher scale is sharper but slower. Low-memory mode uses 1x.	높을수록 선명하지만 느려질 수 있습니다. 저메모리 모드는 1배로 동작합니다.
-Compiles shaders asynchronously. Some effects can be delayed.	셰이더를 백그라운드에서 컴파일합니다. 일부 효과는 늦게 보일 수 있습니다.
-Keeps compiled shader data on storage.	컴파일한 셰이더 데이터를 저장합니다.
-Avoids presenting unchanged frames.	바뀌지 않은 프레임을 다시 표시하지 않습니다.
-Skips more presented frames without changing game speed.	게임 속도는 유지하고 화면 표시 프레임만 생략합니다.
-Changes how game textures are enhanced.	게임 텍스처를 보정하는 방식을 선택합니다.
-Selects the texture sampling method.	텍스처 샘플링 방식을 선택합니다.
-Loads texture packs where available. Disabled in low-memory mode.	텍스처 팩을 불러옵니다. 저메모리 모드에서는 꺼집니다.
-Sets the emulated CPU speed. Changing it may affect compatibility.	에뮬 CPU 속도를 설정합니다. 호환성에 영향을 줄 수 있습니다.
-Uses the New Nintendo 3DS hardware model.	New Nintendo 3DS 기기 모드를 사용합니다.
-Sets the emulated system region.	가상 기기의 지역을 설정합니다.
-Sets the emulated system language.	가상 기기의 언어를 설정합니다.
-Sets the default 3DS game font.	3DS 게임의 기본 폰트를 선택합니다.
-Displays the current frame rate on the game screen.	게임 화면에 현재 프레임을 표시합니다.
-Adjusts audio playback during slowdowns.	게임이 느려질 때 오디오 재생을 보정합니다.
-Applies the ghosting fix only to supported Fire Emblem titles.	지원하는 파이어 엠블렘에서만 잔상 패치를 적용합니다.
-Enables shader just-in-time compilation.	셰이더 실행 중 컴파일을 켭니다.
-Enables CPU just-in-time compilation.	CPU 실행 중 컴파일을 켭니다.
-Changes Vulkan stream-buffer memory behavior.	Vulkan 스트림 버퍼의 메모리 사용 방식을 바꿉니다.
-Simulates the original 3DS GPU timings.	실제 3DS의 GPU 타이밍을 재현합니다.
+settings		Nintendo 3DS	Nintendo 3DS
+settings		Nintendo 3DS defaults	Nintendo 3DS 기본 설정
+settings		Settings apply on the next launch. A game override or a required compatibility rule takes priority.	다음 게임 실행부터 적용됩니다. 게임별 설정과 필수 호환 설정이 우선합니다.
+settings		APK fast shaders	APK 빠른 셰이더
+settings		Hardware shaders	하드웨어 셰이더
+settings		Accurate shader multiplication	정확한 셰이더 곱셈
+settings		Skip right-eye rendering	입체 우안 렌더 생략
+settings		Async shaders	비동기 셰이더
+settings		Disk shader cache	디스크 셰이더 캐시
+settings		Skip duplicate frames	중복 프레임 생략
+settings		Frame skip	프레임 스킵
+settings		Texture filter	텍스처 필터
+settings		Texture sampling	텍스처 샘플링
+settings		Game controlled	게임 기본
+settings		Linear	선형
+settings		Custom textures	커스텀 텍스처
+settings		3DS CPU clock	3DS CPU 클럭
+settings		New 3DS mode	New 3DS 모드
+settings		3DS region	기기 지역
+settings		3DS language	기기 언어
+settings		System default	시스템 기본
+settings		Shared font	공유 폰트
+settings		Original	순정
+settings		Audio stretching	오디오 늘이기
+settings		Fire Emblem ghosting fix	파엠 잔상 제거
+settings		Shader JIT	셰이더 JIT
+settings		CPU JIT	CPU JIT
+settings		Mali stream cache	Mali 스트림 캐시
+settings		3DS GPU timings	3DS GPU 타이밍
+settings		Uses the fast APK shader path.	APK의 빠른 셰이더 방식을 사용합니다.
+settings		Processes shaders on the GPU.	GPU에서 셰이더를 처리합니다.
+settings		More accurate multiplication. The APK shader path can override it.	셰이더 곱셈을 더 정확히 계산합니다. APK 방식을 켜면 이 값이 적용되지 않을 수 있습니다.
+settings		May improve speed but breaks some games.	일부 게임에서 빨라지지만 화면이나 진행에 문제가 생길 수 있습니다.
+settings		A higher scale is sharper but slower. Low-memory mode uses 1x.	높을수록 선명하지만 느려질 수 있습니다. 저메모리 모드는 1배로 동작합니다.
+settings		Compiles shaders asynchronously. Some effects can be delayed.	셰이더를 백그라운드에서 컴파일합니다. 일부 효과는 늦게 보일 수 있습니다.
+settings		Keeps compiled shader data on storage.	컴파일한 셰이더 데이터를 저장합니다.
+settings		Avoids presenting unchanged frames.	바뀌지 않은 프레임을 다시 표시하지 않습니다.
+settings		Skips more presented frames without changing game speed.	게임 속도는 유지하고 화면 표시 프레임만 생략합니다.
+settings		Changes how game textures are enhanced.	게임 텍스처를 보정하는 방식을 선택합니다.
+settings		Selects the texture sampling method.	텍스처 샘플링 방식을 선택합니다.
+settings		Loads texture packs where available. Disabled in low-memory mode.	텍스처 팩을 불러옵니다. 저메모리 모드에서는 꺼집니다.
+settings		Sets the emulated CPU speed. Changing it may affect compatibility.	에뮬 CPU 속도를 설정합니다. 호환성에 영향을 줄 수 있습니다.
+settings		Uses the New Nintendo 3DS hardware model.	New Nintendo 3DS 기기 모드를 사용합니다.
+settings		Sets the emulated system region.	가상 기기의 지역을 설정합니다.
+settings		Sets the emulated system language.	가상 기기의 언어를 설정합니다.
+settings		Sets the default 3DS game font.	3DS 게임의 기본 폰트를 선택합니다.
+settings		Displays the current frame rate on the game screen.	게임 화면에 현재 프레임을 표시합니다.
+settings		Adjusts audio playback during slowdowns.	게임이 느려질 때 오디오 재생을 보정합니다.
+settings		Applies the ghosting fix only to supported Fire Emblem titles.	지원하는 파이어 엠블렘에서만 잔상 패치를 적용합니다.
+settings		Enables shader just-in-time compilation.	셰이더 실행 중 컴파일을 켭니다.
+settings		Enables CPU just-in-time compilation.	CPU 실행 중 컴파일을 켭니다.
+settings		Changes Vulkan stream-buffer memory behavior.	Vulkan 스트림 버퍼의 메모리 사용 방식을 바꿉니다.
+settings		Simulates the original 3DS GPU timings.	실제 3DS의 GPU 타이밍을 재현합니다.
+settings		Reorder systems	순서 수동 조정
+settings		Move systems in any order. Favorite systems still appear first on the home screen.	게임기 순서를 원하는 대로 바꿀 수 있어요. 즐겨찾기 게임기는 메인 화면에서 항상 먼저 나와요.
+settings		A: pick up or place. Up/Down: move. L/R: jump one page. Drag a row to move it.	A로 집기·놓기, 위아래로 이동, L/R로 페이지 이동. 화면에서 항목을 끌어서 옮길 수도 있어요.
+settings		START saves the order. Back without saving to discard changes.	START를 누르면 저장돼요. 저장하지 않고 뒤로 가면 변경이 취소돼요.
+settings		Couldn't save the system order.	게임기 순서를 저장하지 못했어요.
+settings		System order	게임기 순서
+settings		Moving system	이동 중
+settings		Default order	기본 순서
+settings		Pick up	집기
+settings		Place	놓기
