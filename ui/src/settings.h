@@ -115,6 +115,11 @@ namespace banana
 		// reads as a USB one (vkbd.h), made before the game starts. null: no Keys tile on the panel
 		void gameKeyboard(VirtualKeyboard* k) { vkbd = k; }
 		void gameMouse(VirtualMouse* m) { vmouse = m; }
+		void gameComputerPanel(const std::string& mode) {
+			if (!gTouch) return;
+			if (mode == "mouse" && vmouse) gMouseOpen = true;
+			if (mode == "keyboard" && vkbd) gKeysOpen = true;
+		}
 		// the game's file (before gameOpen): its save states' names (RetroArch's: <name>.state, .state1 ... in
 		// /data/states, thumbnails <state>.png) for the panel's States view (a tap on the achievements box)
 		void gameRom(const std::string& rom, const std::string& stateDir = "/data/states");

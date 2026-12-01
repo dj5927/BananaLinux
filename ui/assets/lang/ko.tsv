@@ -3537,3 +3537,15 @@ settings		BananaDS (required)	BananaDS (필수)
 settings		Applies to both DS screens. Overrides the screen filter. Integer scaling takes priority.	DS 상·하단 화면에 적용됩니다. 기존 화면 필터보다 우선하며, 정수 배율이 켜져 있으면 정수 배율이 우선합니다.
 
 settings		Emulation speed display	속도 표시
+
+settings		Bottom screen at startup	실행 시 하단 화면
+settings		Start with the Banana menu, touch mouse or touch keyboard.	게임 시작 시 하단에 표시할 메뉴, 마우스 또는 키보드를 선택합니다.
+settings		Touch mouse	터치 마우스
+settings		Touch keyboard	터치 키보드
+settings		ScummVM default	ScummVM 기본값
+settings		Aspect ratio correction	화면 비율 보정
+settings		Correct the aspect ratio of the original game.	원본 게임의 화면 비율을 보정합니다.
+settings		Texture filtering	화면 필터링
+settings		Smooth the image when it is enlarged.	확대된 화면을 부드럽게 표시합니다.
+settings		Subtitles	자막
+settings		Show subtitles in games that support them.	지원되는 게임에서 자막을 표시합니다.

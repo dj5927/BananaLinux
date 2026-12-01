@@ -43,6 +43,12 @@ bin=${BANANA_SCUMMVM_BIN:-/usr/bin/scummvm}
 export HOME="$cfg" XDG_CONFIG_HOME="$cfg" XDG_DATA_HOME="$cfg"
 cd "$game"
 set -- --config="$cfg/scummvm.ini" --savepath="$saves" --path="$game" --extrapath=/usr/share/scummvm --themepath=/usr/share/scummvm --fullscreen --joystick=0
+# Scope options to this launch only; leave the engine's own saved preferences intact.
+for opt in aspect filtering subtitles; do
+    value=$(BANANA_SYSTEM=scummvm BANANA_DEFAULTS_FILE="${BANANA_DEFAULTS_FILE:-$data/banana/emulator-defaults.conf}" emu_override "$opt")
+    case "$opt" in aspect) flag=aspect-ratio ;; *) flag=$opt ;; esac
+    case "$value" in on) set -- "$@" "--$flag" ;; off) set -- "$@" "--no-$flag" ;; esac
+done
 if [ -z "$target" ]; then
     set -- "$@" --auto-detect
 else

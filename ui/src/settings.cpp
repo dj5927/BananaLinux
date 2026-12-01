@@ -405,6 +405,7 @@ namespace banana
 		{ "snes", "Super Nintendo", { { "snes9x", "Snes9x" }, { "bananasnes", "BananaSNES" }, { "snes9x2010", "Snes9x 2010" }, { "snes9x2005_plus", "Snes9x 2005 Plus" },
 			{ "snes9x2005", "Snes9x 2005" }, { "snes9x2002", "Snes9x 2002" }, { "bsnes", "bsnes" }, { "bsnes_mercury_performance", "bsnes-mercury" }, { "mesen-s", "Mesen-S" } } },
 		{ "megadrive", "Mega Drive", { { "picodrive", "PicoDrive" }, { "genesis_plus_gx", "Genesis Plus GX" }, { "clownmdemu", "clownmdemu" }, { "blastem", "BlastEm" } } },
+		{ "dos", "DOSBox Pure", { { "dosbox_pure", "DOSBox Pure" } } },
 		{ "c64", "Commodore 64", { { "vice_x64sc", "VICE x64sc" }, { "vice_x64", "VICE x64" } } },
 		{ "pcengine", "PC Engine", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
 		{ "pcenginecd", "PC Engine CD", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
@@ -784,10 +785,14 @@ namespace banana
 				if(id=="pico-8") {
 					add(sec.c_str(),"gamepad","PICO-8 engine","Auto uses official PICO-8 if installed, otherwise Fake-08. Other settings below apply to Fake-08.",df,(id+".pico_engine").c_str(),{"Auto","Fake-08"},{"auto","fake08"});
 				}
-				if(id!="n64" && id!="psx")
+				if(id!="n64" && id!="psx" && id!="dos")
 					option("Frontend","Choose the frontend for this system.", "ra_frontend",{"Auto","BananaFront","RetroArch"},{"auto","bananafront","retroarch"});
-				option("Screen","Which screen other systems' games play on.","video_monitor_index",{"Top","Bottom"},{"2","1"});
-				option("Second screen","What the other screen shows while a game plays.","retroarch_panel",{"Game panel","Off"},{"panel","off"});
+				if (id == "dos") {
+					add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",df,"dos.computer_panel",{"Game panel","Touch mouse","Touch keyboard"},{"menu","mouse","keyboard"});
+				} else {
+					option("Screen","Which screen other systems' games play on.","video_monitor_index",{"Top","Bottom"},{"2","1"});
+					option("Second screen","What the other screen shows while a game plays.","retroarch_panel",{"Game panel","Off"},{"panel","off"});
+				}
 				option("Shader","A look for RetroArch's games.","ra_shader",{"Off","LCD","CRT","Sharp pixels"},{"off","lcd","crt","sharp"});
 				option("Screen border","What fills the space around a game's picture.","ra_border",{"Off","On"},{"off","on"});
 				option("Audio latency","How soon the sound follows the game.","ra_audio_latency",{"Low (32 ms)","Default (64 ms)","Safe (128 ms)"},{"32","64","128"});
@@ -796,6 +801,18 @@ namespace banana
 				option("Quick resume","What quitting a game does.","savestate_auto_save",{"Off","On"},{"false","true"});
 				// Existing button settings remain the single source of truth.
 				add(sec.c_str(),"gamepad","Buttons","This system's buttons: what L2, R2, L3 and R3 do alone in its games, and A/B and X/Y swapped or not.","",raButtonsKey(sys).c_str(),{},{},Item::PAGE);
+			}
+			{
+				const std::string sec=emulatorDefaultsSection("ScummVM");
+				page("scummvm","ScummVM");
+				add(sec.c_str(),"gamepad","Emulator","This system runs as a standalone engine, not a RetroArch core.","","scummvm.engine_info",{"ScummVM (SA)"},{""},Item::INFO);
+				add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",df,"scummvm.computer_panel",{"Game panel","Touch mouse","Touch keyboard"},{"menu","mouse","keyboard"});
+				auto scummOption=[&](const char* key,const char* label,const char* description) {
+					add(sec.c_str(),"gamepad",label,description,df,(std::string("scummvm.")+key).c_str(),{"ScummVM default","On","Off"},{"inherit","on","off"});
+				};
+				scummOption("aspect","Aspect ratio correction","Correct the aspect ratio of the original game.");
+				scummOption("filtering","Texture filtering","Smooth the image when it is enlarged.");
+				scummOption("subtitles","Subtitles","Show subtitles in games that support them.");
 			}
 			if(coreInstalled("swanstation")) for(const auto& c:swanOptions()) {
 				add("SwanStation performance","gamepad",c.label.c_str(),c.help.c_str(),data+"/swanstation.conf",c.key.c_str(),c.names,c.values);
@@ -1543,7 +1560,7 @@ namespace banana
 				v.push_back({raButtonsKey(sys),raButtonsSection(sys)});
 				v.push_back({emulatorDefaultsKey(sys.id),emulatorDefaultsSection(sys.label)});
 			}
-			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"}})
+			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"}})
 				v.push_back({emulatorDefaultsKey(p.first),emulatorDefaultsSection(p.second)});
 			return v;
 		}();
@@ -2955,7 +2972,7 @@ namespace banana
 		openSection("Emulators");
 		std::vector<std::string> keys;
 		for(const auto& it:items) if(it.section=="Emulators" && it.kind==Item::PAGE) keys.push_back(it.key);
-		if(keys.size()!=19) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
+		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+8) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
 		for(const auto& key:keys) {
 			openSection("Emulators");
 			for(size_t i=0;i<items.size();++i) if(items[i].section=="Emulators"&&items[i].key==key) sel=int(i);
@@ -2970,6 +2987,15 @@ namespace banana
 			log("PASS "+key+" A opens "+page->section+" ("+std::to_string(choices)+" choices)");
 			if(press(Key::B)!=MOVED || items[sel].section!="Emulators" || items[sel].key!=key) return false;
 		}
+		for (const auto& entry: std::vector<std::pair<std::string,std::string>>{{"dos","DOSBox Pure"},{"scummvm","ScummVM"}}) {
+			const std::string sec=emulatorDefaultsSection(entry.second), key=entry.first+".computer_panel";
+			openSection(sec);
+			for (size_t i=0;i<items.size();++i) if (items[i].section==sec && items[i].key==key) sel=int(i);
+			if (items[sel].section!=sec || items[sel].key!=key) return false;
+			items[sel].at=0;
+			if (press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf",key,"")!="mouse") return false;
+		}
+		log("PASS DOSBox and ScummVM bottom screen defaults persist");
         openSection(emulatorDefaultsSection("Nintendo 3DS"));
         int cfg3ds=0;
         for(size_t i=0;i<items.size();++i) {

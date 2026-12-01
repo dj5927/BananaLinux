@@ -1253,7 +1253,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		}
 		else if (op == "computerpanel")
 		{
-			std::string id; cs >> id;
+			std::string id, mode; cs >> id >> mode;
 			if (id != "dos" && id != "scummvm" && id != "pce") return 2;
 			static VirtualKeyboard testKeyboard;
 			static VirtualMouse testMouse;
@@ -1261,6 +1261,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			settings.gameKeyboard(id == "pce" ? nullptr : &testKeyboard);
 			settings.gameMouse(id == "pce" ? nullptr : &testMouse);
 			settings.gameOpen(id == "dos" ? "DOS Test" : id == "scummvm" ? "ScummVM Test" : "PC Engine Test", id, 1, true);
+			settings.gameComputerPanel(mode);
 		}
 		else if (op == "computerassert")
 		{
@@ -2916,6 +2917,8 @@ int main(int argc, char** argv)
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
 			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
 			settingsView.gameOpen(title, sysName, panelScreen, input.hasTouch(panelScreen));
+			if (gameSysId=="dos" || gameSysId=="scummvm")
+				settingsView.gameComputerPanel(getConfValue(o.data + "/emulator-defaults.conf", gameSysId + ".computer_panel", "menu"));
 			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && paint && disp.rpgMenuAvailable());
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
