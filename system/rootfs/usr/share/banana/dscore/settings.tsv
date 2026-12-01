@@ -2,6 +2,7 @@ video	화면	video.gpu3d	Vulkan 3D (libMali)	false	e:false|true	draw the 3D laye
 video	화면	video.render_scale	Vulkan 3D 내부 해상도	1	e:1|2|3|4|5	Vulkan 3D internal integer resolution; not used with software 3D.
 video	화면	video.rga_scaling	RGA 2D 스케일링	false	e:false|true	Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.
 video	화면	video.panel_filter	화면 필터	auto	e:auto|linear|nearest|lcd	Linear is bilinear. Integer scale uses nearest SDL; LCD adds a light scanline.
+video	화면	video.ds_2d_effect	2D 합성 효과	off	e:off|sharp|smooth|crisp	Original DSCore effect for text and sprites on the enhanced screen; Vulkan 2x+, integer scaling off.
 video	화면	video.bezel	화면 테두리	off	e:off|thin|classic	Decorates the edge of the game picture on both panels.
 video	화면	video.adaptive	자동 3D 해상도	true	e:false|true	RG DS: at 2x-5x, a run of frames over budget while composition waits on
 video	화면	video.aa	3D 안티앨리어싱	false	e:false|true	3D anti-aliasing: on the CPU raster the hardware's edge blend (edge

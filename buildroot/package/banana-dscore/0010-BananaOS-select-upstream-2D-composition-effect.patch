@@ -1,0 +1,44 @@
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -1738,15 +1738,26 @@
+     vs.chunky=0;
+   }
+   const bool rga_requested=std::getenv("BANANA_DSCORE_RGA")!=nullptr;
+-  const bool banana_integer = std::getenv("BANANA_DSCORE_MENU") != nullptr &&
+-                             vs.int_scale != ds::sdl::Display::IntScale::Off;
++  const bool banana_menu = std::getenv("BANANA_DSCORE_MENU") != nullptr;
++  const bool banana_integer = banana_menu && vs.int_scale != ds::sdl::Display::IntScale::Off;
++  if (banana_menu) {
++    const auto effect = cfg.str("video.ds_2d_effect", "off");
++    // The upstream compositor filters only the original 2D artwork; the
++    // high-resolution 3D layer remains untouched. Do this before Gpu starts,
++    // independently of the final presentation path (including direct RGA).
++    const int effect_mode = banana_integer ? 0 : effect == "sharp" ? 1 : effect == "smooth" ? 2 : effect == "crisp" ? 3 : 0;
++    setenv("RGDS_2D_FILTER", std::to_string(effect_mode).c_str(), 1);
++    if (effect_mode != 0)
++      std::fprintf(stderr,"DSCore: 2D composition effect %s (Vulkan 2x+)\n",effect.c_str());
++    if (banana_integer && effect != "off")
++      std::fputs("DSCore: 2D composition effect bypassed by integer scaling\n", stderr);
++  }
+   if (banana_integer) {
+     vs.linear = false;
+     vs.grid = 256;
+     vs.grid_s = 0;
+     vs.seam_blend = 0;
+     vs.chunky = 0;
+-    setenv("RGDS_2D_FILTER", "0", 1);
+     std::fputs("DSCore present: integer panel, cell-aligned 2x composite / nearest SDL\n", stderr);
+   }
+   const bool banana_rga_try=rga_requested && !banana_integer && panel_filter!="nearest";
+--- a/src/frontend/sdl/banana_menu.h
++++ b/src/frontend/sdl/banana_menu.h
+@@ -239,6 +239,9 @@
+     if(v.empty())return tr("(empty)","(비어 있음)");
+     if(s.key=="video.panel_filter"){
+       if(v=="auto")return tr("Auto","자동");
++      if(v=="sharp")return tr("Sharp","또렷");
++      if(v=="smooth")return tr("Smooth (bilinear)","부드럽게");
++      if(v=="crisp")return tr("Crisp","도트 보정");
+       if(v=="linear")return tr("Bilinear","바이리니어(선형)");
+       if(v=="nearest")return tr("Nearest","최근접");
+       if(v=="lcd")return tr("LCD grid","LCD 격자");
