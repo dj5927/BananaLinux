@@ -127,6 +127,11 @@ mount -t vfat -o ro,noatime ${DISK}p1 /boot 2>/dev/null
 if [ -f /usr/share/banana/rpg/runtime.json ]; then
     /usr/libexec/banana/rpg-runtime seed >> /run/banana/rpg-runtime.log 2>&1 &
 fi
+# The running updater predates runtime staging. It retains the downloaded OTA;
+# extract only trusted archives from it after the new slot first boots.
+if [ ! -e /run/banana/data-failed ] && [ -r /etc/banana/board ]; then
+    /usr/libexec/banana/stage-emulator-runtimes "$(cat /etc/banana/board)" >> /run/banana/emulator-runtime-stage.log 2>&1 &
+fi
 
 bananad &
 # the power and volume keys live before the menu's boot animation (#87): bananad creates bananad-ready once its loop

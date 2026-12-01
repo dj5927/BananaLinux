@@ -76,8 +76,8 @@ for line in src.read_text(encoding='utf-8').splitlines():
         key=f'{section}.{m[1]}'
         value=re.split(r'(?:^|\s)#', m[2], maxsplit=1)
         values.setdefault(key,(value[0].strip(),value[1].strip() if len(value)>1 else ''))
-values.update({'video.rga_scaling':('false','Direct panel output with Rockchip scaling. Nearest uses SDL. Restart to apply.'),
- 'video.panel_filter':('auto','Auto keeps legacy settings. Nearest uses SDL; LCD adds a light scanline.'),
+values.update({'video.rga_scaling':('false','Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.'),
+ 'video.panel_filter':('auto','Linear is bilinear. Integer scale uses nearest SDL; LCD adds a light scanline.'),
  'video.bezel':('off','Decorates the edge of the game picture on both panels.'),
  'video.fps_overlay':('false','BananaOS on-screen FPS counter.'),
  'video.render_scale':('1','Vulkan 3D internal integer resolution; not used with software 3D.'),

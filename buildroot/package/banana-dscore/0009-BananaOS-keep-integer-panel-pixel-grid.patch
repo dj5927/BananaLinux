@@ -1,0 +1,145 @@
+--- /dev/null
++++ b/src/frontend/sdl/banana_integer_panel.h
+@@ -0,0 +1,31 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <array>
++#include <cstdint>
++
++namespace banana {
++// The core composes into 640x480, where a DS pixel owns alternating
++// two/three samples. Output exactly two samples *inside that same cell*.
++// A generic nearest resize can select a neighbour at a half-pixel boundary.
++template<unsigned Native, unsigned Source>
++constexpr auto integer_panel_map() {
++  static_assert(Source >= Native * 2);
++  std::array<unsigned, Native * 2> map{};
++  for (unsigned n = 0; n < Native; ++n) {
++    const auto first = n * Source / Native, end = (n + 1) * Source / Native;
++    map[n * 2] = first;
++    map[n * 2 + 1] = end - 1;
++  }
++  return map;
++}
++
++inline void integer_panel_2x(const std::uint32_t* src, std::uint32_t* dst) {
++  static constexpr auto x = integer_panel_map<256, 640>();
++  static constexpr auto y = integer_panel_map<192, 480>();
++  for (const auto row : y) {
++    const auto* in = src + row * 640;
++    for (const auto col : x) *dst++ = in[col];
++  }
++}
++}
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -41,6 +41,7 @@
+ #include "lid.h"
+ #include "rgds_frontend_ui.hpp"
+ #include "banana_menu.h"
++#include "banana_integer_panel.h"
+ static bool banana_restart = false;
+ #include "rewind_ring.h"
+ #include "cpu_gov.h"
+@@ -1737,9 +1738,20 @@
+     vs.chunky=0;
+   }
+   const bool rga_requested=std::getenv("BANANA_DSCORE_RGA")!=nullptr;
+-  const bool banana_rga_try=rga_requested && panel_filter!="nearest";
++  const bool banana_integer = std::getenv("BANANA_DSCORE_MENU") != nullptr &&
++                             vs.int_scale != ds::sdl::Display::IntScale::Off;
++  if (banana_integer) {
++    vs.linear = false;
++    vs.grid = 256;
++    vs.grid_s = 0;
++    vs.seam_blend = 0;
++    vs.chunky = 0;
++    setenv("RGDS_2D_FILTER", "0", 1);
++    std::fputs("DSCore present: integer panel, cell-aligned 2x composite / nearest SDL\n", stderr);
++  }
++  const bool banana_rga_try=rga_requested && !banana_integer && panel_filter!="nearest";
+   if (rga_requested && !banana_rga_try)
+-    std::fputs("DSCore present: nearest filter needs SDL; RGA uses bilinear scaling\n",stderr);
++    std::fputs("DSCore present: nearest/integer filter needs SDL; RGA uses bilinear scaling\n",stderr);
+   bool banana_rga_active=false;
+   bool banana_scanlines=false;
+   const u32& grid = vs.grid;
+@@ -2478,6 +2490,7 @@
+   // Keep an A/B switch for device profiling; this changes host rendering only.
+   const bool ff_raster_enabled = !std::getenv("DS_FF_RASTER") || std::atoi(std::getenv("DS_FF_RASTER")) != 0;
+   std::vector<u32> cursor_enhanced_fb;
++  std::vector<u32> integer_fb[2];
+   std::vector<u32> cursor_fb(ds::SCREEN_W * ds::SCREEN_H); // bottom screen with the pen crosshair
+   // Status UI belongs to RG DS; state hotkeys retain diagnostic logging.
+   auto show_slot = [](const std::string& text) { std::fprintf(stderr, "state: %s\n", text.c_str()); };
+@@ -2660,6 +2673,7 @@
+     return true;
+   };
+   rgds::filter2d_handler = [&](int mode) {
++    if (banana_integer && mode != 0) return false;
+     nds.gpu.set_filter2d(mode);
+     setenv("RGDS_2D_FILTER", std::to_string(mode).c_str(), 1);
+     std::fprintf(stderr, "RG DS 2D filter applied: %d\n", mode);
+@@ -3666,6 +3680,18 @@
+               input.stylus_x(), input.stylus_y(), cursor_size);
+           enhanced[1] = cursor_enhanced_fb.data();
+         }
++        u32 present_w = ds::gpu::Gpu::PRESENT_W, present_h = ds::gpu::Gpu::PRESENT_H;
++        if (banana_integer) {
++          static_assert(ds::gpu::Gpu::PRESENT_W == 640 && ds::gpu::Gpu::PRESENT_H == 480);
++          present_w = ds::SCREEN_W * 2;
++          present_h = ds::SCREEN_H * 2;
++          for (int screen = 0; screen < 2; ++screen) {
++            if (!enhanced_screen[screen] || !enhanced[screen]) continue;
++            integer_fb[screen].resize(present_w * present_h);
++            banana::integer_panel_2x(enhanced[screen], integer_fb[screen].data());
++            enhanced[screen] = integer_fb[screen].data();
++          }
++        }
+         if ((banana_rga_active || !present_sync) && display.gpu_present() && (!dual_window || display2.gpu_present())) {
+           ds::sdl::Display* const ds_[2] = {&display, &display2};
+           if (banana_rga_active) {
+@@ -3700,12 +3726,12 @@
+           }
+           const bool detail = enhanced[0] && enhanced[1] &&
+                               (direct || (display.enhanced_present() && (!dual_window || display2.enhanced_present())));
+-          if (detail) remember_present(enhanced, ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, enhanced_screen);
++          if (detail) remember_present(enhanced, present_w, present_h, enhanced_screen);
+           else remember_present(fb, ds::SCREEN_W, ds::SCREEN_H, nullptr);
+           if (direct) {
+             // Each screen as the core finished it (the compose, or native), to the panel without a GPU job.
+-            if (!ds::sdl::Display::draw_scanout_async(windows, dual_window ? 2 : 1, enhanced, ds::gpu::Gpu::PRESENT_W,
+-                                                      ds::gpu::Gpu::PRESENT_H, enhanced_screen)) {
++            if (!ds::sdl::Display::draw_scanout_async(windows, dual_window ? 2 : 1, enhanced, present_w,
++                                                      present_h, enhanced_screen)) {
+               static bool said = false;
+               if (!said) {
+                 said = true;
+@@ -3714,11 +3740,11 @@
+             }
+           } else if (detail) {
+             if (!renderer_async ||
+-                !ds::sdl::Display::draw_renderer_async(windows, dual_window ? 2 : 1, enhanced, ds::gpu::Gpu::PRESENT_W,
+-                                                       ds::gpu::Gpu::PRESENT_H, enhanced_screen)) {
+-              display.draw(enhanced, ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, enhanced_screen);
++                !ds::sdl::Display::draw_renderer_async(windows, dual_window ? 2 : 1, enhanced, present_w,
++                                                       present_h, enhanced_screen)) {
++              display.draw(enhanced, present_w, present_h, enhanced_screen);
+               if (dual_window)
+-                display2.draw(enhanced, ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, enhanced_screen);
++                display2.draw(enhanced, present_w, present_h, enhanced_screen);
+             }
+           } else if (!renderer_async || !ds::sdl::Display::draw_renderer_async(windows, dual_window ? 2 : 1, fb)) {
+             display.draw(fb);
+--- a/src/frontend/sdl/banana_menu.h
++++ b/src/frontend/sdl/banana_menu.h
+@@ -239,7 +239,7 @@
+     if(v.empty())return tr("(empty)","(비어 있음)");
+     if(s.key=="video.panel_filter"){
+       if(v=="auto")return tr("Auto","자동");
+-      if(v=="linear")return tr("Bilinear","선형");
++      if(v=="linear")return tr("Bilinear","바이리니어(선형)");
+       if(v=="nearest")return tr("Nearest","최근접");
+       if(v=="lcd")return tr("LCD grid","LCD 격자");
+     }else if(s.key=="video.bezel"){
