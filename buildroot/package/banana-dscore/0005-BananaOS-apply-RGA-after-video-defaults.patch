@@ -1,0 +1,33 @@
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index 54968a4..f21b4a2 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -1723,11 +1723,6 @@ static int run(int argc, char** argv) {
+   VideoSetup vs;
+   if (!parse_video(cfg, vs)) return 2;
+   const bool banana_rga_try=std::getenv("BANANA_DSCORE_RGA")!=nullptr;
+-  if (banana_rga_try) {
+-    vs.want_sink=ds::frontend::Sink::Kms;
+-    vs.gpu_present=true;
+-    vs.gpu_mode=ds::sdl::Display::GpuPresentMode::Rga;
+-  }
+   bool banana_rga_active=false;
+   bool banana_scanlines=false;
+   const u32& grid = vs.grid;
+@@ -1808,6 +1803,16 @@ static int run(int argc, char** argv) {
+     vs.gpu_present = g == "rga" || g == "vulkan" || g == "true" || g == "auto" || g == "on" || g == "1";
+   }
+ 
++  // The launcher passes SDL and no GPU present for the safe default.
++  // Apply the opt-in after both the boot planner and config parser, so
++  // those defaults don't silently override it before opening the panels.
++  if (banana_rga_try) {
++    std::fputs("DSCore present: trying direct KMS + RGA 2D\n", stderr);
++    vs.want_sink=ds::frontend::Sink::Kms;
++    vs.gpu_present=true;
++    vs.gpu_mode=ds::sdl::Display::GpuPresentMode::Rga;
++  }
++
+   u32 init = SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER;
+   if (audio_on || mic_on) init |= SDL_INIT_AUDIO;
+   // Prefer SDL's native pipewire backend over Pulse (more daemon/wakeup cost).
