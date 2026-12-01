@@ -287,14 +287,18 @@ check)
     [ $CHANNEL = beta ] && { feed=$UPDATES/.feed-beta.json; etag=$UPDATES/.feed-beta.etag; }
     now=$(date +%s); fetched=$(num "$(field fetched)"); checked=$(num "$(field checked)"); err=
     [ "$(lastchan)" = $CHANNEL ] || fetched=     # the other channel's list: asked again
-    # GitHub answers 60 questions an hour from one address without an account (a whole household's, behind one
-    # router; an unchanged list's 304 counts too when there is no account): the list fetched less than 5 minutes ago
-    # is used again, and otherwise it is asked for with its ETag (a 304 is a few hundred bytes, not the 80 KB list)
+    # An explicit check must see a newly published build even after a recent check.
+    # Keep the short reuse window on automatic checks; still use ETags for both.
+    reuse=0
+    [ "$2" = --daily ] && reuse=300
+    reuse=$(num "${BANANA_UPDATE_REUSE:-$reuse}")
+    reuse=${reuse:-0}
     age=$(( now - ${fetched:-0} ))
-    if [ -s "$feed" ] && [ -n "$fetched" ] && [ $age -ge 0 ] && [ $age -lt ${BANANA_UPDATE_REUSE:-300} ]; then
+    if [ -s "$feed" ] && [ -n "$fetched" ] && [ "$age" -ge 0 ] && [ "$age" -lt "$reuse" ]; then
         :
     else
         set -- -H "Accept: application/vnd.github+json" -H "User-Agent: BananaOS/${VERSION:-dev} ($BOARD)" -D "$hdr" -o "$feed.new" -w '%{http_code}'
+        [ "$reuse" -eq 0 ] && set -- "$@" -H "Cache-Control: no-cache"
         [ -s "$feed" ] && [ -s "$etag" ] && set -- "$@" -H "If-None-Match: $(cat "$etag")"
         rm -f "$feed.new"
         code=$(net $CURL $AUTH $BANANA_UPDATE_CURL "$@" "$FEED"); rc=$?
@@ -453,7 +457,8 @@ download)
     # the release's checksum first (small): the package isn't fetched if it can't be checked
     [ "$(lastchan)" = $CHANNEL ] || dfail "the update channel changed since the check: Check for updates again"
     sum=$(net $CURL -fL $AUTH $BANANA_UPDATE_CURL "$SUMS") || dfail "$(net_error $? "$SRC") (fetching SHA256SUMS-$BOARD.txt)"
-    sum=$(printf '%s\n' "$sum" | awk -v f="$F" '$2 == f || $2 == "*" f { print $1; exit }')
+    # Strip a Windows line terminator, not characters in the middle of a filename.
+    sum=$(printf '%s\n' "$sum" | awk -v f="$F" '{ sub(/\r$/, "") } $2 == f || $2 == "*" f { print $1; exit }')
     [ ${#sum} = 64 ] || dfail "the release's SHA256SUMS-$BOARD.txt doesn't list $F"
     trap 'trap - TERM INT HUP; [ -n "$cpid" ] && kill $cpid 2>/dev/null; dl "cancelled $(size_of "$T") $TOTAL"; rm -f $DL.pid; unawake; exit 130' TERM INT HUP
     if [ "$TOTAL" = 0 ] || [ "$have" -lt "$TOTAL" ]; then

@@ -24,3 +24,35 @@ if sh "$update" download > "$tmp/log" 2>&1; then
 fi
 grep -q 'not from the Korean edition' "$tmp/log"
 echo "ko-ota-test: upstream assets and beta channel rejected"
+
+# A manual check immediately after another one must request the feed again.
+# Daily checks keep their normal throttle and do not fetch a new list now.
+export BANANA_UPDATE_FEED="file://$tmp/feed.json"
+unset BANANA_UPDATE_REUSE
+echo 'update_daily = on' > "$BANANA_DATA/settings.conf"
+release() {
+    v=$1; f="banana-rgds-$v.update.tar"
+    printf '%s\n' "[{\"tag_name\":\"v$v\",\"draft\":false,\"prerelease\":true,\"assets\":[{\"browser_download_url\":\"file://$tmp/$f\",\"size\":12},{\"browser_download_url\":\"file://$tmp/SHA256SUMS-rgds.txt\",\"size\":100}]}]" > "$tmp/feed.json"
+}
+release 0.5.3.6.69
+sh "$update" check | grep -Fx 'latest=0.5.3.6.69'
+release 0.5.3.6.70
+sh "$update" check --daily
+grep -Fx 'latest=0.5.3.6.69' "$BANANA_DATA/updates/.check"
+sh "$update" check | grep -Fx 'latest=0.5.3.6.70'
+
+# The production downloader should accept matching checksums from Windows.
+f=banana-rgds-0.5.3.6.70.update.tar
+printf 'OTA fixture\n' > "$tmp/$f"
+hash=$(sha256sum "$tmp/$f"); hash=${hash%% *}
+for sep in '  ' ' *'; do
+    printf '%s%s%s\r\n' "$hash" "$sep" "$f" > "$tmp/SHA256SUMS-rgds.txt"
+    sh "$update" download
+    cmp "$tmp/$f" "$BANANA_DATA/updates/$f"
+done
+printf '%064d  %s\r\n' 0 "$f" > "$tmp/SHA256SUMS-rgds.txt"
+if sh "$update" download > "$tmp/bad-hash" 2>&1; then
+    echo 'FAIL: accepted a bad checksum'; exit 1
+fi
+grep -q "SHA-256 doesn't match" "$tmp/bad-hash"
+echo 'ko-ota-test: manual fresh check, daily throttle, CRLF and checksum rejection passed'
