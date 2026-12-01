@@ -1,0 +1,575 @@
+diff --git a/dscore/src/frontend/sdl/banana_menu.h b/dscore/src/frontend/sdl/banana_menu.h
+new file mode 100644
+index 0000000..c7f616e
+--- /dev/null
++++ b/dscore/src/frontend/sdl/banana_menu.h
+@@ -0,0 +1,389 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <SDL2/SDL.h>
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdio>
++#include <cstdint>
++#include <cstring>
++#include <cstdlib>
++#include <ctime>
++#include <dlfcn.h>
++#include <fstream>
++#include <mutex>
++#include <string>
++#include <sys/stat.h>
++#include <unistd.h>
++#include <vector>
++
++namespace banana {
++enum class Page { Closed, Home, Save, Load, Quick, Restart, Quit };
++enum class Command { None, Save, Load, Apply, Restart, Quit };
++enum class Key { Up, Down, Left, Right, Ok, Back };
++struct Result { Command action = Command::None; int slot = 0; };
++class Menu {
++ public:
++  bool enabled = false, ko = false;
++  int skip = 0, speed = 2, volume = 100;
++  bool fps = false, fast = false, adaptive = true;
++  std::array<std::string,10> files{};
++  std::string title, note;
++  Menu() = default;
++  ~Menu() { shutdown(); }
++  const char* tr(const char* en,const char* kr) const {return ko ? kr : en;}
++  void init(std::string name, std::array<std::string,10> paths) {
++    enabled = std::getenv("BANANA_DSCORE_MENU") != nullptr;
++    if (!enabled) return;
++    const char* lang = std::getenv("BANANA_DSCORE_LANGUAGE");
++    ko = lang && (!std::strcmp(lang,"ko") || !std::strcmp(lang,"ko-KR"));
++    title = std::move(name); files = std::move(paths);
++  }
++  bool open() {std::lock_guard<std::mutex> lock(m);return page!=Page::Closed;}
++  void toggle(int current) {std::lock_guard<std::mutex> lock(m);
++    if (page == Page::Closed) {slot = current; pick = 0; page = Page::Home;}
++    else page = Page::Closed;
++  }
++  void key(Key k) { std::lock_guard<std::mutex> lock(m); key_unlocked(k); }
++  Result take() {std::lock_guard<std::mutex> lock(m);Result r = pending;pending={};return r;}
++  void status(const char* en,const char* kr) {std::lock_guard<std::mutex> lock(m);
++    note=tr(en,kr); note_until=SDL_GetTicks()+1800;
++  }
++  void values(int s,int f,bool a,int v,bool show,bool ff,double hz) {
++    std::lock_guard<std::mutex> lock(m);
++    if (pending.action!=Command::Apply) {skip=std::clamp(s,0,3);speed=f;adaptive=a;volume=v;fps=show;}
++    fast=ff; rate=hz;
++  }
++  bool finger(const SDL_Event& e, Uint32 lower_window) {
++    if (e.type!=SDL_FINGERDOWN && e.type!=SDL_FINGERMOTION && e.type!=SDL_FINGERUP &&
++        e.type!=SDL_MOUSEBUTTONDOWN && e.type!=SDL_MOUSEBUTTONUP && e.type!=SDL_MOUSEMOTION) return false;
++    std::lock_guard<std::mutex> lock(m);
++    if(page==Page::Closed)return false;
++    if (e.type!=SDL_FINGERDOWN) return true; // prevent taps leaking to the game
++    if (const char* path=std::getenv("BANANA_DSCORE_TOUCH_DEVICE"); path && *path) {
++      struct stat want{}, got{};
++      if(e.tfinger.touchId<0 || e.tfinger.touchId>0x7fffffff || ::stat(path,&want)!=0 ||
++        ::fstat(int(e.tfinger.touchId),&got)!=0 || !S_ISCHR(got.st_mode) || want.st_rdev!=got.st_rdev) return true;
++    } else if(e.tfinger.windowID && e.tfinger.windowID!=lower_window) return true;
++    const int x=int(e.tfinger.x*640), y=int(e.tfinger.y*480);
++    if(y>=435 && y<=469 && x>=24 && x<140){key_unlocked(Key::Back);return true;}
++    if(y>=435 && y<=469 && x>=492 && x<616){key_unlocked(Key::Ok);return true;}
++    if(page==Page::Home) for(int i=0;i<6;++i) {
++      int tx=24+i%3*201, ty=49+i/3*140;
++      if(x>=tx && x<tx+190 && y>=ty && y<ty+128){pick=i;key_unlocked(Key::Ok);return true;}
++    }
++    if(page==Page::Save || page==Page::Load) for(int i=0;i<10;++i) {
++      int tx=24+i%5*120, ty=66+i/5*154;
++      if(x>=tx && x<tx+112 && y>=ty && y<ty+134){slot=i;return true;}
++    }
++    if(page==Page::Quick && x>=24 && x<616 && y>=64 && y<64+5*65) {
++      quick=(y-64)/65; key_unlocked(x<320?Key::Left:Key::Right);return true;
++    }
++    if((page==Page::Restart||page==Page::Quit) && y>=252 && y<318 && x>=82 && x<557) {
++      confirm=x>=320;key_unlocked(Key::Ok);
++    }
++    return true;
++  }
++  void thumbnail(int n,const uint32_t* a,const uint32_t* b,int w,int h,bool ah,bool bh) {
++    if(!enabled || !a || !b || n<0 || n>=10 || files[n].empty())return;
++    std::lock_guard<std::mutex> lock(m);
++    SDL_Surface* target=SDL_CreateRGBSurfaceWithFormat(0,128,192,32,SDL_PIXELFORMAT_ARGB8888);
++    if(!target)return;
++    const uint32_t* px[2]={a,b}; const bool full[2]={ah,bh};
++    bool ok=true;
++    for(int i=0;i<2;++i){
++      int sw=full[i]?w:256,sh=full[i]?h:192;
++      SDL_Surface* s=SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint32_t*>(px[i]),sw,sh,32,sw*4,SDL_PIXELFORMAT_ARGB8888);
++      SDL_Rect d{0,i*96,128,96};
++      if(!s || SDL_BlitScaled(s,nullptr,target,&d)!=0)ok=false;
++      if(s)SDL_FreeSurface(s);
++    }
++    const std::string dst=files[n]+".bmp", tmp=dst+".tmp";
++    if(ok && SDL_SaveBMP(target,tmp.c_str())==0) std::rename(tmp.c_str(),dst.c_str());
++    else std::remove(tmp.c_str());
++    SDL_FreeSurface(target);
++    if(previews[n]){SDL_FreeSurface(previews[n]);previews[n]=nullptr;}
++    looked[n]=false;
++  }
++  void draw(SDL_Renderer* r,int panel) {
++    if(!enabled)return;
++    std::lock_guard<std::mutex> lock(m);
++    const Uint32 now=SDL_GetTicks();
++    if(panel==0 && now-volume_poll>=140){
++      volume_poll=now; poll_volume();
++    }
++    bool note_live=!note.empty() && !SDL_TICKS_PASSED(now,note_until);
++    bool vol_live=volume_until && !SDL_TICKS_PASSED(now,volume_until);
++    if(page==Page::Closed && (panel!=0 || !(note_live||vol_live||fps||fast)))return;
++    int w=0,h=0;if(SDL_GetRendererOutputSize(r,&w,&h)!=0||w<=0||h<=0)return;
++    Paint p{*this,r,w,h};
++    if(page!=Page::Closed){
++      if(panel==0)top(p);else bottom(p);
++    }
++    if(panel==0){
++      if(fps || fast){
++        char label[48]; if(fps)std::snprintf(label,sizeof label,"%.0f FPS%s",rate,fast?"  >>":"");
++        else std::snprintf(label,sizeof label,">>");
++        p.card(486,6,144,34,0x18232f,0x66809d);p.text(492,6,132,34,label,0xffffff,17,true);
++      }
++      if(note_live){p.card(10,8,206,35,0x18232f,0x66809d);p.text(17,8,192,35,note,0xffffff,19,true);}
++      if(vol_live){p.card(164,11,312,43,0x192337,0xeef3fd);
++        p.text(173,12,67,41,tr("VOL","음량"),0xffffff,17,true);
++        p.box(245,30,148,8,0x526579);p.box(245,30,148*host_volume/100,8,0xffd440);
++        p.text(397,12,74,41,std::to_string(host_volume)+"%",0xffffff,20,true);}
++    }
++  }
++  void shutdown() {
++    std::lock_guard<std::mutex> lock(m);
++    for(auto& e:surfaces)SDL_FreeSurface(e.s);
++    surfaces.clear();
++    for(auto*& s:previews)if(s){SDL_FreeSurface(s);s=nullptr;}
++    for(auto& f:fonts)close_font(f.second);
++    fonts.clear();
++    if(ttf && quit_font)quit_font();
++    if(ttf)dlclose(ttf);
++    ttf=nullptr;
++  }
++ private:
++  std::mutex m;
++  Page page=Page::Closed;
++  Result pending{};
++  int pick=0,slot=0,quick=0;
++  bool confirm=false;
++  Uint32 note_until=0,volume_until=0,volume_poll=0;
++  double rate=0;
++  int host_volume=0;
++  std::string last_volume;
++  std::array<SDL_Surface*,10> previews{};
++  std::array<bool,10> looked{};
++  struct Font;
++  void* ttf=nullptr;
++  bool ttf_attempted=false;
++  Font* (*open_font)(const char*,int)=nullptr;
++  void (*close_font)(Font*)=nullptr;
++  void (*quit_font)()=nullptr;
++  SDL_Surface* (*raster)(Font*,const char*,SDL_Color)=nullptr;
++  std::vector<std::pair<int,Font*>> fonts;
++  struct Cached { std::string text; int pt; unsigned col; SDL_Surface* s; };
++  std::vector<Cached> surfaces;
++  bool occupied(int i) const {struct stat st{};return !files[i].empty() && ::stat(files[i].c_str(),&st)==0 && S_ISREG(st.st_mode);}
++  void queue(Command c) {pending={c,slot};}
++  void key_unlocked(Key key) {
++    if(page==Page::Closed)return;
++    const int d=(key==Key::Left||key==Key::Up)?-1:1;
++    if(key==Key::Back){page=page==Page::Home?Page::Closed:Page::Home;std::fprintf(stderr,"Banana DSCore menu: back (%s)\n",page==Page::Closed?"resume":"home");return;}
++    if(page==Page::Home){
++      if(key==Key::Ok){
++        constexpr Page targets[]={Page::Closed,Page::Save,Page::Load,Page::Quick,Page::Restart,Page::Quit};
++        page=targets[pick];confirm=false;quick=0;
++      }else if (key==Key::Up||key==Key::Down)pick=(pick+3)%6;
++      else pick=(pick+d+6)%6;
++    }else if(page==Page::Save||page==Page::Load){
++      if(key==Key::Ok){if(page==Page::Save||occupied(slot)){queue(page==Page::Save?Command::Save:Command::Load);page=Page::Closed;}}
++      else if(key==Key::Up||key==Key::Down)slot=(slot+5)%10;
++      else slot=(slot+d+10)%10;
++    }else if(page==Page::Quick){
++      if(key==Key::Up||key==Key::Down){quick=(quick+d+5)%5;return;}
++      if(quick==0)skip=(skip+d+4)%4;
++      if(quick==1)adaptive=!adaptive;
++      if(quick==2){int a=speed==2?0:speed==3?1:speed==4?2:3;a=(a+d+4)%4;speed=a==3?0:a+2;}
++      if(quick==3)fps=!fps;
++      if(quick==4)volume=std::clamp(volume+d*5,0,100);
++      queue(Command::Apply);
++    }else if(key==Key::Ok){
++      if(confirm){queue(page==Page::Restart?Command::Restart:Command::Quit);page=Page::Closed;}
++      else page=Page::Home;
++    }else confirm=!confirm;
++  }
++  SDL_Surface* glyph(const std::string& s,int pt,unsigned c) {
++    if(!ttf_attempted){
++      ttf_attempted=true;
++      ttf=dlopen("libSDL2_ttf-2.0.so.0",RTLD_NOW|RTLD_LOCAL);
++      if(ttf){
++        auto start=reinterpret_cast<int(*)()>(dlsym(ttf,"TTF_Init"));
++        open_font=reinterpret_cast<decltype(open_font)>(dlsym(ttf,"TTF_OpenFont"));
++        close_font=reinterpret_cast<decltype(close_font)>(dlsym(ttf,"TTF_CloseFont"));
++        quit_font=reinterpret_cast<decltype(quit_font)>(dlsym(ttf,"TTF_Quit"));
++        raster=reinterpret_cast<decltype(raster)>(dlsym(ttf,"TTF_RenderUTF8_Blended"));
++        if(!start||!open_font||!close_font||!quit_font||!raster||start()!=0){dlclose(ttf);ttf=nullptr;}
++      }
++      if(!ttf)std::fputs("Banana DSCore menu: SDL_ttf unavailable\n",stderr);
++    }
++    if(!ttf||s.empty())return nullptr;
++    for(const auto& e:surfaces)if(e.pt==pt && e.col==c && e.text==s)return e.s;
++    Font* f=nullptr;for(const auto& e:fonts)if(e.first==pt)f=e.second;
++    if(!f){
++      const char* path=std::getenv("BANANA_DSCORE_FONT");
++      f=open_font(path&&*path?path:"/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf",pt);
++      if(!f)return nullptr;
++      fonts.emplace_back(pt,f);
++    }
++    auto* surface=raster(f,s.c_str(),{Uint8(c>>16),Uint8(c>>8),Uint8(c),255});
++    if(surface){if(surfaces.size()>=128){SDL_FreeSurface(surfaces.front().s);surfaces.erase(surfaces.begin());}
++      surfaces.push_back({s,pt,c,surface});}
++    return surface;
++  }
++  struct Paint {
++    Menu& m; SDL_Renderer* r; int w,h;
++    SDL_Rect rect(int x,int y,int ww,int hh) const {
++      return {x*w/640,y*h/480,(x+ww)*w/640-x*w/640,(y+hh)*h/480-y*h/480};
++    }
++    void box(int x,int y,int ww,int hh,unsigned c) const {
++      SDL_SetRenderDrawColor(r,c>>16,c>>8,c,255);const auto b=rect(x,y,ww,hh);SDL_RenderFillRect(r,&b);
++    }
++    void round(int x,int y,int ww,int hh,int radius,unsigned c) const{
++      for(int i=0;i<radius;++i){int cut=radius-int(std::sqrt(double(radius*radius-(radius-i)*(radius-i))));
++        box(x+cut,y+i,ww-2*cut,1,c);box(x+cut,y+hh-i-1,ww-2*cut,1,c);}
++      box(x,y+radius,ww,hh-2*radius,c);
++    }
++    void card(int x,int y,int ww,int hh,unsigned fill,unsigned edge) const{
++      round(x,y,ww,hh,11,edge);round(x+2,y+2,ww-4,hh-4,9,fill);
++    }
++    void picture(int x,int y,int ww,int hh,SDL_Surface* s,bool shrink=true)const{
++      if(!s)return;
++      auto b=rect(x,y,ww,hh);
++      auto* t=SDL_CreateTextureFromSurface(r,s);if(!t)return;
++      double scale=std::min(double(b.w)/s->w,double(b.h)/s->h);
++      if(shrink)scale=std::min(1.0,scale);
++      const int sw=std::max(1,int(scale*s->w)),sh=std::max(1,int(scale*s->h));
++      b.x+=(b.w-sw)/2;b.y+=(b.h-sh)/2;b.w=sw;b.h=sh;
++      SDL_RenderCopy(r,t,nullptr,&b);SDL_DestroyTexture(t);
++    }
++    void text(int x,int y,int ww,int hh,std::string s,unsigned c=0xf2f4f8,int size=22,bool center=false)const{
++      const auto b=rect(x,y,ww,hh);const int pt=std::max(10,size*w/640);
++      SDL_Surface* g=m.glyph(s,pt,c);
++      if(g && g->w>b.w && s.size()>5){
++        // Crop by UTF-8 character, keep the selected font size, and add an ellipsis.
++        while(s.size()>3 && g && g->w>b.w){
++          size_t i=s.size()-1;while(i>0 && (static_cast<unsigned char>(s[i])&0xc0)==0x80)--i;
++          s.resize(i);g=m.glyph(s+"...",pt,c);
++        }
++      }
++      if(!g)return;
++      SDL_Texture* t=SDL_CreateTextureFromSurface(r,g);if(!t)return;
++      SDL_Rect d{b.x+(center?std::max(0,(b.w-g->w)/2):0),b.y+std::max(0,(b.h-g->h)/2),std::min(b.w,g->w),std::min(b.h,g->h)};
++      SDL_Rect src{0,0,d.w,d.h};SDL_RenderCopy(r,t,&src,&d);SDL_DestroyTexture(t);
++    }
++  };
++  SDL_Surface* preview(int i){
++    if(!looked[i]){looked[i]=true;if(occupied(i))previews[i]=SDL_LoadBMP((files[i]+".bmp").c_str());}
++    return previews[i];
++  }
++  void poll_volume();
++  void top(const Paint& p);
++  void bottom(const Paint& p);
++};
++inline Menu overlay;
++} // namespace banana
++
++namespace banana {
++inline void Menu::poll_volume(){
++  const char* path=std::getenv("BANANA_DSCORE_OSD");
++  if(!path || !*path)path="/run/banana/osd";
++  struct stat info{};
++  if(::stat(path,&info)!=0 || !S_ISREG(info.st_mode) || info.st_size<=0 || info.st_size>64)return;
++  if(std::abs(std::difftime(std::time(nullptr),info.st_mtime))>2)return;
++  const std::string key=std::to_string(info.st_mtim.tv_sec)+":"+std::to_string(info.st_mtim.tv_nsec);
++  if(last_volume==key)return;
++  last_volume=key;
++  std::ifstream f(path);
++  std::string type,extra;int value=0;
++  if(f>>type>>value && type=="volume" && !(f>>extra) && value>=0 && value<=100){
++    host_volume=value;volume_until=SDL_GetTicks()+1500;
++  }
++}
++inline void Menu::top(const Paint& p){
++  constexpr unsigned white=0xf2f4f8, soft=0xc8d7e3, blue=0x19364b, edge=0xeef3fd;
++  p.box(0,0,640,480,0x151622);
++  p.text(26,0,438,43,"Nintendo DS  /  DSCore",white,17);
++  std::time_t now=std::time(nullptr);std::tm tm{};char date[40]{};
++  if(localtime_r(&now,&tm))std::strftime(date,sizeof date,"%m/%d  %H:%M",&tm);
++  p.text(485,0,138,43,date,white,17,true);
++  p.card(23,45,594,416,blue,edge);
++  if(page==Page::Save || page==Page::Load){
++    p.card(52,76,241,352,0x1b2234,edge);
++    if(auto* pic=preview(slot))p.picture(62,88,220,324,pic,false);
++    else p.text(64,206,217,52,occupied(slot)?tr("No preview","이미지 없음"):tr("Empty slot","빈 슬롯"),soft,22,true);
++    p.text(320,80,261,58,std::string(tr("Slot ","슬롯 "))+std::to_string(slot+1),white,30);
++    p.box(320,142,263,2,0x5f849c);
++    p.text(320,152,262,44,occupied(slot)?tr("Saved state","저장 데이터 있음"):tr("Empty","비어 있음"),soft,21);
++    if(occupied(slot)){struct stat st{};if(!::stat(files[slot].c_str(),&st) && localtime_r(&st.st_mtime,&tm)){
++      std::strftime(date,sizeof date,"%m/%d  %H:%M",&tm);p.text(320,192,262,39,date,soft,18);}}
++    return;
++  }
++  p.card(51,66,112,31,0xeef2fa,0xb3c3dc);
++  p.text(57,66,100,31,tr("Paused","일시 정지"),0x192337,18,true);
++  p.text(51,116,536,50,title,white,31);
++  p.box(51,175,536,2,0x5f849c);
++  p.text(51,188,536,39,tr("Shortcut keys","단축키"),soft,21);
++  const std::array<const char*,6> keys{"F","F + R2","F + L2","F + R1","F + L1","F + START"};
++  const std::array<const char*,6> help{tr("Pause menu","메뉴 열기"),tr("Quick save","빠른 저장"),
++    tr("Quick load","빠른 불러오기"),tr("Toggle fast-forward","빨리감기 켜기 / 끄기"),
++    tr("Toggle FPS","FPS 표시 켜기 / 끄기"),tr("Quit game","게임 종료")};
++  for(int i=0;i<6;++i){
++    int y=230+i*33;p.card(51,y,140,28,0xeef2fa,0xc6cee3);
++    p.text(55,y,131,28,keys[i],0x192337,17,true);p.text(211,y,375,28,help[i],white,21);
++  }
++}
++inline void Menu::bottom(const Paint& p){
++  constexpr unsigned bg=0x111317,panel=0x252831,edge=0x464b58,yellow=0xffd440,dark=0x16130d,white=0xf2f4f8;
++  p.box(0,0,640,480,bg);
++  const auto tile=[&](int x,int y,int w,int h,const std::string& txt,bool selected){
++    p.card(x,y,w,h,selected?yellow:panel,selected?0xffe77d:edge);
++    p.text(x+5,y,w-10,h,txt,selected?dark:white,20,true);
++  };
++  if(page==Page::Home){
++    p.text(24,3,345,42,tr("Paused","일시 정지"),white,30);
++    p.text(350,3,264,42,"DSCore",white,19,true);
++    const std::array<const char*,6> labels{tr("Resume","계속하기"),tr("Save","저장"),tr("Load","불러오기"),
++      tr("Quick settings","빠른 설정"),tr("Restart","게임 재시작"),tr("Quit","게임 종료")};
++    const std::array<const char*,6> caps{tr("Return to game","게임으로 돌아가기"),tr("Choose a slot","저장 슬롯 선택"),
++      tr("Choose a state","저장 상태 선택"),tr("Picture and audio","화면 · 음량"),tr("From the beginning","타이틀 화면부터"),
++      tr("Back to library","목록으로 돌아가기")};
++    for(int i=0;i<6;++i){
++      int x=24+i%3*201,y=49+i/3*140;unsigned fg=i==pick?dark:(i==5?0xff8d95:white);
++      p.card(x,y,190,128,i==pick?yellow:panel,i==pick?0xffe77d:i==5?0xae535e:edge);
++      const char* icon[]={">","S","L","=","R","X"};
++      p.text(x+5,y+9,180,44,icon[i],fg,32,true);
++      p.text(x+5,y+59,180,35,labels[i],fg,24,true);
++      p.text(x+5,y+95,180,25,caps[i],fg,16,true);
++    }
++    p.box(24,333,592,2,edge);
++    p.text(28,350,140,45,tr("Game volume","게임 음량"),white,19);
++    p.box(165,369,345,10,edge);p.box(165,369,345*volume/100,10,yellow);
++    p.text(518,350,96,45,std::to_string(volume)+"%",white,21,true);
++  }else if(page==Page::Save || page==Page::Load){
++    p.text(24,6,592,46,page==Page::Save?tr("Save state","상태 저장"):tr("Load state","상태 불러오기"),white,27);
++    for(int i=0;i<10;++i){
++      int x=24+i%5*120,y=66+i/5*154;
++      p.card(x,y,112,134,i==slot?yellow:panel,i==slot?0xffe77d:edge);
++      p.box(x+7,y+9,98,88,0x1b2234);
++      if(auto* pic=preview(i))p.picture(x+7,y+9,98,88,pic,false);
++      else p.text(x+8,y+12,96,81,occupied(i)?tr("Saved","저장됨"):tr("Empty","비어 있음"),0xc8d7e3,15,true);
++      p.text(x+7,y+96,98,35,std::to_string(i+1),i==slot?dark:white,21,true);
++    }
++  }else if(page==Page::Quick){
++    p.text(24,6,592,46,tr("Quick settings","빠른 설정"),white,28);
++    const std::array<const char*,5> names{tr("Frameskip","프레임 생략"),tr("Frameskip mode","생략 방식"),
++      tr("Fast-forward limit","빨리감기 배속"),tr("FPS display","FPS 표시"),tr("Game volume","게임 음량")};
++    const std::array<std::string,5> v{skip?std::to_string(skip):tr("Off","끄기"),
++      adaptive?tr("Adaptive","자동"):tr("Fixed","고정"),speed?std::to_string(speed)+"x":tr("Unlimited","제한 없음"),
++      fps?tr("On","켜기"):tr("Off","끄기"),std::to_string(volume)+"%"};
++    for(int i=0;i<5;++i){
++      int y=64+i*65;unsigned fg=i==quick?dark:white;
++      p.card(24,y,592,57,i==quick?yellow:panel,i==quick?0xffe77d:edge);
++      p.text(44,y,302,57,names[i],fg,23);p.text(349,y,244,57,"<  "+v[i]+"  >",fg,22,true);
++    }
++  }else{
++    p.card(56,105,528,255,panel,edge);
++    p.text(74,135,492,57,page==Page::Quit?tr("Quit this game?","게임을 종료할까요?"):
++      tr("Restart this game?","게임을 재시작할까요?"),white,29,true);
++    p.text(74,196,492,39,tr("Unsaved progress will be lost.","저장하지 않은 진행 내용은 사라져요."),white,19,true);
++    tile(82,252,222,66,tr("Cancel","취소"),!confirm);
++    tile(335,252,222,66,tr("Confirm","확인"),confirm);
++  }
++  p.box(24,424,592,2,edge);tile(24,435,116,34,tr("B   Back","B  뒤로"),false);
++  p.text(145,435,338,34,tr("D-pad / touch","방향키 · 터치"),white,17,true);
++  tile(492,435,124,34,tr("A   OK","A  확인"),false);
++}
++}
+diff --git a/dscore/src/frontend/sdl/display.cpp b/dscore/src/frontend/sdl/display.cpp
+index d5f7769..2f265f9 100644
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -5,6 +5,7 @@
+ #include "kms_flips.h"
+ #include "present_thread.h"
+ #include "rgds_frontend_ui.hpp"
++#include "banana_menu.h"
+ #include "core/gpu/kernels.h"
+
+ #include <algorithm>
+@@ -1152,6 +1153,7 @@ void Display::draw_renderer(const u32* const fb[SCREENS], u32 width, u32 height,
+   const auto tf = now();
+   if (flips_) flips_->before(flip_slot_);
+   const auto t2 = now();
++  banana::overlay.draw(ren_,display_index_);
+   SDL_RenderPresent(ren_);
+   if (flips_) flips_->after(flip_slot_, tag_in_flight_);
+   if (!profile) return;
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index 1a7ad21..7930f10 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -40,6 +40,8 @@ static std::atomic<int> g_rgds_adaptive{-1};
+ #include "input.h"
+ #include "lid.h"
+ #include "rgds_frontend_ui.hpp"
++#include "banana_menu.h"
++static bool banana_restart = false;
+ #include "rewind_ring.h"
+ #include "cpu_gov.h"
+ #include "pacer.h"
+@@ -2429,6 +2431,14 @@ sdl_ready:
+   std::vector<u32> cursor_fb(ds::SCREEN_W * ds::SCREEN_H); // bottom screen with the pen crosshair
+   // Status UI belongs to RG DS; state hotkeys retain diagnostic logging.
+   auto show_slot = [](const std::string& text) { std::fprintf(stderr, "state: %s\n", text.c_str()); };
++  std::array<std::string,10> menu_paths;
++  for(int i=0;i<10;++i)menu_paths[i]=state_path(nds, session.states_dir, i);
++  banana::overlay.init(std::filesystem::path(rom_path).stem().string(),std::move(menu_paths));
++  int banana_volume=std::clamp(cfg.num("audio.volume",100),0,100);
++  bool banana_fps=cfg.flag("video.fps_overlay",false);
++  Uint32 banana_last=SDL_GetTicks();
++  u64 banana_frame=0;
++  double banana_rate=0;
+   int pip_touch_hold = std::max(0, cfg.num("video.pip_touch_hold", 60));
+   constexpr int PIP_FADE_STEP = 24; // ~10 frames rest to opaque
+   int pip_alpha = static_cast<int>(layout.pip_alpha * 255.0 + 0.5), pip_hold = 0;
+@@ -2972,12 +2982,75 @@ sdl_ready:
+   while (!input.quit() && !g_signalled && (frame_limit == 0 || frames < static_cast<u64>(frame_limit))) {
+     if (frames == 120) ds::place_foreign_threads();
+     SDL_Event e;
+-    input.set_menu_open(false);
+-    while (SDL_PollEvent(&e)) input.handle(e, display, dual_window ? &display2 : nullptr);
+-    for (ds::sdl::Action a : input.take_actions()) {
++    const bool banana_enabled = banana::overlay.enabled;
++    const bool banana_open = banana_enabled && banana::overlay.open();
++    input.set_menu_open(banana_open);
++    while (SDL_PollEvent(&e)) {
++      if (!banana_open || !banana::overlay.finger(e,display2.window_id()))
++        input.handle(e, display, dual_window ? &display2 : nullptr);
++    }
++    auto actions = input.take_actions();
++    if(banana_enabled){
++      using K=banana::Key;
++      using Btn=ds::io::Io;
++      const auto now=SDL_GetTicks();
++      if(now-banana_last>=1000){
++        if(!banana_open)banana_rate=1000.0*double(frames-banana_frame)/double(now-banana_last);
++        banana_last=now; banana_frame=frames;
++      }
++      if(banana_open){
++        const auto p=input.take_menu_presses();
++        if(p & (1u<<Btn::BTN_UP))banana::overlay.key(K::Up);
++        if(p & (1u<<Btn::BTN_DOWN))banana::overlay.key(K::Down);
++        if(p & (1u<<Btn::BTN_LEFT))banana::overlay.key(K::Left);
++        if(p & (1u<<Btn::BTN_RIGHT))banana::overlay.key(K::Right);
++        const auto faces=input.take_menu_faces();
++        if(faces & (1u<<SDL_CONTROLLER_BUTTON_A))banana::overlay.key(K::Back);
++        else if(faces & (1u<<SDL_CONTROLLER_BUTTON_B))banana::overlay.key(K::Ok);
++        else if(!faces && (p & (1u<<Btn::BTN_B)))banana::overlay.key(K::Back);
++        else if(!faces && (p & (1u<<Btn::BTN_A)))banana::overlay.key(K::Ok);
++        auto job=banana::overlay.take();
++        using C=banana::Command;
++        if(job.action==C::Apply){
++          fs_limit=banana::overlay.skip;fs_adaptive=banana::overlay.adaptive;ff_speed=banana::overlay.speed;
++          banana_volume=banana::overlay.volume;banana_fps=banana::overlay.fps;
++          audio.set_volume(banana_volume);fs_debt_ms=0;fs_left=0;fs_blocks=0;
++          const bool ok=ds::sdl::Config::store(global_ini,"emu.frameskip",std::to_string(fs_limit))
++            & ds::sdl::Config::store(global_ini,"emu.frameskip_mode",fs_adaptive?"adaptive":"fixed")
++            & ds::sdl::Config::store(global_ini,"emu.ff_speed",std::to_string(ff_speed))
++            & ds::sdl::Config::store(global_ini,"audio.volume",std::to_string(banana_volume))
++            & ds::sdl::Config::store(global_ini,"video.fps_overlay",banana_fps?"true":"false");
++          std::fprintf(stderr,"Banana DSCore menu: applied frameskip=%d, ff=%d, volume=%d, fps=%d\n",fs_limit,ff_speed,banana_volume,banana_fps);
++          if(!ok)banana::overlay.status("Settings not saved","설정을 저장하지 못했어요");
++        }
++        if(job.action==C::Save||job.action==C::Load){
++          state_slot=job.slot;
++          actions.push_back(job.action==C::Save?ds::sdl::Action::SaveState:ds::sdl::Action::LoadState);
++        }
++        if(job.action==C::Quit || job.action==C::Restart){
++          banana_restart=job.action==C::Restart;
++          std::fprintf(stderr,"Banana DSCore menu: %s confirmed\n",banana_restart?"restart":"quit");
++          break;
++        }
++      }
++      banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_rate);
++    }
++    for (ds::sdl::Action a : actions) {
+       using A = ds::sdl::Action;
+       switch (a) {
+-      case A::Pause: rgds::request_menu(); break;
++      case A::Pause:
++        if (banana_enabled) {
++          banana::overlay.toggle(state_slot);
++          std::fprintf(stderr,"Banana DSCore menu: %s\n",banana::overlay.open()?"opened":"closed");
++        } else rgds::request_menu();
++        break;
++      case A::FpsToggle:
++        if (banana_enabled) {
++          banana_fps=!banana_fps;
++          ds::sdl::Config::store(global_ini,"video.fps_overlay",banana_fps?"true":"false");
++          banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_rate);
++        }
++        break;
+       case A::Fullscreen:
+         display.toggle_fullscreen();
+         if (dual_window) display2.toggle_fullscreen();
+@@ -3059,7 +3132,12 @@ sdl_ready:
+         }
+         flush_save(); // before the state, as for the automatic one
+         if (save_state_file(nds, state_path(nds, session.states_dir, state_slot), display.current_layout())) {
++          banana::overlay.thumbnail(state_slot,holding && !held.px[0].empty()?held.px[0].data():held.src[0],
++            holding && !held.px[1].empty()?held.px[1].data():held.src[1],
++            held.w,held.h,held.flags[0],held.flags[1]);
++          if(banana_enabled)banana::overlay.status("State saved","상태 저장 완료");
+           show_slot("STATE " + std::to_string(state_slot) + " SAVED");
++        } else if(banana_enabled) {banana::overlay.status("Save failed","저장 실패");
+         }
+         break;
+       case A::LoadState:
+@@ -3091,7 +3169,8 @@ sdl_ready:
+           flush_save();
+           show_slot("STATE " + std::to_string(state_slot) + " LOADED");
+           log_sd_note();
+-        }
++          if(banana_enabled)banana::overlay.status("State loaded","상태 불러오기 완료");
++        } else if(banana_enabled) {banana::overlay.status("Load failed","불러오기 실패");}
+         break;
+       case A::FastForwardToggle:
+         if (net_live) {
+@@ -3104,7 +3183,8 @@ sdl_ready:
+       default: break;
+       }
+     }
+-    if (rgds::menu_hold()) {
++    if (input.quit()) break;
++    if ((banana_enabled && banana::overlay.open()) || rgds::menu_hold()) {
+       const Uint32 now = SDL_GetTicks();
+       if (!holding) {
+         holding = true;
+@@ -3987,8 +4067,17 @@ sdl_ready:
+   audio.close();
+   display.close();
+   display2.close();
++  banana::overlay.shutdown();
+   SDL_Quit();
+   return 0;
+ }
+
+-int main(int argc, char** argv) { return run(argc, argv); }
++int main(int argc, char** argv) {
++  const int ret=run(argc,argv);
++  if(!ret && banana_restart && !g_signalled){
++    ::execv("/proc/self/exe",argv);
++    std::perror("Banana DSCore restart");
++    return 1;
++  }
++  return ret;
++}

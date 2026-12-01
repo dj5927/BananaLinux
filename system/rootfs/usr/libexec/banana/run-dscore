@@ -25,6 +25,9 @@ if [ ! -f "$config" ]; then
     trap - EXIT
 fi
 export XDG_CONFIG_HOME="$dir/config" XDG_CACHE_HOME="$dir/cache"
+export BANANA_DSCORE_MENU=1
+export BANANA_DSCORE_LANGUAGE="$(awk -F= '$1 ~ /^[[:space:]]*language[[:space:]]*$/ {v=$2; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)} END {print v}' /data/banana/settings.conf 2>/dev/null || :)"
+
 unset SDL_BANANA_PANELS SDL_BANANA_TOP WAYLAND_DISPLAY DISPLAY
 export SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=alsa
 export SDL_RENDER_DRIVER=opengles2 SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1 SDL_TOUCH_MOUSE_EVENTS=0
@@ -50,5 +53,5 @@ export SDL_GAMECONTROLLERCONFIG='190000004b4800000111000000010000,RetroGame Joyp
 # contract. Keep chips and states away from old BananaDS/DraStic data.
 exec >>"$logs/dscore.log" 2>&1
 printf '%s\n' 'BananaOS DSCore (experimental)' "ROM: $rom"
-exec "$bin" "$rom" --config "$config" --dual-window --fullscreen \
+exec "$bin" "$rom" --config "$config" --dual-window --fullscreen --sink renderer --no-gpu-present \
     --save "$saves/$key/game.sav" --states-dir "$states/$key" --cache-dir "$dir/cache"

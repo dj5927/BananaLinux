@@ -331,7 +331,7 @@ that game. No existing default is changed, and DSi-only games continue to use Ba
 BananaOS releases both panels to the engine. The SDL/KMS renderer assigns the two displays using the board's top
 connector setting; the lower evdev device alone drives the DS stylus. Audio goes through BananaOS's default ALSA
 route. This port starts with native-resolution CPU 3D and AArch64 JIT/NEON, without Vulkan 3D, networking or
-RetroAchievements. The initial in-game menu is DSCore's own, not the BananaDS menu.
+RetroAchievements. The BananaOS pause menu shows the title and shortcut keys on the top screen. The bottom screen shows six tiles: resume, save, load, quick settings, restart and quit. It accepts the D-pad and the lower touchscreen. Ten DSCore state slots include previews when made in this build.
 
 * **F:** open the pause menu; **F + Start:** quit.
 * **F + R2 / L2:** save / load the selected DSCore state slot.
