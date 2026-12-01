@@ -42,10 +42,16 @@ BOARD=${BANANA_BOARD:-$(cat /etc/banana/board 2>/dev/null)}
 VERSION=${BANANA_VERSION:-$(cat /etc/banana/version 2>/dev/null)}
 STATUS=$RUN/update-status
 UPDATES=$DATA/updates
-FEED=${BANANA_UPDATE_FEED:-https://api.github.com/repos/dj5927/BananaLinux/releases?per_page=10}
+FEED=${BANANA_UPDATE_FEED:-https://raw.githubusercontent.com/dj5927/BananaLinux/refs/heads/feature/dscore-rga/ota/512/releases.json}
 # Never reuse an upstream check or feed on an upgraded Korean-edition card.
-SUFFIX=-ko
-[ -n "$BANANA_UPDATE_FEED" ] && SUFFIX=
+SUFFIX=-ko512
+SUMS_PREFIX=SHA256SUMS-512-
+MIN_OTA=0.5.3.6.83
+if [ -n "$BANANA_UPDATE_FEED" ]; then
+    SUFFIX=
+    MIN_OTA=
+    case "$BANANA_UPDATE_FEED" in file://*) SUMS_PREFIX=SHA256SUMS- ;; esac
+fi
 CHECK=$UPDATES/.check$SUFFIX
 # The upstream private beta channel must not overwrite the Korean edition. Only explicit host-test feeds enable it.
 BETA_FEED=${BANANA_UPDATE_BETA_FEED:-}
@@ -58,6 +64,15 @@ PARTIAL=$UPDATES/.partial
 DL=$RUN/update-download
 other() { [ "$1" = a ] && echo b || echo a; }
 partition() { [ "$1" = a ] && echo ${DISK}p2 || echo ${DISK}p3; }
+online_layout_ok() {
+    [ -n "$BANANA_UPDATE_FEED$BETA_FEED" ] && return 0  # explicit host fixtures
+    for _slot in a b; do
+        _part=$(partition "$_slot")
+        _sectors=$(cat "/sys/class/block/${_part##*/}/size" 2>/dev/null)
+        [ "${_sectors:-0}" -ge 1048576 ] 2>/dev/null || return 1
+    done
+}
+
 status() { echo "$*" > $STATUS.new && mv -f $STATUS.new $STATUS; }
 fail() { status "failed: $*"; echo "update: $*" >&2; rm -rf "$UPDATES/.unpack"; mount -o remount,ro /boot 2>/dev/null; exit 1; }
 # what was just written, read back from the card and not from memory (the page cache holds what was written, so a
@@ -271,6 +286,13 @@ apply|reinstall)
     echo "update $PV written to slot $TO; restart to run it"
     ;;
 check)
+    if ! online_layout_ok; then
+        mkdir -p "$UPDATES"
+        printf 'state=none\nboard=%s\ncurrent=%s\nchannel=%s\n' "$BOARD" "$VERSION" "$CHANNEL" > "$CHECK.new" &&
+            mv -f "$CHECK.new" "$CHECK"
+        cat "$CHECK"
+        exit 0
+    fi
     if [ "$2" = --daily ]; then
         # Wi-Fi's hook, when it connects: only with Settings' "Check once a day" on, and a day since the last answer
         [ "$(conf_get update_daily off)" = on ] || exit 0
@@ -346,7 +368,7 @@ check)
     # the releases' names, assets and notes, newest first. grep -o takes each wanted "key": value pair out of the
     # JSON as it comes, whatever its layout: a quote inside a string is \" there, so the notes can't fake a key
     grep -oE '"(tag_name|draft|prerelease|size|browser_download_url|body)": *("([^"\\]|\\.)*"|true|false|[0-9]+)' "$feed" |
-    awk -v board="$BOARD" -v cur="${VERSION:-0}" -v pre="$pre" -v now="$now" -v fetched="$fetched" -v chan=$CHANNEL -v preset="$(conf_get update_prerelease on)" '
+    awk -v board="$BOARD" -v sums_prefix="$SUMS_PREFIX" -v min_ota="$MIN_OTA" -v cur="${VERSION:-0}" -v pre="$pre" -v now="$now" -v fetched="$fetched" -v chan=$CHANNEL -v preset="$(conf_get update_prerelease on)" '
     # versions as 0.4.10 > 0.4.9, and 0.5.0-beta.1 < 0.5.0
     function vcmp(a, b,   x, y, n, m, i, pa, pb, k) {
         sub(/^v/, "", a); sub(/^v/, "", b)
@@ -390,6 +412,7 @@ check)
         if (prerel == "true" && pre != "on") { skippedpre++; tag = ""; return }
         if (pkg == "") { if (other) wrong++; tag = ""; return }
         if (sums == "") { nosums++; tag = ""; return }
+        if (min_ota != "" && vcmp(ver, min_ota) < 0) { tag = ""; return }
         # on the beta channel a test version without a suffix is the first beta of it (0.5.0 = 0.5.0-beta.1, before
         # 0.5.0-beta.2): the first 0.5.0 beta was published as plain 0.5.0
         key = ver; if (chan == "beta" && prerel == "true" && index(ver, "-") == 0) key = ver "-beta.1"
@@ -406,7 +429,7 @@ check)
     key == "body" { notes = val($0); next }
     key == "browser_download_url" {
         u = val($0); n = u; sub(/.*\//, "", n)
-        if (n == "SHA256SUMS-" board ".txt") sums = u
+        if (n == sums_prefix board ".txt") sums = u
         else if (index(n, "banana-" board "-") == 1 && n ~ /\.update\.tar$/ && substr(n, length(board) + 9, 1) ~ /[0-9]/) {
             # banana-<board>-<version>.update.tar: this handheld'"'"'s (banana-rgds-plus-... is not the rgds'"'"'s)
             pkg = n; url = u; psize = size; ver = substr(n, length(board) + 9); sub(/\.update\.tar$/, "", ver)
@@ -432,6 +455,7 @@ download)
     flock -n 9 || { echo "update: a download is already running" >&2; exit 1; }
     echo $$ > $DL.pid
     cpid=
+    online_layout_ok || dfail "512 MiB system slots are required; use the full image"
     F=$(field file); URL=$(field url); SUMS=$(field sums); TOTAL=$(num "$(field size)"); TOTAL=${TOTAL:-0}
     [ "$(field state)" = newer ] || [ "$(field last_state)" = newer ] || dfail "there is no newer version to download: Check for updates first"
     [ "$(field board)" = "$BOARD" ] || dfail "that check was for the $(field board), this is the $BOARD"
@@ -456,7 +480,7 @@ download)
     fi
     # the release's checksum first (small): the package isn't fetched if it can't be checked
     [ "$(lastchan)" = $CHANNEL ] || dfail "the update channel changed since the check: Check for updates again"
-    sum=$(net $CURL -fL $AUTH $BANANA_UPDATE_CURL "$SUMS") || dfail "$(net_error $? "$SRC") (fetching SHA256SUMS-$BOARD.txt)"
+    sum=$(net $CURL -fL $AUTH $BANANA_UPDATE_CURL "$SUMS") || dfail "$(net_error $? "$SRC") (fetching ${SUMS_PREFIX}$BOARD.txt)"
     # Strip a Windows line terminator, not characters in the middle of a filename.
     sum=$(printf '%s\n' "$sum" | awk -v f="$F" '{ sub(/\r$/, "") } $2 == f || $2 == "*" f { print $1; exit }')
     [ ${#sum} = 64 ] || dfail "the release's SHA256SUMS-$BOARD.txt doesn't list $F"

@@ -182,7 +182,7 @@ namespace banana
 	// ---- palette: ROCKNIXDS Pixel's (RndsUI.cpp darkPal / lightPal), the colours this screen uses (settings_draw.h) ---
 	// Update's row: a download going on, a newer version the last check found, or how many update packages wait in
 	// banana/updates on the card ("" for none); looked at once every 2 s at most (the list is drawn on every change)
-	static const char* updateCheckName() { const char* f = getenv("BANANA_UPDATE_FEED"); return f && *f ? "/.check" : "/.check-ko"; }
+	static const char* updateCheckName() { const char* f = getenv("BANANA_UPDATE_FEED"); return f && *f ? "/.check" : "/.check-ko512"; }
 	static bool privateBetaEnabled() { const char* f = getenv("BANANA_UPDATE_BETA_FEED"); return f && *f; }
 	static std::string updatesWaiting(const std::string& updates, const std::string& run, const std::string& running)
 	{

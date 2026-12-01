@@ -138,7 +138,7 @@ def fetch_package(plan,path):
     base='https://github.com/dj5927/BananaLinux/releases/download/v'+plan['version']+'/'
     curl=['curl','-fLsS','--proto','=https','--proto-redir','=https','--connect-timeout','20','--speed-limit','1024','--speed-time','60','--retry','2']
     status('downloading checksum')
-    with start(curl+['--max-filesize','4096',base+'SHA256SUMS-'+plan['board']+'.txt'],stdout=subprocess.PIPE) as p:
+    with start(curl+['--max-filesize','4096',base+'SHA256SUMS-512-'+plan['board']+'.txt'],stdout=subprocess.PIPE) as p:
         raw,_=p.communicate()
         if p.returncode:raise RuntimeError('현재 버전의 체크섬을 받을 수 없습니다. Wi-Fi와 배포 상태를 확인하세요.')
     expected=[ln.split()[0] for ln in raw.decode().splitlines() if len(ln.split())==2 and ln.split()[1].lstrip('*')==path.name]

@@ -6,11 +6,19 @@ trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 export BANANA_DATA="$tmp/data" BANANA_RUN="$tmp/run" BANANA_BOARD=rgds BANANA_VERSION=0.5.3.6.1 BANANA_UPDATE_FREE_KB=1000000
 unset BANANA_UPDATE_FEED BANANA_UPDATE_BETA_FEED
 mkdir -p "$BANANA_DATA/updates" "$BANANA_RUN"
-update="$root/system/rootfs/usr/libexec/banana/update"
+update="$tmp/update"
+sed "s|/sys/class/block/|$tmp/sys/|g" "$root/system/rootfs/usr/libexec/banana/update" > "$update"
+for p in mmcblk0p2 mmcblk0p3; do
+    mkdir -p "$tmp/sys/$p"
+    echo 524288 > "$tmp/sys/$p/size"
+done
+sh "$update" check | grep -Fx 'state=none'
+for p in mmcblk0p2 mmcblk0p3; do echo 1048576 > "$tmp/sys/$p/size"; done
+
 # Even an old saved beta password cannot reactivate the upstream channel.
 echo old > "$BANANA_DATA/updates/.beta"
 if sh "$update" beta-on; then exit 1; else test "$?" -eq 4; fi
-cat > "$BANANA_DATA/updates/.check-ko" <<'EOF'
+cat > "$BANANA_DATA/updates/.check-ko512" <<'EOF'
 state=newer
 board=rgds
 channel=github
