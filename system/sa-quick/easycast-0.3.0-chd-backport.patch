@@ -1,0 +1,257 @@
+From 2ccc6d3a99ace1df382b19d735861bc290e91faf Mon Sep 17 00:00:00 2001
+From: artmanul7 <artmanul7@users.noreply.github.com>
+Date: Sun, 29 Nov 2026 12:27:17 +0500
+Subject: [PATCH] Serialize disc access during asynchronous read-ahead
+
+---
+ core/imgread/common.cpp            | 23 ++++----
+ core/imgread/common.h              |  3 +
+ core/imgread/easycast_disc.h       | 10 ++--
+ tests/CMakeLists.txt               |  1 +
+ tests/src/imgread/DiscReadTest.cpp | 92 ++++++++++++++++++++++++++++++
+ 5 files changed, 113 insertions(+), 16 deletions(-)
+ create mode 100644 tests/src/imgread/DiscReadTest.cpp
+
+diff --git a/core/imgread/common.cpp b/core/imgread/common.cpp
+index fab9037551..364d58fd85 100644
+--- a/core/imgread/common.cpp
++++ b/core/imgread/common.cpp
+@@ -31,16 +31,10 @@ constexpr Disc* (*drivers[])(const char* path, std::vector<u8> *digest)
+ static u8 q_subchannel[96];
+ #include "easycast_disc.h"
+ 
+-static bool convertSector(u8* in_buff , u8* out_buff , int from , int to,int sector)
++static bool convertSector(u8* in_buff, u8* out_buff, int from, int to)
+ {
+-	//get subchannel data, if any
+ 	if (from == 2448)
+-	{
+-		memcpy(q_subchannel, in_buff + 2352, 96);
+ 		from -= 96;
+-	}
+-	else
+-		memset(q_subchannel, 0, sizeof(q_subchannel));
+ 
+ 	//if no conversion
+ 	if (to == from)
+@@ -289,10 +283,11 @@ bool Disc::readSector(u32 FAD, u8 *dst, SectorFormat *sector_type, u8 *subcode,
+ 
+ u32 Disc::ReadSectors(u32 FAD, u32 count, u8* dst, u32 fmt, bool stopOnMiss, LoadProgress *progress, u8 *subq, bool *miss)
+ {
+-	u8 *subqOut = subq != nullptr ? subq : q_subchannel;	// EasyCast: read-ahead keeps its own subchannel
++	std::lock_guard<std::mutex> lock(readMutex);
++	u8 localSubq[sizeof(q_subchannel)];
++	u8 *subqOut = subq != nullptr ? subq : localSubq;
+ 	u8 temp[2448];
+ 	SectorFormat secfmt;
+-	SubcodeFormat subfmt;
+ 
+ 	for (u32 i = 0; i < count; i++)
+ 	{
+@@ -305,6 +300,7 @@ u32 Disc::ReadSectors(u32 FAD, u32 count, u8* dst, u32 fmt, bool stopOnMiss, Loa
+ 		}
+ 		if (FAD >= LeadOut.StartFAD && stopOnMiss)
+ 			return i;
++		SubcodeFormat subfmt = SUBFMT_NONE;
+ 		if (!readSector(FAD, temp, &secfmt, subqOut, &subfmt))
+ 		{
+ 			if (miss != nullptr)
+@@ -312,11 +308,16 @@ u32 Disc::ReadSectors(u32 FAD, u32 count, u8* dst, u32 fmt, bool stopOnMiss, Loa
+ 			WARN_LOG(GDROM, "Sector Read miss FAD: %d", FAD);
+ 			memset(temp, 0, sizeof(temp));
+ 			secfmt = SECFMT_2352;
++			subfmt = SUBFMT_NONE;
+ 		}
++		if (secfmt == SECFMT_2448_MODE2)
++			memcpy(subqOut, temp + 2352, sizeof(localSubq));
++		else if (subfmt == SUBFMT_NONE)
++			memset(subqOut, 0, sizeof(localSubq));
+ 
+ 		//TODO: Proper sector conversions
+ 		if (secfmt == SECFMT_2352) {
+-			convertSector(temp, dst, 2352, fmt, FAD);
++			convertSector(temp, dst, 2352, fmt);
+ 		}
+ 		else if (fmt == 2048 && secfmt == SECFMT_2336_MODE2) {
+ 			memcpy(dst, temp + 8, 2048);
+@@ -330,7 +331,7 @@ u32 Disc::ReadSectors(u32 FAD, u32 count, u8* dst, u32 fmt, bool stopOnMiss, Loa
+ 		}
+ 		else if (fmt == 2048 && secfmt == SECFMT_2448_MODE2) {
+ 			// Pier Solar and the Great Architects
+-			convertSector(temp, dst, 2448, fmt, FAD);
++			convertSector(temp, dst, 2448, fmt);
+ 		}
+ 		else {
+ 			WARN_LOG(GDROM, "ERROR: UNABLE TO CONVERT SECTOR. THIS IS FATAL. Format: %d Sector format: %d", fmt, secfmt);
+diff --git a/core/imgread/common.h b/core/imgread/common.h
+index 5a46a4e557..00a4c67b8e 100644
+--- a/core/imgread/common.h
++++ b/core/imgread/common.h
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include "types.h"
++#include <mutex>
+ #include <vector>
+ 
+ #include "emulator.h"
+@@ -209,6 +210,8 @@ struct Disc
+ 	}
+ 
+ private:
++	// Track readers share mutable state, including the CHD decompression buffer and file positions.
++	std::mutex readMutex;
+ 	bool readSector(u32 FAD, u8 *dst, SectorFormat *sector_type, u8 *subcode, SubcodeFormat *subcode_type);
+ };
+ 
+diff --git a/core/imgread/easycast_disc.h b/core/imgread/easycast_disc.h
+index a72361c60b..50a470760a 100755
+--- a/core/imgread/easycast_disc.h
++++ b/core/imgread/easycast_disc.h
+@@ -1,6 +1,6 @@
+ // EasyCast 0.2.3 (Claude): read-ahead of the disc image. 14.11: single GD-ROM sector reads from the SD card took up
+ // to 2.3 s (Crazy Taxi, DOA2, Shenmue) while the emulation thread waited. A background thread now reads the next
+-// sectors after each request into a small cache (same Disc::ReadSectors code, serialized by one I/O mutex); a hit
++// sectors after each request into a small cache (same Disc::ReadSectors code); a hit
+ // copies the data and restores the Q subchannel exactly as the direct read of that sector would have left it.
+ // Only the host's waiting time changes; data, subchannel and emulated GD-ROM timing stay the same.
+ // EASYCAST_DISC_PREFETCH=0 -> off. Journal: EASYCAST_DISC hits/misses/prefetched every ~10 s of reads.
+@@ -26,7 +26,7 @@ static constexpr u32 MAX_CACHED = 2048;	// ~4-5 MB
+ struct Sector { std::vector<u8> data; u8 subq[96]; };
+ 
+ struct State {
+-	std::mutex io;						// Disc access (one FILE*), the cache and the read-ahead target
++	std::mutex io;						// Disc lifetime for the worker, the cache and the read-ahead target
+ 	std::condition_variable cv;
+ 	std::thread worker;
+ 	bool stop = false, enabled = false, started = false;
+@@ -126,9 +126,9 @@ inline u32 read(Disc *d, u8 *buff, u32 start, u32 count, u32 fmt, bool stopOnMis
+ 	{
+ 		if (st().enabled) {
+ 			std::lock_guard<std::mutex> lk(st().io);
+-			return d->ReadSectors(start, count, buff, fmt, stopOnMiss);
++			return d->ReadSectors(start, count, buff, fmt, stopOnMiss, nullptr, q_subchannel);
+ 		}
+-		return d->ReadSectors(start, count, buff, fmt, stopOnMiss);
++		return d->ReadSectors(start, count, buff, fmt, stopOnMiss, nullptr, q_subchannel);
+ 	}
+ 	State &s = st();
+ 	std::unique_lock<std::mutex> lk(s.io);
+@@ -148,7 +148,7 @@ inline u32 read(Disc *d, u8 *buff, u32 start, u32 count, u32 fmt, bool stopOnMis
+ 		// run of misses: read it directly, exactly like before (updates q_subchannel itself)
+ 		u32 j = i + 1;
+ 		while (j < count && !s.cache.count(key(start + j, fmt))) j++;
+-		d->ReadSectors(start + i, j - i, buff + i * fmt, fmt, false);
++		d->ReadSectors(start + i, j - i, buff + i * fmt, fmt, false, nullptr, q_subchannel);
+ 		s.misses += j - i;
+ 		i = j;
+ 	}
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index c0f858cc8d..327b765892 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -22,6 +22,7 @@ target_sources(${PROJECT_NAME} PRIVATE
+         src/hw/modem/v42bisTest.cpp
+         src/hw/sh4/modules/TimerTest.cpp
+         src/imgread/CueTest.cpp
++        src/imgread/DiscReadTest.cpp
+         src/imgread/GdiTest.cpp
+         src/input/ButtonComboTest.cpp
+         src/input/GamepadInputHandlingTest.cpp
+diff --git a/tests/src/imgread/DiscReadTest.cpp b/tests/src/imgread/DiscReadTest.cpp
+new file mode 100644
+index 0000000000..936541e77e
+--- /dev/null
++++ b/tests/src/imgread/DiscReadTest.cpp
+@@ -0,0 +1,92 @@
++#include "gtest/gtest.h"
++#include "imgread/common.h"
++
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstring>
++#include <future>
++#include <thread>
++
++namespace {
++
++class ConcurrentTrack : public TrackFile
++{
++public:
++	bool Read(u32 fad, u8 *dst, SectorFormat *format, u8 *, SubcodeFormat *) override
++	{
++		if (activeReaders.fetch_add(1) != 0)
++			overlapped = true;
++		std::this_thread::sleep_for(std::chrono::milliseconds(1));
++		std::memset(dst, fad, 2048);
++		*format = SECFMT_2048_MODE1;
++		--activeReaders;
++		return true;
++	}
++
++	std::atomic<bool> overlapped{false};
++
++private:
++	std::atomic<int> activeReaders{0};
++};
++
++class RawSubcodeTrack : public TrackFile
++{
++public:
++	bool Read(u32 fad, u8 *dst, SectorFormat *format, u8 *, SubcodeFormat *) override
++	{
++		std::memset(dst, 0, 2352);
++		dst[15] = 1;
++		if (fad == 150)
++		{
++			std::memset(dst + 2352, 0x93, 96);
++			*format = SECFMT_2448_MODE2;
++		}
++		else
++			*format = SECFMT_2352;
++		return true;
++	}
++};
++
++}
++
++TEST(DiscReadTest, SerializesAllReadersOfTheSameDisc)
++{
++	Disc disk;
++	auto *track = new ConcurrentTrack;
++	disk.tracks.emplace_back().file = track;
++	std::promise<void> start;
++	const auto ready = start.get_future().share();
++	std::array<std::thread, 4> readers;
++	for (u32 i = 0; i < readers.size(); ++i)
++		readers[i] = std::thread([&, i] {
++			ready.wait();
++			std::array<u8, 2048> data;
++			for (int j = 0; j < 16; ++j)
++				disk.ReadSectors(150 + i, 1, data.data(), data.size());
++		});
++	start.set_value();
++	for (auto &reader : readers)
++		reader.join();
++
++	EXPECT_FALSE(track->overlapped);
++}
++
++TEST(DiscReadTest, ReturnsSubchannelDataOnlyToItsCaller)
++{
++	Disc disk;
++	disk.tracks.emplace_back().file = new RawSubcodeTrack;
++	std::array<u8, 2048> data;
++	std::array<u8, 96> subq{}, driveBefore, driveAfter, expected;
++	libGDR_ReadSubChannel(driveBefore.data(), driveBefore.size());
++
++	ASSERT_EQ(1u, disk.ReadSectors(150, 1, data.data(), data.size(), false, nullptr, subq.data()));
++	expected.fill(0x93);
++	EXPECT_EQ(expected, subq);
++	libGDR_ReadSubChannel(driveAfter.data(), driveAfter.size());
++	EXPECT_EQ(driveBefore, driveAfter);
++
++	ASSERT_EQ(1u, disk.ReadSectors(151, 1, data.data(), data.size(), false, nullptr, subq.data()));
++	expected.fill(0);
++	EXPECT_EQ(expected, subq);
++}
