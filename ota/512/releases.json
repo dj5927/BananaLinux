@@ -2,7 +2,7 @@
   {
     "tag_name": "v0.5.3.6.83",
     "draft": false,
-    "prerelease": true,
+    "prerelease": false,
     "body": "## BananaOS 0.5.3.6.83 시험판\n\n- Nintendo 3DS(Azahar), PSP(PPSSPP), 드림캐스트(Flycast) 런타임을 시스템 이미지에 포함했습니다. 새 설치 후 Wi-Fi 없이 첫 실행에 필요한 런타임을 준비합니다.\n- DSCore의 F+L1 표시는 화면 변화 FPS 대신 실제 에뮬레이션 속도(%)로 바뀝니다. 정상 속도는 100%입니다.\n- v82 설치자는 설정의 업데이트 확인을 사용하세요. v81 이하에서는 기종에 맞는 새 풀 이미지로 설치해야 합니다.\n",
     "assets": [
       {
