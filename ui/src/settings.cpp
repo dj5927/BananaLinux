@@ -1,5 +1,6 @@
 #include <ctime>
 #include "settings.h"
+#include "dscore_defaults.h"
 #include "shelf_order.h"
 #include "swanstation_menu.h"
 #include "rpg_projects.h"
@@ -464,6 +465,68 @@ namespace banana
 			it.names = names; it.values = values; it.kind = kind;
 			items.push_back(it);
 		};
+		const auto dsCatalog = dscore::catalog();
+		const std::string dsIni = dscore::path(data);
+		const char* dsHelp = "Defaults for DSCore. Changes take effect the next time it starts.";
+		const char* dsHint = "This setting is used on the next launch unless a game has its own value.";
+		if (!dsCatalog.empty()) {
+			struct Group { const char* id; const char* section; const char* label; const char* icon; };
+			const Group groups[] = {
+				{"dscore_display", "DSCore display", "Graphics", "picture"},
+				{"dscore_emulation", "DSCore emulation", "Emulation", "gamepad"},
+				{"dscore_audio", "DSCore audio", "Sound", "music"},
+				{"dscore_controls", "DSCore controls", "Controls", "gamepad"},
+				{"dscore_system", "DSCore system", "System", "nds"},
+			};
+			struct Option { int group; const char* key; const char* label; };
+			const Option options[] = {
+				{0,"video.gpu3d","3D renderer"}, {0,"video.render_scale","Internal resolution"},
+				{0,"video.rga_scaling","RGA scaling"}, {0,"video.panel_filter","Screen filter"},
+				{0,"video.bezel","Screen bezel"}, {0,"video.integer_scale","Integer scaling"},
+				{0,"video.adaptive","Adaptive GPU"}, {0,"video.aa","Anti-aliasing"},
+				{0,"video.fps_overlay","Frame rate display"},
+				{1,"emu.frameskip","Frame skip"}, {1,"emu.frameskip_mode","Frame skip mode"},
+				{1,"emu.ff_speed","Fast-forward speed"}, {1,"emu.speed","Emulation speed"},
+				{1,"emu.limiter","Frame rate limit"}, {1,"emu.jit","JIT compiler"},
+				{2,"audio.enabled","Game audio"}, {2,"audio.volume","Game volume"},
+				{2,"audio.mic","Microphone"},
+				{3,"pad.stick_dpad","Analog stick as D-pad"}, {3,"pad.stylus_axis","Stylus stick"},
+				{3,"pad.stylus_size","Stylus cursor size"},
+				{4,"user.language","DS language"}, {4,"emu.dsi_enhanced","DSi enhanced mode"},
+			};
+			auto choiceName = [](const std::string& key, const std::string& v) -> std::string {
+				if (key == "video.gpu3d") return v == "true" ? "Vulkan (Mali)" : "Software";
+				if (key == "user.language" && v.size() == 1 && v[0] >= '0' && v[0] <= '7') {
+					static const char* names[] = {"Japanese","English","French","German","Italian","Spanish","Chinese","Korean"};
+					return names[v[0] - '0'];
+				}
+				if (key == "video.render_scale" || key == "emu.ff_speed") return v == "0" ? "Unlimited" : v + "×";
+				if (key == "emu.speed" || key == "audio.volume") return v + "%";
+				if (key == "emu.frameskip" && v == "0") return "Off";
+				static const std::pair<const char*, const char*> names[] = {
+					{"false","Off"},{"true","On"},{"off","Off"},{"auto","Auto"},{"none","None"},
+					{"linear","Linear"},{"nearest","Nearest"},{"lcd","LCD grid"},{"thin","Thin"},
+					{"classic","Classic"},{"under","Fit"},{"over","Fill"},{"left","Left"},
+					{"right","Right"},{"adaptive","Adaptive"},{"fixed","Fixed"},
+				};
+				for (const auto& name : names) if (v == name.first) return name.second;
+				return v;
+			};
+			for (int i = 0; i < int(sizeof groups / sizeof groups[0]); ++i) {
+				const auto& group = groups[i];
+				const auto first = items.size();
+				for (const auto& option : options) if (option.group == i) {
+					auto c = std::find_if(dsCatalog.begin(), dsCatalog.end(),
+						[&](const auto& row) { return row.key == option.key; });
+					if (c == dsCatalog.end()) continue;
+					std::vector<std::string> names;
+					for (const auto& value : c->values) names.push_back(choiceName(c->key, value));
+					add(group.section, group.icon, option.label, dsHint, dsIni, option.key, names, c->values);
+					items.back().def = c->def;
+				}
+				if (items.size() > first) add("DSCore", group.icon, group.label, dsHelp, "", group.id, {}, {}, Item::PAGE);
+			}
+		}
 		// L2, R2, L3 and R3, a row each (keys <prefix>l2<suffix>...: nds_btn_l2, ra_btn_r3.snes), R3's help saying the RG DS
 		// Plus has none. As INFO rows (a hotkeys page's) they show those keys' rows as they are now (mirror), key "hk"
 		auto buttonRows = [&](const char* section, const char* icon, const std::string& help, const std::string& file, const std::string& prefix,
@@ -552,6 +615,7 @@ namespace banana
 			"", "ds_name", {}, {}, Item::PAGE);
 		add(N, "nds", "SuperDrastic", "SuperDrastic's own settings: picture, speed, sound and its hotkeys.", "", "nds_superdrastic", {}, {}, Item::PAGE);
 		add(N, "nds", "BananaDS", "BananaDS's own settings: picture, speed, sound and its hotkeys.", "", "nds_bananads", {}, {}, Item::PAGE);
+		if (!dsCatalog.empty()) add(N, "nds", "DSCore", dsHelp, "", "nds_dscore", {}, {}, Item::PAGE);
 		std::vector<std::string> shaderNames, shaderValues;
 		shaderChoices(data, shaderNames, shaderValues);
 		std::string shaderHelpS = "Sharp pixels: every DS pixel an exact square, no blur (4x4 on the RG DS Plus, 2x2 in a frame on the RG DS). Crisp: exact pixel-area scaling. Grid and LCD: the DS's screen grid. Colours: the DS's own, duller colours. CRT: a TV's scanlines. FSR: smooth edges, the heaviest. None: smooth scaling, no GPU work. Your own: .frag files in banana/shaders (letters, digits and . _ + - in the name).";
@@ -832,6 +896,7 @@ namespace banana
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
+			if (!dsCatalog.empty()) add(ds.c_str(), "nds", "DSCore", dsHelp, "", "nds_dscore", {}, {}, Item::PAGE);
 			add(O,"gamepad","Emulators","Default settings for every installed game system and emulator.","","ra_cores",{},{},Item::PAGE);
 		}
 		// L2, R2, L3 and R3 alone in RetroArch's games (the page below; run-retroarch, bananad)
@@ -1195,7 +1260,7 @@ namespace banana
 		if (it.file == data + "/settings.conf") def = getConfValue("/etc/banana/settings.conf", it.key, def);
 		if (it.key == "led_brightness") def = getConfValue("/etc/banana/bananad.conf", it.key, "128");
 		if (it.file.find("retroarch.cfg") != std::string::npos) def = getConfValue("/etc/banana/retroarch.cfg", it.key, def);
-		std::string v = getConfValue(it.file, it.key, def);
+		std::string v = it.file == dscore::path(data) ? dscore::get(it.file, it.key, def) : getConfValue(it.file, it.key, def);
 		it.at = -1;
 		for (size_t i = 0; i < it.values.size(); i++)
 			if (it.values[i] == v) it.at = (int)i;
@@ -1456,6 +1521,12 @@ namespace banana
 				{ "shelves", "Shown systems" },
 				{ "hotkeys", "Hotkeys" },
 				{ "nds_superdrastic", "SuperDrastic" },
+				{ "nds_dscore", "DSCore" },
+				{ "dscore_display", "DSCore display" },
+				{ "dscore_emulation", "DSCore emulation" },
+				{ "dscore_audio", "DSCore audio" },
+				{ "dscore_controls", "DSCore controls" },
+				{ "dscore_system", "DSCore system" },
 				{ "nds_bananads", "BananaDS" },
 				{ "hotkeys_sd", "SuperDrastic hotkeys" },
 				{ "hotkeys_bds", "BananaDS hotkeys" },
@@ -1671,6 +1742,14 @@ namespace banana
 			if (hotOld.find(' ') != std::string::npos) hotOld.resize(hotOld.find(' '));	// ("3x (experimental)")
 			armed = -1;
 			return MOVED;
+		}
+		if (it.file == dscore::path(data)) {
+			if (!dscore::put(it.file, it.key, it.values[at])) {
+				message = "DSCore defaults could not be saved.";
+				return MOVED;
+			}
+			it.at = at;
+			return CHANGED;
 		}
 		it.at = at;
 		save(it);
@@ -2910,6 +2989,32 @@ namespace banana
         if(cfg3ds!=24 || items[sel].key!="n3ds.scale" ||
            press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf","n3ds.scale","")!="2") return false;
         log("PASS Nintendo 3DS defaults persist through the handheld settings page");
+		if (!dscore::catalog().empty()) {
+			auto select = [&](const std::string& key) {
+				const auto section = items[sel].section;
+				for (size_t i = 0; i < items.size(); ++i) {
+					if (items[i].section == section && items[i].key == key) { sel = int(i); return true; }
+				}
+				return false;
+			};
+			openSection("Emulators");
+			if (!select(emulatorDefaultsKey("nds")) || press(Key::A) != MOVED ||
+			    !select("nds_dscore") || press(Key::A) != MOVED ||
+			    !select("dscore_display") || press(Key::A) != MOVED ||
+			    !select("video.rga_scaling")) return false;
+			const std::string original = items[sel].values[items[sel].at];
+			const std::string flipped = original == "true" ? "false" : "true";
+			if (press(Key::RIGHT) != CHANGED) return false;
+			dscore::Ini cfg;
+			const auto file = dscore::path(data);
+			if (!cfg.read(file) || cfg.get("video.rga_scaling","") != flipped ||
+			    cfg.get("padhotkeys.quit","") != "mod+start") return false;
+			if (press(Key::LEFT) != CHANGED || !cfg.read(file) ||
+			    cfg.get("video.rga_scaling","") != original ||
+			    press(Key::B) != MOVED || items[sel].section != "DSCore" ||
+			    press(Key::B) != MOVED || items[sel].key != "nds_dscore") return false;
+			log("PASS Nintendo DS > DSCore > Graphics saves global options and preserves the shipped hotkeys");
+		}
 		// Exercise a real save through the same choice handler; then verify the
 		// game options expose inheritance separately from an explicit Auto.
 		for(const auto& sys:{std::string("easyrpg"),std::string("mkxp")}) {

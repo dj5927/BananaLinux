@@ -77,9 +77,7 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
                        RGDS_VK_SCALE=scale)
             env.pop('BANANA_DSCORE_VK_READY',None)
             env.pop('BANANA_DSCORE_RGA',None)
-            if rga and use_mali and scale!='1':
-                info('RGA 2D skipped: Vulkan 3D internal scale is above 1x')
-            elif rga:
+            if rga:
                 env['BANANA_DSCORE_RGA']='1'
                 # Load the matching image's module if udev/mdev didn't already.
                 try:

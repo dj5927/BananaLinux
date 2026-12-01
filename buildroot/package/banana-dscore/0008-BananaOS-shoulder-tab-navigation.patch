@@ -1,0 +1,13 @@
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index ba544e0..d5d4493 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -3073,6 +3073,8 @@ sdl_ready:
+         if(p & (1u<<Btn::BTN_DOWN))banana::overlay.key(K::Down);
+         if(p & (1u<<Btn::BTN_LEFT))banana::overlay.key(K::Left);
+         if(p & (1u<<Btn::BTN_RIGHT))banana::overlay.key(K::Right);
++        if(p & (1u<<Btn::BTN_L))banana::overlay.key(K::TabPrev);
++        if(p & (1u<<Btn::BTN_R))banana::overlay.key(K::TabNext);
+         const auto faces=input.take_menu_faces();
+         if(faces & (1u<<SDL_CONTROLLER_BUTTON_A))banana::overlay.key(K::Back);
+         else if(faces & (1u<<SDL_CONTROLLER_BUTTON_B))banana::overlay.key(K::Ok);

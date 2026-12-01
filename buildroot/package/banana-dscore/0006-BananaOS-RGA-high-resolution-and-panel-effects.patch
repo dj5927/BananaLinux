@@ -1,0 +1,470 @@
+diff --git a/dscore/src/frontend/sdl/banana_frame_effects.h b/dscore/src/frontend/sdl/banana_frame_effects.h
+new file mode 100644
+index 0000000..190db3d
+--- /dev/null
++++ b/dscore/src/frontend/sdl/banana_frame_effects.h
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include "frontend/video/layout.h"
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++
++namespace banana {
++struct FrameLook {
++  int bezel=0; // 0 off, 1 thin, 2 classic
++  bool lcd=false;
++  bool active() const { return bezel || lcd; }
++};
++
++// Compose into the visible game rectangle, never changing placement/touch coordinates.
++template<class Fill>
++void decorations(const ds::frontend::Rect& r,int w,int h,FrameLook look,Fill fill) {
++  const int x=std::clamp(r.x,0,w), y=std::clamp(r.y,0,h);
++  const int rw=std::clamp(r.x+r.w,x,w)-x,rh=std::clamp(r.y+r.h,y,h)-y;
++  if(rw<4 || rh<4)return;
++  if(look.lcd)
++    for(int row=2;row<rh;row+=3)fill(x,y+row,rw,1,0x30000000u);
++  if(look.bezel) {
++    const int b=look.bezel==1?1:std::max(2,std::min(rw,rh)/120);
++    fill(x,y,rw,b,0xff667386u);
++    fill(x,y+rh-b,rw,b,0xff242c35u);
++    fill(x,y+b,b,rh-2*b,0xff667386u);
++    fill(x+rw-b,y+b,b,rh-2*b,0xff242c35u);
++  }
++}
++inline void decorate_pixels(uint32_t* px,int w,int h,int stride,const ds::frontend::Rect& r,FrameLook look) {
++  if(!look.active())return;
++  decorations(r,w,h,look,[&](int x,int y,int rw,int rh,uint32_t c) {
++    for(int i=0;i<rh;++i) {
++      auto* d=px+static_cast<std::size_t>(y+i)*stride+x;
++      if(c>>24==255)std::fill_n(d,rw,c);
++      else for(int j=0;j<rw;++j) {
++        const auto v=d[j];
++        // Black LCD stripe at about 19% opacity; keep alpha opaque.
++        const unsigned rb=((v&0xff00ffu)*208u>>8)&0xff00ffu;
++        const unsigned g=((v&0x00ff00u)*208u>>8)&0x00ff00u;
++        d[j]=0xff000000u|rb|g;
++      }
++    }
++  });
++}
++}
+diff --git a/dscore/src/frontend/sdl/display.cpp b/dscore/src/frontend/sdl/display.cpp
+index e47ab62..3f8c71b 100644
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -615,6 +615,7 @@ bool Display::prepare_gpu(GpuFrame& f) {
+   p.grid = grid_strength_ > 0.0 ? static_cast<u32>(std::lround((1.0 - grid_strength_) * 256.0)) : 256u;
+   canvas_drawn_ = SDL_Rect{0, 0, 0, 0};
+   p.banana_panel=display_index_;
++  p.look=banana_look_;
+   p.present_tag=present_tag_;
+   f.p = gpu_.get();
+   return true;
+@@ -627,7 +628,8 @@ void Display::draw_gpu(const u32* const fb[SCREENS]) {
+     rga_failed_.store(true,std::memory_order_relaxed);
+ }
+ 
+-void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS]) {
++void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS],u32 width,u32 height,
++                         const bool* enhanced) {
+   // One copy of the frame for every window: the core writes the next frame
+   // into fb while the present thread reads this one. Reused once the job
+   // that read it is done.
+@@ -646,16 +648,22 @@ void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS
+     d.sync();
+     if (d.rga_failed()) continue;
+     if (!d.gpu_) {
+-      d.draw(fb);
++      d.draw(fb,width,height,enhanced);
+       continue;
+     }
+-    if (d.prepare_gpu(frames[nf])) owners[nf++] = &d;
++    if (d.prepare_gpu(frames[nf])) {
++      for (int s=0;s<SCREENS;++s) {
++        frames[nf].params.source_w[s]=(!enhanced || enhanced[s])?width:SCREEN_W;
++        frames[nf].params.source_h[s]=(!enhanced || enhanced[s])?height:SCREEN_H;
++      }
++      owners[nf++] = &d;
++    }
+   }
+   if (!nf) return;
+   PresentThread& pt = PresentThread::get();
+   pt.wait(stage_job);
+   for (int s = 0; s < SCREENS; ++s) {
+-    stage[s].resize(static_cast<size_t>(SCREEN_W) * SCREEN_H);
++    stage[s].resize(static_cast<size_t>(frames[0].params.source_w[s])*frames[0].params.source_h[s]);
+     std::memcpy(stage[s].data(), fb[s], stage[s].size() * sizeof(u32));
+   }
+   stage_job = pt.post([frames, top=owners[0], bottom=owners[1], nf] {
+@@ -1031,6 +1039,10 @@ void Display::draw_scanout(const u32* const fb[SCREENS], u32 width, u32 height,
+       }
+     }
+   }
++  if (banana_look_.active()) {
++    for (int i=0;i<nviews_;++i)
++      if (views_[i].shown) banana::decorate_pixels(canvas_.data(),lw,lh,lw,views_[i].rect,banana_look_);
++  }
+   // The RG DS bridge: its overlay, the launcher's capture and the frame
+   // telemetry, on the finished frame.
+   const auto tp1 = now();
+@@ -1149,6 +1161,19 @@ void Display::draw_renderer(const u32* const fb[SCREENS], u32 width, u32 height,
+       SDL_SetTextureAlphaMod(tex_[v.screen], inset_alpha_);
+     }
+     SDL_RenderCopy(ren_, tex_[v.screen], nullptr, reinterpret_cast<const SDL_Rect*>(&v.rect));
++    if (banana_look_.active()) {
++      int renderw=0,renderh=0;
++      SDL_GetRendererOutputSize(ren_,&renderw,&renderh);
++      SDL_BlendMode prev=SDL_BLENDMODE_NONE;
++      SDL_GetRenderDrawBlendMode(ren_,&prev);
++      banana::decorations(v.rect,renderw,renderh,banana_look_,[&](int x,int y,int w,int h,u32 c){
++        SDL_SetRenderDrawBlendMode(ren_,(c>>24)==255?SDL_BLENDMODE_NONE:SDL_BLENDMODE_BLEND);
++        SDL_SetRenderDrawColor(ren_,Uint8(c>>16),Uint8(c>>8),Uint8(c),Uint8(c>>24));
++        const SDL_Rect border{x,y,w,h};
++        SDL_RenderFillRect(ren_,&border);
++      });
++      SDL_SetRenderDrawBlendMode(ren_,prev);
++    }
+     if (translucent) {
+       SDL_SetTextureAlphaMod(tex_[v.screen], 255);
+       SDL_SetTextureBlendMode(tex_[v.screen], SDL_BLENDMODE_NONE);
+diff --git a/dscore/src/frontend/sdl/display.h b/dscore/src/frontend/sdl/display.h
+index 211a431..3debe28 100644
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
+@@ -73,7 +73,8 @@ public:
+   // frame is copied out, so `fb` may change straight after. The others draw
+   // here, as draw() does. Every other call on a window waits for its present
+   // first, so none of them sees one half done.
+-  static void draw_async(Display* const ds[], int n, const u32* const fb[SCREENS]);
++  static void draw_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width=SCREEN_W,
++                         u32 height=SCREEN_H,const bool* enhanced=nullptr);
+   // RG DS: the same hand-off for SDL_Renderer windows. Each screen's image
+   // (enhanced width x height, or native) is staged, and the texture upload,
+   // draw and swap of every window run on the present thread, which then owns
+@@ -175,6 +176,7 @@ public:
+   bool effects_at_source() const { return disp_ != nullptr && scaled_; }
+   // Chunky is left plain on a view shown smaller than the screen (PiP inset, dominant secondary).
+   bool chunky_on(int screen) const { return src_chunky_[screen]; }
++  void set_banana_look(banana::FrameLook look) { banana_look_=look; }
+   void set_grid_strength(double s) {
+     grid_strength_ = s;
+   } // 0..1; dimmed grid is an overlay, needs no seam-adjacent room
+@@ -345,6 +347,7 @@ private:
+   u8 disp_grid_ = 0;
+   std::unique_ptr<DispOut> disp_; // display-engine tier; null otherwise
+   bool chunky_ = false;
++  banana::FrameLook banana_look_;
+   double grid_strength_ = 0.0;
+   int chunky_cell_ = 0;
+   int disp_divisor_ = 1; // the divisor build_source_scale chose, restored after a page
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index f21b4a2..ba544e0 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -811,6 +811,7 @@ struct VideoSetup {
+   bool fullscreen = false, linear = false, vsync = true, dual_window = false;
+   ds::sdl::Display::IntScale int_scale = ds::sdl::Display::IntScale::Off;
+   double grid_s = 0.0; // 0..1 as configured
++  banana::FrameLook banana_look;
+   u32 grid = 256;      // brightness kept on a seam, 0..256 (256 = off)
+   u8 seam_blend = 0;   // 0 dark, 1 blend, 2 blend in linear light
+   u8 chunky = 0;
+@@ -961,6 +962,8 @@ bool sync_dual_modes(ds::sdl::Display& a, ds::sdl::Display& b) {
+ // Split from parse_video so a settings change can close the windows and
+ // come back through here with new values.
+ bool open_displays(const VideoSetup& vs, ds::sdl::Display& display, ds::sdl::Display& display2) {
++  display.set_banana_look(vs.banana_look);
++  display2.set_banana_look(vs.banana_look);
+   display.set_gpu_present(vs.gpu_present, vs.gpu_mode);
+   display2.set_gpu_present(vs.gpu_present, vs.gpu_mode);
+   if (vs.dual_window) {
+@@ -1722,7 +1725,21 @@ static int run(int argc, char** argv) {
+   ds::u64 fw_quiet_since = 0;
+   VideoSetup vs;
+   if (!parse_video(cfg, vs)) return 2;
+-  const bool banana_rga_try=std::getenv("BANANA_DSCORE_RGA")!=nullptr;
++  const auto panel_filter=cfg.str("video.panel_filter","auto");
++  const auto bezel=cfg.str("video.bezel","off");
++  vs.banana_look.bezel=bezel=="thin"?1:bezel=="classic"?2:0;
++  vs.banana_look.lcd=panel_filter=="lcd";
++  if (panel_filter=="nearest" || panel_filter=="linear" || panel_filter=="lcd") {
++    vs.linear=panel_filter!="nearest";
++    vs.grid=256;
++    vs.grid_s=0;
++    vs.seam_blend=0;
++    vs.chunky=0;
++  }
++  const bool rga_requested=std::getenv("BANANA_DSCORE_RGA")!=nullptr;
++  const bool banana_rga_try=rga_requested && panel_filter!="nearest";
++  if (rga_requested && !banana_rga_try)
++    std::fputs("DSCore present: nearest filter needs SDL; RGA uses bilinear scaling\n",stderr);
+   bool banana_rga_active=false;
+   bool banana_scanlines=false;
+   const u32& grid = vs.grid;
+@@ -2853,7 +2870,7 @@ sdl_ready:
+     const bool* flags = held.enhanced ? held.flags : nullptr;
+     ds::sdl::Display* const windows[2] = {&display, &display2};
+     if (banana_rga_active) {
+-      ds::sdl::Display::draw_async(windows,2,px);
++      ds::sdl::Display::draw_async(windows,2,px,held.w,held.h,flags);
+       return true;
+     }
+     // On a scanout tier the held picture takes the direct present, where the
+@@ -3632,14 +3649,30 @@ sdl_ready:
+         // (present_thread.h); DS_PRESENT_SYNC=1 keeps it here.
+         static const bool present_sync = std::getenv("DS_PRESENT_SYNC") != nullptr;
+ 
++        const bool enhanced_screen[2] = {nds.gpu.enhanced_screen(0), nds.gpu.enhanced_screen(1)};
++        // HD: the core's rules go with this frame to the bridge's GPU reconstruction (null when HD is off).
++        const u32* const hd_rules[2] = {nds.gpu.hd_rules(0), nds.gpu.hd_rules(1)};
++        ds::sdl::Display::set_hd_rules(hd_rules);
++        const u32* enhanced[2] = {enhanced_screen[0] ? nds.gpu.enhanced_framebuffer(0) : fb[0],
++                                  enhanced_screen[1] ? nds.gpu.enhanced_framebuffer(1) : fb[1]};
++        if (cursor && enhanced_screen[1]) {
++          cursor_enhanced_fb.assign(enhanced[1], enhanced[1] + ds::gpu::Gpu::PRESENT_W * ds::gpu::Gpu::PRESENT_H);
++          std::array<u16, ds::SCREEN_W + 1> runs{};
++          runs.back() = ds::gpu::Gpu::PRESENT_W;
++          draw_cursor(
++              CursorDst{cursor_enhanced_fb.data(), ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, runs.data()},
++              input.stylus_x(), input.stylus_y(), cursor_size);
++          enhanced[1] = cursor_enhanced_fb.data();
++        }
+         if ((banana_rga_active || !present_sync) && display.gpu_present() && (!dual_window || display2.gpu_present())) {
++          ds::sdl::Display* const ds_[2] = {&display, &display2};
+           if (banana_rga_active) {
+-            // Replay the same native image on F-menu hold. The pointers must
+-            // survive this scope (the lower cursor buffer already does).
+-            remember_present(fb,ds::SCREEN_W,ds::SCREEN_H,nullptr);
++            constexpr auto w=ds::gpu::Gpu::PRESENT_W,h=ds::gpu::Gpu::PRESENT_H;
++            remember_present(enhanced,w,h,enhanced_screen);
++            ds::sdl::Display::draw_async(ds_,dual_window ? 2 : 1,enhanced,w,h,enhanced_screen);
++          } else {
++            ds::sdl::Display::draw_async(ds_,dual_window ? 2 : 1,fb);
+           }
+-          ds::sdl::Display* const ds_[2] = {&display, &display2};
+-          ds::sdl::Display::draw_async(ds_, dual_window ? 2 : 1, fb);
+         } else {
+           // Pinned (thread layout), the emulation thread presents here as a
+           // normal task: the kernel work a present queues on this core (a
+@@ -3663,21 +3696,6 @@ sdl_ready:
+             sched_param z{};
+             sched_setscheduler(0, SCHED_OTHER, &z);
+           }
+-          const bool enhanced_screen[2] = {nds.gpu.enhanced_screen(0), nds.gpu.enhanced_screen(1)};
+-          // HD: the core's rules go with this frame to the bridge's GPU reconstruction (null when HD is off).
+-          const u32* const hd_rules[2] = {nds.gpu.hd_rules(0), nds.gpu.hd_rules(1)};
+-          ds::sdl::Display::set_hd_rules(hd_rules);
+-          const u32* enhanced[2] = {enhanced_screen[0] ? nds.gpu.enhanced_framebuffer(0) : fb[0],
+-                                    enhanced_screen[1] ? nds.gpu.enhanced_framebuffer(1) : fb[1]};
+-          if (cursor && enhanced_screen[1]) {
+-            cursor_enhanced_fb.assign(enhanced[1], enhanced[1] + ds::gpu::Gpu::PRESENT_W * ds::gpu::Gpu::PRESENT_H);
+-            std::array<u16, ds::SCREEN_W + 1> runs{};
+-            runs.back() = ds::gpu::Gpu::PRESENT_W;
+-            draw_cursor(
+-                CursorDst{cursor_enhanced_fb.data(), ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, runs.data()},
+-                input.stylus_x(), input.stylus_y(), cursor_size);
+-            enhanced[1] = cursor_enhanced_fb.data();
+-          }
+           const bool detail = enhanced[0] && enhanced[1] &&
+                               (direct || (display.enhanced_present() && (!dual_window || display2.enhanced_present())));
+           if (detail) remember_present(enhanced, ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, enhanced_screen);
+diff --git a/dscore/src/frontend/sdl/video/present_rga.cpp b/dscore/src/frontend/sdl/video/present_rga.cpp
+index a2d70fd..2de4f0b 100644
+--- a/dscore/src/frontend/sdl/video/present_rga.cpp
++++ b/dscore/src/frontend/sdl/video/present_rga.cpp
+@@ -57,7 +57,6 @@ namespace ds::sdl {
+ namespace {
+ 
+ constexpr int kSlots = 2; // frames in flight: the one being composed and the one the RGA reads
+-constexpr u32 kFrameBytes = ds::SCREEN_W * ds::SCREEN_H * 4;
+ 
+ int xioctl(int fd, unsigned long req, void* arg) {
+   int r;
+@@ -112,11 +111,7 @@ public:
+       stream(false);
+       close(fd_);
+     }
+-    for (Src& s : src_)
+-      for (int k = 0; k < frontend::SCREENS; ++k) {
+-        if (s.px[k]) munmap(s.px[k], kFrameBytes);
+-        if (s.fd[k] >= 0) close(s.fd[k]);
+-      }
++    release_sources();
+     if (scratch_px_) munmap(scratch_px_, scratch_bytes_);
+     if (scratch_fd_ >= 0) close(scratch_fd_);
+   }
+@@ -136,6 +131,31 @@ public:
+ 
+   bool present(const u32* const fb[2], const View* views, int nviews, const Params& p) override {
+     if (p.rot != 0) return false;
++    u32 sourcew[2],sourceh[2];
++    bool needed[frontend::SCREENS]{};
++    for (int i=0;i<nviews && i<frontend::SCREENS;++i)
++      if (views[i].shown) needed[views[i].screen]=true;
++    u32 wantw=src_w_,wanth=src_h_;
++    for (int k=0;k<frontend::SCREENS;++k) {
++      sourcew[k]=p.source_w[k]?p.source_w[k]:ds::SCREEN_W;
++      sourceh[k]=p.source_h[k]?p.source_h[k]:ds::SCREEN_H;
++      if (!needed[k])continue;
++      if (!fb[k] || sourcew[k]>1024 || sourceh[k]>768)return false;
++      wantw=std::max(wantw,sourcew[k]);
++      wanth=std::max(wanth,sourceh[k]);
++    }
++    if (wantw!=src_w_ || wanth!=src_h_) {
++      // No jobs are in flight on this presenter. Grow once; native frames
++      // still use a native-sized crop so adaptive 3D never reopens queues.
++      stream(false);
++      std::string why;
++      if (!reqbufs(V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE,0) || !setup_source(wantw,wanth,&why) ||
++          !setup_capture(&why)) {
++        std::fprintf(stderr,"rga present: enhanced source unavailable: %s\n",why.c_str());
++        return false;
++      }
++      std::fprintf(stderr,"rga present: source %ux%u accepts native and enhanced frames\n",src_w_,src_h_);
++    }
+     u32* px = sink_.begin_frame();
+     if (!px) return false;
+     const int buf = sink_.current();
+@@ -148,14 +168,15 @@ public:
+     static const char* dump = std::getenv("DS_RGA_DUMP");
+     static const u64 dump_at = dump && std::strchr(dump, ':') ? std::strtoull(dump, nullptr, 10) : 300;
+     const Src& s = src_[frame_ % kSlots];
+-    // The 1x frames into the RGA's source buffers (CPU write, cache cleaned for the device).
+-    bool needed[frontend::SCREENS]{};
+-    for (int i=0; i<nviews && i<frontend::SCREENS; ++i)
+-      if (views[i].shown) needed[views[i].screen]=true;
++    // Copy the real composed frame or the native crop into the input DMA buffer/stride.
+     for (int k = 0; k < frontend::SCREENS; ++k) {
+       if (!needed[k]) continue;
+       dmaheap::sync_begin_write(s.fd[k]);
+-      std::memcpy(s.px[k], fb[k], kFrameBytes);
++      if (sourcew[k]==src_w_)
++        std::memcpy(s.px[k],fb[k],size_t(sourcew[k])*sourceh[k]*4);
++      else
++        for (u32 row=0;row<sourceh[k];++row)
++          std::memcpy(s.px[k]+size_t(row)*src_w_,fb[k]+size_t(row)*sourcew[k],size_t(sourcew[k])*4);
+       dmaheap::sync_end_write(s.fd[k]);
+     }
+     // Letterbox: black once per buffer per layout (a layout change re-blacks every buffer on its next use).
+@@ -184,7 +205,7 @@ public:
+       if (!v.shown || v.rect.w <= 0 || v.rect.h <= 0) continue;
+       // Clip the view to the buffer (the layout can hang over on an odd window).
+       frontend::Rect r = v.rect;
+-      int sx = 0, sy = 0, sw = static_cast<int>(ds::SCREEN_W), sh = static_cast<int>(ds::SCREEN_H);
++      int sx=0,sy=0,sw=int(sourcew[v.screen]),sh=int(sourceh[v.screen]);
+       if (r.x < 0) {
+         sx = -r.x * sw / r.w;
+         sw -= sx;
+@@ -253,6 +274,11 @@ public:
+         dmaheap::sync_end_write(plane.fd);
+       }
+       if (v.grid && p.grid < 256) grid_view(px, plane, r, v.rect, p.grid);
++      if (p.look.active()) {
++        dmaheap::sync_begin_rw(plane.fd);
++        banana::decorate_pixels(px,int(plane.width),int(plane.height),int(plane.stride_bytes/4),r,p.look);
++        dmaheap::sync_end_rw(plane.fd);
++      }
+       shown = true;
+     }
+     // The overlay's rectangle, blended by the CPU (0xAARRGGBB over XRGB).
+@@ -464,12 +490,21 @@ private:
+     frontend::Rect dirty;
+   };
+ 
+-  bool init(std::string* why) {
+-    fd_ = open_rga(why);
+-    if (fd_ < 0) return false;
+-    // Source: 256x192 XRGB8888. V4L2 names it by byte order (B G R X): XR24 is
+-    // what the driver lists; the probe confirmed the channels land right.
+-    if (!set_format(V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE, ds::SCREEN_W, ds::SCREEN_H, why)) return false;
++  void release_sources() {
++    for (Src& s : src_)
++      for (int k=0;k<frontend::SCREENS;++k) {
++        if (s.px[k]) munmap(s.px[k],src_bytes_);
++        if (s.fd[k]>=0) close(s.fd[k]);
++        s.px[k]=nullptr;
++        s.fd[k]=-1;
++      }
++  }
++
++  bool setup_source(u32 w,u32 h,std::string* why) {
++    release_sources();
++    if (!set_format(V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE,w,h,why)) return false;
++    src_w_=w;
++    src_h_=h;
+     if (!reqbufs(V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE, 1)) {
+       if (why) *why = "RGA refuses dma-buf output buffers";
+       return false;
+@@ -478,21 +513,26 @@ private:
+       if (why) *why = "RGA output stream on failed";
+       return false;
+     }
+-    if (!setup_capture(why)) return false;
+     for (Src& s : src_)
+       for (int k = 0; k < frontend::SCREENS; ++k) {
+-        s.fd[k] = dmaheap::alloc(kFrameBytes, [](int) { return true; }, "rga");
++        s.fd[k] = dmaheap::alloc(src_bytes_, [](int) { return true; }, "rga");
+         if (s.fd[k] < 0) {
+           if (why) *why = "no dma-buf for the RGA source";
+           return false;
+         }
+-        s.px[k] = static_cast<u32*>(mmap(nullptr, kFrameBytes, PROT_READ | PROT_WRITE, MAP_SHARED, s.fd[k], 0));
++        s.px[k] = static_cast<u32*>(mmap(nullptr, src_bytes_, PROT_READ | PROT_WRITE, MAP_SHARED, s.fd[k], 0));
+         if (s.px[k] == MAP_FAILED) {
+           s.px[k] = nullptr;
+           if (why) *why = "cannot map the RGA source buffer";
+           return false;
+         }
+       }
++    return true;
++  }
++
++  bool init(std::string* why) {
++    fd_=open_rga(why);
++    if (fd_<0 || !setup_source(ds::SCREEN_W,ds::SCREEN_H,why) || !setup_capture(why)) return false;
+     reset_buffers();
+     sink_.set_gpu_writes(true); // the device writes the sink's buffers; the CPU syncs its own touches
+     name_ = std::string("RGA present (rockchip-rga, ") +
+@@ -517,8 +557,8 @@ private:
+     }
+     if (type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) {
+       src_bytes_ = f.fmt.pix_mp.plane_fmt[0].sizeimage;
+-      if (src_bytes_!=kFrameBytes || f.fmt.pix_mp.plane_fmt[0].bytesperline!=ds::SCREEN_W*4) {
+-        if (why) *why="RGA source size/stride differs from the native DS frame";
++      if (src_bytes_!=w*h*4 || f.fmt.pix_mp.plane_fmt[0].bytesperline!=w*4) {
++        if (why) *why="RGA source size/stride differs from the composed DS frame";
+         return false;
+       }
+     } else {
+@@ -636,6 +676,7 @@ private:
+   }
+   ScanoutOut& sink_;
+   int fd_ = -1;
++  u32 src_w_=0, src_h_=0;
+   u32 src_bytes_ = 0, dst_bytes_ = 0, dst_stride_ = 0;
+   Src src_[kSlots];
+   int scratch_fd_ = -1;
+diff --git a/dscore/src/frontend/sdl/video/presenter.h b/dscore/src/frontend/sdl/video/presenter.h
+index 648a69f..64c3565 100644
+--- a/dscore/src/frontend/sdl/video/presenter.h
++++ b/dscore/src/frontend/sdl/video/presenter.h
+@@ -3,6 +3,7 @@
+ #pragma once
+ #include "core/types.h"
+ #include "frontend/video/layout.h"
++#include "frontend/sdl/banana_frame_effects.h"
+ 
+ #include <memory>
+ #include <string>
+@@ -30,6 +31,8 @@ public:
+   }; // grid: LCD grid applies to this view
+   struct Params {
+     int banana_panel=-1;
++    u32 source_w[2]={0,0},source_h[2]={0,0};
++    banana::FrameLook look;
+     int present_tag=0;
+     int rot = 0;        // presented = logical rotated by this
+     int lw = 0, lh = 0; // the logical (unrotated) frame the rects are laid out in

@@ -15,7 +15,8 @@ using namespace ds::sdl;
 namespace {
 int device=-1, src=-1, dst=-1, width=0, height=0, capture_jobs=0;
 bool inject_error=false;
-v4l2_rect rect{};
+v4l2_rect rect{},crop{};
+unsigned input_stride=0,input_height=0,source_formats=0;
 int backing(size_t len) {
   int fd=memfd_create("rga-test",MFD_CLOEXEC);
   assert(fd>=0 && ftruncate(fd,len)==0);
@@ -83,13 +84,19 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...){
       mp.plane_fmt[0].bytesperline=mp.width*4;
       mp.plane_fmt[0].sizeimage=mp.width*mp.height*4;
       if(f.type==V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE){width=mp.width;height=mp.height;}
-      else assert(mp.width==256&&mp.height==192);
+      else {
+        input_stride=mp.width;input_height=mp.height;++source_formats;
+        assert((input_stride==256&&input_height==192)||(input_stride==640&&input_height==480));
+      }
       break;
     }
     case VIDIOC_S_SELECTION:{
       const auto& s=*static_cast<v4l2_selection*>(p);
       if(s.target==V4L2_SEL_TGT_COMPOSE)rect=s.r;
-      else assert(s.r.left==0&&s.r.top==0&&s.r.width==256&&s.r.height==192);
+      else {
+        crop=s.r;
+        assert(crop.left==0&&crop.top==0&&crop.width<=input_stride&&crop.height<=input_height);
+      }
       break;
     }
     case VIDIOC_QBUF:{
@@ -114,7 +121,10 @@ extern "C" int __wrap_poll(pollfd* f,nfds_t n,int timeout){
   assert(src>=0&&dst>=0);
   size_t pixels=size_t(width)*height;
   u32 input=0;
-  assert(pread(src,&input,4,0)==4);
+  assert(crop.width>0&&crop.height>0);
+  // Sample the last pixel of the crop; padding, width or copy mistakes will
+  // read the wrong marker rather than accidentally matching the first pixel.
+  assert(pread(src,&input,4,4*(off_t(crop.height-1)*input_stride+crop.width-1))==4);
   auto* out=static_cast<u32*>(mmap(nullptr,pixels*4,PROT_READ|PROT_WRITE,MAP_SHARED,dst,0));
   assert(out!=MAP_FAILED);
   for(int y=rect.top;y<rect.top+int(rect.height);++y)
@@ -133,6 +143,9 @@ int main(){
   constexpr u32 blue=0xff3366bb, green=0xff22aa66;
   std::vector<u32> a(256*192,blue),b(256*192,green);
   const u32* fb[]={a.data(),b.data()};
+  constexpr u32 gold=0xffdb9801;
+  std::vector<u32> detail(640*480,0xff112233);
+  detail.back()=gold;
   int n=0;
   for(auto dim:{std::pair{640,480},std::pair{1024,768}}){
     for(int panel=0;panel<2;++panel){
@@ -151,16 +164,30 @@ int main(){
       assert(draw() && (sink.data[0]&0xffffff)!=0);
       banana::overlay.toggle(0);
       assert(draw() && sink.data[0]==0); // no stale menu/OSD in the margin
+      const unsigned fmt=source_formats;
+      fb[panel]=detail.data();
+      params.source_w[panel]=640;params.source_h[panel]=480;
+      assert(draw() && input_stride==640 && source_formats==fmt+1 && crop.width==640);
+      assert(sink.data[8*sink.w+8]==gold);
+      fb[panel]=panel?a.data():b.data();
+      params.source_w[panel]=256;params.source_h[panel]=192;
+      assert(draw() && input_stride==640 && source_formats==fmt+1 && crop.width==256);
+      assert(sink.data[8*sink.w+8]==(panel?blue:green));
+      params.look={1,true};
+      assert(draw());
+      assert(sink.data[8*sink.w+8]==0xff667386u); // bezel, then LCD interior row
+      assert(sink.data[10*sink.w+12]!=sink.data[9*sink.w+12]);
+      fb[panel]=panel?b.data():a.data();
       inject_error=true;
-      assert(!draw() && sink.cancelled==1 && sink.presented==3);
+      assert(!draw() && sink.cancelled==1 && sink.presented==6);
       inject_error=false;
       p.reset();
       assert(!sink.gpu);
       ++n;
     }
   }
-  assert(n==4 && capture_jobs==16);
+  assert(n==4 && capture_jobs==28);
   banana::overlay.shutdown();
   SDL_Quit();
-  std::puts("PASS: two resolutions, both panels, overlay and cleanup, failed frame not presented");
+  std::puts("PASS: two resolutions, both panels, high-resolution and native crops, bezel/LCD, overlay cleanup, failed frame dropped");
 }

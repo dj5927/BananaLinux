@@ -1,0 +1,314 @@
+diff --git a/dscore/src/frontend/sdl/banana_menu.h b/dscore/src/frontend/sdl/banana_menu.h
+index 63c6218..4bafa2d 100644
+--- a/dscore/src/frontend/sdl/banana_menu.h
++++ b/dscore/src/frontend/sdl/banana_menu.h
+@@ -20,9 +20,9 @@
+ #include "banana_settings.h"
+ 
+ namespace banana {
+-enum class Page { Closed, Home, Save, Load, Quick, Restart, Quit, Categories, Options, Edit };
++enum class Page { Closed, Home, Save, Load, Quick, Restart, Quit, Options, Edit };
+ enum class Command { None, Save, Load, Apply, Restart, Quit, Set };
+-enum class Key { Up, Down, Left, Right, Ok, Back };
++enum class Key { Up, Down, Left, Right, Ok, Back, TabPrev, TabNext };
+ struct Result { Command action = Command::None; int slot = 0; std::string key{},value{}; };
+ class Menu {
+  public:
+@@ -107,15 +107,22 @@ class Menu {
+     if(page==Page::Quick && x>=24 && x<616 && y>=61 && y<61+6*57) {
+       quick=(y-61)/57; key_unlocked(quick==5?Key::Ok:x<320?Key::Left:Key::Right);return true;
+     }
+-    if(page==Page::Categories && !book.categories.empty() && x>=23 && x<616 && y>=65 && y<65+6*57){
+-      const auto at=book.category/6*6+(y-65)/57;
+-      if(at<int(book.categories.size())){book.category=at;key_unlocked(Key::Ok);}
+-      return true;
+-    }
+-    if(page==Page::Options && x>=23 && x<616 && y>=65 && y<65+6*57){
+-      const auto at=book.row/6*6+(y-65)/57;
+-      if(at<int(book.categories[book.category].rows.size())){
+-        book.row=at;key_unlocked(book.current().text()?Key::Ok:x<335?Key::Left:Key::Right);
++    if(page==Page::Options && x>=24 && x<616){
++      if(y>=47 && y<87){
++        const int n=static_cast<int>(book.categories.size());
++        if(n)book.choose(std::clamp(((x-23)*n-1)/592,0,n-1),false);
++      }else if(y>=97 && y<97+SettingsBook::visible_rows*48){
++        const int at=book.page_start()+(y-97)/48;
++        if(at<book.row_count()){
++          book.row=at;book.tab_focus=false;
++          // A tap on the title only selects. The value halves decrease/increase.
++          if(book.current().text()){
++            if(x>=365)key_unlocked(Key::Ok);
++          }else if(x>=365)key_unlocked(x<490?Key::Left:Key::Right);
++        }
++      }else if(y>=390 && y<423){
++        if(x<116)book.turn_page(-1);
++        else if(x>523)book.turn_page(1);
+       }
+       return true;
+     }
+@@ -225,6 +232,24 @@ class Menu {
+   }
+  private:
+   std::mutex m;
++  std::string setting_display_value(const Setting& s) const {
++    const auto& v=s.value;
++    if(v=="true")return tr("On","켜기");
++    if(v=="false")return tr("Off","끄기");
++    if(v.empty())return tr("(empty)","(비어 있음)");
++    if(s.key=="video.panel_filter"){
++      if(v=="auto")return tr("Auto","자동");
++      if(v=="linear")return tr("Bilinear","선형");
++      if(v=="nearest")return tr("Nearest","최근접");
++      if(v=="lcd")return tr("LCD grid","LCD 격자");
++    }else if(s.key=="video.bezel"){
++      if(v=="off")return tr("Off","끄기");
++      if(v=="thin")return tr("Thin","얇게");
++      if(v=="classic")return tr("Classic","클래식");
++    }else if(s.key=="video.render_scale")return v+tr("x","배");
++    else if(s.key=="audio.volume")return v+"%";
++    return v;
++  }
+   std::string output_name="SDL";
+   Page page=Page::Closed;
+   Result pending{};
+@@ -258,24 +283,31 @@ class Menu {
+   void queue(Command c) {pending={c,slot};}
+   void key_unlocked(Key key) {
+     if(page==Page::Closed)return;
++    if(key==Key::TabPrev||key==Key::TabNext){
++      if(page==Page::Options)book.switch_tab(key==Key::TabPrev?-1:1);
++      return;
++    }
+     const int d=(key==Key::Left||key==Key::Up)?-1:1;
+     if(key==Key::Back){
+       if(page==Page::Edit){SDL_StopTextInput();page=Page::Options;}
+-      else if(page==Page::Options)page=Page::Categories;
+-      else if(page==Page::Categories)page=Page::Quick;
++      else if(page==Page::Options)page=Page::Quick;
+       else page=page==Page::Home?Page::Closed:Page::Home;
+       std::fprintf(stderr,"Banana DSCore menu: back (%s)\n",page==Page::Closed?"resume":"home");return;
+     }
+-    if(page==Page::Categories){
+-      int n=int(book.categories.size()); if(!n)return;
+-      if(key==Key::Ok){book.row=0;page=Page::Options;}
+-      else if(key==Key::Left||key==Key::Right)book.category=std::clamp(book.category+6*d,0,n-1);
+-      else book.category=(book.category+d+n)%n;
+-      return;
+-    }
+     if(page==Page::Options){
+-      int n=int(book.categories[book.category].rows.size());
+-      if(key==Key::Up||key==Key::Down){book.row=(book.row+d+n)%n;return;}
++      const int n=book.row_count();
++      if(!n)return;
++      if(book.tab_focus){
++        if(key==Key::Left||key==Key::Right)book.switch_tab(d);
++        else if(key==Key::Ok||key==Key::Down)book.tab_focus=false;
++        else if(key==Key::Up){book.row=n-1;book.tab_focus=false;}
++        return;
++      }
++      if(key==Key::Up||key==Key::Down){
++        if(book.row+d<0 || book.row+d>=n){book.tab_focus=true;book.row=0;}
++        else book.row+=d;
++        return;
++      }
+       auto& s=book.current();
+       if(s.readonly())return;
+       if(s.text()){if(key==Key::Ok){book.edit=s.value;book.cursor=0;page=Page::Edit;SDL_StartTextInput();}}
+@@ -306,7 +338,7 @@ class Menu {
+     }else if(page==Page::Quick){
+       if(key==Key::Up||key==Key::Down){quick=(quick+d+6)%6;return;}
+       if(quick==5){
+-        if(!book.categories.empty()){page=Page::Categories;book.category=0;}
++        if(!book.categories.empty()){page=Page::Options;book.choose(0);}
+         return;
+       }
+       if(quick==0)skip=(skip+d+4)%4;
+@@ -434,13 +466,15 @@ inline void Menu::top(const Paint& p){
+   p.card(23,45,594,416,blue,edge);
+   if(page==Page::Options || page==Page::Edit){
+     const auto& s=book.current();
+-    p.text(49,70,540,53,s.label,white,28);
++    p.text(49,70,540,53,setting_title(s,ko),white,28);
+     p.text(49,129,540,33,s.key,soft,18);
+     p.box(49,176,540,2,0x5f849c);
+     p.text(49,193,540,40,tr("Current","현재 값"),soft,20);
+-    p.text(49,231,540,53,s.value.empty()?tr("(empty)","(비어 있음)"):s.value,white,26);
++    p.text(49,231,540,53,setting_display_value(s),white,26);
+     p.text(49,302,540,35,s.readonly()?tr("Managed by BananaOS","바나나OS에서 관리하는 설정"):tr("Changes apply on next launch.","재실행하면 설정이 적용돼요."),soft,20);
+-    p.text(49,346,540,39,s.help,soft,15);
++    const std::string detail=s.key=="video.panel_filter"?tr("Nearest uses SDL. LCD adds a light scanline effect.","최근접은 SDL 출력 · LCD는 실선 효과"):
++        s.key=="video.rga_scaling"?tr("Nearest filtering uses SDL instead.","최근접 필터에서는 SDL로 출력해요."):s.help;
++    p.text(49,346,540,39,detail,soft,15);
+     return;
+   }
+   if(page==Page::Save || page==Page::Load){
+@@ -505,7 +539,7 @@ inline void Menu::bottom(const Paint& p){
+       else p.text(x+8,y+12,96,81,occupied(i)?tr("Saved","저장됨"):tr("Empty","비어 있음"),0xc8d7e3,15,true);
+       p.text(x+7,y+96,98,35,std::to_string(i+1),i==slot?dark:white,21,true);
+     }
+-  }else if(page==Page::Categories || page==Page::Options || page==Page::Edit){
++  }else if(page==Page::Options || page==Page::Edit){
+     advanced(p);
+   }else if(page==Page::Quick){
+     p.text(24,6,592,46,tr("Quick settings","빠른 설정"),white,28);
+@@ -519,7 +553,7 @@ inline void Menu::bottom(const Paint& p){
+       p.card(24,y,592,51,i==quick?yellow:panel,i==quick?0xffe77d:edge);
+       p.text(44,y,302,51,names[i],fg,23);p.text(349,y,244,51,"<  "+v[i]+"  >",fg,22,true);
+     }
+-    tile(24,61+5*57,592,51,tr("All DSCore settings   >","DSCore 전체 설정   >"),quick==5);
++    tile(24,61+5*57,592,51,tr("DSCore settings   >","DSCore 설정   >"),quick==5);
+   }else{
+     p.card(56,105,528,255,panel,edge);
+     p.text(74,135,492,57,page==Page::Quit?tr("Quit this game?","게임을 종료할까요?"):
+@@ -529,41 +563,44 @@ inline void Menu::bottom(const Paint& p){
+     tile(335,252,222,66,tr("Confirm","확인"),confirm);
+   }
+   p.box(24,424,592,2,edge);tile(24,435,116,34,tr("B   Back","B  뒤로"),false);
+-  p.text(145,435,338,34,tr("D-pad / touch","방향키 · 터치"),white,17,true);
++  p.text(145,435,338,34,page==Page::Options?
++         (book.tab_focus?tr("L/R: tabs  Down: select","L/R: 탭 · 아래: 항목"):tr("L/R: tabs  Left/Right: edit","L/R: 탭 · 좌우: 변경")):
++         tr("D-pad / touch","방향키 · 터치"),white,17,true);
+   tile(492,435,124,34,tr("A   OK","A  확인"),false);
+ }
+ }
+ namespace banana {
+ inline void Menu::advanced(const Paint& p){
+   constexpr unsigned paper=0xf2f4f8,yellow=0xffd440,dark=0x16130d,panel=0x252831,edge=0x464b58;
+-  auto rowbox=[&](int i,int at,bool picked,const std::string& lhs,const std::string& rhs,unsigned fg){
+-    int y=65+i*57;
+-    p.card(24,y,592,51,picked?yellow:panel,picked?0xffe77d:edge);
+-    p.text(43,y,320,51,lhs,picked?dark:fg,21);
+-    p.text(365,y,231,51,rhs,picked?dark:fg,19,true);
+-  };
+-  if(page==Page::Categories){
+-    p.text(24,7,590,43,tr("All DSCore settings","DSCore 전체 설정"),paper,27);
+-    const int size=int(book.categories.size()), offset=book.category/6*6;
+-    for(int i=0;i<6 && i+offset<size;++i){
+-      auto& c=book.categories[i+offset];
+-      rowbox(i,i+offset,i+offset==book.category,ko?c.ko:c.name,std::to_string(c.rows.size())+"  >",paper);
++  if(page==Page::Options){
++    p.text(24,1,590,42,tr("DSCore settings","DSCore 설정"),paper,25);
++    const int n=static_cast<int>(book.categories.size());
++    for(int i=0;i<n;++i){
++      const int x=24+592*i/n,w=24+592*(i+1)/n-x-4;
++      const bool selected=i==book.category, focused=selected&&book.tab_focus;
++      const auto& c=book.categories[i];
++      p.card(x,47,w,40,focused?yellow:selected?0x324b60:panel,selected?yellow:edge);
++      p.text(x,47,w,40,ko?c.ko:c.name,focused?dark:paper,17,true);
++    }
++    const auto& c=book.categories[book.category];
++    const int size=book.row_count(), offset=book.page_start(), count=SettingsBook::visible_rows;
++    for(int i=0;i<count && i+offset<size;++i){
++      const auto& s=c.rows[i+offset];
++      const bool selected=!book.tab_focus && i+offset==book.row;
++      const unsigned fg=selected?dark:paper;
++      const int y=97+i*48;
++      p.card(24,y,592,43,selected?yellow:panel,selected?0xffe77d:edge);
++      p.text(43,y,320,43,setting_title(s,ko),fg,20);
++      p.text(367,y,229,43,setting_display_value(s),fg,18,true);
+     }
+-    p.text(24,395,590,27,std::to_string(book.category/6+1)+" / "+std::to_string((size+5)/6),paper,17,true);
+-  }else if(page==Page::Options){
+-    auto& c=book.categories[book.category];const int size=int(c.rows.size()), offset=book.row/6*6;
+-    p.text(24,7,590,43,ko?c.ko:c.name,paper,27);
+-    for(int i=0;i<6 && i+offset<size;++i){
+-      auto& s=c.rows[i+offset];
+-      auto v=s.value;
+-      if(v=="true")v=tr("On","켜기");
+-      else if(v=="false")v=tr("Off","끄기");
+-      else if(v.empty())v=tr("(empty)","(비어 있음)");
+-      rowbox(i,i+offset,i+offset==book.row,s.label,v,s.readonly()?0x9ca8b5:paper);
++    const int pages=(size+count-1)/count;
++    if(pages>1){
++      p.card(24,391,90,28,panel,edge);p.text(24,391,90,28,"<",paper,17,true);
++      p.card(526,391,90,28,panel,edge);p.text(526,391,90,28,">",paper,17,true);
++      p.text(119,391,400,28,std::to_string(offset/count+1)+" / "+std::to_string(pages),paper,17,true);
+     }
+-    p.text(24,395,590,27,std::to_string(book.row/6+1)+" / "+std::to_string((size+5)/6),paper,17,true);
+   }else{
+-    p.text(25,5,590,44,book.current().label,paper,27);
++    p.text(25,5,590,44,setting_title(book.current(),ko),paper,27);
+     p.card(24,60,592,49,0x1b2234,edge);
+     p.text(38,60,568,49,book.edit.empty()?tr("(empty)","(비어 있음)"):book.edit,paper,23);
+     for(int i=0;i<int(SettingsBook::keyboard.size());++i){
+diff --git a/dscore/src/frontend/sdl/banana_settings.h b/dscore/src/frontend/sdl/banana_settings.h
+index db09a94..6c9e59a 100644
+--- a/dscore/src/frontend/sdl/banana_settings.h
++++ b/dscore/src/frontend/sdl/banana_settings.h
+@@ -5,6 +5,7 @@
+ #include <cmath>
+ #include <cstdlib>
+ #include <cstdio>
++#include <cctype>
+ #include <fstream>
+ #include <functional>
+ #include <sstream>
+@@ -46,9 +47,23 @@ struct Setting {
+   }
+ };
+ struct Category {std::string name,ko;std::vector<Setting> rows;};
++inline std::string setting_title(const Setting& s,bool ko) {
++  if(ko)return s.label;
++  if(s.key=="video.gpu3d")return "Vulkan 3D (libMali)";
++  if(s.key=="video.rga_scaling")return "RGA 2D scaling";
++  if(s.key=="video.render_scale")return "Vulkan 3D render scale";
++  if(s.key=="video.panel_filter")return "Panel filter";
++  if(s.key=="video.bezel")return "Screen bezel";
++  auto name=s.key.substr(s.key.find('.')+1);
++  std::replace(name.begin(),name.end(),'_',' ');
++  if(!name.empty())name[0]=static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
++  return name;
++}
+ struct SettingsBook {
+   std::vector<Category> categories;
++  static constexpr int visible_rows=6;
+   int category=0, row=0, cursor=0;
++  bool tab_focus=true;
+   std::string edit;
+   // A touch/gamepad keyboard; a physical SDL keyboard also accepts UTF-8.
+   inline static const std::vector<std::string> keyboard = []{
+@@ -59,13 +74,41 @@ struct SettingsBook {
+   }();
+   bool load(const char* path,const std::function<std::string(const std::string&,const std::string&)>& get){
+     std::ifstream f(path); std::string line;
++    // IDs and tab order are stable across settings catalogue changes. Merge
++    // unknown older groups into Advanced, and never show read-only rows.
++    categories={{"Display","화면",{}},{"Game","게임",{}},{"Audio","소리",{}},
++                {"Controls","조작",{}},{"System","본체",{}},{"Advanced","고급",{}}};
++    static constexpr std::array<const char*,6> ids={"video","emu","audio","input","system","advanced"};
+     while(std::getline(f,line)){
+-      auto a=fields(line,'\t'); if(a.size()!=7 || a[2].empty()) continue;
+-      if(categories.empty() || categories.back().name!=a[0]) categories.push_back({a[0],a[1],{}});
+-      categories.back().rows.push_back({a[2],a[3],a[4],a[5],a[6],get(a[2],a[4])});
++      auto a=fields(line,'\t'); if(a.size()!=7 || a[2].empty() || a[5]=="r") continue;
++      auto at=std::find(ids.begin(),ids.end(),a[0]);
++      const auto i=at==ids.end()?ids.size()-1:static_cast<size_t>(at-ids.begin());
++      categories[i].rows.push_back({a[2],a[3],a[4],a[5],a[6],get(a[2],a[4])});
+     }
++    categories.erase(std::remove_if(categories.begin(),categories.end(),
++                      [](const auto& c){return c.rows.empty();}),categories.end());
++    choose(0);
+     return !categories.empty();
+   }
++  int row_count() const { return categories.empty()?0:static_cast<int>(categories[category].rows.size()); }
++  int page_start() const { return row/visible_rows*visible_rows; }
++  void choose(int index,bool focus=true){
++    const int n=static_cast<int>(categories.size());
++    category=n?std::clamp(index,0,n-1):0;
++    row=0;tab_focus=focus;
++  }
++  void switch_tab(int direction){
++    const int n=static_cast<int>(categories.size());
++    if(n)choose((category+direction+n)%n);
++  }
++  void turn_page(int direction){
++    const int n=row_count();
++    if(n){
++      const int pages=(n+visible_rows-1)/visible_rows;
++      row=((row/visible_rows+direction+pages)%pages)*visible_rows;
++      tab_focus=false;
++    }
++  }
+   void set(const std::string& key,const std::string& value){
+     for(auto& c:categories)for(auto& s:c.rows)if(s.key==key){s.value=value;return;}
+   }
