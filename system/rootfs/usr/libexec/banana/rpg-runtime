@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Manage the versioned, read-only RPG runtime shipped in the full image and OTA."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+MAGIC = b'BANANA-RPG-SEED-V1\n'
+OFFSET = 4096
+NAME = 'banana-rpg-runtime.squashfs'
+LIB = Path('/usr/share/banana/rpg/runtime.json')
+DATA = Path('/data/banana')
+RUN = Path('/run/banana')
+MAX = 128 * 1024**2
+
+def manifest(path=LIB):
+    m = json.loads(path.read_text())
+    if (not re.fullmatch(r'[0-9]+(?:\.[0-9]+){4}', m['version'])
+            or not re.fullmatch(r'[a-f0-9]{64}', m['sha256'])
+            or type(m['size']) is not int or not 4096 <= m['size'] <= MAX):
+        raise ValueError('invalid RPG runtime manifest')
+    return m
+
+def same(path, m):
+    try:
+        with path.open('rb') as f:
+            return (os.fstat(f.fileno()).st_size == m['size']
+                    and hashlib.file_digest(f, 'sha256').hexdigest() == m['sha256'])
+    except FileNotFoundError:
+        return False
+
+def destination(base, m):
+    return base / 'emulators/rpg' / (m['sha256'] + '.squashfs')
+
+def write_payload(src, out, m):
+    # Use a file, not an extracted tree: exFAT cannot preserve Linux links or modes.
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=out.parent, prefix='.incoming-', delete=False) as fd:
+        temp = Path(fd.name)
+        try:
+            h = hashlib.sha256()
+            left = m['size']
+            while left:
+                chunk = src.read(min(left, 1024 * 1024))
+                if not chunk:
+                    raise ValueError('truncated RPG runtime')
+                h.update(chunk)
+                fd.write(chunk)
+                left -= len(chunk)
+            if h.hexdigest() != m['sha256']:
+                raise ValueError('RPG runtime checksum mismatch')
+            fd.flush()
+            os.fsync(fd.fileno())
+            os.replace(temp, out)
+            # exFAT rename metadata needs a durable flush too.
+            os.sync()
+        finally:
+            temp.unlink(missing_ok=True)
+
+def seed(part, out, m):
+    with part.open('rb') as f:
+        if f.read(4) != b'\0'*4:
+            return False  # Never interpret a populated root B as install data.
+        f.seek(OFFSET)
+        if f.read(len(MAGIC)) != MAGIC:
+            return False
+        write_payload(f, out, m)
+    return True
+
+def from_ota(archive, stem, out, m):
+    # Exact names only. Never extract an OTA member onto the live file tree.
+    with tarfile.open(archive, 'r:') as t:
+        entries = [x for x in t if x.name == stem + '/' + NAME]
+        if len(entries) != 1 or not entries[0].isfile() or entries[0].size != m['size']:
+            raise ValueError('OTA has no matching RPG runtime')
+        with t.extractfile(entries[0]) as f:
+            write_payload(f, out, m)
+
+def current_source(run, boot=Path('/boot')):
+    if (run / 'slot').read_text().strip() != 'a' or (boot / 'b/Image').exists():
+        return None
+    disk = (run / 'disk').read_text().strip()
+    if re.fullmatch(r'/dev/mmcblk[0-9]+', disk):
+        return Path(disk+'p3')
+    return None
+
+def provision(base, out, m, part=None, board=None):
+    if same(out, m):
+        return
+    if part:
+        try:
+            if seed(part, out, m):
+                return
+        except ValueError as e:
+            print(f'RPG runtime seed: {e}', file=sys.stderr)
+    if board not in ('rgds', 'rgds-plus', 'universal'):
+        raise ValueError('unknown handheld board')
+    for b in dict.fromkeys((board, 'universal')):
+        stem = f"banana-{b}-{m['version']}.update"
+        archive = base / 'updates' / (stem + '.tar')
+        if archive.is_file():
+            from_ota(archive, stem, out, m)
+            return
+        directory = base / 'updates' / stem
+        payload = directory / NAME
+        if payload.is_file():
+            with payload.open('rb') as f:
+                write_payload(f, out, m)
+            return
+    raise ValueError('RPG runtime missing: keep the matching OTA file in banana/updates or reinstall it')
+
+def ensure(mode):
+    m = manifest()
+    if (RUN/'data-failed').exists() or not os.path.ismount('/data'):
+        raise ValueError('persistent data partition is not mounted')
+    if RUN.joinpath('rpg-runtime').is_symlink():
+        raise ValueError('invalid runtime mount path')
+    mountpoint = RUN / 'rpg-runtime' / m['sha256']
+    out = destination(DATA, m)
+    board = Path('/etc/banana/board').read_text().strip()
+    with (RUN/'rpg-runtime.lock').open('a') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        if (RUN/'powering-off').exists():
+            raise ValueError('system is powering off')
+        if not os.path.ismount(mountpoint):
+            if mode == 'seed':
+                part = current_source(RUN)
+                if not out.is_file() or out.stat().st_size != m['size']:
+                    provision(DATA, out, m, part, board)
+                return
+            provision(DATA, out, m, current_source(RUN), board)
+            mountpoint.mkdir(parents=True, exist_ok=True)
+            subprocess.run(['/bin/mount','-t','squashfs','-o','loop,ro,nosuid,nodev',
+                            str(out),str(mountpoint)], check=True, stdout=sys.stderr)
+        print(mountpoint)
+
+if __name__ == '__main__':
+    try:
+        if len(sys.argv) != 2 or sys.argv[1] not in ('seed', 'mount'):
+            raise ValueError('expected seed or mount')
+        ensure(sys.argv[1])
+    except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as e:
+        print(f'RPG runtime: {e}', file=sys.stderr)
+        sys.exit(1)

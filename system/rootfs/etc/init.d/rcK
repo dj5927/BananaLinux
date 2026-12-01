@@ -50,6 +50,17 @@ else
     [ -n "$t" ] && [ "$t $b" != "$old_t $old_b" ] && echo "$t $b" > /data/banana/backlight
 fi
 /usr/libexec/banana/boot-log off   # the boot's log, complete, whenever the handheld is turned off; the battery noted
+# Release the RPG loop backing file before unmounting the data partition.
+if [ -f /usr/share/banana/rpg/runtime.json ]; then
+    (
+        exec 7>/run/banana/rpg-runtime.lock
+        flock -w 5 7 || exit 0
+        for m in /run/banana/rpg-runtime/*; do
+            [ -d "$m" ] || continue
+            umount "$m" 2>/dev/null || :
+        done
+    )
+fi
 sync
 umount /data 2>/dev/null || mount -o remount,ro /data
 sync

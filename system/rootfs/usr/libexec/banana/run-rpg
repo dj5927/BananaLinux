@@ -18,7 +18,13 @@ D=${BANANA_RPG_DATA:-/data}
 layout=$(BANANA_FACE_SETTINGS="$D/banana/settings.conf" face_layout)
 export BANANA_FACE_LAYOUT="$layout"
 face_sdl_mapping "$layout"
-R=${BANANA_RPG_RUNTIME:-/usr/lib/banana/rpg}
+if [ -n "${BANANA_RPG_RUNTIME:-}" ]; then
+    R=$BANANA_RPG_RUNTIME
+elif [ -x /usr/lib/banana/rpg/"$sys"/"$exe" ]; then
+    R=/usr/lib/banana/rpg
+else
+    R=$("$(dirname "$0")/rpg-runtime" mount) || exit 127
+fi
 game=$(dirname "$entry")
 key=${BANANA_GAME_KEY:-$sys/$game}
 hex=$(printf '%s' "$key" | od -An -tx1 | tr -d ' \n')

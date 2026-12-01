@@ -7,6 +7,7 @@
 #include "theme.h"
 #include <algorithm>
 #include <cerrno>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -128,6 +129,32 @@ namespace banana
 		return trim(r);
 	}
 
+	// Match an actual <game> opening tag, not <gameList> (or examples
+	// inside comments). With a <folder> before the first game, treating
+	// the wrapper as a game would read the folder's path and title.
+	static size_t nextGamelistGame(const std::string& xml, size_t at)
+	{
+		while ((at = xml.find('<', at)) != std::string::npos)
+		{
+			const char* endMarker = nullptr;
+			size_t prefix = 0;
+			if (!xml.compare(at, 4, "<!--")) { prefix = 4; endMarker = "-->"; }
+			else if (!xml.compare(at, 9, "<![CDATA[")) { prefix = 9; endMarker = "]]>"; }
+			else if (!xml.compare(at, 2, "<?")) { prefix = 2; endMarker = "?>"; }
+			if (endMarker)
+			{
+				at = xml.find(endMarker, at + prefix);
+				if (at == std::string::npos) break;
+				at += strlen(endMarker);
+				continue;
+			}
+			if (!xml.compare(at, 5, "<game") && at + 5 < xml.size() &&
+				(xml[at + 5] == '>' || std::isspace((unsigned char)xml[at + 5]))) return at;
+			++at;
+		}
+		return std::string::npos;
+	}
+
 	static std::map<std::string, GlEntry> readGamelist(const std::string& dir)
 	{
 		std::map<std::string, GlEntry> out;
@@ -144,7 +171,7 @@ namespace banana
 			if (p[0] != '/') return dir + "/" + p;
 			return p;
 		};
-		while ((at = x.find("<game", at)) != std::string::npos)
+		while ((at = nextGamelistGame(x, at)) != std::string::npos)
 		{
 			size_t end = x.find("</game>", at);
 			if (end == std::string::npos) break;

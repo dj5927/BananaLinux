@@ -123,6 +123,10 @@ machine_id /data/banana/machine-id /run/banana/machine-id
 mark "rcS: data partition ready"
 # the boot partition, read-only (the panel tuner writes the DTB there once)
 mount -t vfat -o ro,noatime ${DISK}p1 /boot 2>/dev/null
+# Stage bundled runtime from the fresh image or OTA without delaying the frontend.
+if [ -f /usr/share/banana/rpg/runtime.json ]; then
+    /usr/libexec/banana/rpg-runtime seed >> /run/banana/rpg-runtime.log 2>&1 &
+fi
 
 bananad &
 # the power and volume keys live before the menu's boot animation (#87): bananad creates bananad-ready once its loop
