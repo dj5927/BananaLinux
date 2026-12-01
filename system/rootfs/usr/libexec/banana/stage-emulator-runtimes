@@ -94,7 +94,7 @@ if __name__ == "__main__":
         share = Path("/usr/share/banana")
         version = (Path("/etc/banana/version").read_text().strip())
         board = sys.argv[1]
-        raise SystemExit(0 if stage(data, share, board, version, ("0.5.3.6.72", "0.5.3.6.71", "0.5.3.6.70", "0.5.3.6.69")) else 1)
+        raise SystemExit(0 if stage(data, share, board, version, ("0.5.3.6.73", "0.5.3.6.72", "0.5.3.6.71", "0.5.3.6.70", "0.5.3.6.69")) else 1)
     except (OSError, ValueError, KeyError, IndexError) as exc:
         print(exc, file=sys.stderr)
         raise SystemExit(1)

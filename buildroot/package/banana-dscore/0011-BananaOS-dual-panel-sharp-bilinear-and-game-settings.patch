@@ -1,0 +1,455 @@
+--- /dev/null
++++ b/src/core/gpu/banana_shader_scale.h
+@@ -0,0 +1,77 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++
++namespace banana {
++enum class ScaleShader { Off, SharpBilinear, Bilinear, Nearest };
++struct Tap { int a, b; unsigned weight; };
++
++inline Tap scale_tap(int p, int src, int dst, ScaleShader shader) {
++  if (shader == ScaleShader::Nearest) {
++    const int i = ((2*p+1)*src)/(2*dst);
++    return {i,i,0};
++  }
++  const int den=2*dst, num=(2*p+1)*src-dst;
++  const int i=num/den-(num%den<0);
++  const int f=num-i*den;
++  // Compress the interpolation region around each source-pixel boundary.
++  // Well inside a pixel the result equals nearest, with no sharpening halo.
++  const int scale=shader==ScaleShader::SharpBilinear ? std::max(1,dst/src) : 1;
++  const int w=std::clamp((f-den/2)*scale+den/2,0,den);
++  const int a=std::clamp(i,0,src-1), b=std::clamp(i+1,0,src-1);
++  return {a,b,a==b ? 0u : unsigned((w*256+den/2)/den)};
++}
++inline std::uint32_t scale_mix(std::uint32_t a,std::uint32_t b,unsigned w) {
++  if (!w || a==b) return a;
++  const auto rb=(((a&0xff00ffu)*(256-w)+(b&0xff00ffu)*w)>>8)&0xff00ffu;
++  const auto g=(((a&0x00ff00u)*(256-w)+(b&0x00ff00u)*w)>>8)&0x00ff00u;
++  return 0xff000000u|rb|g;
++}
++
++class ShaderScaler {
++ public:
++  void draw(const std::uint32_t* src, int sw,int sh,std::uint32_t* dst,int dw,int dh,int pitch,ScaleShader shader) {
++    if (sw==dw && sh==dh) {
++      for(int y=0;y<dh;++y) std::memcpy(dst+y*pitch,src+y*sw,4u*sw);
++      return;
++    }
++    if (sw_!=sw || sh_!=sh || dw_!=dw || dh_!=dh || shader_!=shader) {
++      sw_=sw; sh_=sh; dw_=dw; dh_=dh; shader_=shader;
++      xs_.resize(dw); ys_.resize(dh);
++      for(int x=0;x<dw;++x) xs_[x]=scale_tap(x,sw,dw,shader);
++      for(int y=0;y<dh;++y) ys_[y]=scale_tap(y,sh,dh,shader);
++      for(auto& row: rows_) row.resize(dw);
++    }
++    int id[2]={-1,-1};
++    auto render=[&](int slot,int y) {
++      if (id[slot]==y) return;
++      const auto* s=src+y*sw;
++      for(int x=0;x<dw;++x) {
++        const auto& t=xs_[x];
++        rows_[slot][x]=scale_mix(s[t.a],s[t.b],t.weight);
++      }
++      id[slot]=y;
++    };
++    for(int y=0;y<dh;++y) {
++      const auto& t=ys_[y];
++      auto* d=dst+y*pitch;
++      const int ai=id[1]==t.a || (id[0]!=t.a && id[0]==t.b && t.weight) ? 1 : 0;
++      render(ai,t.a);
++      if (!t.weight || t.a==t.b) {
++        std::memcpy(d,rows_[ai].data(),4u*dw);
++        continue;
++      }
++      render(1-ai,t.b);
++      for(int x=0;x<dw;++x) d[x]=scale_mix(rows_[ai][x],rows_[1-ai][x],t.weight);
++    }
++  }
++ private:
++  int sw_=0,sh_=0,dw_=0,dh_=0;
++  ScaleShader shader_=ScaleShader::Off;
++  std::vector<Tap> xs_,ys_;
++  std::vector<std::uint32_t> rows_[2];
++};
++}
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -1423,7 +1423,7 @@
+               db = int(a & 255) - int(b & 255);
+     return dr <= 10 && dr >= -10 && dg <= 10 && dg >= -10 && db <= 10 && db >= -10;
+   };
+-  const u32 mark = filter2d_.load(std::memory_order_relaxed) >= int(rgds::Filter2D::HD) ? 1u : 0u; // B's pixels are 2D
++  const u32 mark = hd_mode() ? 1u : 0u; // B's pixels are 2D
+   for (u32 x = 0; x < SCREEN_W; ++x) {
+     if (near(native[x], previous[x])) continue;
+     const u32 x0 = x * PRESENT_W / SCREEN_W, x1 = (x + 1) * PRESENT_W / SCREEN_W;
+@@ -1480,7 +1480,7 @@
+   // inline and never defers a row for the 2D filter.
+   const u8 setting = verify ? 0 : static_cast<u8>(filter2d_.load(std::memory_order_relaxed));
+   // HD is drawn by the bridge's GPU pass: composition stays on the native grid and only marks the pixels 2D owns.
+-  const bool marks = setting >= static_cast<u8>(rgds::Filter2D::HD);
++  const bool marks = rgds::is_hd_filter(setting);
+   const u8 mode = marks ? 0 : setting;
+   const bool candidate =
+       screens_on_ && ((en.dispcnt() >> 16) & 3) == 1 && en.enhanced_3d() && ref3d_.gpu && ref3d_.scale > 1;
+--- a/src/core/gpu/gpu.h
++++ b/src/core/gpu/gpu.h
+@@ -522,7 +522,7 @@
+   bool hd_valid_[2] = {};                              // the screen's rules describe a finished frame
+   std::array<std::array<u8, kHdBands>, 2> hd_fresh_{}; // the band's rules match the previous frame's lines
+   std::atomic_flag hd_publish_lock_ = ATOMIC_FLAG_INIT;
+-  bool hd_mode() const { return filter2d_.load(std::memory_order_relaxed) >= int(rgds::Filter2D::HD); }
++  bool hd_mode() const { return rgds::is_hd_filter(filter2d_.load(std::memory_order_relaxed)); }
+   void hd_start();
+   void hd_line(int e, int screen, u32 line, const u32* native, const u8* owner);
+   void hd_publish(u32 job);
+--- a/src/core/gpu/rgds_filter2d.hpp
++++ b/src/core/gpu/rgds_filter2d.hpp
+@@ -28,6 +28,7 @@
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstring>
++#include "core/gpu/banana_shader_scale.h"
+ #if defined(__ARM_NEON)
+ #include <arm_neon.h>
+ #endif
+@@ -37,8 +38,9 @@
+ // HD is not resampled here: the RG DS bridge reconstructs it on the GPU at the output's resolution, from the native
+ // frames, or from the 2x-5x compose with the pixels 2D owns marked (Gpu::output_enhanced_a). HD smooth is HD with
+ // every edge rebuilt and wider blends (rgds_hd2d_rules.hpp).
+-enum class Filter2D : int { Native = 0, Sharp = 1, Smooth = 2, Crisp = 3, HD = 4, HDSmooth = 5 };
+-constexpr int kFilter2DModes = 6;
++enum class Filter2D : int { Native = 0, Sharp = 1, Smooth = 2, Crisp = 3, HD = 4, HDSmooth = 5, SharpBilinear = 6 };
++constexpr int kFilter2DModes = 7;
++constexpr bool is_hd_filter(int mode) { return mode==int(Filter2D::HD) || mode==int(Filter2D::HDSmooth); }
+ 
+ class Filter2DPlan {
+ public:
+@@ -54,9 +56,9 @@
+   alignas(16) std::array<uint16_t, 640 * 4> lane_w{}, lane_iw{};
+ 
+   static const Filter2DPlan& get(Filter2D mode) {
+-    static const Filter2DPlan plans[3] = {Filter2DPlan(Filter2D::Sharp), Filter2DPlan(Filter2D::Smooth),
+-                                          Filter2DPlan(Filter2D::Crisp)};
+-    return plans[mode == Filter2D::Smooth ? 1 : mode == Filter2D::Crisp ? 2 : 0];
++    static const Filter2DPlan plans[4] = {Filter2DPlan(Filter2D::Sharp), Filter2DPlan(Filter2D::Smooth),
++                                          Filter2DPlan(Filter2D::Crisp), Filter2DPlan(Filter2D::SharpBilinear)};
++    return plans[mode == Filter2D::Smooth ? 1 : mode == Filter2D::Crisp ? 2 : mode == Filter2D::SharpBilinear ? 3 : 0];
+   }
+ 
+   Axis x, y;
+@@ -265,7 +267,7 @@
+     }
+   }
+ 
+-  explicit Filter2DPlan(Filter2D mode) : linear(mode != Filter2D::Smooth), crisp(mode == Filter2D::Crisp) {
++  explicit Filter2DPlan(Filter2D mode) : linear(mode != Filter2D::Smooth && mode != Filter2D::SharpBilinear), crisp(mode == Filter2D::Crisp) {
+     build(x, src_w, dst_w, mode);
+     build(y, src_h, dst_h, mode);
+     for (unsigned p = 0; p < dst_w; ++p)
+@@ -284,6 +286,11 @@
+   static void build(Axis& axis, unsigned src, unsigned dst, Filter2D mode) {
+     for (unsigned p = 0; p < dst; ++p) {
+       int i, w;
++      if (mode == Filter2D::SharpBilinear) {
++        const auto t=banana::scale_tap(int(p),int(src),int(dst),banana::ScaleShader::SharpBilinear);
++        axis.first[p]=int16_t(t.a); axis.second[p]=int16_t(t.b); axis.weight[p]=uint16_t(t.weight);
++        continue;
++      }
+       if (mode == Filter2D::Sharp) {
+         // Panel pixel p covers [p, p+1) * src / dst of the source.
+         // Inside one source pixel it is that pixel; across an edge it
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -1742,12 +1742,28 @@
+   const bool banana_integer = banana_menu && vs.int_scale != ds::sdl::Display::IntScale::Off;
+   if (banana_menu) {
+     const auto effect = cfg.str("video.ds_2d_effect", "off");
++    const auto shader = cfg.str("video.screen_shader", "off");
++    if (!banana_integer)
++      vs.banana_look.shader=shader=="sharp_bilinear" ? banana::ScaleShader::SharpBilinear
++                         : shader=="bilinear" ? banana::ScaleShader::Bilinear
++                         : shader=="nearest" ? banana::ScaleShader::Nearest : banana::ScaleShader::Off;
++    if (vs.banana_look.shader != banana::ScaleShader::Off) {
++      vs.linear=false;
++      vs.grid=256; vs.grid_s=0; vs.seam_blend=0; vs.chunky=0; vs.banana_look.lcd=false;
++      std::fprintf(stderr,"DSCore: screen shader %s (both panels)\n",shader.c_str());
++    }
+     // The upstream compositor filters only the original 2D artwork; the
+     // high-resolution 3D layer remains untouched. Do this before Gpu starts,
+     // independently of the final presentation path (including direct RGA).
+-    const int effect_mode = banana_integer ? 0 : effect == "sharp" ? 1 : effect == "smooth" ? 2 : effect == "crisp" ? 3 : 0;
++    using Shader=banana::ScaleShader;
++    const auto out_shader=vs.banana_look.shader;
++    const int effect_mode = banana_integer || out_shader==Shader::Nearest ? 0
++                          : out_shader==Shader::SharpBilinear ? int(rgds::Filter2D::SharpBilinear)
++                          : out_shader==Shader::Bilinear ? 2
++                          : effect=="sharp" ? 1 : effect=="smooth" ? 2 : effect=="crisp" ? 3 : 0;
++    nds.gpu.set_filter2d(effect_mode);
+     setenv("RGDS_2D_FILTER", std::to_string(effect_mode).c_str(), 1);
+-    if (effect_mode != 0)
++    if (effect_mode != 0 && out_shader==Shader::Off)
+       std::fprintf(stderr,"DSCore: 2D composition effect %s (Vulkan 2x+)\n",effect.c_str());
+     if (banana_integer && effect != "off")
+       std::fputs("DSCore: 2D composition effect bypassed by integer scaling\n", stderr);
+@@ -1760,7 +1776,7 @@
+     vs.chunky = 0;
+     std::fputs("DSCore present: integer panel, cell-aligned 2x composite / nearest SDL\n", stderr);
+   }
+-  const bool banana_rga_try=rga_requested && !banana_integer && panel_filter!="nearest";
++  const bool banana_rga_try=rga_requested && !banana_integer && (panel_filter!="nearest" || vs.banana_look.shader!=banana::ScaleShader::Off);
+   if (rga_requested && !banana_rga_try)
+     std::fputs("DSCore present: nearest/integer filter needs SDL; RGA uses bilinear scaling\n",stderr);
+   bool banana_rga_active=false;
+@@ -2508,6 +2524,18 @@
+   std::array<std::string,10> menu_paths;
+   for(int i=0;i<10;++i)menu_paths[i]=state_path(nds, session.states_dir, i);
+   banana::overlay.init(std::filesystem::path(rom_path).stem().string(),std::move(menu_paths));
++  const std::string banana_ini = boot_firmware ? global_ini : ds::sdl::Config::game_path_rom(rom_path);
++  const auto store_banana = [&](const std::string& key,const std::string& value) {
++    if (banana_ini.empty()) return false;
++    std::error_code error;
++    const auto folder=std::filesystem::path(banana_ini).parent_path();
++    if (!folder.empty()) std::filesystem::create_directories(folder,error);
++    if (error) {
++      std::fprintf(stderr,"DSCore settings: %s\n",error.message().c_str());
++      return false;
++    }
++    return ds::sdl::Config::store(banana_ini,key,value);
++  };
+   const char* banana_settings=std::getenv("BANANA_DSCORE_SETTINGS");
+   if(banana::overlay.enabled)
+     banana::overlay.catalog(banana_settings?banana_settings:"/usr/share/banana/dscore/settings.tsv",
+@@ -2684,7 +2712,7 @@
+     return true;
+   };
+   rgds::filter2d_handler = [&](int mode) {
+-    if (banana_integer && mode != 0) return false;
++    if ((banana_integer || vs.banana_look.shader!=banana::ScaleShader::Off) && mode != nds.gpu.filter2d()) return false;
+     nds.gpu.set_filter2d(mode);
+     setenv("RGDS_2D_FILTER", std::to_string(mode).c_str(), 1);
+     std::fprintf(stderr, "RG DS 2D filter applied: %d\n", mode);
+@@ -3111,16 +3139,16 @@
+           fs_limit=banana::overlay.skip;fs_adaptive=banana::overlay.adaptive;ff_speed=banana::overlay.speed;
+           banana_volume=banana::overlay.volume;banana_fps=banana::overlay.fps;
+           audio.set_volume(banana_volume);fs_debt_ms=0;fs_left=0;fs_blocks=0;
+-          const bool ok=ds::sdl::Config::store(global_ini,"emu.frameskip",std::to_string(fs_limit))
+-            & ds::sdl::Config::store(global_ini,"emu.frameskip_mode",fs_adaptive?"adaptive":"fixed")
+-            & ds::sdl::Config::store(global_ini,"emu.ff_speed",std::to_string(ff_speed))
+-            & ds::sdl::Config::store(global_ini,"audio.volume",std::to_string(banana_volume))
+-            & ds::sdl::Config::store(global_ini,"video.fps_overlay",banana_fps?"true":"false");
++          const bool ok=store_banana("emu.frameskip",std::to_string(fs_limit))
++            & store_banana("emu.frameskip_mode",fs_adaptive?"adaptive":"fixed")
++            & store_banana("emu.ff_speed",std::to_string(ff_speed))
++            & store_banana("audio.volume",std::to_string(banana_volume))
++            & store_banana("video.fps_overlay",banana_fps?"true":"false");
+           std::fprintf(stderr,"Banana DSCore menu: applied frameskip=%d, ff=%d, volume=%d, fps=%d\n",fs_limit,ff_speed,banana_volume,banana_fps);
+           if(!ok)banana::overlay.status("Settings not saved","설정을 저장하지 못했어요");
+         }
+         if(job.action==C::Set){
+-          if(ds::sdl::Config::store(global_ini,job.key,job.value)){
++          if(store_banana(job.key,job.value)){
+             banana::overlay.setting_value(job.key,job.value);
+             if(job.key=="emu.frameskip"){fs_limit=std::atoi(job.value.c_str());fs_left=0;fs_debt_ms=0;fs_blocks=0;}
+             else if(job.key=="emu.frameskip_mode"){fs_adaptive=job.value=="adaptive";fs_left=0;fs_debt_ms=0;fs_blocks=0;}
+@@ -3155,7 +3183,7 @@
+       case A::FpsToggle:
+         if (banana_enabled) {
+           banana_fps=!banana_fps;
+-          ds::sdl::Config::store(global_ini,"video.fps_overlay",banana_fps?"true":"false");
++          store_banana("video.fps_overlay",banana_fps?"true":"false");
+           banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_rate);
+         }
+         break;
+--- a/src/frontend/sdl/config.cpp
++++ b/src/frontend/sdl/config.cpp
+@@ -149,39 +149,30 @@
+       return false;
+     }
+   }
+-  size_t sec_start = std::string::npos, sec_end = lines.size();
+-  for (size_t i = 0; i < lines.size(); ++i) {
+-    const std::string t = trim(lines[i]);
+-    if (t.size() >= 2 && t.front() == '[' && t.back() == ']') {
+-      if (sec_start != std::string::npos) {
+-        sec_end = i;
+-        break;
+-      }
+-      if (trim(t.substr(1, t.size() - 2)) == sec) sec_start = i;
++  // The loader accepts duplicate keys and sections (last wins). Update the
++  // effective occurrence so switching between two menu writers is consistent.
++  size_t section_end=lines.size(), found=lines.size();
++  bool inside=false, seen=false;
++  for (size_t i=0;i<lines.size();++i) {
++    const auto t=trim(lines[i].substr(0,lines[i].find_first_of("#;")));
++    if (t.size()>=2 && t.front()=='[' && t.back()==']') {
++      inside=trim(t.substr(1,t.size()-2))==sec;
++      if (inside) { seen=true; section_end=i+1; }
++    } else if (inside) {
++      section_end=i+1;
++      const auto eq=t.find('=');
++      if (eq!=t.npos && trim(t.substr(0,eq))==name) found=i;
+     }
+   }
+-  const std::string entry = name + " = " + value;
+-  if (sec_start == std::string::npos) {
++  const std::string entry=name+" = "+value;
++  if (found<lines.size()) lines[found]=entry;
++  else if (seen) {
++    while (section_end && lines[section_end-1].empty()) --section_end;
++    lines.insert(lines.begin()+static_cast<long>(section_end),entry);
++  } else {
+     if (!lines.empty() && !trim(lines.back()).empty()) lines.push_back("");
+-    lines.push_back("[" + sec + "]");
++    lines.push_back("["+sec+"]");
+     lines.push_back(entry);
+-  } else {
+-    bool done = false;
+-    for (size_t i = sec_start + 1; i < sec_end; ++i) {
+-      const std::string t = trim(lines[i]);
+-      if (t.empty() || t[0] == '#' || t[0] == ';') continue;
+-      const size_t eq = t.find('=');
+-      if (eq != std::string::npos && trim(t.substr(0, eq)) == name) {
+-        lines[i] = entry;
+-        done = true;
+-        break;
+-      }
+-    }
+-    if (!done) {
+-      size_t at = sec_end;
+-      while (at > sec_start + 1 && trim(lines[at - 1]).empty()) --at;
+-      lines.insert(lines.begin() + static_cast<long>(at), entry);
+-    }
+   }
+   std::string text, err;
+   for (const std::string& l : lines) {
+--- a/src/frontend/sdl/display.cpp
++++ b/src/frontend/sdl/display.cpp
+@@ -1097,10 +1097,24 @@
+ }
+ 
+ void Display::draw_renderer(const u32* const fb[SCREENS], u32 width, u32 height, const bool* enhanced) {
++  const u32* pixels[SCREENS]={fb[0],fb[1]};
++  int styled=-1;
++  if (ren_ && nviews_==1 && views_[0].shown && banana_look_.shader!=banana::ScaleShader::Off) {
++    const auto& v=views_[0];
++    if(v.rect.w>0 && v.rect.h>0 && v.rect.w<=4096 && v.rect.h<=4096) styled=v.screen;
++  }
+   if (ren_)
+     for (int i = 0; i < SCREENS; ++i) {
+-      const u32 w = !enhanced || enhanced[i] ? width : SCREEN_W;
+-      const u32 h = !enhanced || enhanced[i] ? height : SCREEN_H;
++      u32 w = !enhanced || enhanced[i] ? width : SCREEN_W;
++      u32 h = !enhanced || enhanced[i] ? height : SCREEN_H;
++      if(i==styled && pixels[i]) {
++        const int dw=views_[0].rect.w, dh=views_[0].rect.h;
++        if (int(w)!=dw || int(h)!=dh) {
++          banana_shader_fb_.resize(size_t(dw)*dh);
++          banana_shader_scale_.draw(pixels[i],w,h,banana_shader_fb_.data(),dw,dh,dw,banana_look_.shader);
++          pixels[i]=banana_shader_fb_.data(); w=u32(dw); h=u32(dh);
++        }
++      }
+       if (w == texture_width_[i] && h == texture_height_[i]) continue;
+       SDL_Texture* next = SDL_CreateTexture(ren_, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+       if (!next) return;
+@@ -1148,7 +1162,7 @@
+     if (!v.shown) continue;
+     const auto tu = now();
+     if (test != 1 && test != 3) {
+-      SDL_UpdateTexture(tex_[v.screen], nullptr, fb[v.screen], static_cast<int>(texture_width_[v.screen]) * 4);
++      SDL_UpdateTexture(tex_[v.screen], nullptr, pixels[v.screen], static_cast<int>(texture_width_[v.screen]) * 4);
+       hd_rules_upload(v.screen);
+     }
+     if (profile) upload_ns += static_cast<u64>((std::chrono::steady_clock::now() - tu).count());
+--- a/src/frontend/sdl/display.h
++++ b/src/frontend/sdl/display.h
+@@ -348,6 +348,8 @@
+   std::unique_ptr<DispOut> disp_; // display-engine tier; null otherwise
+   bool chunky_ = false;
+   banana::FrameLook banana_look_;
++  banana::ShaderScaler banana_shader_scale_;
++  std::vector<u32> banana_shader_fb_;
+   double grid_strength_ = 0.0;
+   int chunky_cell_ = 0;
+   int disp_divisor_ = 1; // the divisor build_source_scale chose, restored after a page
+--- a/src/frontend/sdl/banana_menu.h
++++ b/src/frontend/sdl/banana_menu.h
+@@ -242,6 +242,8 @@
+       if(v=="sharp")return tr("Sharp","또렷");
+       if(v=="smooth")return tr("Smooth (bilinear)","부드럽게");
+       if(v=="crisp")return tr("Crisp","도트 보정");
++      if(v=="sharp_bilinear")return tr("Sharp Bilinear","선명한 이중선형");
++      if(v=="bilinear")return tr("Bilinear","이중선형");
+       if(v=="linear")return tr("Bilinear","바이리니어(선형)");
+       if(v=="nearest")return tr("Nearest","최근접");
+       if(v=="lcd")return tr("LCD grid","LCD 격자");
+--- a/src/frontend/sdl/banana_frame_effects.h
++++ b/src/frontend/sdl/banana_frame_effects.h
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #pragma once
+ #include "frontend/video/layout.h"
++#include "core/gpu/banana_shader_scale.h"
+ #include <algorithm>
+ #include <cstddef>
+ #include <cstdint>
+@@ -9,6 +10,7 @@
+ struct FrameLook {
+   int bezel=0; // 0 off, 1 thin, 2 classic
+   bool lcd=false;
++  ScaleShader shader=ScaleShader::Off;
+   bool active() const { return bezel || lcd; }
+ };
+ 
+--- a/src/frontend/sdl/video/present_rga.cpp
++++ b/src/frontend/sdl/video/present_rga.cpp
+@@ -131,14 +131,21 @@
+ 
+   bool present(const u32* const fb[2], const View* views, int nviews, const Params& p) override {
+     if (p.rot != 0) return false;
+-    u32 sourcew[2],sourceh[2];
++    u32 sourcew[2],sourceh[2], raww[2],rawh[2];
++    bool shader[2]{};
+     bool needed[frontend::SCREENS]{};
+     for (int i=0;i<nviews && i<frontend::SCREENS;++i)
+       if (views[i].shown) needed[views[i].screen]=true;
+     u32 wantw=src_w_,wanth=src_h_;
+     for (int k=0;k<frontend::SCREENS;++k) {
+-      sourcew[k]=p.source_w[k]?p.source_w[k]:ds::SCREEN_W;
+-      sourceh[k]=p.source_h[k]?p.source_h[k]:ds::SCREEN_H;
++      raww[k]=sourcew[k]=p.source_w[k]?p.source_w[k]:ds::SCREEN_W;
++      rawh[k]=sourceh[k]=p.source_h[k]?p.source_h[k]:ds::SCREEN_H;
++      if (p.look.shader!=banana::ScaleShader::Off && nviews==1 && needed[k]) {
++        const auto& r=views[0].rect;
++        if (r.x>=0 && r.y>=0 && r.w>0 && r.h>0 && r.x+r.w<=sink_.width() && r.y+r.h<=sink_.height()) {
++          sourcew[k]=u32(r.w); sourceh[k]=u32(r.h); shader[k]=true;
++        }
++      }
+       if (!needed[k])continue;
+       if (!fb[k] || sourcew[k]>1024 || sourceh[k]>768)return false;
+       wantw=std::max(wantw,sourcew[k]);
+@@ -172,7 +179,9 @@
+     for (int k = 0; k < frontend::SCREENS; ++k) {
+       if (!needed[k]) continue;
+       dmaheap::sync_begin_write(s.fd[k]);
+-      if (sourcew[k]==src_w_)
++      if (shader[k])
++        shader_scale_.draw(fb[k],raww[k],rawh[k],s.px[k],sourcew[k],sourceh[k],src_w_,p.look.shader);
++      else if (sourcew[k]==src_w_)
+         std::memcpy(s.px[k],fb[k],size_t(sourcew[k])*sourceh[k]*4);
+       else
+         for (u32 row=0;row<sourceh[k];++row)
+@@ -352,6 +361,7 @@
+   void flush() override { sink_.flush(); }
+ 
+ private:
++  banana::ShaderScaler shader_scale_;
+   explicit RgaPresenter(ScanoutOut& sink) : sink_(sink) {}
+ 
+   void reset_buffers() {

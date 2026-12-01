@@ -14,7 +14,7 @@ using namespace ds::sdl;
 
 namespace {
 int device=-1, src=-1, dst=-1, width=0, height=0, capture_jobs=0;
-bool inject_error=false;
+bool inject_error=false, expect_shader_copy=false;
 v4l2_rect rect{},crop{};
 unsigned input_stride=0,input_height=0,source_formats=0;
 int backing(size_t len) {
@@ -86,7 +86,7 @@ extern "C" int __wrap_ioctl(int fd,unsigned long op,...){
       if(f.type==V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE){width=mp.width;height=mp.height;}
       else {
         input_stride=mp.width;input_height=mp.height;++source_formats;
-        assert((input_stride==256&&input_height==192)||(input_stride==640&&input_height==480));
+        assert((input_stride==256&&input_height==192)||(input_stride==640&&input_height==480)||(input_stride==1024&&input_height==768));
       }
       break;
     }
@@ -129,6 +129,11 @@ extern "C" int __wrap_poll(pollfd* f,nfds_t n,int timeout){
   assert(out!=MAP_FAILED);
   for(int y=rect.top;y<rect.top+int(rect.height);++y)
     std::fill_n(out+size_t(y)*width+rect.left,rect.width,input);
+  if (expect_shader_copy) {
+    assert(crop.width==rect.width && crop.height==rect.height);
+    for (int y=0;y<int(rect.height);++y)
+      assert(pread(src,out+size_t(y+rect.top)*width+rect.left,rect.width*4,off_t(y)*input_stride*4)==ssize_t(rect.width*4));
+  }
   munmap(out,pixels*4);
   ++capture_jobs;
   f[0].revents=POLLIN;
@@ -177,16 +182,29 @@ int main(){
       assert(draw());
       assert(sink.data[8*sink.w+8]==0xff667386u); // bezel, then LCD interior row
       assert(sink.data[10*sink.w+12]!=sink.data[9*sink.w+12]);
+      std::vector<u32> pattern(256*192), expected(size_t(sink.w)*sink.h);
+      for (int y=0;y<192;++y) for (int x=0;x<256;++x)
+        pattern[y*256+x]=((x^y)&1)?0xffffffff:0xff000000;
+      fb[panel]=pattern.data();
+      v.rect={0,0,sink.w,sink.h};
+      params.look={0,false,banana::ScaleShader::SharpBilinear};
+      expect_shader_copy=true;
+      assert(draw());
+      expect_shader_copy=false;
+      banana::ShaderScaler result;
+      result.draw(pattern.data(),256,192,expected.data(),sink.w,sink.h,sink.w,params.look.shader);
+      assert(std::equal(expected.begin(),expected.end(),sink.data));
       fb[panel]=panel?b.data():a.data();
+      params.look={};
       inject_error=true;
-      assert(!draw() && sink.cancelled==1 && sink.presented==6);
+      assert(!draw() && sink.cancelled==1 && sink.presented==7);
       inject_error=false;
       p.reset();
       assert(!sink.gpu);
       ++n;
     }
   }
-  assert(n==4 && capture_jobs==28);
+  assert(n==4 && capture_jobs==32);
   banana::overlay.shutdown();
   SDL_Quit();
   std::puts("PASS: two resolutions, both panels, high-resolution and native crops, bezel/LCD, overlay cleanup, failed frame dropped");

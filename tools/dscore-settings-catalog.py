@@ -10,7 +10,7 @@ sections={'video':'화면 · GPU','emu':'에뮬레이션','audio':'오디오 · 
 labels={'video.gpu3d':'Vulkan 3D (libMali)','video.aa':'3D 안티앨리어싱','video.layout':'화면 배치',
  'video.screen':'주 화면','video.integer_scale':'정수 배율','video.lcd_grid':'LCD 격자','video.linear':'선형 필터',
  'video.vsync':'수직 동기화','video.pace':'프레임 페이싱','video.fps_overlay':'FPS 표시','video.adaptive':'자동 3D 해상도',
- 'video.rga_scaling':'RGA 2D 스케일링','video.panel_filter':'화면 필터','video.ds_2d_effect':'2D 합성 효과','video.bezel':'화면 테두리','video.render_scale':'Vulkan 3D 내부 해상도','video.gpu_present':'GPU 패널 합성',
+ 'video.rga_scaling':'RGA 2D 스케일링','video.panel_filter':'화면 필터','video.screen_shader':'셰이더','video.ds_2d_effect':'2D 합성 효과','video.bezel':'화면 테두리','video.render_scale':'Vulkan 3D 내부 해상도','video.gpu_present':'GPU 패널 합성',
  'audio.enabled':'소리 출력','audio.volume':'게임 음량','audio.native_rate':'기기 출력 주파수','audio.buffer_size':'오디오 버퍼 (ms)',
  'audio.mic':'마이크','audio.mic_gain':'마이크 증폭','audio.mic_gate':'마이크 노이즈 차단',
  'emu.jit':'CPU JIT','emu.timing':'CPU 타이밍','emu.speed':'게임 속도 (%)','emu.idle_skip':'CPU 유휴 루프 생략',
@@ -25,7 +25,7 @@ labels={'video.gpu3d':'Vulkan 3D (libMali)','video.aa':'3D 안티앨리어싱','
 enums={'video.layout':'vertical|horizontal|single|pip|dominant_v|dominant_h',
  'video.screen':'top|bottom','video.integer_scale':'off|under|over','video.pip_corner':'tl|tr|bl|br',
  'video.seam':'dark|blend|blend_linear','video.chunky':'false|mean|extreme|mode|tl|min|max',
- 'video.render_scale':'1|2|3|4|5','video.panel_filter':'auto|linear|nearest|lcd','video.ds_2d_effect':'off|sharp|smooth|crisp','video.bezel':'off|thin|classic','video.pace':'auto|display|free','emu.realtime':'off|rr|fifo',
+ 'video.render_scale':'1|2|3|4|5','video.panel_filter':'auto|linear|nearest|lcd','video.screen_shader':'off|sharp_bilinear|bilinear|nearest','video.ds_2d_effect':'off|sharp|smooth|crisp','video.bezel':'off|thin|classic','video.pace':'auto|display|free','emu.realtime':'off|rr|fifo',
  'emu.pacing':'auto|sleep|busy','emu.thread_layout':'auto|off','emu.timing':'fast|exact','emu.limiter':'auto|off|30|60|120|144|240',
  'emu.frameskip_mode':'adaptive|fixed','emu.ff_speed':'0|2|3|4|5|6|8','cart.cache':'keep|session','cart.preload':'auto|true|false',
  'pad.analog':'auto|off|left|right|dual','pad.analog_layout':'auto|packed|extended','pad.stick_dpad':'none|left|right','pad.stick_face':'none|left|right','pad.stylus_axis':'none|left|right','pad.face_fix':'off|auto',
@@ -53,7 +53,7 @@ tabs={
 # Deliberate allowlist: newly discovered upstream knobs don't clutter the
 # everyday tabs. Keep legacy filters and practical low-level tuning in Advanced.
 primary={
- 'video': 'video.gpu3d video.render_scale video.rga_scaling video.panel_filter video.ds_2d_effect video.bezel video.adaptive video.aa video.screen video.integer_scale video.fps_overlay'.split(),
+ 'video': 'video.gpu3d video.render_scale video.rga_scaling video.screen_shader video.panel_filter video.ds_2d_effect video.bezel video.adaptive video.aa video.screen video.integer_scale video.fps_overlay'.split(),
  'emu': 'emu.frameskip emu.frameskip_mode emu.ff_speed emu.limiter emu.speed emu.dsi_enhanced'.split(),
  'audio': 'audio.enabled audio.volume audio.mic audio.mic_gain audio.buffer_size'.split(),
  'input': 'pad.stick_dpad pad.stick_face pad.stick_deadzone pad.stylus_axis pad.stylus_button pad.stylus_speed pad.stylus_size pad.stylus_hide'.split(),
@@ -78,6 +78,7 @@ for line in src.read_text(encoding='utf-8').splitlines():
         values.setdefault(key,(value[0].strip(),value[1].strip() if len(value)>1 else ''))
 values.update({'video.rga_scaling':('false','Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.'),
  'video.panel_filter':('auto','Linear is bilinear. Integer scale uses nearest SDL; LCD adds a light scanline.'),
+ 'video.screen_shader':('off','Scales both screens before output. Overrides Screen filter; integer scaling takes priority.'),
  'video.ds_2d_effect':('off','Original DSCore effect for text and sprites on the enhanced screen; Vulkan 2x+, integer scaling off.'),
  'video.bezel':('off','Decorates the edge of the game picture on both panels.'),
  'video.fps_overlay':('false','BananaOS on-screen FPS counter.'),
