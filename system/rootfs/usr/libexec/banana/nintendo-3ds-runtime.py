@@ -73,7 +73,7 @@ def extract(archive, staging):
     shutil.copyfile(loader, alias)
     alias.chmod(0o644)
 
-def install(data, manifest, curl='curl'):
+def install(data, manifest, curl='curl', bundle_dir=Path('/usr/share/banana/offline-runtimes')):
     asset_version = manifest.get('asset_version', manifest['ota_version'])
     if (not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',manifest['ota_version']) or
         not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',asset_version) or
@@ -93,7 +93,11 @@ def install(data, manifest, curl='curl'):
             temp=Path(temp)
             archive=temp/NAME
             manual=data/'banana/updates'/NAME
-            if verified(manual,manifest):
+            bundled = bundle_dir / NAME
+            if verified(bundled,manifest):
+                archive = bundled
+                print('Nintendo 3DS: using bundled offline runtime',file=sys.stderr)
+            elif verified(manual,manifest):
                 shutil.copyfile(manual,archive)
             elif not recover(data,manifest,archive):
                 print('Nintendo 3DS: downloading firmware-pinned runtime',file=sys.stderr)

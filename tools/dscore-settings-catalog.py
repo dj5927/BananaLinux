@@ -9,7 +9,7 @@ sections={'video':'화면 · GPU','emu':'에뮬레이션','audio':'오디오 · 
           'paths':'파일 경로','loader':'펌웨어 메뉴','cheevos':'도전과제'}
 labels={'video.gpu3d':'Vulkan 3D (libMali)','video.aa':'3D 안티앨리어싱','video.layout':'화면 배치',
  'video.screen':'주 화면','video.integer_scale':'정수 배율','video.lcd_grid':'LCD 격자','video.linear':'선형 필터',
- 'video.vsync':'수직 동기화','video.pace':'프레임 페이싱','video.fps_overlay':'FPS 표시','video.adaptive':'자동 3D 해상도',
+ 'video.vsync':'수직 동기화','video.pace':'프레임 페이싱','video.fps_overlay':'속도 표시','video.adaptive':'자동 3D 해상도',
  'video.rga_scaling':'RGA 2D 스케일링','video.panel_filter':'화면 필터','video.screen_shader':'셰이더','video.ds_2d_effect':'2D 합성 효과','video.bezel':'화면 테두리','video.render_scale':'Vulkan 3D 내부 해상도','video.gpu_present':'GPU 패널 합성',
  'audio.enabled':'소리 출력','audio.volume':'게임 음량','audio.native_rate':'기기 출력 주파수','audio.buffer_size':'오디오 버퍼 (ms)',
  'audio.mic':'마이크','audio.mic_gain':'마이크 증폭','audio.mic_gate':'마이크 노이즈 차단',
@@ -81,7 +81,7 @@ values.update({'video.rga_scaling':('true','Direct panel output with Rockchip sc
  'video.screen_shader':('sharp_bilinear','Scales both screens before output. Overrides Screen filter; integer scaling takes priority.'),
  'video.ds_2d_effect':('off','Original DSCore effect for text and sprites on the enhanced screen; Vulkan 2x+, integer scaling off.'),
  'video.bezel':('off','Decorates the edge of the game picture on both panels.'),
- 'video.fps_overlay':('false','BananaOS on-screen FPS counter.'),
+ 'video.fps_overlay':('false','BananaOS on-screen emulation speed (% of normal).'),
  'video.render_scale':('2','Vulkan 3D internal integer resolution; not used with software 3D.'),
  'video.gpu3d':('true','Vulkan 3D (libMali); falls back to Software if Vulkan cannot start.'),
  'net.mode':('off','Online mode'), 'net.dns':('wiimmfi','DNS preset')})

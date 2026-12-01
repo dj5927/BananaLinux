@@ -34,6 +34,11 @@ def stage(data, share, board, version, versions=()):
         size, sha = meta["size"], meta["sha256"]
         if not isinstance(size, int) or not 0 < size < 300_000_000 or not re.fullmatch(r"[0-9a-f]{64}", sha):
             raise ValueError("invalid runtime size or checksum")
+        bundled = share / "offline-runtimes" / name
+        # Do not duplicate immutable archives on the data partition. The
+        # emulator installer's independent hash check runs before extraction.
+        if bundled.is_file() and bundled.stat().st_size == size:
+            continue
         dest = parent / name
         receipt = parent / ("." + name + ".staged")
         if dest.is_file() and dest.stat().st_size == size and receipt.is_file():

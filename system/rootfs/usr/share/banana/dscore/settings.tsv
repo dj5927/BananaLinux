@@ -9,7 +9,7 @@ video	화면	video.adaptive	자동 3D 해상도	true	e:false|true	RG DS: at 2x-5
 video	화면	video.aa	3D 안티앨리어싱	false	e:false|true	3D anti-aliasing: on the CPU raster the hardware's edge blend (edge
 video	화면	video.screen	주 화면	top	e:top|bottom	top | bottom: the screen shown alone (single), large (pip) or dominant;
 video	화면	video.integer_scale	정수 배율	off	e:off|under|over	off | under | over: whole panel pixels per DS pixel -- under letterboxes at the
-video	화면	video.fps_overlay	FPS 표시	false	e:false|true	BananaOS on-screen FPS counter.
+video	화면	video.fps_overlay	속도 표시	false	e:false|true	BananaOS on-screen emulation speed (% of normal).
 emu	게임	emu.frameskip	프레임 생략	0	n:0:3:1	skip drawing up to N frames in a row (0 = off). The game runs
 emu	게임	emu.frameskip_mode	생략 방식	adaptive	e:adaptive|fixed	adaptive: skip only while behind real time, up to `frameskip` |
 emu	게임	emu.ff_speed	빨리감기 배속	2	e:0|2|3|4|5|6|8	fast forward runs at least this many times real time (a floor,

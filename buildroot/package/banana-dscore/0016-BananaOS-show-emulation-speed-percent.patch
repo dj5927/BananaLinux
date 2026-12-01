@@ -1,0 +1,227 @@
+--- a/dscore/src/frontend/sdl/banana_frame_metrics.h
++++ b/dscore/src/frontend/sdl/banana_frame_metrics.h
+@@ -1,98 +1,35 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #pragma once
+ 
+-#include <algorithm>
+-#include <cstddef>
+ #include <cstdint>
+-#include <cstring>
+-#include <vector>
+ 
+ namespace banana {
+ class FrameMetrics {
+  public:
+-  struct Rates { double emu = 0, game = -1; };
+-  Rates rates() const { return rates_; }
+-  void clear() {
+-    active_ = false;
+-    previous_valid_ = false;
+-    rates_ = {};
+-  }
++  double percent() const { return percent_; }
++  void clear() { active_ = false; percent_ = -1; }
+ 
+-  // One completed guest frame. A null image means the emulator did not
+-  // submit a new game image (frameskip/fast-forward/lid), not a duplicate.
+-  // Compare the primary game view before drawing cursor, UI or panel effects.
+-  void frame(std::uint32_t now, const std::uint32_t* pixels = nullptr, unsigned w = 0,
+-             unsigned h = 0, unsigned pitch = 0, unsigned view = 0, bool sampled = false) {
++  // Count every completed emulated frame, whether drawn, skipped or unchanged.
++  void frame(std::uint32_t now, double nominal_fps) {
+     if (!active_) {
+       active_ = true;
+       start_ = now;
+-      emu_frames_ = game_frames_ = 0;
+-    } else ++emu_frames_;
+-    if (pixels && w && h && w <= pitch && changed(pixels, w, h, pitch, view, sampled))
+-      ++game_frames_;
++      emu_frames_ = 0;
++      return;
++    }
++    ++emu_frames_;
+     const std::uint32_t elapsed = now - start_; // SDL ticks can wrap
+-    if (elapsed >= 1000) {
+-      rates_.emu = 1000.0 * emu_frames_ / elapsed;
+-      rates_.game = previous_valid_ ? 1000.0 * game_frames_ / elapsed : -1;
++    if (elapsed >= 1000 && nominal_fps > 0) {
++      percent_ = 100000.0 * emu_frames_ / (elapsed * nominal_fps);
+       start_ = now;
+-      emu_frames_ = game_frames_ = 0;
++      emu_frames_ = 0;
+     }
+   }
+ 
+  private:
+-  bool changed(const std::uint32_t* pixels, unsigned w, unsigned h, unsigned pitch,
+-               unsigned view, bool sampled) {
+-    const bool comparable = previous_valid_ && w == width_ && h == height_ &&
+-                            view == view_ && sampled == sampled_;
+-    const unsigned dw = sampled ? std::min(w, 64u) : w;
+-    const unsigned dh = sampled ? std::min(h, 48u) : h;
+-    if (!comparable) {
+-      previous_.resize(std::size_t(dw) * dh);
+-      width_ = w;
+-      height_ = h;
+-      view_ = view;
+-      sampled_ = sampled;
+-      previous_valid_ = true;
+-    }
+-    bool differs = false;
+-    if (sampled) {
+-      // Scanline fallback may use uncached panel memory. Bound its reads
+-      // rather than pulling a multi-megabyte framebuffer off scanout.
+-      for (unsigned y = 0; y < dh; ++y) {
+-        const auto* row = pixels + std::size_t((2 * y + 1) * h / (2 * dh)) * pitch;
+-        for (unsigned x = 0; x < dw; ++x) {
+-          auto& old = previous_[std::size_t(y) * dw + x];
+-          const std::uint32_t next = row[(2 * x + 1) * w / (2 * dw)] & 0x00ffffffu;
+-          differs |= next != old;
+-          old = next;
+-        }
+-      }
+-    } else {
+-      // Native game FB is always opaque ARGB; padding is never compared.
+-      const std::size_t bytes = std::size_t(dw) * sizeof(*pixels);
+-      if (pitch == dw) {
+-        const std::size_t total = bytes * dh;
+-        differs = comparable && std::memcmp(previous_.data(), pixels, total) != 0;
+-        if (!comparable || differs) std::memcpy(previous_.data(), pixels, total);
+-      } else {
+-        for (unsigned y = 0; y < dh; ++y) {
+-          auto* old = previous_.data() + std::size_t(y) * dw;
+-          const auto* next = pixels + std::size_t(y) * pitch;
+-          const bool row_changed = comparable && std::memcmp(old, next, bytes) != 0;
+-          if (!comparable || row_changed) std::memcpy(old, next, bytes);
+-          differs |= row_changed;
+-        }
+-      }
+-    }
+-    return comparable && differs;
+-  }
+-
+-  std::vector<std::uint32_t> previous_;
+-  bool active_ = false, previous_valid_ = false;
+-  unsigned width_ = 0, height_ = 0, view_ = 0;
+-  bool sampled_ = false;
+-  std::uint32_t start_ = 0, emu_frames_ = 0, game_frames_ = 0;
+-  Rates rates_{};
++  bool active_ = false;
++  std::uint32_t start_ = 0, emu_frames_ = 0;
++  double percent_ = -1;
+ };
+ 
+ class PlayTime {
+--- a/dscore/src/frontend/sdl/banana_menu.h
++++ b/dscore/src/frontend/sdl/banana_menu.h
+@@ -74,7 +74,7 @@
+     note=tr(en,kr); note_until=SDL_GetTicks()+1800;
+   }
+   void play_time(Uint64 ms) { std::lock_guard<std::mutex> lock(m); played_ms=ms; }
+-  void values(int s,int f,bool a,int v,bool show,bool ff,double hz,double game_hz=-1) {
++  void values(int s,int f,bool a,int v,bool show,bool ff,double speed_percent) {
+     std::lock_guard<std::mutex> lock(m);
+     if (pending.action!=Command::Apply) {skip=std::clamp(s,0,3);speed=f;adaptive=a;volume=v;fps=show;}
+     // Keep the advanced page in sync with the five live quick controls.
+@@ -85,7 +85,7 @@
+       book.set("video.fps_overlay",fps?"true":"false");
+       last_live_skip=skip;last_live_speed=speed;last_live_adaptive=adaptive;last_live_vol=volume;last_live_fps=fps;
+     }
+-    fast=ff; rate=hz; game_rate=game_hz;
++    fast=ff; rate=speed_percent;
+   }
+   bool finger(const SDL_Event& e, Uint32 lower_window) {
+     if (e.type!=SDL_FINGERDOWN && e.type!=SDL_FINGERMOTION && e.type!=SDL_FINGERUP &&
+@@ -214,12 +214,10 @@
+     if(panel==0){
+       if(fps || fast){
+         if(fps){
+-          char emu[24], game[24];
+-          std::snprintf(emu,sizeof emu,"%.0f",rate);
+-          if(game_rate>=0)std::snprintf(game,sizeof game,"%.0f",game_rate);
+-          else std::snprintf(game,sizeof game,"--");
+-          const std::string label=std::string(tr("EMU ","에뮬 "))+emu+
+-            tr("   GAME ","   게임 화면 ")+game+" FPS"+(fast?"  >>":"");
++          char percent[24];
++          if(rate>=0)std::snprintf(percent,sizeof percent,"%.0f%%",rate);
++          else std::snprintf(percent,sizeof percent,"--%%");
++          const std::string label=std::string(tr("Speed ","속도 "))+percent+(fast?"  >>":"");
+           const int y=page==Page::Closed?6:9;
+           const int x=page==Page::Closed?350:177, width=page==Page::Closed?280:283;
+           p.card(x,y,width,29,0x18232f,0x66809d);
+@@ -287,7 +285,7 @@
+   int pick=0,slot=0,hotkey_slot=0,quick=0;
+   bool confirm=false;
+   Uint32 note_until=0,volume_until=0,volume_poll=0;
+-  double rate=0,game_rate=-1;
++  double rate=-1;
+   Uint64 played_ms=0;
+   std::time_t recent_save=0;
+   int battery=-1;
+@@ -535,7 +533,7 @@
+   const std::array<const char*,6> keys{"F / HOME","F + R2","F + L2","F + R1","F + L1","F + START"};
+   const std::array<std::string,6> help{tr("Open this menu","이 메뉴 열기"),
+     ko?"슬롯 "+n+" 저장":"Save slot "+n, ko?"슬롯 "+n+" 불러오기":"Load slot "+n,
+-    tr("Toggle fast-forward","빨리감기 켜기 / 끄기"),tr("Toggle FPS","FPS 표시 켜기 / 끄기"),tr("Quit game","게임 종료")};
++    tr("Toggle fast-forward","빨리감기 켜기 / 끄기"),tr("Toggle speed display","속도 표시 켜기 / 끄기"),tr("Quit game","게임 종료")};
+   for(int i=0;i<6;++i){
+     const bool right=i==5; const int y=283+(right?0:i)*31;
+     const int x=right?350:51, badge=right?121:134, detail=right?483:209, end=(right||i==0)?(right?587:340):587;
+@@ -614,7 +612,7 @@
+     p.text(24,10,592,40,tr("Quick settings","빠른 설정"),white,28);
+     volume_row(p,53,42);
+     const std::array<const char*,5> names{tr("Frameskip","프레임 생략"),tr("Frameskip mode","생략 방식"),
+-      tr("Fast-forward limit","빨리감기 배속"),tr("FPS display","FPS 표시"),tr("Game volume","게임 음량")};
++      tr("Fast-forward limit","빨리감기 배속"),tr("Speed display","속도 표시"),tr("Game volume","게임 음량")};
+     const std::array<std::string,5> v{skip?std::to_string(skip):tr("Off","끄기"),
+       adaptive?tr("Adaptive","자동"):tr("Fixed","고정"),speed?std::to_string(speed)+"x":tr("Unlimited","제한 없음"),
+       fps?tr("On","켜기"):tr("Off","끄기"),std::to_string(volume)+"%"};
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -3168,8 +3168,7 @@
+           break;
+         }
+       }
+-      const auto rate=banana_metrics.rates();
+-      banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,rate.emu,rate.game);
++      banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_metrics.percent());
+     }
+     for (ds::sdl::Action a : actions) {
+       using A = ds::sdl::Action;
+@@ -3185,8 +3184,7 @@
+           banana_fps=!banana_fps;
+           banana_metrics.clear();
+           store_banana("video.fps_overlay",banana_fps?"true":"false");
+-          const auto rate=banana_metrics.rates();
+-          banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,rate.emu,rate.game);
++              banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_metrics.percent());
+         }
+         break;
+       case A::Fullscreen:
+@@ -3682,22 +3680,9 @@
+       if (nds.io.sleeping) banana_play.pause();
+       else banana_play.frame(static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
+           std::chrono::steady_clock::now().time_since_epoch()).count()));
+-      if (banana_fps) {
+-        // This is a rate of distinct images queued for the primary game
+-        // view, not the guest's internal swap cadence nor panel refresh.
+-        const auto now=SDL_GetTicks();
+-        if (present && !nds.io.sleeping) {
+-          const int primary=dual_window ? vs.layout.primary : display.current_layout().primary;
+-          if (scaled) {
+-            const auto& dst=target[primary];
+-            const u32 width=dst.xrun ? dst.xrun[ds::SCREEN_W] : 0;
+-            const u32 height=dst.y_hi ? dst.y_hi-dst.y_lo : dst.h;
+-            banana_metrics.frame(now,dst.px,width,height,dst.pitch,primary,true);
+-          } else {
+-            banana_metrics.frame(now,nds.gpu.framebuffer(primary),ds::SCREEN_W,ds::SCREEN_H,ds::SCREEN_W,primary);
+-          }
+-        } else banana_metrics.frame(now);
+-      } else banana_metrics.clear();
++      if (banana_fps && !nds.io.sleeping)
++        banana_metrics.frame(SDL_GetTicks(), ds::ARM9_CLOCK_HZ / double(ds::CYCLES_PER_FRAME));
++      else banana_metrics.clear();
+     }
+     if (present) {
+       const bool cursor = input.stylus_visible() && !log.reading();

@@ -105,7 +105,8 @@ def recover_bundle_from_ota(data, manifest, archive, log, cancelled, progress):
     return False
 
 
-def install_bundle(data, manifest, log, cancelled=lambda: False, progress=lambda phase, detail: None):
+def install_bundle(data, manifest, log, cancelled=lambda: False, progress=lambda phase, detail: None,
+                   bundle_dir=Path('/usr/share/banana/offline-runtimes')):
     version = manifest["version"]
     digest = manifest["sha256"]
     size = manifest["size"]
@@ -122,11 +123,15 @@ def install_bundle(data, manifest, log, cancelled=lambda: False, progress=lambda
         return dest
     archive = data / "updates" / ("banana-easyemu-" + version + ".tar.gz")
     archive.parent.mkdir(parents=True, exist_ok=True)
-    def archive_ok():
-        return archive.is_file() and archive.stat().st_size == size and sha256(archive) == digest
-    if not archive_ok():
+    def archive_ok(path):
+        return path.is_file() and path.stat().st_size == size and sha256(path) == digest
+    bundled = bundle_dir / archive.name
+    if archive_ok(bundled):
+        archive = bundled
+        log("using bundled offline runtime " + version)
+    elif not archive_ok(archive):
         recover_bundle_from_ota(data, manifest, archive, log, cancelled, progress)
-    if not archive_ok():
+    if archive != bundled and not archive_ok(archive):
         log("runtime missing; downloading pinned bundle " + version)
         temp = archive.with_suffix(".part")
         temp.unlink(missing_ok=True)

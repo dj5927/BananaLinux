@@ -3535,3 +3535,5 @@ settings		Pixel correction	도트 보정
 settings		This DSi game requires BananaDS.	이 DSi 게임은 BananaDS로 실행됩니다.
 settings		BananaDS (required)	BananaDS (필수)
 settings		Applies to both DS screens. Overrides the screen filter. Integer scaling takes priority.	DS 상·하단 화면에 적용됩니다. 기존 화면 필터보다 우선하며, 정수 배율이 켜져 있으면 정수 배율이 우선합니다.
+
+settings		Emulation speed display	속도 표시

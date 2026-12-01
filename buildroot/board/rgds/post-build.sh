@@ -33,3 +33,9 @@ if [ -x "$T/usr/libexec/bluetooth/bluetoothd" ]; then
     # (and bluez-alsa's volume per device, kept with them)
     ln -sfn /run/banana/bluealsa "$T/var/lib/bluealsa"
 fi
+# The immutable archives are hash-pinned and used before the network on first launch.
+if [ -n "${BANANA_OFFLINE_RUNTIME_DIR:-}" ]; then
+    python3 "$(dirname "$0")/../../../tools/bundle-offline-runtimes.py" "$T" "$BANANA_OFFLINE_RUNTIME_DIR"
+else
+    python3 "$(dirname "$0")/../../../tools/bundle-offline-runtimes.py" "$T"
+fi
