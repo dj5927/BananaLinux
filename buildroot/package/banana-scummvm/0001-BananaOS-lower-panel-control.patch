@@ -14,7 +14,7 @@
  #include "common/scummsys.h"
  
  #if defined(SDL_BACKEND)
-@@ -709,7 +716,83 @@
+@@ -709,7 +716,186 @@
  }
  #endif
  
@@ -26,8 +26,88 @@
 +	return mode && mode[0] == '1' && mode[1] == 0;
 +}
 +
-+// Read at most one command from Banana UI per poll. This runs on the main
-+// thread, so engine dialogs can safely use the existing pause token and GUI.
++enum class BananaPanelCommand {
++	kNone, kIgnore, kPause, kResume, kSave, kLoad, kReset, kQuit
++};
++
++static BananaPanelCommand bananaReadCommand(int fd) {
++	static char line[64];
++	static uint length = 0;
++	static bool overflow = false;
++	char c;
++	for (uint i = 0; i < sizeof(line) && read(fd, &c, 1) == 1; ++i) {
++		if (c != '\n') {
++			if (length < sizeof(line) - 1 && c != 0)
++				line[length++] = c;
++			else
++				overflow = true;
++			continue;
++		}
++		line[length] = 0;
++		length = 0;
++		const bool bad = overflow;
++		overflow = false;
++		if (bad)
++			return BananaPanelCommand::kIgnore;
++		if (strcmp(line, "PAUSE") == 0)
++			return BananaPanelCommand::kPause;
++		if (strcmp(line, "RESUME") == 0)
++			return BananaPanelCommand::kResume;
++		if (strcmp(line, "SAVE_STATE") == 0)
++			return BananaPanelCommand::kSave;
++		if (strcmp(line, "LOAD_STATE") == 0)
++			return BananaPanelCommand::kLoad;
++		if (strcmp(line, "RESET") == 0)
++			return BananaPanelCommand::kReset;
++		if (strcmp(line, "QUIT") == 0)
++			return BananaPanelCommand::kQuit;
++		return BananaPanelCommand::kIgnore;
++	}
++	return BananaPanelCommand::kNone;
++}
++
++static bool bananaMarkRestart() {
++	// The session scaffold is private to the launcher, on the runtime tmpfs.
++	// The old process shuts down cleanly before the launcher relaunches it.
++	const char *path = getenv("BANANA_SCUMM_RESTART");
++	const char *prefix = "/run/banana/scummvm-session.";
++	if (!path || strncmp(path, prefix, strlen(prefix)) != 0)
++		return false;
++	const char *tail = path + strlen(prefix);
++	for (uint i = 0; i < 8; ++i) {
++		const char c = tail[i];
++		if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
++		      (c >= 'A' && c <= 'Z')))
++			return false;
++	}
++	if (strcmp(tail + 8, "/restart") != 0)
++		return false;
++	int marker = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
++	if (marker < 0)
++		return false;
++	close(marker);
++	return true;
++}
++
++static void bananaDrainPausedInput() {
++	// Do not deliver touches, clicks or button presses made in the Banana UI
++	// after returning to the game. Preserve release and device-change events.
++	SDL_PumpEvents();
++	const Uint32 discarded[] = { SDL_KEYDOWN, SDL_TEXTINPUT, SDL_TEXTEDITING,
++	                             SDL_MOUSEBUTTONDOWN, SDL_MOUSEMOTION, SDL_MOUSEWHEEL,
++	                             SDL_FINGERDOWN, SDL_FINGERUP, SDL_FINGERMOTION,
++	                             SDL_JOYBUTTONDOWN, SDL_CONTROLLERBUTTONDOWN };
++	for (Uint32 type : discarded)
++		SDL_FlushEvent(type);
++}
++
++static void bananaPanelLog(const char *what) {
++	g_system->logMessage(LogMessageType::kInfo, what);
++}
++
++// Process the independent lower-panel commands on the engine thread.
++// PauseToken freezes audio and its play time; holding this event poll freezes
++// engine updates too, without detaching SDL, its lease or the touch devices.
 +static bool bananaPanelEvent(Common::Event &event) {
 +	static const bool panel = bananaTouchPanel();
 +	if (!panel)
@@ -48,44 +128,67 @@
 +	}();
 +	if (fd < 0)
 +		return false;
-+	static char line[64];
-+	static uint length = 0;
-+	static bool overflow = false;
-+	char c;
-+	for (uint i = 0; i < sizeof(line) && read(fd, &c, 1) == 1; ++i) {
-+		if (c != '\n') {
-+			if (length < sizeof(line) - 1)
-+				line[length++] = c;
-+			else
-+				overflow = true;
-+			continue;
-+		}
-+		line[length] = 0;
-+		length = 0;
-+		const bool bad = overflow;
-+		overflow = false;
-+		if (bad)
++
++	// Menu input can arrive before a game's first engine poll. Defer PAUSE
++	// until the engine exists, unless RESUME or another action cancels it.
++	static bool requested = false;
++	PauseToken pause;
++	bool held = false;
++	for (;;) {
++		const BananaPanelCommand command = bananaReadCommand(fd);
++		if (command == BananaPanelCommand::kQuit || command == BananaPanelCommand::kReset) {
++			if (command == BananaPanelCommand::kReset && !bananaMarkRestart()) {
++				bananaPanelLog("Banana panel: could not queue restart\n");
++			} else {
++				bananaPanelLog(command == BananaPanelCommand::kReset ?
++				               "Banana panel: restart requested\n" : "Banana panel: quit requested\n");
++				// Banana UI already confirms these actions.
++				ConfMan.setBool("confirm_exit", false, Common::ConfigManager::kTransientDomain);
++				event.type = Common::EVENT_QUIT;
++				return true;
++			}
++		} else if (command == BananaPanelCommand::kPause && !held) {
++			requested = true;
++		} else if (command == BananaPanelCommand::kResume) {
++			requested = false;
++			if (held) {
++				bananaDrainPausedInput();
++				bananaPanelLog("Banana panel: resumed\n");
++			}
++			return false; // PauseToken resumes the engine as it goes out of scope.
++		} else if (command == BananaPanelCommand::kSave || command == BananaPanelCommand::kLoad) {
++			requested = false;
++			if (held) {
++				bananaDrainPausedInput();
++				pause.clear();
++			}
++			// Each dialog owns its pause and resumes when closed. Availability
++			// is handled by the active engine, never fabricated as a save state.
++			if (g_engine && !g_engine->isPaused() && !g_gui.isActive()) {
++				if (command == BananaPanelCommand::kSave)
++					g_engine->saveGameDialog();
++				else
++					g_engine->loadGameDialog();
++			}
 +			return false;
-+		if (strcmp(line, "QUIT") == 0) {
++		}
++		if (requested && !held && g_engine && !g_engine->isPaused() && !g_gui.isActive()) {
++			requested = false;
++			pause = g_engine->pauseEngine();
++			held = true;
++			bananaPanelLog("Banana panel: paused\n");
++		}
++		if (!held)
++			return false;
++
++		bananaDrainPausedInput();
++		SDL_Event quit;
++		if (SDL_PeepEvents(&quit, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) == 1) {
 +			event.type = Common::EVENT_QUIT;
 +			return true;
 +		}
-+		if (!g_engine || g_engine->isPaused() || g_gui.isActive())
-+			return false;
-+		if (strcmp(line, "MENU_TOGGLE") == 0) {
-+			event.type = Common::EVENT_MAINMENU;
-+			return true;
-+		}
-+		if (strcmp(line, "SAVE_STATE") == 0 && g_engine->canSaveGameStateCurrently()) {
-+			PauseToken pause = g_engine->pauseEngine();
-+			g_engine->saveGameDialog();
-+		} else if (strcmp(line, "LOAD_STATE") == 0 && g_engine->canLoadGameStateCurrently()) {
-+			PauseToken pause = g_engine->pauseEngine();
-+			g_engine->loadGameDialog();
-+		}
-+		return false;
++		SDL_Delay(10);
 +	}
-+	return false;
 +}
 +#endif
 +
@@ -98,7 +201,7 @@
  #if SDL_VERSION_ATLEAST(2, 0, 0)
  	finishSimulatedMouseClicks();
  
-@@ -738,6 +821,13 @@
+@@ -738,6 +924,13 @@
  
  	SDL_Event ev;
  	while (SDL_PollEvent(&ev)) {

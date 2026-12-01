@@ -42,20 +42,40 @@ bin=${BANANA_SCUMMVM_BIN:-/usr/bin/scummvm}
 [ -x "$bin" ] || { echo "ScummVM: native executable is missing"; exit 127; }
 export HOME="$cfg" XDG_CONFIG_HOME="$cfg" XDG_DATA_HOME="$cfg"
 cd "$game"
-set -- --config="$cfg/scummvm.ini" --savepath="$saves" --path="$game" --extrapath=/usr/share/scummvm --themepath=/usr/share/scummvm --fullscreen --joystick=0
-# Scope options to this launch only; leave the engine's own saved preferences intact.
-for opt in aspect filtering subtitles; do
-    value=$(BANANA_SYSTEM=scummvm BANANA_DEFAULTS_FILE="${BANANA_DEFAULTS_FILE:-$data/banana/emulator-defaults.conf}" emu_override "$opt")
-    case "$opt" in aspect) flag=aspect-ratio ;; *) flag=$opt ;; esac
-    case "$value" in on) set -- "$@" "--$flag" ;; off) set -- "$@" "--no-$flag" ;; esac
+run_once() {
+    set -- --config="$cfg/scummvm.ini" --savepath="$saves" --path="$game" --extrapath=/usr/share/scummvm --themepath=/usr/share/scummvm --fullscreen --joystick=0
+    # Re-read scoped settings on any restart. This never changes the engine's
+    # own persistent preferences and avoids patching game-specific state live.
+    for opt in aspect filtering subtitles; do
+        value=$(BANANA_SYSTEM=scummvm BANANA_DEFAULTS_FILE="${BANANA_DEFAULTS_FILE:-$data/banana/emulator-defaults.conf}" emu_override "$opt")
+        case "$opt" in aspect) flag=aspect-ratio ;; *) flag=$opt ;; esac
+        case "$value" in on) set -- "$@" "--$flag" ;; off) set -- "$@" "--no-$flag" ;; esac
+    done
+    if [ -z "$target" ]; then
+        set -- "$@" --auto-detect
+    else
+        set -- "$@" "$target"
+    fi
+    "$bin" "$@"
+}
+unset BANANA_SCUMM_RESTART
+if [ "$BANANA_SCUMM_TOUCH_PANEL" != 1 ]; then
+    run_once
+    exit $?
+fi
+
+# Keep our inherited DRM lease alive across RESET, without forking a
+# different session. Never restart on a crash or on a normal quit.
+if [ -p "${BANANA_RA_CMD:-}" ]; then
+    restart_dir=$(umask 077; mktemp -d /run/banana/scummvm-session.XXXXXXXX)
+    export BANANA_SCUMM_RESTART="$restart_dir/restart"
+    trap 'rm -f -- "$BANANA_SCUMM_RESTART"; rmdir -- "$restart_dir"' EXIT
+fi
+while :; do
+    status=0
+    run_once || status=$?
+    [ "$status" = 0 ] || exit "$status"
+    [ -n "${BANANA_SCUMM_RESTART:-}" ] && [ -f "$BANANA_SCUMM_RESTART" ] || exit 0
+    rm -f -- "$BANANA_SCUMM_RESTART"
+    printf '%s\n' 'ScummVM: reloading the same title'
 done
-if [ -z "$target" ]; then
-    set -- "$@" --auto-detect
-else
-    set -- "$@" "$target"
-fi
-# Keep the lease, pid and lower-panel control path in the actual emulator.
-if [ -n "${BANANA_DRM_LEASE_FD:-}" ]; then
-    exec "$bin" "$@"
-fi
-"$bin" "$@"

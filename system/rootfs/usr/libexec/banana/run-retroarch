@@ -39,7 +39,7 @@ if [ "$BANANA_SYSTEM" = fbneo ]; then
     [ -f /data/bios/fbneo/hiscore.dat ] || cp /usr/share/banana/fbneo/hiscore.dat /data/bios/fbneo/hiscore.dat
 fi
 case $BANANA_SYSTEM in
-n64|psx|dos|"") ;;
+n64|psx|dos|pcengine|pcenginecd|wonderswan|wonderswancolor|msx|ngp|ngpc|"") ;;
 *)
     case $(setting ra_frontend) in
     bananafront) bf=1 ;;
@@ -71,6 +71,8 @@ fi
 c=${CORE##*/}; c=${c%_libretro.so}
 [ "$c" != "$1" ] && echo "run-retroarch: core $c (Settings > Other systems), not $1" >&2 || echo "run-retroarch: core $c" >&2
 swan_native=0
+classic_menu=0
+[ "${BANANA_CLASSIC_MENU:-}" = 1 ] && [ -n "${BANANA_DRM_LEASE_FD:-}" ] && classic_menu=1
 if [ "$c" = swanstation ]; then
     /usr/bin/banana-perf performance
     /usr/bin/python3 /usr/libexec/banana/swanstation-config.py || exit 1
@@ -303,7 +305,7 @@ case $BANANA_SYSTEM in
         j=$(setting "ra_btn_$b.$BANANA_SYSTEM")
         case $j in
         ff) c=FAST_FORWARD ;; save) c=SAVE_STATE ;; load) c=LOAD_STATE ;; menu)
-            if [ "$swan_native" = 1 ]; then c=-; else c=MENU_TOGGLE; fi ;;
+            if [ "$swan_native" = 1 ] || [ "$classic_menu" = 1 ]; then c=-; else c=MENU_TOGGLE; fi ;;
         pause) c=PAUSE_TOGGLE ;; screenshot) c=SCREENSHOT ;; none) c=- ;;
         companion) c=- ;;	# (banana-ui's: the second screen's menu or companion; off the game, nothing to RetroArch)
         *) c= ;;
@@ -474,6 +476,12 @@ if [ "${CORE##*/}" = swanstation_libretro.so ]; then
         scoped input_menu_toggle nul
         scoped input_menu_toggle_gamepad_combo 0
     fi
+fi
+if [ "$classic_menu" = 1 ]; then
+    scoped input_menu_toggle_btn nul
+    scoped input_menu_toggle_axis nul
+    scoped input_menu_toggle nul
+    scoped input_menu_toggle_gamepad_combo 0
 fi
 effective_mon=$MON
 v=$(emu_override video_monitor_index)

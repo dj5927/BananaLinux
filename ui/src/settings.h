@@ -38,6 +38,7 @@ namespace banana::files { struct Card; }
 namespace banana
 {
 	struct SPal;	// (settings_draw.h: the palette)
+	struct SwanOption;
 	class VirtualMouse;
 	class VirtualKeyboard;	// (vkbd.h: the panel's keyboard, on /dev/uinput)
 	class Settings
@@ -888,10 +889,14 @@ namespace banana
 		// page of rows at a time; from the watch once the server answered, else the card's cache (the last one seen)
 		std::string gSysId, gRomPath, gProjectKey;
 		bool gSwanNative=false, gSwanMenu=false, gSwanOptions=false, gSwanF=false;
-		int gSwanRow=0, gSwanDown=-1, gSwanConfirm=0;
+		int gSwanTab=0, gSwanRow=0, gSwanDown=-1, gSwanConfirm=0;
 		std::set<int> gSwanHeld, gSwanMenuButtons;
 		std::vector<int> gSwanValues;
 		void swanMenuToggle();
+		const std::vector<SwanOption>& swanMenuOptions() const;
+		std::string swanMenuFile() const;
+		std::string swanMenuOptionKey(const SwanOption& opt) const;
+		void swanMenuRead();
 		GameAction swanMenuKey(Key key);
 		GameAction swanMenuTouch(float x,float y,bool down);
 		void swanMenuFrame();
