@@ -194,17 +194,33 @@ int main(){
       banana::ShaderScaler result;
       result.draw(pattern.data(),256,192,expected.data(),sink.w,sink.h,sink.w,params.look.shader);
       assert(std::equal(expected.begin(),expected.end(),sink.data));
+      // Feed this same shape as an opaque composited 640x480 frame with
+      // altered subpixel detail at cell boundaries; RGA must still copy
+      // filtered pixels even when the incoming raster already fits.
+      for(int y=0;y<480;++y)
+        for(int x=0;x<640;++x)
+          detail[y*640+x]=pattern[((2*y+1)*192/960)*256+(2*x+1)*256/1280];
+      detail[2*640+1]=0xffaabbcc;
+      fb[panel]=detail.data();
+      params.source_w[panel]=640;params.source_h[panel]=480;
+      expect_shader_copy=true;
+      assert(draw());
+      expect_shader_copy=false;
+      result.draw(detail.data(),640,480,expected.data(),sink.w,sink.h,sink.w,params.look.shader,256,192);
+      assert(std::equal(expected.begin(),expected.end(),sink.data));
+      detail.back()=gold;
+      params.source_w[panel]=256;params.source_h[panel]=192;
       fb[panel]=panel?b.data():a.data();
       params.look={};
       inject_error=true;
-      assert(!draw() && sink.cancelled==1 && sink.presented==7);
+      assert(!draw() && sink.cancelled==1 && sink.presented==8);
       inject_error=false;
       p.reset();
       assert(!sink.gpu);
       ++n;
     }
   }
-  assert(n==4 && capture_jobs==32);
+  assert(n==4 && capture_jobs==36);
   banana::overlay.shutdown();
   SDL_Quit();
   std::puts("PASS: two resolutions, both panels, high-resolution and native crops, bezel/LCD, overlay cleanup, failed frame dropped");

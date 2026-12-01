@@ -1,0 +1,102 @@
+Apply BananaOS screen shaders after 2D/3D composition on both presenters
+
+--- a/src/core/gpu/banana_shader_scale.h
++++ b/src/core/gpu/banana_shader_scale.h
+@@ -31,18 +31,35 @@
+   return 0xff000000u|rb|g;
+ }
+ 
++// A composed raster has several samples per DS pixel. Tap positions are
++// defined on the DS grid, but each tap samples the *final* raster, clamped
++// to the portion belonging to that cell. This preserves detail inside a
++// cell without trying to infer layer ownership from pixel colours.
++inline Tap composite_tap(int p,int logical,int src,int dst,ScaleShader shader) {
++  const auto tap=scale_tap(p,logical,dst,shader);
++  const int center=((2*p+1)*src)/(2*dst);
++  auto sample=[&](int cell) {
++    const int lo=(2*cell*src+logical-1)/(2*logical);
++    const int hi=(2*(cell+1)*src+logical-1)/(2*logical)-1;
++    return std::clamp(center,lo,hi);
++  };
++  return {sample(tap.a),sample(tap.b),tap.weight};
++}
++
+ class ShaderScaler {
+  public:
+-  void draw(const std::uint32_t* src, int sw,int sh,std::uint32_t* dst,int dw,int dh,int pitch,ScaleShader shader) {
+-    if (sw==dw && sh==dh) {
++  void draw(const std::uint32_t* src, int sw,int sh,std::uint32_t* dst,int dw,int dh,int pitch,ScaleShader shader,
++            int logical_w=0,int logical_h=0) {
++    if (!logical_w || !logical_h) logical_w=sw, logical_h=sh;
++    if (sw==dw && sh==dh && ((logical_w==sw && logical_h==sh) || shader==ScaleShader::Nearest)) {
+       for(int y=0;y<dh;++y) std::memcpy(dst+y*pitch,src+y*sw,4u*sw);
+       return;
+     }
+-    if (sw_!=sw || sh_!=sh || dw_!=dw || dh_!=dh || shader_!=shader) {
+-      sw_=sw; sh_=sh; dw_=dw; dh_=dh; shader_=shader;
++    if (sw_!=sw || sh_!=sh || dw_!=dw || dh_!=dh || shader_!=shader || lw_!=logical_w || lh_!=logical_h) {
++      sw_=sw; sh_=sh; dw_=dw; dh_=dh; shader_=shader; lw_=logical_w; lh_=logical_h;
+       xs_.resize(dw); ys_.resize(dh);
+-      for(int x=0;x<dw;++x) xs_[x]=scale_tap(x,sw,dw,shader);
+-      for(int y=0;y<dh;++y) ys_[y]=scale_tap(y,sh,dh,shader);
++      for(int x=0;x<dw;++x) xs_[x]=composite_tap(x,lw_,sw,dw,shader);
++      for(int y=0;y<dh;++y) ys_[y]=composite_tap(y,lh_,sh,dh,shader);
+       for(auto& row: rows_) row.resize(dw);
+     }
+     int id[2]={-1,-1};
+@@ -69,7 +86,7 @@
+     }
+   }
+  private:
+-  int sw_=0,sh_=0,dw_=0,dh_=0;
++  int sw_=0,sh_=0,dw_=0,dh_=0,lw_=0,lh_=0;
+   ScaleShader shader_=ScaleShader::Off;
+   std::vector<Tap> xs_,ys_;
+   std::vector<std::uint32_t> rows_[2];
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -1752,14 +1752,11 @@
+       vs.grid=256; vs.grid_s=0; vs.seam_blend=0; vs.chunky=0; vs.banana_look.lcd=false;
+       std::fprintf(stderr,"DSCore: screen shader %s (both panels)\n",shader.c_str());
+     }
+-    // The upstream compositor filters only the original 2D artwork; the
+-    // high-resolution 3D layer remains untouched. Do this before Gpu starts,
+-    // independently of the final presentation path (including direct RGA).
++    // A screen shader is a final composited-frame operation; do not run
++    // the legacy 2D-only effect first (it would mask and double-filter text).
+     using Shader=banana::ScaleShader;
+     const auto out_shader=vs.banana_look.shader;
+-    const int effect_mode = banana_integer || out_shader==Shader::Nearest ? 0
+-                          : out_shader==Shader::SharpBilinear ? int(rgds::Filter2D::SharpBilinear)
+-                          : out_shader==Shader::Bilinear ? 2
++    const int effect_mode = banana_integer || out_shader!=Shader::Off ? 0
+                           : effect=="sharp" ? 1 : effect=="smooth" ? 2 : effect=="crisp" ? 3 : 0;
+     nds.gpu.set_filter2d(effect_mode);
+     setenv("RGDS_2D_FILTER", std::to_string(effect_mode).c_str(), 1);
+--- a/src/frontend/sdl/display.cpp
++++ b/src/frontend/sdl/display.cpp
+@@ -1109,9 +1109,10 @@
+       u32 h = !enhanced || enhanced[i] ? height : SCREEN_H;
+       if(i==styled && pixels[i]) {
+         const int dw=views_[0].rect.w, dh=views_[0].rect.h;
+-        if (int(w)!=dw || int(h)!=dh) {
++        if (int(w)!=dw || int(h)!=dh || (w!=SCREEN_W && banana_look_.shader!=banana::ScaleShader::Nearest)) {
+           banana_shader_fb_.resize(size_t(dw)*dh);
+-          banana_shader_scale_.draw(pixels[i],w,h,banana_shader_fb_.data(),dw,dh,dw,banana_look_.shader);
++          banana_shader_scale_.draw(pixels[i],w,h,banana_shader_fb_.data(),dw,dh,dw,banana_look_.shader,
++                                    SCREEN_W,SCREEN_H);
+           pixels[i]=banana_shader_fb_.data(); w=u32(dw); h=u32(dh);
+         }
+       }
+--- a/src/frontend/sdl/video/present_rga.cpp
++++ b/src/frontend/sdl/video/present_rga.cpp
+@@ -180,7 +180,8 @@
+       if (!needed[k]) continue;
+       dmaheap::sync_begin_write(s.fd[k]);
+       if (shader[k])
+-        shader_scale_.draw(fb[k],raww[k],rawh[k],s.px[k],sourcew[k],sourceh[k],src_w_,p.look.shader);
++        shader_scale_.draw(fb[k],raww[k],rawh[k],s.px[k],sourcew[k],sourceh[k],src_w_,p.look.shader,
++                           ds::SCREEN_W,ds::SCREEN_H);
+       else if (sourcew[k]==src_w_)
+         std::memcpy(s.px[k],fb[k],size_t(sourcew[k])*sourceh[k]*4);
+       else
