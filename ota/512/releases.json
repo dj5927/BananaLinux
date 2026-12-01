@@ -1,33 +1,25 @@
 [
   {
-    "tag_name": "v0.5.3.6.90",
+    "tag_name": "v0.5.3.6.91",
     "draft": false,
     "prerelease": true,
-    "body": "RG DS / RG DS Plus 테스트 OTA (512 MiB 슬롯)\n\n- Nintendo 3DS(Azahar SA) 저장·불러오기 슬롯에서 작업이 성공하면 게임으로 바로 돌아가며, 완료 메시지가 잠깐 표시됩니다.\n- 빈 슬롯이나 실패 시에는 메뉴가 그대로 열려 있습니다.\n- DSCore는 v89와 같습니다. 정식 v83 채널은 변경하지 않았습니다.",
+    "body": "RG DS / RG DS Plus 테스트 OTA (512 MiB 슬롯)\n\n- DSCore의 배속 오디오 및 타이밍을 원본 방식으로 되돌렸습니다.\n- 바나나OS 메뉴, 일반 RGA 출력, 속도 표시와 v90의 3DS 저장·불러오기 개선은 유지했습니다.\n- 실기 테스트용이며, 정식 v83 채널은 변경하지 않았습니다.",
     "assets": [
       {
-        "size": 18548915,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/banana-nintendo-3ds-r19.tar.gz"
-      },
-      {
-        "size": 77638311,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/banana-nintendo-3ds-r20-corresponding-source.tar.gz"
-      },
-      {
         "size": 478760960,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/banana-rgds-0.5.3.6.90.update.tar"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/banana-rgds-0.5.3.6.91.update.tar"
       },
       {
-        "size": 478873600,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/banana-rgds-plus-0.5.3.6.90.update.tar"
+        "size": 478863360,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/banana-rgds-plus-0.5.3.6.91.update.tar"
       },
       {
         "size": 105,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/SHA256SUMS-512-rgds-plus.txt"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/SHA256SUMS-512-rgds-plus.txt"
       },
       {
         "size": 100,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/SHA256SUMS-512-rgds.txt"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/SHA256SUMS-512-rgds.txt"
       }
     ]
   },
