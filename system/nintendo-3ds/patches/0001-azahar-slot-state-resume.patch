@@ -1,0 +1,71 @@
+--- a/src/banana_sa/main.cpp
++++ b/src/banana_sa/main.cpp
+@@ -558,8 +558,9 @@
+             }
+             if(code==BTN_TR2||code==BTN_TL2){
+                 chord_used=true;
+-                StateAction(code==BTN_TR2,!menu);
+-                if(!menu){osd_text=status;osd_until=Clock::now()+std::chrono::milliseconds(1700);osd_dirty=true;}
++                const bool quick=!menu;
++                StateAction(code==BTN_TR2,quick);
++                if(quick){osd_text=status;osd_until=Clock::now()+std::chrono::milliseconds(1700);osd_dirty=true;}
+                 return;
+             }
+         }
+@@ -693,6 +694,7 @@
+     void StateAction(bool save,bool quick=false) {
+         auto& core=Core::System::GetInstance();
+         if(!core.IsPoweredOn())return;
++        const bool resume_on_success=!quick&&menu&&(page==Page::Save||page==Page::Load);
+         const auto start=Clock::now();
+         if(!save&&(quick?Core::GetSaveStateInfo(program_id,core.Movie().GetCurrentMovieID(),slot).slot!=static_cast<unsigned>(slot):!occupied[slot-1])){
+             status="비어 있는 슬롯입니다";dirty=true;return;
+@@ -704,7 +706,13 @@
+             else{core.LoadState(slot);status="슬롯 "+std::to_string(slot)+" 불러옴";}
+             const auto state_done=Clock::now();
+             if(save)Thumbnail();
+-            if(!quick)RefreshSlots();
++            if(resume_on_success){
++                const auto result=status;
++                Toggle(); // resume outputs, release inputs and clear the menu
++                osd_text=result;
++                osd_until=Clock::now()+std::chrono::milliseconds(1700);
++                osd_dirty=true;
++            } else if(!quick)RefreshSlots();
+             const auto ms=[](auto duration){return std::chrono::duration<double,std::milli>(duration).count();};
+             if(quick)std::fprintf(stderr,"SKULL SA quick %s: slot=%d prep_ms=%.1f core_ms=%.1f after_ms=%.1f total_ms=%.1f\n",
+                 save?"save":"load",slot,ms(ready-start),ms(state_done-ready),ms(Clock::now()-state_done),ms(Clock::now()-start));
+@@ -1495,14 +1503,25 @@
+                         if(f.page!=Front::Page::Save||!f.Draw()||!f.frozen)rc=72;
+                         screenshot("banana-slots");
+                         f.Event(BTN_EAST,true);
+-                        if(!fs::is_regular_file(f.ThumbPath(1))||!f.occupied[0]||!f.thumbs[0]) {
+-                            std::fprintf(stderr,"SKULL UI QA: storage/thumbnail failed: %s\n",f.status.c_str());rc=75;
+-                        }
+-                        f.Event(BTN_SOUTH,true);f.choice=2;f.Event(BTN_EAST,true);
+-                        if(f.page!=Front::Page::Load||!f.occupied[0])rc=75;
+-                        f.Event(BTN_EAST,true);
+-                        if(f.status.find("불러옴")==std::string::npos)rc=75;
+-                        f.Event(BTN_SOUTH,true);f.choice=3;f.Event(BTN_EAST,true);
++                        if(f.menu||!fs::is_regular_file(f.ThumbPath(1))||f.osd_text.empty()||!f.Draw())rc=75;
++                        f.Event(KEY_F,true);f.Event(KEY_F,false);
++                        f.choice=2;f.Event(BTN_EAST,true);
++                        if(f.page!=Front::Page::Load||!f.occupied[0]||!f.thumbs[0])rc=75;
++                        f.slot=8;f.Event(BTN_EAST,true);
++                        if(!f.menu||f.page!=Front::Page::Load||f.status.empty())rc=75;
++                        f.slot=1;
++                        const auto save_result=f.osd_text;
++                        if(!f.Draw())rc=75;
++                        const auto load_rect=[&]{
++                            for(const auto& [rect,key]:f.touches)if(key==301)return rect;
++                            return SDL_Rect{};
++                        }();
++                        if(!load_rect.w)rc=75;
++                        else f.MenuTouch(load_rect.x+load_rect.w/2,load_rect.y+load_rect.h/2,true);
++                        if(f.menu||f.osd_text.empty()||f.osd_text==save_result||!f.Draw())rc=75;
++                        if(!rc)std::fputs("SKULL UI QA: pad save and touch load resume, empty slot stays open\n",stderr);
++                        f.Event(KEY_F,true);f.Event(KEY_F,false);
++                        f.choice=3;f.Event(BTN_EAST,true);
+                         if(f.page!=Front::Page::Settings||!f.Draw())rc=73;
+                         screenshot("banana-settings");
+                         if(const auto* shots=std::getenv("SKULL_QA_SCREENSHOT_DIR");shots&&*shots)

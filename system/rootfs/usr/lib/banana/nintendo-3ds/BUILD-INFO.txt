@@ -1,2 +1,2 @@
-SKULL SA b3 fix6 menu r19
-SHA256 1af887c41d04db9c808c0e6aaa24f11ea5c5a3be748ad5373a95963cee02de3e
+SKULL SA b3 fix6 menu r20 (slot save/load resumes gameplay)
+SHA256 096c1845bb380e971f80eea94325cc6587949d6e25142064afe228f0928777e8
