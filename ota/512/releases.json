@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.84",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.5.3.6.84 시험판\n\n- DOSBox Pure, PC Engine/CD, WonderSwan/Color, MSX, Neo Geo Pocket/Color 레트로아크 코어를 추가했습니다.\n- ScummVM은 독립 실행판입니다. 게임 폴더에 빈 `게임명.scummvm` 파일을 만들면 게임을 자동 검색합니다.\n- DOSBox와 ScummVM은 하단에서 마우스와 키보드를 터치로 전환합니다. 나머지 코어는 기존 바나나OS 하단 메뉴를 사용합니다.\n- PC Engine CD는 사용자가 준비한 시스템 카드 BIOS가 필요합니다. 게임과 상용 BIOS는 포함하지 않았습니다.\n- v82 이상 512 MiB 슬롯 기기용 OTA입니다. 업데이트 설정에서 시험판을 켜세요.\n",
+    "assets": [
+      {
+        "size": 478914560,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/banana-rgds-0.5.3.6.84.update.tar"
+      },
+      {
+        "size": 479027200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/banana-rgds-plus-0.5.3.6.84.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.83",
     "draft": false,
     "prerelease": false,
