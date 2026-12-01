@@ -28,6 +28,24 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-probe-',dir='/tmp') as tmp:
   s=str(s)
   return t/s.lstrip('/') if any(s.startswith(k) for k in ('/sys/','/proc/mounts','/proc/swaps','/proc/self/','/etc/','/boot/')) else Path(s)
  source={'label':'gpt','sectorsize':512,'partitions':[{'start':s,'size':n,'type':'EBD0A0A2-B9E5-4433-87C0-68B6B72699C7'} for s,n in ((32768,131072),(163840,524288),(688128,524288),(1212416,1000000))]}
+ # Both old and new SD cards result in exactly the same new eMMC layout.
+ import copy
+ new=copy.deepcopy(source)
+ for i,start,size in ((1,163840,1048576),(2,1212416,1048576),(3,2260992,1000000)):
+  new['partitions'][i].update(start=start,size=size)
+ for src in (source,new):
+  layout,_=m.partition_plan(src,8*1024**3)
+  assert 'start=163840, size=1048576' in layout
+  assert 'start=1212416, size=1048576' in layout
+  assert 'start=2260992, type=' in layout
+  bad=copy.deepcopy(src);bad['partitions'][3]['start']-=1
+  try:m.partition_plan(bad,8*1024**3)
+  except RuntimeError:pass
+  else:raise AssertionError('overlapping data accepted')
+  try:m.partition_plan(src, m.DATA_START*512+m.MIN_DATA_BYTES)
+  except RuntimeError:pass
+  else:raise AssertionError('capacity check omitted backup GPT')
+  m.partition_plan(src, m.DATA_START*512+m.MIN_DATA_BYTES+m.GPT_TAIL_BYTES)
  def reject():
   try:m.probe()
   except RuntimeError:return

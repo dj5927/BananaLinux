@@ -72,6 +72,9 @@ with tempfile.TemporaryDirectory(prefix='banana-v41-',dir='/var/tmp') as tmp:
   raw='label: gpt\nunit: sectors\n\nstart=32768,size=131072,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7,name="boot"\nstart=163840,size=524288,type=0FC63DAF-8483-4772-8E79-3D69D8477DE4,name="banana-root-a"\nstart=688128,size=524288,type=0FC63DAF-8483-4772-8E79-3D69D8477DE4,name="banana-root-b"\nstart=1212416,type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7,name="banana-data"\n'
   subprocess.run(['sfdisk',source],input=raw,text=True,check=True,stdout=subprocess.DEVNULL)
   run('partx','--update',source)
+  subprocess.run(['sfdisk',target],input=raw.replace('banana-root-','banana-emmc-'),text=True,check=True,stdout=subprocess.DEVNULL)
+  run('partx','--update',target)
+  assert [x['size'] for x in m.table(target)['partitions']][1:3]==[524288,524288]
   # The production code uses MMC p<n>; loop disks use the same convention.
   run('mkfs.vfat',source+'p1');run('mkfs.exfat',source+'p4')
   boot=t/'boot';mount(source+'p1',boot)
@@ -106,7 +109,10 @@ with tempfile.TemporaryDirectory(prefix='banana-v41-',dir='/var/tmp') as tmp:
   receipt=json.loads((data/'banana/logs/emmc-last-install.json').read_text())
   assert receipt['state']=='complete' and receipt['target']==target and receipt['slot']=='a'
   assert list((data/'banana/backups').glob('emmc-*/INSTALL-COMPLETE.txt'))
-  assert [x['name'] for x in m.table(target)['partitions']][1:3]==['banana-emmc-a','banana-emmc-b']
+  dest=m.table(target)['partitions']
+  assert [x['name'] for x in dest][1:3]==['banana-emmc-a','banana-emmc-b']
+  assert [x['size'] for x in dest][1:3]==[1048576,1048576]
+  assert dest[3]['start']==2260992
   assert [x['name'] for x in m.table(source)['partitions']][1:3]==['banana-root-a','banana-root-b']
   mount(target+'p4',m.WORK)
   assert (m.WORK/'banana/settings.conf').read_bytes()==b'language=ko\nface_layout=xbox\n'

@@ -119,24 +119,40 @@ def sha(path, size=None):
 def table(disk):
     return json.loads(cmd('sfdisk', '--json', disk))['partitiontable']
 
+# Both supported SD layouts have the same boot area. The eMMC target
+# always gets the new layout even while the running SD still has 256 MiB slots.
+SECTOR_BYTES = 512
+BOOT_START = 32768
+BOOT_SECTORS = 131072
+ROOT_START = BOOT_START + BOOT_SECTORS
+LEGACY_ROOT_SECTORS = 524288
+ROOT_SECTORS = 1048576
+DATA_START = ROOT_START + 2 * ROOT_SECTORS
+MIN_DATA_BYTES = 2 * 1024**3
+GPT_TAIL_BYTES = 33 * SECTOR_BYTES
+
+
 def partition_plan(src, capacity):
     parts = src['partitions']
-    if src.get('label') != 'gpt' or src.get('sectorsize', 512) != 512 or len(parts) != 4:
+    if src.get('label') != 'gpt' or src.get('sectorsize', 512) != SECTOR_BYTES or len(parts) != 4:
         raise RuntimeError('unsupported source partition table')
-    if [p['start'] for p in parts[:3]] != [32768, 163840, 688128]:
-        raise RuntimeError('unsupported source partition offsets')
-    if [p['size'] for p in parts[:3]] != [131072, 524288, 524288]:
+    source_slot = parts[1]['size']
+    if source_slot not in (LEGACY_ROOT_SECTORS, ROOT_SECTORS):
         raise RuntimeError('unsupported source partition sizes')
-    start = parts[2]['start'] + parts[2]['size']
-    if capacity - start * 512 < 2 * 1024**3:
-        raise RuntimeError('eMMC needs at least 2 GiB for settings and runtimes')
+    if [(p['start'],p['size']) for p in parts[:3]] != [
+        (BOOT_START,BOOT_SECTORS),(ROOT_START,source_slot),(ROOT_START+source_slot,source_slot)
+    ] or parts[3]['start'] != ROOT_START+2*source_slot or parts[3]['size'] <= 0:
+        raise RuntimeError('unsupported source partition offsets or sizes')
+    if capacity - DATA_START * SECTOR_BYTES - GPT_TAIL_BYTES < MIN_DATA_BYTES:
+        raise RuntimeError('eMMC needs at least 2 GiB for settings and runtimes after allocating 512 MiB per system slot')
     guids = [uuid() for _ in range(4)]
     lines = ['label: gpt', 'label-id: ' + uuid(), 'unit: sectors', '']
     # Internal boot uses unique PARTUUIDs and must not shadow a legacy SD label.
     for i, name in enumerate(('boot', 'banana-emmc-a', 'banana-emmc-b')):
         p = parts[i]
-        lines.append('start={start}, size={size}, type={type}, uuid={u}, name="{n}"'.format(**p, u=guids[i], n=name))
-    lines.append('start={}, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid={}, name="banana-data"'.format(start, guids[3]))
+        start, size = (BOOT_START, BOOT_SECTORS) if i == 0 else (ROOT_START+(i-1)*ROOT_SECTORS, ROOT_SECTORS)
+        lines.append(f'start={start}, size={size}, type={p["type"]}, uuid={guids[i]}, name="{name}"')
+    lines.append('start={}, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid={}, name="banana-data"'.format(DATA_START, guids[3]))
     return '\n'.join(lines) + '\n', guids
 
 def probe():
@@ -190,7 +206,7 @@ def probe():
     # Backups + copied settings/runtime need space on the source and target.
     settings = [p for p in DATA.iterdir() if p.name not in ('roms','bios','saves','states','screenshots','store','lost+found')]
     needed = sum(p.stat().st_size for d in settings for p in ([d] if d.is_file() else d.rglob('*')) if p.is_file())
-    if capacity - 620756992 < needed + 512*1024**2: raise RuntimeError('settings and runtime do not fit eMMC')
+    if capacity - DATA_START * SECTOR_BYTES - GPT_TAIL_BYTES < needed + 512*1024**2: raise RuntimeError('settings and runtime do not fit eMMC')
     if shutil.disk_usage(DATA).free < 32*1024**2: raise RuntimeError('SD needs 32 MiB for boot backups')
     return dict(source=source,target=target,capacity=capacity,layout=layout,guids=guids,slot=slot,settings=settings)
 
@@ -228,11 +244,35 @@ def install(p):
     status('writing 2%')
     phase('partition-table')
     run_tool(['sfdisk','--wipe','always','--wipe-partitions','always',target],input=p['layout'],text=True,check=True,stdout=subprocess.DEVNULL)
-    cmd('partx','--update',target)
+    # sfdisk normally re-reads the GPT itself. Check the kernel's partition
+    # map (not just node existence): the old p3/p4 nodes may still exist after
+    # their start sectors moved. Never copy or format using those old offsets.
+    def kernel_layout_matches():
+        blocks = Path('/sys/class/block')
+        name = Path(target).name
+        expected = ((BOOT_START,BOOT_SECTORS),(ROOT_START,ROOT_SECTORS),
+                    (ROOT_START+ROOT_SECTORS,ROOT_SECTORS),(DATA_START,None))
+        try:
+            for i, (start, size) in enumerate(expected, 1):
+                part = blocks/(name+'p'+str(i))
+                if not Path(target+'p'+str(i)).is_block_device():
+                    return False
+                if int((part/'start').read_text()) != start:
+                    return False
+                actual = int((part/'size').read_text())
+                if (size is None and actual < MIN_DATA_BYTES//SECTOR_BYTES) or (size is not None and actual != size):
+                    return False
+        except (OSError, ValueError):
+            return False
+        return True
+
     for i in range(20):
-        if Path(target+'p4').exists(): break
+        if kernel_layout_matches(): break
+        if i == 4 and not run_tool(['blockdev','--rereadpt',target], capture_output=True).returncode:
+            log('re-read eMMC partition table')
         time.sleep(.2)
-    if not Path(target+'p4').exists(): raise RuntimeError('new eMMC partitions did not appear')
+    else:
+        raise RuntimeError('kernel did not confirm the new eMMC partition layout; install from SD again')
     # Rockchip loader in the user area; hardware boot partitions are never modified.
     phase('bootloader-copy')
     cmd('dd','if='+source,'of='+target,'bs=512','skip=64','seek=64','count=32704','conv=fsync,notrunc',stderr=subprocess.DEVNULL)

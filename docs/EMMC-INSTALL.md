@@ -7,6 +7,16 @@ The shipped Rockchip loader contains SD then eMMC SPL boot order and
 `boot_targets=mmc1 mmc0 ...`. No loader/DTB changes are needed for this candidate.
 Software tests do not prove physical eMMC startup or every controller timing.
 
+## 512 MiB system slots
+
+New SD full images reserve 512 MiB per A/B system slot. From SD, Settings >
+System > Install to eMMC creates the same 512 MiB layout whether the SD
+was freshly imaged or is running this release through OTA on 256 MiB slots.
+This also applies if BananaOS was already on eMMC. It is a full installation:
+back up internal data first, as it erases the eMMC. A same-version repair
+launched while booted from eMMC cannot resize the partitions. Standard OTA
+still works in a 256 MiB slot, without repartitioning or changing user data.
+
 ## Use
 
 1. Boot this version from a BananaOS SD card. Save anything needed from internal

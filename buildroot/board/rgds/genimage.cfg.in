@@ -32,10 +32,10 @@ image banana-@BOARD@.img {
 	partition banana-root-a {
 		partition-type-uuid = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
 		image = "rootfs.squashfs"
-		size = 256M
+		size = 512M
 	}
 	partition banana-root-b {
 		partition-type-uuid = "0FC63DAF-8483-4772-8E79-3D69D8477DE4"
-		size = 256M
+		size = 512M
 	}
 }
