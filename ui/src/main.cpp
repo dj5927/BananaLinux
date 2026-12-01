@@ -1261,7 +1261,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			settings.gameSystem(id);
 			settings.gameKeyboard(id == "dos" || id == "scummvm" ? &testKeyboard : nullptr);
 			settings.gameMouse(id == "dos" || id == "scummvm" ? &testMouse : nullptr);
-			settings.swanNative(op == "classicpanel");
+			settings.swanNative(op == "classicpanel" && id == "scummvm");
 			settings.gameOpen(id == "dos" ? "DOS Test" : id == "scummvm" ? "ScummVM Test" : "PC Engine Test", id, 1, true);
 			settings.gameComputerPanel(mode);
 		}
@@ -3260,7 +3260,6 @@ int main(int argc, char** argv)
 			(sd.run.find("run-pico8") != std::string::npos && (emulatorDefault("pico_engine","auto")=="fake08" || access("/data/roms/pico-8/pico8_64", F_OK) != 0));
 		const bool nativeRpg = sd.id == "mkxp" || sd.id == "easyrpg";
 		const bool nativeScumm = sd.id == "scummvm" && sd.run.find("run-scummvm") != std::string::npos;
-		const bool classicRa = ra && classicRetroMenu(sd.id);
 		const bool nativePort = sd.id == "ports";
 		const auto psCore=getConfValue(o.data+"/settings.conf","core.psx","");
 		const auto effectivePSCore=psCore.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):psCore;
@@ -3297,7 +3296,7 @@ int main(int argc, char** argv)
 			(fbneoFrontend=="bananafront" || (fbneoFrontend!="retroarch" &&
 			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
 			fbneoLayout=="2";
-		bool panel = !fbneoDual && ((ra && (nativeRpg || classicRa || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
+		bool panel = !fbneoDual && ((ra && (nativeRpg || sd.id == "dos" || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
 		const char* OUT = "/run/banana/retroarch.out";	// RetroArch's stdout, for the Pokémon companion
 		if (panel)
@@ -3362,10 +3361,10 @@ int main(int argc, char** argv)
 		// (gamecomp.h; the Pokémon games are the Pokémon companion's)
 		bool pkOn = panel && sd.id == "gba" && settings["pokemon_companion"] == "on" && companion.open(rom);
 		// (any system with a definition: the GBA's in the folder itself, another system's in <folder>/<system>/, schema 2)
-		bool gcOn = !wantsSwan && !classicRa && !nativeScumm && !nativeRpg && !nativePort && !nativeEasy && !pkOn && panel && settings["game_companion"] == "on" &&
+		bool gcOn = !wantsSwan && !nativeScumm && !nativeRpg && !nativePort && !nativeEasy && !pkOn && panel && settings["game_companion"] == "on" &&
 			((access("/data/banana/companions", F_OK) == 0 && gameComp.open(rom, "/data/banana/companions", sd.id)) ||
 				gameComp.open(rom, "/usr/share/banana/companions", sd.id));	// (the card's own first)
-		if (pkOn || gcOn || ((wantsSwan || classicRa) && panel))
+		if (pkOn || gcOn || (wantsSwan && panel))
 		{
 			unlink(OUT);
 			if (mkfifo(OUT, 0600) == 0) outFd = ::open(OUT, O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -3373,7 +3372,7 @@ int main(int argc, char** argv)
 			else if (pkOn) logf("pokemon companion: %s", companion.game()->name);
 			else if(gcOn) logf("game companion: %s (%s)", gameComp.game()->title.c_str(), gameComp.game()->file.c_str());
 		}
-		const bool swanNative=panel && (nativeScumm || ((wantsSwan || classicRa) && outFd>=0));
+		const bool swanNative=panel && (nativeScumm || (wantsSwan && outFd>=0));
 		// the DS Pokémon companion (alpha; settings.conf nds_companion): no panel of its own beside a DS game, so its
 		// pages go to BananaDS through the companion overlay (nds/overlay.h), which BananaDS shows on the bottom screen
 		// when its icon is tapped. test: the overlay's test page for any DS game (the overlay's own checks and cost
@@ -3491,8 +3490,6 @@ int main(int argc, char** argv)
 			setenv("BANANA_GAME_KEY", lib.gameKey(game).c_str(), 1);
 			if(swanNative && wantsSwan) setenv("BANANA_SWAN_MENU","1",1);
 			else unsetenv("BANANA_SWAN_MENU");
-			if(swanNative && classicRa) setenv("BANANA_CLASSIC_MENU","1",1);
-			else unsetenv("BANANA_CLASSIC_MENU");
 			if ((nativeRpg && panel) || nativePort || nativeEasy) {
 				const std::string pausePath="/run/banana/rpg-pause-"+std::to_string(getpid());
 				unlink(pausePath.c_str());

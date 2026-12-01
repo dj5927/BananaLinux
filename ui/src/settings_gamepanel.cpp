@@ -1,4 +1,3 @@
-#include "classic_menu.h"
 // banana-ui: the game panel - the other screen while a RetroArch game plays: the game, its achievements
 // (RetroAchievements: RetroArch's log, the server), the tiles (save, load, menu, fast, quit, the keyboard), the save
 // states, the on-screen keyboard; with a companion, its pages instead (the GBA Pokémon companion: gba/panel.h; any
@@ -369,7 +368,7 @@ namespace banana
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear();
 		gSwanMenu=gSwanOptions=gSwanF=false;
-		gSwanTab=gSwanRow=0; gSwanDown=-1; gSwanConfirm=0;
+		gSwanRow=0; gSwanDown=-1; gSwanConfirm=0;
 		gSwanHeld.clear(); gSwanMenuButtons.clear(); gSwanValues.clear();
 		if(gSwanNative) {
 			for(const auto& b:std::vector<std::pair<const char*,int>>{{"l2",BTN_TL2},{"r2",BTN_TR2},{"l3",BTN_THUMBL},{"r3",BTN_THUMBR}})
@@ -654,7 +653,7 @@ namespace banana
 
 	std::string Settings::gamePanelView() const
 	{
-		if (swanMenuActive() && classicGameMenu(gSysId))
+		if (swanMenuActive() && gSysId=="scummvm")
 			return !gSwanOptions ? "banana-menu" : gSysId=="scummvm" ? "quick" : gSwanTab?"quick:audio":"quick:display";
 		if (gKeysOpen && vmouse) return "keyboard";
 		if (gMouseOpen) return "mouse";
@@ -1156,39 +1155,24 @@ namespace banana
 	// Banana owns its visible menu and performance settings.
 	const std::vector<SwanOption>& Settings::swanMenuOptions() const
 	{
-		static const std::vector<SwanOption> video{
-			{"ra_shader","inherit","Shader","A look for RetroArch's games.",{"inherit","off","lcd","crt","sharp"},{"As in Settings","Off","LCD","CRT","Sharp pixels"}},
-			{"ra_border","inherit","Screen border","What fills the space around a game's picture.",{"inherit","off","on"},{"As in Settings","Off","On"}},
-			{"video_scale_integer","inherit","Integer scaling","Scale by whole pixels instead of fractional enlargement.",{"inherit","false","true"},{"As in Settings","Off","On"}},
-			{"ra_vsync","inherit","VSync","Whether frames wait for the screen's refresh.",{"inherit","on","off"},{"As in Settings","On","Off"}},
-		};
-		static const std::vector<SwanOption> play{
-			{"ra_audio_latency","inherit","Audio latency","How soon the sound follows the game.",{"inherit","32","64","128"},{"As in Settings","Low (32 ms)","Default (64 ms)","Safe (128 ms)"}},
-			{"savestate_auto_save","inherit","Quick resume","What quitting a game does.",{"inherit","false","true"},{"As in Settings","Off","On"}},
-		};
 		static const std::vector<SwanOption> scumm{
 			{"aspect","inherit","Aspect ratio correction","Correct the aspect ratio of the original game.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
 			{"filtering","inherit","Texture filtering","Smooth the image when it is enlarged.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
 			{"subtitles","inherit","Subtitles","Show subtitles in games that support them.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
 			{"computer_panel","menu","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",{"menu","mouse","keyboard"},{"Game panel","Touch mouse","Touch keyboard"}},
 		};
-		static const auto dosPlay=[] {
-			auto opts=play; opts.push_back(scumm.back()); return opts;
-		}();
 		if (gSysId=="scummvm") return scumm;
-		if (gSysId=="dos" && gSwanTab==1) return dosPlay;
-		if (classicRetroMenu(gSysId)) return gSwanTab==0 ? video : play;
 		return swanOptions();
 	}
 
 	std::string Settings::swanMenuFile() const
 	{
-		return data + (classicGameMenu(gSysId) ? "/emulator-defaults.conf" : "/swanstation.conf");
+		return data + (gSysId=="scummvm" ? "/emulator-defaults.conf" : "/swanstation.conf");
 	}
 
 	std::string Settings::swanMenuOptionKey(const SwanOption& opt) const
 	{
-		return classicGameMenu(gSysId) ? gSysId+"."+opt.key : opt.key;
+		return gSysId=="scummvm" ? gSysId+"."+opt.key : opt.key;
 	}
 
 	void Settings::swanMenuRead()
@@ -1205,7 +1189,7 @@ namespace banana
 	void Settings::swanMenuToggle()
 	{
 		gSwanMenu=!gSwanMenu; gSwanOptions=false; gSwanConfirm=0;
-		gSwanTab=gSwanRow=0; gSwanDown=gDown=gFlash=-1;
+		gSwanRow=0; gSwanDown=gDown=gFlash=-1;
 		gSwanValues.clear();
 		if(gSwanMenu) swanMenuRead();
 	}
@@ -1254,9 +1238,6 @@ namespace banana
 		}
 		if(key==Key::UP || key==Key::DOWN)
 			gSwanRow=(gSwanRow+count+(key==Key::UP?-1:1))%count;
-		if (gSwanOptions && classicRetroMenu(gSysId) && (key==Key::L || key==Key::R)) {
-			gSwanTab ^= 1; gSwanRow=0; swanMenuRead(); return G_NONE;
-		}
 		if(key==Key::L || key==Key::R)
 			gSwanRow=std::clamp(gSwanRow+(key==Key::L?-5:5),0,count-1);
 		if(gSwanOptions && (key==Key::LEFT || key==Key::RIGHT || key==Key::A)) {
@@ -1279,10 +1260,8 @@ namespace banana
 	Settings::GameAction Settings::swanMenuTouch(float x,float y,bool down)
 	{
 		int hit=-1;
-		const bool tabs=gSwanOptions && classicRetroMenu(gSysId);
-		const int rowY=tabs?112:68;
-		if(tabs && y>=63 && y<105 && x>=18 && x<622) hit=x<320?-5:-6;
-		else if(y>=425 && y<480 && x>=18 && x<622) hit=-2;
+		const int rowY=68;
+		if(y>=425 && y<480 && x>=18 && x<622) hit=-2;
 		else if(gSwanConfirm) {
 			if(y>=365 && y<425 && x>=18 && x<622) hit=x<320?-2:-3;
 		} else if(!gSwanOptions && gSysId=="scummvm") {
@@ -1303,7 +1282,6 @@ namespace banana
 		if(hit==-1 || hit!=was) return G_NONE;
 		if(hit==-2) return swanMenuKey(Key::B);
 		if(hit==-3) return swanMenuKey(Key::A);
-		if(hit==-5 || hit==-6) { gSwanTab=hit==-5?0:1; gSwanRow=0; swanMenuRead(); return G_NONE; }
 		gSwanRow=hit;
 		if(gSwanOptions) {
 			if(x>=325) return swanMenuKey(x<470?Key::LEFT:Key::RIGHT);
@@ -1317,7 +1295,7 @@ namespace banana
 		gamePanelBegin(gScreen);
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,10,604,48);
-		const bool classic=classicGameMenu(gSysId), tabs=gSwanOptions && classicRetroMenu(gSysId);
+		const bool classic=gSysId=="scummvm";
 		text(gSwanOptions?(classic?"Quick settings":"Performance settings"):(classic?"Game menu":"SwanStation menu"),true,24,30,23,p.ink);
 		if(classic) text(fit(gTitle,false,17,294),false,17,306,27,p.muted);
 		if(gSwanConfirm) {
@@ -1329,18 +1307,10 @@ namespace banana
 			}
 		} else if(gSwanOptions) {
 			const auto& opts=swanMenuOptions();
-			if(tabs) {
-				for(int j=0;j<2;j++) {
-					const float x=18+310*j;
-					const bool on=j==gSwanTab;
-					box(on?"pick":"slot",on,x,63,294,42);
-					text(j?"Audio and gameplay":"Display",true,18,x+19,74,on?p.onPick:p.ink);
-				}
-			}
 			for(int j=0;j<5;j++) {
 				int i=(gSwanRow/5)*5+j;
 				if(i>=int(opts.size())) break;
-				float y=(tabs?112:68)+j*58; bool on=i==gSwanRow;
+				float y=68+j*58; bool on=i==gSwanRow;
 				auto fg=on?p.onPick:p.ink;
 				const auto& c=opts[i];
 				box(on?"pick":"slot",on,18,y,604,53);
@@ -1354,7 +1324,7 @@ namespace banana
 			if(!opts.empty()) wrapped(lang::tr(opts[gSwanRow].help),15,24,364,592,2,p.muted);
 			wrapped("Changes apply the next time a game starts.",15,135,430,475,1,p.muted);
 			if(!classic) text(std::to_string(gSwanRow/5+1)+"/"+std::to_string((opts.size()+4)/5),true,15,550,26,p.muted);
-				} else if(gSysId=="scummvm") {
+		} else if(gSysId=="scummvm") {
 			const char* const labels[]={"Resume","Save","Load","Quick settings","Restart","Quit"};
 			for(int i=0;i<6;i++) {
 				const float x=24+i%3*201, y=67+i/3*140;
@@ -1372,18 +1342,13 @@ namespace banana
 				const float w=text(label,true,24,0,0,fg,false,0,true);
 				text(label,true,24,x+(190-w)/2,y+71,fg);
 			}
-} else {
-			const char* labels[]={"Resume",classic?"Quick settings":"Performance settings","Save state","Load state","Restart","Quit"};
-			const char* const* icons[]={IC_FFWD,IC_LIST,IC_SAVE,IC_LOAD,IC_LIST,IC_EXIT};
+		} else {
+			const char* labels[]={"Resume","Performance settings","Save state","Load state","Restart","Quit"};
 			for(int i=0;i<6;i++) {
 				float y=68+i*55; bool on=i==gSwanRow;
 				box(on?"pick":"slot",on,18,y,604,50);
 				auto fg=on?p.onPick:p.ink;
-				if(classic) {
-					for (int r=0;r<12;r++) for(int c=0;c<12;c++)
-						if(icons[i][r][c]=='#') be->fill(X(35+c*2),X(y+13+r*2),X(2),X(2),fg);
-				}
-				text(labels[i],true,23,classic?73:36,y+12,fg);
+				text(labels[i],true,23,36,y+12,fg);
 			}
 			text("Game is paused while the menu is open.",false,15,142,439,p.muted);
 		}
@@ -2148,7 +2113,7 @@ namespace banana
 					GTILES[i].icon[r][c] == '#') be->fill(ix + c * k, iy + r * k, (float)k, (float)k, fg);
 			// (the document's own translation for this panel: its "Fast" is fast-forward, the settings' is speed)
 			std::string lb = i == 6 ? (lang::current().code == "ko" ? "마우스" : "Mouse") :
-				(i == 5 && classicGameMenu(gSysId) ? (lang::current().code=="ko"?"키보드":"Keyboard") :
+				(i == 5 && gSysId=="scummvm" ? (lang::current().code=="ko"?"키보드":"Keyboard") :
 					lang::tr("Second screen (RetroArch games)", GTILES[i].label));
 			float point = 19;
 			float lw = text(lb, true, point, 0, 0, fg, false, 0, true);

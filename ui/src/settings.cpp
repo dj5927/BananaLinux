@@ -1,4 +1,3 @@
-#include "classic_menu.h"
 #include <ctime>
 #include "settings.h"
 #include "dscore_defaults.h"
@@ -786,13 +785,13 @@ namespace banana
 				if(id=="pico-8") {
 					add(sec.c_str(),"gamepad","PICO-8 engine","Auto uses official PICO-8 if installed, otherwise Fake-08. Other settings below apply to Fake-08.",df,(id+".pico_engine").c_str(),{"Auto","Fake-08"},{"auto","fake08"});
 				}
-				if(id!="n64" && id!="psx" && !classicRetroMenu(id))
+				if(id!="n64" && id!="psx")
 					option("Frontend","Choose the frontend for this system.", "ra_frontend",{"Auto","BananaFront","RetroArch"},{"auto","bananafront","retroarch"});
 				if (id == "dos") {
 					add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",df,"dos.computer_panel",{"Game panel","Touch mouse","Touch keyboard"},{"menu","mouse","keyboard"});
 				} else {
 					option("Screen","Which screen other systems' games play on.","video_monitor_index",{"Top","Bottom"},{"2","1"});
-					if(!classicRetroMenu(id)) option("Second screen","What the other screen shows while a game plays.","retroarch_panel",{"Game panel","Off"},{"panel","off"});
+					option("Second screen","What the other screen shows while a game plays.","retroarch_panel",{"Game panel","Off"},{"panel","off"});
 				}
 				option("Shader","A look for RetroArch's games.","ra_shader",{"Off","LCD","CRT","Sharp pixels"},{"off","lcd","crt","sharp"});
 				option("Screen border","What fills the space around a game's picture.","ra_border",{"Off","On"},{"off","on"});
