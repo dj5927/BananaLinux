@@ -360,11 +360,10 @@ static int battery_discharging_pct(void);
  * unmounted put the handheld to sleep instead, found asleep hours later */
 static int shutting_down;
 static int powering_off(void) { return shutting_down || access("/run/banana/powering-off", F_OK) == 0; }
-static int sleep_fallback;		/* 0 as configured; 1 devices one at a time; 2 also s2idle (a suspend failed) */
-/* (the fallback to s2idle is for the one sleep that needed it: the next sleep, and a sleep again after the battery
- * check, try deep again. Both handhelds' xhci-hcd fails a suspend now and then ("Clearing Run/Stop bit failed",
- * -ETIMEDOUT), with the devices one at a time too, and two of those in one boot used to leave every later sleep in
- * s2idle until a reboot, which drains the battery more) */
+static int sleep_fallback;		/* 0 as configured; 1 devices one at a time; 2 also s2idle (a suspend failed, this sleep only) */
+/* A new suspend request always starts with the configured mode and device
+ * resume policy. A battery-check wake inside the same request still retries
+ * deep after a successful s2idle fallback, with devices one at a time. */
 
 /* ---- the flight recorder (Settings > System > Developer: recorder = on) -------------------------------------------
  * What bananad sees, a line each, to find later what happened: buttons and touches, the lid and the jack, the
@@ -914,7 +913,7 @@ static void suspend_now(const char *why)
 			sleep_process_state(paused_tree.p[i].pid),paused_tree.p[i].resume);
 	hooks("pre", 0);
 	sync();
-	if (sleep_fallback > 1) sleep_fallback = 1;	/* deep again (devices one at a time), see sleep_fallback */
+	sleep_fallback = 0;	/* a previous sleep must not force this one into a slower or shallower mode */
 	sleep_mode();
 	int cycles = 0, rtc_wakes = 0, failures = 0, dark = 0, dark_lid = 0;
 	double asleep = 0, dark_from = 0, led_at = 0;
@@ -991,7 +990,7 @@ static void suspend_now(const char *why)
 		double t_in = mono();
 		struct timespec b0, b1;
 		clock_gettime(CLOCK_BOOTTIME, &b0);	/* BOOTTIME counts the time asleep, MONOTONIC doesn't */
-		if (cycles == 0) sleep_log("sleep (%s): %.0f ms to suspend%s", why, (t_in - t0) * 1000, game ? ", game paused" : "");
+		if (cycles == 0 && failures == 0) sleep_log("sleep (%s): %.0f ms to suspend%s", why, (t_in - t0) * 1000, game ? ", game paused" : "");
 		rec_flush();	/* (the recording on the card before the sleep) */
 		int r = write_file("/sys/power/state", "mem");
 		int err = errno;
@@ -1001,10 +1000,9 @@ static void suspend_now(const char *why)
 		read_str("/sys/class/rtc/rtc0/wakealarm", pending, sizeof pending);
 		int rtc_fired = alarm && (!pending[0] || time(NULL) >= alarm);
 		rtc_alarm(0);
-		cycles++;
 		if (r) {
-			/* it didn't suspend: devices one at a time, then the lighter s2idle, then give up and blank the panels.
-			 * Already one at a time (an earlier sleep failed): that once more before s2idle */
+			/* It didn't suspend: devices one at a time, then the lighter s2idle, then give up and blank the panels.
+			 * A battery-check retry may already be on the one-device fallback. */
 			failures++;
 			int again = sleep_fallback < 2 && failures <= 2, safer = sleep_fallback == 0 || failures >= 2;
 			sleep_log("suspend failed (%s)%s", strerror(err), !again ? "" : safer ? ": trying the safer way" : ": trying again");
@@ -1032,6 +1030,7 @@ static void suspend_now(const char *why)
 			}
 			break;
 		}
+		cycles++;	/* failed writes are not actual sleeps */
 		asleep += (b1.tv_sec - b0.tv_sec) + (b1.tv_nsec - b0.tv_nsec) / 1e9;
 		failures = 0;	/* it slept: a sleep again (the battery check, the lid still shut) starts from deep */
 		if (sleep_fallback > 1) { sleep_fallback = 1; sleep_mode(); }

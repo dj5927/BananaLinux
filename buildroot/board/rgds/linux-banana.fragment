@@ -175,7 +175,6 @@ CONFIG_MEDIA_SUPPORT_FILTER=y
 # CONFIG_MEDIA_TEST_SUPPORT is not set
 CONFIG_MEDIA_PLATFORM_SUPPORT=y
 CONFIG_V4L_MEM2MEM_DRIVERS=y
-# CONFIG_USB_GADGET is not set
 # CONFIG_FUSE_FS is not set
 # CONFIG_OVERLAY_FS is not set
 # CONFIG_MTD is not set
@@ -201,5 +200,15 @@ CONFIG_V4L_MEM2MEM_DRIVERS=y
 # CONFIG_DEBUG_DEVRES is not set
 # CONFIG_DEBUG_BUGVERBOSE is not set
 # CONFIG_RANDOMIZE_BASE is not set
+# OTG dual-role for RK3568: idle device with no cable, xHCI only in host role.
+# Keep the gadget stack without any configurable gadget functions.
+CONFIG_USB_GADGET=y
+CONFIG_USB_DWC3_DUAL_ROLE=y
+CONFIG_USB_ROLE_SWITCH=y
+CONFIG_EXTCON=y
+# CONFIG_USB_CONFIGFS is not set
+# CONFIG_USB_GADGET_DEBUG_FILES is not set
+# CONFIG_USB_DWC2 is not set
+
 # the name before init sets it (ROCKNIX fills its @DEVICENAME@ in at build time; Banana is "banana")
 CONFIG_DEFAULT_HOSTNAME="banana"

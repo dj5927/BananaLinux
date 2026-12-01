@@ -400,6 +400,11 @@ turns the backlights off. Every sleep is a line in `banana/logs/sleep.log` (time
 woke, how long the game and the menu took to come back); with `sleep_debug = yes` the kernel's per-device times go
 to `banana/logs/sleep-devices.log`, slowest first.
 
+Every new suspend request starts with the configured mode (normally deep) and device resume policy. Failed kernel
+suspend requests count as no sleeps; the fallback to serial device handling or s2idle only applies to that request.
+The OTG port uses the RK3568 USB2 PHY's ID/VBUS detection to activate xHCI only when acting as a host. With no OTG
+cable, this prevents an idle xHCI from intermittently aborting a deep suspend.
+
 What a wake costs is then the kernel's device resume: on the RG DS mostly the two panels' power-on sequences
 (ROCKNIX's 20 + 10 + 50 ms, the init commands and 120 ms after sleep-out, one panel after the other) and the SD
 card; on the RG DS Plus the panels take about a fifth of that. `system/bananad/tests/sleep-test.sh` runs all of the

@@ -193,6 +193,7 @@ grep -q 'battery checked' /data/banana/logs/sleep.log && ok "logged" || bad "not
 stop
 
 echo "5. a suspend that fails: the safer ways, then the panels dark until the lid opens"
+previous_retries=$(grep -c "slept again with the lid shut" /data/banana/logs/sleep.log || :)
 rm -f /sys/power/state; : > /sys/power/state; chmod 000 /sys/power/state
 # root can write a mode-000 file; a directory can't be written at all
 rm -f /sys/power/state; mkdir /sys/power/state
@@ -201,17 +202,18 @@ echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
 sleep 1.5
 grep -q 'trying the safer way' /data/banana/logs/sleep.log && ok "fell back after the failure" || bad "no fallback"
 [ "$(cat /sys/power/mem_sleep)" = s2idle ] && ok "s2idle tried" || bad "mem_sleep $(cat /sys/power/mem_sleep)"
+[ "$(grep -c "slept again with the lid shut" /data/banana/logs/sleep.log || :)" = "$previous_retries" ] &&
+    ok "failed attempts do not count as sleeps" || bad "failed attempts counted as sleeps"
 [ "$(cat /sys/class/backlight/backlight0/bl_power)" = 4 ] && ok "panels dark with the lid shut" || bad "backlight bl_power $(cat /sys/class/backlight/backlight0/bl_power)"
 echo 0 > /run/test/lid; ev $EV_SW $SW_LID 0; sleep 0.3
 [ "$(cat /sys/class/backlight/backlight0/bl_power)" = 0 ] && ok "panels back when the lid opens" || bad "panels still dark"
-# the same bananad, suspends working again: the next sleep is deep again (s2idle was for that one sleep), still with
-# the devices one at a time
+# The next sleep starts fresh: both deep and asynchronous device resume are restored.
 rmdir /sys/power/state; mkfifo /sys/power/state
 echo "[s2idle] deep" > /sys/power/mem_sleep
 echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
 asleep && ok "the next sleep suspends" || bad "no suspend after the failed one"
 [ "$(cat /sys/power/mem_sleep)" = deep ] && ok "deep again after the s2idle fallback" || bad "mem_sleep $(cat /sys/power/mem_sleep)"
-[ "$(cat /sys/power/pm_async)" = 0 ] && ok "devices still one at a time" || bad "pm_async $(cat /sys/power/pm_async)"
+[ "$(cat /sys/power/pm_async)" = 1 ] && ok "devices resume in parallel again" || bad "pm_async $(cat /sys/power/pm_async)"
 echo 0 > /run/test/lid; wake
 stop
 
