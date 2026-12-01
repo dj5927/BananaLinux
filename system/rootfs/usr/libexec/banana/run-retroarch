@@ -483,6 +483,20 @@ if [ "$classic_menu" = 1 ]; then
     scoped input_menu_toggle nul
     scoped input_menu_toggle_gamepad_combo 0
 fi
+# The DOSBox Pure core gets host keys via a libretro keyboard callback.
+# RetroArch otherwise consumes keyboard bindings before that callback, so a
+# typed X, an arrow, Space, or an F-key may act as RetroPad or get swallowed.
+# Reserve the keyboard for DOS/Windows, but keep controller and FIFO hotkeys.
+if [ "${CORE##*/}" = dosbox_pure_libretro.so ]; then
+    scoped input_driver udev
+    for k in up down left right a b x y l r l2 r2 l3 r3 start select \
+        l_x_plus l_x_minus l_y_plus l_y_minus r_x_plus r_x_minus r_y_plus r_y_minus; do
+        scoped "input_player1_$k" nul
+    done
+    for k in $HOTKEYS enable_hotkey menu_toggle exit_emulator; do
+        scoped "input_$k" nul
+    done
+fi
 effective_mon=$MON
 v=$(emu_override video_monitor_index)
 case "$v" in 1|2) effective_mon=$v

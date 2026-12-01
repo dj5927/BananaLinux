@@ -1024,7 +1024,12 @@ namespace banana
 			const int x = 16 + j * 156;
 			const bool pressed = gMouseButton == j;
 			box(pressed ? "pick" : "slot", pressed, x, 398, 144, 60);
-			text(labels[j], true, 18, x + 13, 416, pressed ? p.onPick : p.ink);
+			const auto fg = pressed ? p.onPick : p.ink;
+			const float size = 18, mid = 428;
+			const auto label = fit(labels[j], true, size, 128);
+			const float width = text(label, true, size, 0, 0, fg, false, 0, true);
+			const float height = M ? M->ascent(size) + M->descent(size) : size;
+			text(label, true, size, x + (144 - width) / 2, mid - height / 2, fg);
 		}
 	}
 
@@ -1043,8 +1048,12 @@ namespace banana
 				const bool shiftOn = k.code == -1 && gKeyShift;
 				box(shiftOn ? "pick" : "slot", shiftOn, x, y, w, VK_CH);
 				const Color& fg = shiftOn ? p.onPick : p.ink;
-				const float tw = text(k.label, true, 20, 0, 0, fg, false, 0, true);
-				text(k.label, true, 20, x + (w - tw) / 2, y + VK_CH / 2 - 11, fg);
+				float size = 20;
+				float width = text(k.label, true, size, 0, 0, fg, false, 0, true);
+				while (width > w - 10 && size > 11)
+					width = text(k.label, true, --size, 0, 0, fg, false, 0, true);
+				const float height = M ? M->ascent(size) + M->descent(size) : size;
+				text(k.label, true, size, x + (w - width) / 2, y + (VK_CH - height) / 2, fg);
 			}
 		// the bar: the pages, shift, and the keys typed the most
 		const char* bar[8] = { VK_PAGE_NAMES[0], VK_PAGE_NAMES[1], VK_PAGE_NAMES[2], "SHIFT", "SPACE", "RET", "DEL", "DONE" };
@@ -1055,7 +1064,8 @@ namespace banana
 			box(on ? "pick" : "slot", on, x, VK_BAR_Y, w, VK_BAR_H);
 			const Color& fg = on ? p.onPick : p.ink;
 			const float tw = text(bar[i], true, 18, 0, 0, fg, false, 0, true);
-			text(bar[i], true, 18, x + (w - tw) / 2, VK_BAR_Y + 13, fg);
+			const float height = M ? M->ascent(18) + M->descent(18) : 18;
+			text(bar[i], true, 18, x + (w - tw) / 2, VK_BAR_Y + (VK_BAR_H - height) / 2, fg);
 		}
 		text("The game keeps running on the other screen. Done brings the tiles back.", false, 15, 12, 384, p.muted);
 	}
@@ -2150,10 +2160,14 @@ namespace banana
 				lb = fit(lb,true,point,tw-14);
 				lw = text(lb, true, point, 0, 0, fg, false, 0, true);
 			}
-			text(lb, true, point, x + tw / 2 - lw / 2, y + 60 + (19-point)/2, fg);
 			std::string kk = i == 6 ? "" : GTILES[i].keys;
-			float kw = text(kk, false, 14, 0, 0, p.muted, false, 0, true);
-			text(kk, false, 14, x + tw / 2 - kw / 2, y + 90, on ? p.onPickAccent : p.muted);
+			const float lh = M ? M->ascent(point) + M->descent(point) : point;
+			const float kh = kk.empty() ? 0 : (R ? R->ascent(14) + R->descent(14) : 14);
+			const float gap = kk.empty() ? 0 : 5;
+			const float top = y + (56 + 116 - lh - gap - kh) / 2;
+			text(lb, true, point, x + (tw - lw) / 2, top, fg);
+			const float kw = text(kk, false, 14, 0, 0, p.muted, false, 0, true);
+			text(kk, false, 14, x + (tw - kw) / 2, top + lh + gap, on ? p.onPickAccent : p.muted);
 		}
 		std::string hint = gTouch ? "Tap a tile, or hold F with the button under it" : "Hold F with the button under each tile";
 		float hw = text(hint, false, 15, 0, 0, p.muted, false, 0, true);
