@@ -321,3 +321,24 @@ as they are downloaded: nothing per game in BananaOS, no layouts of its own.
   several files, comes as each game's artwork zip, checked by size (RomM's hashes of those files aren't theirs).
   RomM's covers aren't downloaded (`covers = own` in systems.conf): every game's cover is gw-meta's, synced or copied
   by hand alike. `covers =` in the card's `banana/systems.conf` brings RomM's (box art from its scraper) instead.
+
+### DSCore (experimental)
+
+DSCore (DSperate) is a standalone Nintendo DS emulator from [RG DS Core](https://github.com/kleinrein/rgds-core).
+Select it in **Settings > Nintendo DS > Emulator**, or use **X** on an individual DS game to select it for just
+that game. No existing default is changed, and DSi-only games continue to use BananaDS.
+
+BananaOS releases both panels to the engine. The SDL/KMS renderer assigns the two displays using the board's top
+connector setting; the lower evdev device alone drives the DS stylus. Audio goes through BananaOS's default ALSA
+route. This port starts with native-resolution CPU 3D and AArch64 JIT/NEON, without Vulkan 3D, networking or
+RetroAchievements. The initial in-game menu is DSCore's own, not the BananaDS menu.
+
+* **F:** open the pause menu; **F + Start:** quit.
+* **F + R2 / L2:** save / load the selected DSCore state slot.
+* **F + R1:** toggle fast-forward; **F + L1:** toggle the FPS counter.
+
+DSCore keeps battery saves in /data/saves/nds/dscore and states in /data/states/nds/dscore.
+Each game has a separate directory keyed by the literal ROM path (moving it changes the key).
+Other emulators' files are left unchanged. DSCore's INI is under /data/banana/emulators/dscore/config/dsperate.
+The launch log is /data/banana/logs/dscore/dscore.log. The first port does not implement BananaOS's
+quick-resume or timed-poweroff checkpoint handoff.

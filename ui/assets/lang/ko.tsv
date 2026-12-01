@@ -3481,3 +3481,6 @@ settings		Moving system	이동 중
 settings		Default order	기본 순서
 settings		Pick up	집기
 settings		Place	놓기
+settings		DSCore (experimental)	DSCore (시험판)
+settings		DSCore: experimental native DS emulator with separate saves and game states.	DSCore는 독립 실행형 시험판입니다. 기존 에뮬의 세이브와 섞이지 않습니다.
+settings		Set the emulator for this game only. DSCore is experimental and keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator.	이 게임에만 적용할 에뮬레이터를 고릅니다. DSCore는 시험판이며 세이브를 별도로 관리합니다. 다른 게임은 설정의 기본값을 따릅니다.

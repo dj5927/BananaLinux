@@ -1,15 +1,17 @@
 #!/bin/sh
 # Nintendo DS: the emulator chosen in Settings > Nintendo DS > Emulator (banana/settings.conf nds_emulator:
-# superdrastic or bananads). Each emulator has its own launcher with the same contract (docs/EMULATORS.md):
+# superdrastic, bananads or dscore). Each emulator has its own launcher with the same contract (docs/EMULATORS.md):
 # run-drastic (DraStic through SuperDrastic) and run-bananads (BananaDS).
 #   run-nds <rom>
 # A game can have its own (the library's X on a DS game): /data/banana/nds-per-game.conf, "<rom file name> = <emulator>"
 # per line, the name as on the card (a zipped game's is the .zip's), without its folder; the last line for it counts.
+base=${BANANA_NDS_CONFIG_DIR:-/data/banana}
+launch=${BANANA_NDS_LAUNCHERS:-/usr/libexec/banana}
 want=$(awk -v k="${1##*/}" '/^#/ { next } match($0, / *= *[a-z]+[ \t\r]*$/) {
 	v = substr($0, RSTART); gsub(/[ =\t\r]/, "", v); if (substr($0, 1, RSTART - 1) == k) w = v } END { print w }' \
-	/data/banana/nds-per-game.conf 2>/dev/null)
+	"$base/nds-per-game.conf" 2>/dev/null)
 [ -n "$want" ] && echo "run-nds: ${1##*/} has its own emulator: $want" >&2
-[ -n "$want" ] || want=$(sed -n '/^ *nds_emulator *= */{s///p;q}' /data/banana/settings.conf 2>/dev/null)
+[ -n "$want" ] || want=$(sed -n '/^ *nds_emulator *= */{s///p;q}' "$base/settings.conf" 2>/dev/null)
 # A DSi game (DSiWare as .dsi, or as the 3DS eShop's .cia; a DSi-only cartridge's .nds, unit code 3 at 0x12): only
 # BananaDS runs them (DraStic is a DS only), whatever the setting says
 dsi=0
@@ -26,10 +28,11 @@ if [ $dsi = 1 ] && [ "$want" != bananads ]; then
     echo "run-nds: ${1##*/} is a DSi game: BananaDS" >&2; want=bananads
 fi
 case $want in
-bananads|superdrastic) ;;
+bananads|superdrastic|dscore) ;;
 *) want=superdrastic ;;
 esac
 case $want in
-bananads) exec /usr/libexec/banana/run-bananads "$1" ;;
-*) exec /usr/libexec/banana/run-drastic "$1" ;;
+bananads) exec "$launch/run-bananads" "$1" ;;
+dscore) exec "$launch/run-dscore" "$1" ;;
+*) exec "$launch/run-drastic" "$1" ;;
 esac

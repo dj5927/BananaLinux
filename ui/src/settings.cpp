@@ -537,8 +537,8 @@ namespace banana
 		// before switching to it). Both draw the DS's 3D with SuperDrastic's Gengis Engine, always (run-drastic, run-bananads).
 		const char* N = "Nintendo DS";
 		add(N, "nds", "Emulator", "Which emulator plays DS games. X on a game in the library picks one for that game alone.",
-			menu, "nds_emulator", { "SuperDrastic", "BananaDS" }, { "superdrastic", "bananads" });
-		items.back().hints = { "DraStic: the fastest. Its own settings are on its page below.", "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below." };
+			menu, "nds_emulator", { "SuperDrastic", "BananaDS", "DSCore (experimental)" }, { "superdrastic", "bananads", "dscore" });
+		items.back().hints = { "DraStic: the fastest. Its own settings are on its page below.", "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below.", "DSCore: experimental native DS emulator with separate saves and game states." };
 		add(N, "nds", "Quick resume", "What quitting a game does.",
 			menu, "quick_resume", { "Off", "On" }, { "off", "on" });
 		items.back().hints = { "Quitting ends the game. Next time it starts from its title screen.", "Quitting keeps your place, even through a shutdown. Next time the game carries on from there." };
@@ -828,7 +828,7 @@ namespace banana
 			// DS already has its original dedicated settings. Provide the same engine settings here too.
 			page("nds","Nintendo DS");
 			const std::string ds=emulatorDefaultsSection("Nintendo DS");
-			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",{"SuperDrastic","BananaDS"},{"superdrastic","bananads"});
+			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",{"SuperDrastic","BananaDS","DSCore (experimental)"},{"superdrastic","bananads","dscore"});
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
@@ -6240,8 +6240,9 @@ namespace banana
 	}
 
 	// ---- the game page: a DS game's own emulator and shader ------------------------------------------------------
-	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads" };
-	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS" };
+	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads", "dscore" };
+	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS", "DSCore (experimental)" };
+	static constexpr int GAME_EMU_COUNT = sizeof(GAME_EMUS) / sizeof(*GAME_EMUS);
 
 	// a game's own choice in banana/<file> ("<rom file name> = <value>" a line, the name as on the card without its
 	// folder; the last line for a game counts): nds-per-game.conf its emulator (run-nds), nds-per-game-shader.conf its
@@ -6620,7 +6621,7 @@ namespace banana
 		if (!rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
 		std::string cur = gameEmulator(romName);
 		pgEmu = 0;
-		for (int i = 1; i < 3; i++) if (cur == GAME_EMUS[i]) pgEmu = i;
+		for (int i = 1; i < GAME_EMU_COUNT; i++) if (cur == GAME_EMUS[i]) pgEmu = i;
 		// the shaders as Settings lists them (the card's included, as they are now), after "As in Settings"
 		std::vector<std::string> names, values;
 		shaderChoices(data, names, values);
@@ -6680,7 +6681,7 @@ namespace banana
 				pgChanged = true;
 				return MOVED;
 			}
-			if (row == PG_EMU) pgEmu = (pgEmu + d + 3) % 3;
+			if (row == PG_EMU) pgEmu = (pgEmu + d + GAME_EMU_COUNT) % GAME_EMU_COUNT;
 			else if (row == PG_3D) pg3d = (pg3d + d + 3) % 3;
 			else if (row == PG_RES)
 			{
@@ -6767,8 +6768,7 @@ namespace banana
 		if (const auto* c = rpgChoice((PgRow)row)) return c->help;
 		const bool plus = board_() == "rgds-plus";
 		return row == PG_EMU
-				? "SuperDrastic: DraStic onto both panels, the fastest. BananaDS: Banana's own emulator (melonDS's core), the most "
-				  "accurate. The choice is for this game only; the others follow Settings > Nintendo DS > Emulator."
+				? "Set the emulator for this game only. DSCore is experimental and keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator."
 				: row == PG_SHADER ? (plus ? joinTr(GAME_SHADER_HELP, PLUS_SHADER_NOTE) : std::string(GAME_SHADER_HELP))
 				: row == PG_3D ? "SuperDrastic (DraStic) only. On draws the DS's 3D beside the game, the faster way; Off draws it in step with "
 				  "the game, for a game whose 3D shows on the wrong screen or a frame late (the Dragon Quest games). The others follow "
@@ -6804,14 +6804,16 @@ namespace banana
 		SPal p = pal(light);
 		const std::string menu = data + "/settings.conf";
 		std::string global = getConfValue(menu, "nds_emulator", getConfValue("/etc/banana/settings.conf", "nds_emulator", "superdrastic"));
-		if (global != "bananads") global = "superdrastic";
+		int globalEmu = 1;
+		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i]) globalEmu = i;
+		global = GAME_EMUS[globalEmu];
 		// the emulator this game runs in, and Settings' shader for that emulator (each keeps its own)
 		const std::string emu = pgEmu ? GAME_EMUS[pgEmu] : global;
 		std::string gsh = emu == "bananads" ? getConfValue("/data/bananads/bananads.conf", "kms.shader", "") : "";
 		if (gsh.empty()) gsh = getConfValue(data + "/superdrastic.conf", "DSFLIP_SHADER", "none");
 		std::string gshName = gsh;
 		for (size_t i = 1; i < pgShaderValues.size(); i++) if (pgShaderValues[i] == gsh) gshName = pgShaderNames[i];
-		const std::string emuValue = pgEmu ? std::string(GAME_EMU_NAMES[pgEmu]) : std::string("As in Settings (") + (global == "bananads" ? "BananaDS" : "SuperDrastic") + ")";
+		const std::string emuValue = pgEmu ? std::string(GAME_EMU_NAMES[pgEmu]) : std::string("As in Settings (") + GAME_EMU_NAMES[globalEmu] + ")";
 		const std::string shValue = pgShader ? pgShaderNames[pgShader] : "As in Settings: " + gshName;	// (names have brackets of their own)
 		// Settings' Threaded 3D (DraStic's drastic.cfg) and the microphone of the emulator this game runs in
 		const std::string g3d = getConfValue("/data/drastic/config/drastic.cfg", "threaded_3d", getConfValue("/usr/share/drastic/config/drastic.cfg", "threaded_3d", "0"));

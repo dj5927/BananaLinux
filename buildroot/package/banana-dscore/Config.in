@@ -1,0 +1,8 @@
+config BR2_PACKAGE_BANANA_DSCORE
+	bool "DSCore (experimental)"
+	depends on BR2_aarch64
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	select BR2_PACKAGE_SDL2
+	help
+	  DSperate from RG DS Core, a standalone Nintendo DS emulator.

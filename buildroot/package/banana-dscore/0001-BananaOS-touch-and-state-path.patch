@@ -1,0 +1,55 @@
+diff --git a/dscore/src/frontend/sdl/input.cpp b/dscore/src/frontend/sdl/input.cpp
+index fdd9749..eab320d 100644
+--- a/dscore/src/frontend/sdl/input.cpp
++++ b/dscore/src/frontend/sdl/input.cpp
+@@ -13,6 +13,9 @@
+ #include <cstring>
+ #include <cmath>
+ #include <string>
++#include <limits>
++#include <sys/stat.h>
++#include <unistd.h>
+
+ namespace ds::sdl {
+
+@@ -719,6 +722,18 @@ static bool touch_debug() {
+ // the direct KMS display).
+ Display* Input::finger_target(const SDL_TouchFingerEvent& f, Display& display, Display* second) {
+   if (!second) return &display;
++  // BananaOS SDL 2.32's KMSDRM evdev backend uses the open evdev fd as
++  // touch ID. Match the device number, not the name (both panels can have
++  // the same name) or discovery order. Never route a synthetic or top touch.
++  if (const char* bottom = std::getenv("BANANA_DSCORE_TOUCH_DEVICE"); bottom && *bottom) {
++    struct stat wanted{}, actual{};
++    if (f.touchId < 0 || f.touchId > std::numeric_limits<int>::max() ||
++        ::stat(bottom, &wanted) != 0 || !S_ISCHR(wanted.st_mode) ||
++        ::fstat(static_cast<int>(f.touchId), &actual) != 0 ||
++        !S_ISCHR(actual.st_mode) || actual.st_rdev != wanted.st_rdev)
++      return nullptr;
++    return display.only_screen() == 1 ? &display : second;
++  }
+   switch (touch_panel(f.touchId)) {
+   case Panel::None: return nullptr;
+   case Panel::Upper: return &display;
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index 2c18cee..1a7ad21 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -1098,6 +1098,8 @@ static int run(int argc, char** argv) {
+     else if (arg("--record")) record = argv[++i];
+     else if (arg("--replay")) replay = argv[++i];
+     else if (arg("--save")) save_arg = argv[++i];
++    else if (arg("--states-dir")) cli.set("paths.states", argv[++i]);
++    else if (arg("--cache-dir")) cli.set("paths.cache", argv[++i]);
+     else if (arg("--load-state")) load_state = argv[++i];
+     else if (arg("--autosave-png")) cli.set("emu.autosave_png", argv[++i]);
+     else if (flag("--autoload")) cli.set("emu.autoload", "true");
+@@ -1247,6 +1249,8 @@ static int run(int argc, char** argv) {
+     for (const char* k : {"paths.bios9",
+                           "paths.bios7",
+                           "paths.firmware",
++                          "paths.states",
++                          "paths.cache",
+                           "video.scale",
+                           "video.dual_window",
+                           "video.layout",

@@ -39,3 +39,5 @@ Mupen64Plus-Next: GPL-2.0; mGBA: MPL-2.0; libretro's GLSL shaders: per shader, m
 ## Pocket Native (3DS_NATIVE)
 
 Pocket Native 0.6.5, upstream 39b1661cfc82b41a9ce2635dbde834823c7930ec, MIT. Native Korean frontend changes, font assets and corresponding build recipe are in system/native3ds; dependency and font notices are installed alongside the runtime. Official Pocket Native logos are excluded. No ROM or console system data is included.
+
+DSCore is GPL-3.0-or-later; the pinned [RG DS Core source](https://github.com/kleinrein/rgds-core/tree/a9691b9e4408518594adfe07211cd716f000f9b6/dscore) and the BananaOS changes in buildroot/package/banana-dscore are its corresponding source inputs. No BIOS dump is packaged.
