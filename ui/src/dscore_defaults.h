@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstdio>
@@ -163,6 +164,16 @@ struct Ini {
 		}
 	}
 
+	void erase(const std::string& key)
+	{
+		size_t insertAt;
+		for (;;) {
+			const auto at = locate(section(key), option(key), insertAt);
+			if (at >= lines.size()) break;
+			lines.erase(lines.begin() + at);
+		}
+	}
+
 	bool write(const std::string& file) const
 	{
 		std::error_code ec;
@@ -209,6 +220,72 @@ inline bool put(const std::string& file, const std::string& key, const std::stri
 	}
 	current.set(key, value);
 	return current.write(file);
+}
+
+inline std::string gamePath(const std::string& data, const std::string& rom)
+{
+	const auto first = rom.rfind('/');
+	std::string base = first == rom.npos ? rom : rom.substr(first + 1);
+	if (base.empty() || base.find_first_of("\r\n") != base.npos) return {};
+	const auto dot = base.rfind('.');
+	if (dot != base.npos && dot != 0) base.resize(dot);
+	return (std::filesystem::path(path(data)).parent_path() / "games" / (base + ".ini")).string();
+}
+inline std::string gameCodePath(const std::string& data, const std::string& romPath)
+{
+	auto extension = std::filesystem::path(romPath).extension().string();
+	std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) {
+		return (c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c;
+	});
+	if (extension == ".zip") return {};
+	std::ifstream rom(romPath, std::ios::binary);
+	std::string code(4, '\0');
+	if (!(rom.seekg(12) && rom.read(code.data(), 4))) return {};
+	for (auto& c : code) if (c < 0x20 || c >= 0x7f || c == '/') c = '_';
+	return (std::filesystem::path(path(data)).parent_path() / "games" / (code + ".ini")).string();
+}
+
+inline bool putGame(const std::string& file, const std::string& key, const std::string& value)
+{
+	if (file.empty()) return false;
+	Ini current;
+	if (!current.read(file)) {
+		std::error_code ec;
+		auto info = std::filesystem::symlink_status(file, ec);
+		if (info.type() != std::filesystem::file_type::not_found ||
+		    (ec && ec != std::errc::no_such_file_or_directory)) return false;
+		if (value.empty()) return true;
+	}
+	// An inherited option is absent, not the literal empty string accepted by
+	// upstream's INI reader. Preserve unrelated options and user comments.
+	if (value.empty()) current.erase(key);
+	else current.set(key, value);
+	return current.write(file);
+}
+
+inline std::string choiceName(const std::string& key, const std::string& v)
+{
+	if (key == "video.ds_2d_effect") {
+		if (v == "sharp") return "Sharp 2D";
+		if (v == "smooth") return "Smooth (bilinear)";
+		if (v == "crisp") return "Pixel correction";
+	}
+	if (key == "video.gpu3d") return v == "true" ? "Vulkan (Mali)" : "Software";
+	if (key == "user.language" && v.size() == 1 && v[0] >= '0' && v[0] <= '7') {
+		static const char* names[] = {"Japanese","English","French","German","Italian","Spanish","Chinese","Korean"};
+		return names[v[0] - '0'];
+	}
+	if (key == "video.render_scale" || key == "emu.ff_speed") return v == "0" ? "Unlimited" : v + "×";
+	if (key == "emu.speed" || key == "audio.volume") return v + "%";
+	if (key == "emu.frameskip" && v == "0") return "Off";
+	static const std::pair<const char*, const char*> names[] = {
+		{"false","Off"},{"true","On"},{"off","Off"},{"auto","Auto"},{"none","None"},
+		{"linear","Bilinear"},{"nearest","Nearest"},{"lcd","LCD grid"},{"thin","Thin"},
+		{"classic","Classic"},{"under","Fit"},{"over","Fill"},{"left","Left"},
+		{"right","Right"},{"adaptive","Adaptive"},{"fixed","Fixed"},
+	};
+	for (const auto& name : names) if (v == name.first) return name.second;
+	return v;
 }
 
 } // namespace banana::dscore

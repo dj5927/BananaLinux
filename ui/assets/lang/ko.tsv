@@ -3520,3 +3520,17 @@ settings		Fit	화면 안에 맞춤
 settings		Fill	화면 가득 채움
 settings		Fixed	고정
 settings		Unlimited	제한 없음
+settings		2D composition effect	2D 합성 효과
+settings		Inherit DSCore setting	DSCore 기본값
+settings		Smooth (bilinear)	부드럽게
+settings		Bilinear	바이리니어 (선형)
+settings		DSCore setting for this game. Changes apply next launch.	이 게임의 DSCore 설정입니다. 게임을 다시 실행하면 적용됩니다.
+settings		DSCore Vulkan 3D resolution. Software rendering stays at 1×.	DSCore Vulkan 3D 해상도입니다. 소프트웨어 렌더링은 1배를 사용합니다.
+settings		Hardware display scaling. Integer scaling or nearest uses SDL instead.	하드웨어 화면 확대입니다. 정수 배율 또는 최근접에서는 SDL로 출력합니다.
+settings		Applies to 2D artwork in enhanced Vulkan 2×+ output when integer scaling is off.	정수 배율을 끈 Vulkan 2배 이상 출력에서 2D 그래픽에 적용됩니다.
+settings		DSCore game settings could not be saved.	DSCore 게임 설정을 저장할 수 없습니다.
+settings		This game's emulator could not be saved.	이 게임의 에뮬레이터를 저장할 수 없습니다.
+settings		Sharp 2D	또렷
+settings		Pixel correction	도트 보정
+settings		This DSi game requires BananaDS.	이 DSi 게임은 BananaDS로 실행됩니다.
+settings		BananaDS (required)	BananaDS (필수)

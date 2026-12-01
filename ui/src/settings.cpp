@@ -1,6 +1,7 @@
 #include <ctime>
 #include "settings.h"
 #include "dscore_defaults.h"
+#include "zip.h"
 #include "shelf_order.h"
 #include "swanstation_menu.h"
 #include "rpg_projects.h"
@@ -482,6 +483,7 @@ namespace banana
 			const Option options[] = {
 				{0,"video.gpu3d","3D renderer"}, {0,"video.render_scale","Internal resolution"},
 				{0,"video.rga_scaling","RGA scaling"}, {0,"video.panel_filter","Screen filter"},
+				{0,"video.ds_2d_effect","2D composition effect"},
 				{0,"video.bezel","Screen bezel"}, {0,"video.integer_scale","Integer scaling"},
 				{0,"video.adaptive","Adaptive GPU"}, {0,"video.aa","Anti-aliasing"},
 				{0,"video.fps_overlay","Frame rate display"},
@@ -494,24 +496,6 @@ namespace banana
 				{3,"pad.stylus_size","Stylus cursor size"},
 				{4,"user.language","DS language"}, {4,"emu.dsi_enhanced","DSi enhanced mode"},
 			};
-			auto choiceName = [](const std::string& key, const std::string& v) -> std::string {
-				if (key == "video.gpu3d") return v == "true" ? "Vulkan (Mali)" : "Software";
-				if (key == "user.language" && v.size() == 1 && v[0] >= '0' && v[0] <= '7') {
-					static const char* names[] = {"Japanese","English","French","German","Italian","Spanish","Chinese","Korean"};
-					return names[v[0] - '0'];
-				}
-				if (key == "video.render_scale" || key == "emu.ff_speed") return v == "0" ? "Unlimited" : v + "×";
-				if (key == "emu.speed" || key == "audio.volume") return v + "%";
-				if (key == "emu.frameskip" && v == "0") return "Off";
-				static const std::pair<const char*, const char*> names[] = {
-					{"false","Off"},{"true","On"},{"off","Off"},{"auto","Auto"},{"none","None"},
-					{"linear","Linear"},{"nearest","Nearest"},{"lcd","LCD grid"},{"thin","Thin"},
-					{"classic","Classic"},{"under","Fit"},{"over","Fill"},{"left","Left"},
-					{"right","Right"},{"adaptive","Adaptive"},{"fixed","Fixed"},
-				};
-				for (const auto& name : names) if (v == name.first) return name.second;
-				return v;
-			};
 			for (int i = 0; i < int(sizeof groups / sizeof groups[0]); ++i) {
 				const auto& group = groups[i];
 				const auto first = items.size();
@@ -520,7 +504,7 @@ namespace banana
 						[&](const auto& row) { return row.key == option.key; });
 					if (c == dsCatalog.end()) continue;
 					std::vector<std::string> names;
-					for (const auto& value : c->values) names.push_back(choiceName(c->key, value));
+					for (const auto& value : c->values) names.push_back(dscore::choiceName(c->key, value));
 					add(group.section, group.icon, option.label, dsHint, dsIni, option.key, names, c->values);
 					items.back().def = c->def;
 				}
@@ -3014,6 +2998,40 @@ namespace banana
 			    press(Key::B) != MOVED || items[sel].section != "DSCore" ||
 			    press(Key::B) != MOVED || items[sel].key != "nds_dscore") return false;
 			log("PASS Nintendo DS > DSCore > Graphics saves global options and preserves the shipped hotkeys");
+			const std::string rom = "Game = Test.한글.nds", path = data + "/../roms/nds/" + rom;
+			std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+			std::string header(32, '\0'); header.replace(12, 4, "QA73");
+			{ std::ofstream f(path, std::ios::binary); f.write(header.data(), header.size()); }
+			setGameEmulator(rom, "superdrastic");
+			setPerGame("nds-per-game-shader.conf", rom, "lcd");
+			const auto perFile = dscore::gamePath(data, rom);
+			const auto codeFile = dscore::gameCodePath(data, path);
+			if (perFile.empty() || codeFile.empty() ||
+			    !dscore::putGame(codeFile, "video.render_scale", "3") ||
+			    !dscore::putGame(perFile, "audio.volume", "80")) return false;
+			openGame("DSCore test", rom, true, "nds/" + rom, "", "", path, "", "nds");
+			auto row = [&](PgRow choice) { return std::find(pgRows.begin(), pgRows.end(), choice) != pgRows.end(); };
+			if (!row(PG_3D) || row(PG_TIMING) || row(PG_DSCORE_RGA) ||
+			    pressGame(Key::RIGHT) != MOVED || row(PG_3D) || !row(PG_TIMING) ||
+			    pressGame(Key::RIGHT) != MOVED || row(PG_SHADER) || row(PG_TIMING) || !row(PG_DSCORE_RGA) ||
+			    gameEmulator(rom) != "dscore") return false;
+			if (auto c = dsChoice(PG_DSCORE_RES); !c || c->names[0].find("3×") == std::string::npos) return false;
+			auto at = [&](PgRow choice) { pgRow = int(std::find(pgRows.begin(), pgRows.end(), choice) - pgRows.begin()); };
+			at(PG_DSCORE_RES);
+			if (pressGame(Key::RIGHT) != MOVED || !cfg.read(perFile) || cfg.get("video.render_scale","") != "1" ||
+			    pressGame(Key::LEFT) != MOVED || !cfg.read(perFile) || cfg.get("video.render_scale","none") != "none" ||
+			    cfg.get("audio.volume","") != "80") return false;
+			if (const auto* effect = dsChoice(PG_DSCORE_EFFECT)) {
+				at(PG_DSCORE_EFFECT);
+				if (effect->values.size() < 5 || pressGame(Key::RIGHT) != MOVED ||
+				    pressGame(Key::RIGHT) != MOVED || pressGame(Key::RIGHT) != MOVED ||
+				    !cfg.read(perFile) || cfg.get("video.ds_2d_effect","") != "smooth") return false;
+			}
+			openGame("DSCore test", rom, true, "nds/" + rom, "", "", path, "", "nds");
+			if (row(PG_DSCORE_EFFECT) && dsChoice(PG_DSCORE_EFFECT)->values[pgDsValues[PG_DSCORE_EFFECT]] != "smooth") return false;
+			if (pressGame(Key::LEFT) != MOVED || !row(PG_SHADER) || !row(PG_TIMING) || row(PG_DSCORE_RGA) ||
+			    perGame("nds-per-game-shader.conf", rom) != "lcd") return false;
+			log("PASS X game options select the effective NDS emulator and persist DSCore ROM INI overrides without touching legacy shaders");
 		}
 		// Exercise a real save through the same choice handler; then verify the
 		// game options expose inheritance separately from an explicit Auto.
@@ -6678,6 +6696,124 @@ namespace banana
 			pgRpg[c.row]=it==c.values.end()?0:int(it-c.values.begin());
 		}
 	}
+	// Match run-nds: DSiWare and DSi-only cartridges always use BananaDS.
+	static bool dsiOnlyGame(const std::string& rom, const std::string& path)
+	{
+		auto extension = [](const std::string& name) {
+			return rpg::lower(std::filesystem::path(name).extension().string());
+		};
+		const auto ext = extension(rom);
+		if (ext == ".dsi" || ext == ".cia") return true;
+		if (ext == ".nds") {
+			std::ifstream in(path, std::ios::binary);
+			char unit = 0;
+			return bool(in.seekg(18).get(unit)) && unit == 3;
+		}
+		if (ext != ".zip" || path.empty()) return false;
+		bool dsi = false;
+		size_t seen = 0;
+		readZip(path, [&](const std::vector<rnds::ZipMember>& members) {
+			int first = -1;
+			for (int i = 0; i < int(members.size()); ++i) {
+				const auto e = extension(members[i].name);
+				if (e == ".dsi" || e == ".cia") { dsi = true; return -1; }
+				if (first < 0 && e == ".nds") first = i;
+			}
+			return first;
+		}, [&](const uint8_t* bytes, size_t size) {
+			if (seen + size > 18) { dsi = bytes[18 - seen] == 3; return false; }
+			seen += size;
+			return true;
+		});
+		return dsi;
+	}
+
+	int Settings::globalDsEmulator() const
+	{
+		const auto global = getConfValue(data + "/settings.conf", "nds_emulator", "superdrastic");
+		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i]) return i;
+		return 1;
+	}
+
+	int Settings::effectiveDsEmulator() const
+	{
+		return pgDsiOnly ? 2 : pgEmu ? pgEmu : globalDsEmulator();
+	}
+
+	void Settings::rebuildNdsGameRows()
+	{
+		if (!pgNds) return;
+		pgRows.erase(std::remove_if(pgRows.begin(), pgRows.end(), [](PgRow row) {
+			return row == PG_EMU || row == PG_SHADER || row == PG_RES || row == PG_3D || row == PG_MIC ||
+			       row == PG_TIMING || row == PG_CPU || row >= PG_DSCORE_RENDER;
+		}), pgRows.end());
+		pgDsChoices.clear();
+		pgDsValues.clear();
+		pgDsIni.clear();
+		std::vector<PgRow> rows{PG_EMU};
+		const std::string emulator = GAME_EMUS[effectiveDsEmulator()];
+		if (emulator == "dscore") {
+			pgDsIni = dscore::gamePath(data, pgRom);
+			if (!pgDsIni.empty()) {
+				const auto catalog = dscore::catalog();
+				dscore::Ini own, code;
+				own.read(pgDsIni);
+				const auto codePath = dscore::gameCodePath(data, pgPath);
+				if (!codePath.empty() && codePath != pgDsIni) code.read(codePath);
+				static constexpr const char* applyNext = "DSCore setting for this game. Changes apply next launch.";
+				const struct { PgRow row; const char* key; const char* label; const char* help; } options[] = {
+					{PG_DSCORE_RENDER,"video.gpu3d","3D renderer",applyNext},
+					{PG_DSCORE_RES,"video.render_scale","Internal resolution","DSCore Vulkan 3D resolution. Software rendering stays at 1×."},
+					{PG_DSCORE_RGA,"video.rga_scaling","RGA scaling","Hardware display scaling. Integer scaling or nearest uses SDL instead."},
+					{PG_DSCORE_FILTER,"video.panel_filter","Screen filter",applyNext},
+					{PG_DSCORE_EFFECT,"video.ds_2d_effect","2D composition effect","Applies to 2D artwork in enhanced Vulkan 2×+ output when integer scaling is off."},
+					{PG_DSCORE_INTEGER,"video.integer_scale","Integer scaling",applyNext},
+					{PG_DSCORE_BEZEL,"video.bezel","Screen bezel",applyNext},
+					{PG_DSCORE_ADAPTIVE,"video.adaptive","Adaptive GPU",applyNext},
+					{PG_DSCORE_AA,"video.aa","Anti-aliasing",applyNext},
+					{PG_DSCORE_FPS,"video.fps_overlay","Frame rate display",applyNext},
+					{PG_DSCORE_FRAMESKIP,"emu.frameskip","Frame skip",applyNext},
+					{PG_DSCORE_VOLUME,"audio.volume","Game volume",applyNext},
+					{PG_DSCORE_MIC,"audio.mic","Microphone",applyNext},
+				};
+				for (const auto& option : options) {
+					const auto c = std::find_if(catalog.begin(), catalog.end(),
+						[&](const auto& entry) { return entry.key == option.key; });
+					if (c == catalog.end()) continue;
+					const auto inherited = code.get(c->key, dscore::get(dscore::path(data), c->key, c->def));
+					RpgChoice choice{option.row, option.key, option.label, option.help,
+						{lang::tr("Inherit DSCore setting") + " (" + lang::tr(dscore::choiceName(c->key, inherited)) + ")"}, {""}};
+					for (const auto& value : c->values) {
+						choice.values.push_back(value);
+						choice.names.push_back(dscore::choiceName(c->key, value));
+					}
+					const auto current = own.get(c->key, "");
+					auto at = std::find(choice.values.begin(), choice.values.end(), current);
+					if (at != choice.values.end()) pgDsValues[option.row] = int(at - choice.values.begin());
+					else {
+						pgDsValues[option.row] = int(choice.values.size());
+						choice.names.push_back(current);
+						choice.values.push_back(current);
+					}
+					pgDsChoices.push_back(std::move(choice));
+					rows.push_back(option.row);
+				}
+			}
+		} else {
+			rows.insert(rows.end(), {PG_SHADER, PG_RES});
+			if (emulator == "superdrastic") rows.push_back(PG_3D);
+			rows.push_back(PG_MIC);
+			if (emulator == "bananads") rows.insert(rows.end(), {PG_TIMING, PG_CPU});
+		}
+		pgRows.insert(pgRows.begin(), rows.begin(), rows.end());
+	}
+
+	const Settings::RpgChoice* Settings::dsChoice(PgRow row) const
+	{
+		for (const auto& c : pgDsChoices) if (c.row == row) return &c;
+		return nullptr;
+	}
+
 	const Settings::RpgChoice* Settings::rpgChoice(PgRow row) const
 	{
 		for (const auto& c : pgRpgChoices) if (c.row == row) return &c;
@@ -6691,9 +6827,9 @@ namespace banana
 		pgScraped = scraped.empty() ? (name.empty() ? title : "") : scraped;
 		pgTitle = title; pgRom = romName; pgNds = nds; pgPath = path; pgArtDone = false; artWords.clear();
 		pgSystem = system;
+		pgDsiOnly = nds && dsiOnlyGame(romName, path);
 		gameKey = key; gameName = name; gameSort = sort;
 		pgRows.clear();
-		if (nds) pgRows = { PG_EMU, PG_SHADER, PG_RES, PG_3D, PG_MIC, PG_TIMING, PG_CPU };
 		loadRpgChoices(system,key);
 		for (const auto& c : pgRpgChoices) pgRows.push_back(c.row);
 		pg3d = pgMic = pgRes = pgTiming = pgCpu = 0;
@@ -6741,6 +6877,8 @@ namespace banana
 			pgShaderNames.push_back(sh + " (not on the card)"); pgShaderValues.push_back(sh);
 			pgShader = (int)pgShaderValues.size() - 1;
 		}
+		pgDsChoices.clear(); pgDsValues.clear(); pgSaveError.clear();
+		rebuildNdsGameRows();
 		pgRow = pgTop = 0;
 		message.clear();
 		page = GAME;
@@ -6751,7 +6889,6 @@ namespace banana
 	{
 		if (!pgNds) return;
 		pgChanged = true;
-		if (gameEmulator(pgRom) != GAME_EMUS[pgEmu]) setGameEmulator(pgRom, GAME_EMUS[pgEmu]);
 		auto put = [&](const char* file, const std::string& v) { if (perGame(file, pgRom) != v) setPerGame(file, pgRom, v); };
 		put("nds-per-game-shader.conf", pgShaderValues[pgShader]);
 		put("nds-per-game-3d.conf", GAME_3D_VALUES[pg3d]);
@@ -6770,6 +6907,7 @@ namespace banana
 		{
 		case Key::UP: case Key::DOWN:
 			pgDelArmed = false;
+			pgSaveError.clear();
 			pgRow = (pgRow + (k == Key::UP ? n - 1 : 1)) % n;
 			if (pgRow < pgTop) pgTop = pgRow;
 			if (pgRow >= pgTop + ROWS) pgTop = pgRow - ROWS + 1;
@@ -6777,6 +6915,17 @@ namespace banana
 		case Key::LEFT: case Key::RIGHT:
 		{
 			int d = k == Key::LEFT ? -1 : 1;
+			pgSaveError.clear();
+			if (const auto* c = dsChoice(row)) {
+				const int n = int(c->values.size());
+				int& cur = pgDsValues[row];
+				const int to = (cur + d + n) % n;
+				if (dscore::putGame(pgDsIni, c->key, c->values[to])) {
+					cur = to;
+					pgChanged = true;
+				} else pgSaveError = "DSCore game settings could not be saved.";
+				return MOVED;
+			}
 			if (const auto* c = rpgChoice(row))
 			{
 				int n = (int)c->values.size();
@@ -6786,7 +6935,17 @@ namespace banana
 				pgChanged = true;
 				return MOVED;
 			}
-			if (row == PG_EMU) pgEmu = (pgEmu + d + GAME_EMU_COUNT) % GAME_EMU_COUNT;
+			if (row == PG_EMU) {
+				if (pgDsiOnly) return NONE;
+				const int to = (pgEmu + d + GAME_EMU_COUNT) % GAME_EMU_COUNT;
+				setGameEmulator(pgRom, GAME_EMUS[to]);
+				if (gameEmulator(pgRom) == GAME_EMUS[to]) {
+					pgEmu = to;
+					pgChanged = true;
+					rebuildNdsGameRows();
+				} else pgSaveError = "This game's emulator could not be saved.";
+				return MOVED;
+			}
 			else if (row == PG_3D) pg3d = (pg3d + d + 3) % 3;
 			else if (row == PG_RES)
 			{
@@ -6870,10 +7029,12 @@ namespace banana
 	// a game page row's help (renderGame's top panel)
 	std::string Settings::gameHelpOf(int row)
 	{
+		if (!pgSaveError.empty()) return pgSaveError;
+		if (const auto* c = dsChoice((PgRow)row)) return c->help;
 		if (const auto* c = rpgChoice((PgRow)row)) return c->help;
 		const bool plus = board_() == "rgds-plus";
 		return row == PG_EMU
-				? "Set the emulator for this game only. DSCore is experimental and keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator."
+				? pgDsiOnly ? "This DSi game requires BananaDS." : "Set the emulator for this game only. DSCore is experimental and keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator."
 				: row == PG_SHADER ? (plus ? joinTr(GAME_SHADER_HELP, PLUS_SHADER_NOTE) : std::string(GAME_SHADER_HELP))
 				: row == PG_3D ? "SuperDrastic (DraStic) only. On draws the DS's 3D beside the game, the faster way; Off draws it in step with "
 				  "the game, for a game whose 3D shows on the wrong screen or a frame late (the Dragon Quest games). The others follow "
@@ -6907,18 +7068,13 @@ namespace banana
 	void Settings::renderGame()
 	{
 		SPal p = pal(light);
-		const std::string menu = data + "/settings.conf";
-		std::string global = getConfValue(menu, "nds_emulator", getConfValue("/etc/banana/settings.conf", "nds_emulator", "superdrastic"));
-		int globalEmu = 1;
-		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i]) globalEmu = i;
-		global = GAME_EMUS[globalEmu];
-		// the emulator this game runs in, and Settings' shader for that emulator (each keeps its own)
-		const std::string emu = pgEmu ? GAME_EMUS[pgEmu] : global;
+		const int globalEmu = globalDsEmulator();
+		const std::string emu = GAME_EMUS[effectiveDsEmulator()];
 		std::string gsh = emu == "bananads" ? getConfValue("/data/bananads/bananads.conf", "kms.shader", "") : "";
 		if (gsh.empty()) gsh = getConfValue(data + "/superdrastic.conf", "DSFLIP_SHADER", "none");
 		std::string gshName = gsh;
 		for (size_t i = 1; i < pgShaderValues.size(); i++) if (pgShaderValues[i] == gsh) gshName = pgShaderNames[i];
-		const std::string emuValue = pgEmu ? std::string(GAME_EMU_NAMES[pgEmu]) : std::string("As in Settings (") + GAME_EMU_NAMES[globalEmu] + ")";
+		const std::string emuValue = pgDsiOnly ? "BananaDS (required)" : pgEmu ? std::string(GAME_EMU_NAMES[pgEmu]) : std::string("As in Settings (") + GAME_EMU_NAMES[globalEmu] + ")";
 		const std::string shValue = pgShader ? pgShaderNames[pgShader] : "As in Settings: " + gshName;	// (names have brackets of their own)
 		// Settings' Threaded 3D (DraStic's drastic.cfg) and the microphone of the emulator this game runs in
 		const std::string g3d = getConfValue("/data/drastic/config/drastic.cfg", "threaded_3d", getConfValue("/usr/share/drastic/config/drastic.cfg", "threaded_3d", "0"));
@@ -6943,9 +7099,9 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) { if (const auto* c = rpgChoice(r)) return c->label; return r == PG_EMU ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+		auto label = [&](PgRow r) { if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_EMU ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
 			: r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : "Box art"; };
-		auto value = [&](PgRow r) { if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
+		auto value = [&](PgRow r) { if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
 			: r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_ACH ? pgAchValue
 			: r == PG_DELETE ? std::string(pgDelArmed ? (pgDelAll ? "A again: the game, saves and art" : "A again: the game (saves kept)") : pgDelAll ? "With its saves, states and art" : "Keep its saves and art")
 			: std::string(pgArtDone ? "Fetched" : "Find it by name"); };
@@ -6954,7 +7110,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text(rpgChoice(row) ? label(row) : row == PG_EMU ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : "This game's box art",
+		text((rpgChoice(row) || dsChoice(row)) ? label(row) : row == PG_EMU ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);
@@ -6972,9 +7128,10 @@ namespace banana
 			float y = 82 + (r - pgTop) * 64;
 			box(on ? "pick" : "slot", on, 18, y, 604, 56);
 			Color c = on ? p.onPick : p.muted;
-			text(label(pgRows[r]), true, 20, 38, y + 16, c);
-			bool typed = pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || (pgRows[r] == PG_DELETE && pgDelArmed);
-			std::string v = fit(value(pgRows[r]), true, 19, typed ? 400 : 380);
+			if (dsChoice(pgRows[r])) textFit(label(pgRows[r]), true, 20, 38, y + 16, 240, c, on, false);
+			else text(label(pgRows[r]), true, 20, 38, y + 16, c);
+			bool typed = (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || (pgRows[r] == PG_DELETE && pgDelArmed);
+			std::string v = fit(value(pgRows[r]), true, 19, dsChoice(pgRows[r]) ? 270 : typed ? 400 : 380);
 			float vw = text(v, true, 19, 0, 0, p.ink, false, 0, true);
 			if (typed) { text(v, true, 19, 586 - vw, y + 17, c); continue; }
 			arrow(true, 576, y + 21, c);

@@ -137,8 +137,8 @@ ux_check app-back "ended: view 1 sys 1\$"
 # DS games); the library is read again without it
 mkdir -p "$UXFX/saves/nds" "$UXFX/states/nds" "$UXFX/drastic/backup" "$UXFX/bios"
 for f in "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "saves/nds/Peel Quest 2.sav" "bios/Peel Quest.bin" "saves/nds/Split Racers (USA).sav"; do echo x > "$UXFX/$f"; done
-D7="press down; press down; press down; press down; press down; press down; press down; press down; press down; press down; press down;"  # (11 rows: + 3D resolution, + Timing, + DS CPU speed, + Achievements)
-ux_run delete-keep "lib 0 3; press x; $D7 press a; press b; press b; lib 0 3; press x; $D7 press a; shot ux-delete-ask; press a; wait 300; shot ux-delete-done"
+DELETE="press up;" # Last row by wrap, regardless of the selected emulator.
+ux_run delete-keep "lib 0 3; press x; $DELETE press a; press b; press b; lib 0 3; press x; $DELETE press a; shot ux-delete-ask; press a; wait 300; shot ux-delete-done"
 [ ! -e "$UXFX/roms/nds/Split Racers (USA).nds" ] && [ -e "$UXFX/saves/nds/Split Racers (USA).sav" ] && [ -e "$UXFX/roms/nds/media/box/Split Racers (USA).png" ] \
     || { echo "FAIL $size: Delete game (the game only): $(ls "$UXFX/roms/nds" "$UXFX/saves/nds" | tr '\n' ' ')"; fail=1; }
 [ "$(grep -c '^banana-ui: deleted ' "$OUT/$size-delete-keep.log")" = 1 ] || { echo "FAIL $size: the first A deleted, or more than the ROM went"; fail=1; }
@@ -147,7 +147,7 @@ ux_check delete-keep "deleted: nds's list again, 4 games"
 # folders every system shares; nor those of a game whose name goes on from there in another system's folder)
 mkdir -p "$UXFX/saves/gba" "$UXFX/states"
 for f in "roms/snes/Peel Quest.sfc" "saves/Peel Quest.srm" "states/Peel Quest.state1" "roms/gb/Peel Quest.v2.gb" "saves/Peel Quest.v2.srm"; do echo x > "$UXFX/$f"; done
-ux_run delete-all "lib 0 2; press x; $D7 press right; press a; press a; wait 300"
+ux_run delete-all "lib 0 2; press x; $DELETE press right; press a; press a; wait 300"
 for f in "roms/nds/Peel Quest.nds" "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "roms/nds/media/box/Peel Quest.png"; do
     [ -e "$UXFX/$f" ] && { echo "FAIL $size: Delete game left $f"; fail=1; }
 done
