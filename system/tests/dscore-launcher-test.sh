@@ -7,6 +7,8 @@ mkdir -p "$t/bins" "$t/settings" "$t/_one" "$t/_two"
 export BANANA_NDS_CONFIG_DIR="$t/settings" BANANA_NDS_LAUNCHERS="$t/bins"
 export BANANA_DSCORE_BIN="$t/bins/engine" BANANA_DSCORE_SHARE="$src/../../share/banana/dscore"
 export BANANA_DSCORE_DATA="$t/data" BANANA_DSCORE_LOGS="$t/logs"
+export BANANA_DSCORE_RUN="$t/run"
+export BANANA_DSCORE_GPU_SUPERVISOR="$src/dscore-gpu.py"
 export BANANA_DSCORE_SAVES="$t/saves" BANANA_DSCORE_STATES="$t/states"
 for name in dscore drastic bananads; do
     printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$name" >"$t/bins/run-$name"

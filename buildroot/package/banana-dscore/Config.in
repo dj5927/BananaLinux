@@ -5,5 +5,6 @@ config BR2_PACKAGE_BANANA_DSCORE
 	depends on BR2_TOOLCHAIN_HAS_THREADS
 	select BR2_PACKAGE_SDL2
 	select BR2_PACKAGE_SDL2_TTF
+	select BR2_PACKAGE_VULKAN_HEADERS
 	help
 	  DSperate from RG DS Core, a standalone Nintendo DS emulator.

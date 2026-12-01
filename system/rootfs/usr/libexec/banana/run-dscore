@@ -53,5 +53,7 @@ export SDL_GAMECONTROLLERCONFIG='190000004b4800000111000000010000,RetroGame Joyp
 # contract. Keep chips and states away from old BananaDS/DraStic data.
 exec >>"$logs/dscore.log" 2>&1
 printf '%s\n' 'BananaOS DSCore (experimental)' "ROM: $rom"
-exec "$bin" "$rom" --config "$config" --dual-window --fullscreen --sink renderer --no-gpu-present \
+export BANANA_DSCORE_SETTINGS="$share/settings.tsv"
+gpu=${BANANA_DSCORE_GPU_SUPERVISOR:-/usr/libexec/banana/dscore-gpu.py}
+exec "$gpu" "$bin" "$rom" "$config" --config "$config" --dual-window --fullscreen --sink renderer --no-gpu-present \
     --save "$saves/$key/game.sav" --states-dir "$states/$key" --cache-dir "$dir/cache"

@@ -342,3 +342,21 @@ Each game has a separate directory keyed by the literal ROM path (moving it chan
 Other emulators' files are left unchanged. DSCore's INI is under /data/banana/emulators/dscore/config/dsperate.
 The launch log is /data/banana/logs/dscore/dscore.log. The first port does not implement BananaOS's
 quick-resume or timed-poweroff checkpoint handoff.
+
+#### DSCore complete settings and Vulkan (v69 test)
+
+In DSCore, open the F menu, choose Quick settings, and open All DSCore settings.
+Settings are grouped into video/GPU, emulation, audio/microphone, controller/stylus,
+keyboard and controller shortcuts, console identity, cart/cache, networking, paths,
+firmware, and RetroAchievements. The five quick settings still apply live. Other
+changes apply on restart. Hardware-managed display/output, save/cache paths, and
+the system F toggle are read-only. Quick resume/automatic states remain excluded.
+
+Choose Vulkan 3D in Video/GPU if desired, then restart the game. DSCore switches to
+the same exclusive libMali runtime as PPSSPP, preserving the BananaOS overlay and
+two-screen SDL setup. Software 3D (Panfrost) is the default. The top of the menu
+shows the active renderer rather than just the saved setting. If Vulkan cannot
+start, BananaOS first restores its driver and then tries software 3D; it does not
+restart a running game following a later driver crash. Physical libMali is a
+handheld test target; the ARM64 Vulkan renderer has also been exercised against
+Mesa's software Vulkan driver, which does not validate Mali compatibility.
