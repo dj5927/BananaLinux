@@ -265,6 +265,11 @@ inline bool putGame(const std::string& file, const std::string& key, const std::
 
 inline std::string choiceName(const std::string& key, const std::string& v)
 {
+	if (key == "video.screen_shader") {
+		if (v == "sharp_bilinear") return "Sharp bilinear";
+		if (v == "bilinear") return "Bilinear";
+		if (v == "nearest") return "Nearest";
+	}
 	if (key == "video.ds_2d_effect") {
 		if (v == "sharp") return "Sharp 2D";
 		if (v == "smooth") return "Smooth (bilinear)";

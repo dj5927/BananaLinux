@@ -470,6 +470,7 @@ namespace banana
 		const std::string dsIni = dscore::path(data);
 		const char* dsHelp = "Defaults for DSCore. Changes take effect the next time it starts.";
 		const char* dsHint = "This setting is used on the next launch unless a game has its own value.";
+		static constexpr const char* dsShaderHelp = "Applies to both DS screens. Overrides the screen filter. Integer scaling takes priority.";
 		if (!dsCatalog.empty()) {
 			struct Group { const char* id; const char* section; const char* label; const char* icon; };
 			const Group groups[] = {
@@ -482,7 +483,7 @@ namespace banana
 			struct Option { int group; const char* key; const char* label; };
 			const Option options[] = {
 				{0,"video.gpu3d","3D renderer"}, {0,"video.render_scale","Internal resolution"},
-				{0,"video.rga_scaling","RGA scaling"}, {0,"video.panel_filter","Screen filter"},
+				{0,"video.rga_scaling","RGA scaling"}, {0,"video.screen_shader","Shader"}, {0,"video.panel_filter","Screen filter"},
 				{0,"video.ds_2d_effect","2D composition effect"},
 				{0,"video.bezel","Screen bezel"}, {0,"video.integer_scale","Integer scaling"},
 				{0,"video.adaptive","Adaptive GPU"}, {0,"video.aa","Anti-aliasing"},
@@ -505,7 +506,8 @@ namespace banana
 					if (c == dsCatalog.end()) continue;
 					std::vector<std::string> names;
 					for (const auto& value : c->values) names.push_back(dscore::choiceName(c->key, value));
-					add(group.section, group.icon, option.label, dsHint, dsIni, option.key, names, c->values);
+					add(group.section, group.icon, option.label, c->key == "video.screen_shader" ? dsShaderHelp : dsHint,
+					    dsIni, option.key, names, c->values);
 					items.back().def = c->def;
 				}
 				if (items.size() > first) add("DSCore", group.icon, group.label, dsHelp, "", group.id, {}, {}, Item::PAGE);
@@ -3029,6 +3031,29 @@ namespace banana
 			}
 			openGame("DSCore test", rom, true, "nds/" + rom, "", "", path, "", "nds");
 			if (row(PG_DSCORE_EFFECT) && dsChoice(PG_DSCORE_EFFECT)->values[pgDsValues[PG_DSCORE_EFFECT]] != "smooth") return false;
+			const auto currentCatalog = dscore::catalog();
+			if (std::any_of(currentCatalog.begin(), currentCatalog.end(),
+					[](const auto& c) { return c.key == "video.screen_shader"; })) {
+				const auto* shader = dsChoice(PG_DSCORE_SHADER);
+				if (!shader || shader->values != std::vector<std::string>{"","off","sharp_bilinear","bilinear","nearest"} ||
+				    shader->names[2] != "Sharp bilinear") return false;
+				at(PG_DSCORE_SHADER);
+				const auto beforeGlobal = dscore::get(file, "video.screen_shader", "off");
+				if (pressGame(Key::RIGHT) != MOVED || pressGame(Key::RIGHT) != MOVED ||
+				    !cfg.read(perFile) || cfg.get("video.screen_shader","") != "sharp_bilinear") return false;
+				// F's game menu saves to this same ROM INI, not the global INI.
+				if (!dscore::putGame(perFile, "video.screen_shader", "nearest") ||
+				    !dscore::putGame(perFile, "video.bezel", "thin")) return false;
+				openGame("DSCore test", rom, true, "nds/" + rom, "", "", path, "", "nds");
+				shader = dsChoice(PG_DSCORE_SHADER);
+				if (!shader || shader->values[pgDsValues[PG_DSCORE_SHADER]] != "nearest") return false;
+				at(PG_DSCORE_SHADER);
+				if (pressGame(Key::RIGHT) != MOVED || !cfg.read(perFile) ||
+				    cfg.get("video.screen_shader","inherited") != "inherited" || cfg.get("video.bezel","") != "thin" ||
+				    dscore::get(file, "video.screen_shader", "off") != beforeGlobal) return false;
+				log("PASS DSCore X shader round trips with the in-game ROM profile without changing global defaults");
+				pgRow = pgTop = 0;
+			}
 			if (pressGame(Key::LEFT) != MOVED || !row(PG_SHADER) || !row(PG_TIMING) || row(PG_DSCORE_RGA) ||
 			    perGame("nds-per-game-shader.conf", rom) != "lcd") return false;
 			log("PASS X game options select the effective NDS emulator and persist DSCore ROM INI overrides without touching legacy shaders");
@@ -6765,6 +6790,7 @@ namespace banana
 					{PG_DSCORE_RENDER,"video.gpu3d","3D renderer",applyNext},
 					{PG_DSCORE_RES,"video.render_scale","Internal resolution","DSCore Vulkan 3D resolution. Software rendering stays at 1×."},
 					{PG_DSCORE_RGA,"video.rga_scaling","RGA scaling","Hardware display scaling. Integer scaling or nearest uses SDL instead."},
+					{PG_DSCORE_SHADER,"video.screen_shader","Shader","Applies to both DS screens. Overrides the screen filter. Integer scaling takes priority."},
 					{PG_DSCORE_FILTER,"video.panel_filter","Screen filter",applyNext},
 					{PG_DSCORE_EFFECT,"video.ds_2d_effect","2D composition effect","Applies to 2D artwork in enhanced Vulkan 2×+ output when integer scaling is off."},
 					{PG_DSCORE_INTEGER,"video.integer_scale","Integer scaling",applyNext},

@@ -195,7 +195,7 @@ settings		Fast LCD	고속 LCD
 settings		DS colours	DS 색상
 settings		Retro	레트로
 settings		Bevel	입체 테두리
-settings		Sharp bilinear	선명한 이중선형
+settings		Sharp bilinear	선명한 바이리니어
 settings		Sharp + scanlines	선명하게 + 스캔라인
 settings		Fast CRT	고속 CRT
 settings		Integer	정수 배율
@@ -3534,3 +3534,4 @@ settings		Sharp 2D	또렷
 settings		Pixel correction	도트 보정
 settings		This DSi game requires BananaDS.	이 DSi 게임은 BananaDS로 실행됩니다.
 settings		BananaDS (required)	BananaDS (필수)
+settings		Applies to both DS screens. Overrides the screen filter. Integer scaling takes priority.	DS 상·하단 화면에 적용됩니다. 기존 화면 필터보다 우선하며, 정수 배율이 켜져 있으면 정수 배율이 우선합니다.
