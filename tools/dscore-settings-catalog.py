@@ -10,7 +10,7 @@ sections={'video':'화면 · GPU','emu':'에뮬레이션','audio':'오디오 · 
 labels={'video.gpu3d':'Vulkan 3D (libMali)','video.aa':'3D 안티앨리어싱','video.layout':'화면 배치',
  'video.screen':'주 화면','video.integer_scale':'정수 배율','video.lcd_grid':'LCD 격자','video.linear':'선형 필터',
  'video.vsync':'수직 동기화','video.pace':'프레임 페이싱','video.fps_overlay':'FPS 표시','video.adaptive':'자동 3D 해상도',
- 'video.render_scale':'Vulkan 3D 내부 해상도','video.gpu_present':'GPU 패널 합성',
+ 'video.rga_scaling':'RGA 2D 스케일링','video.render_scale':'Vulkan 3D 내부 해상도','video.gpu_present':'GPU 패널 합성',
  'audio.enabled':'소리 출력','audio.volume':'게임 음량','audio.native_rate':'기기 출력 주파수','audio.buffer_size':'오디오 버퍼 (ms)',
  'audio.mic':'마이크','audio.mic_gain':'마이크 증폭','audio.mic_gate':'마이크 노이즈 차단',
  'emu.jit':'CPU JIT','emu.timing':'CPU 타이밍','emu.speed':'게임 속도 (%)','emu.idle_skip':'CPU 유휴 루프 생략',
@@ -53,7 +53,8 @@ for line in src.read_text(encoding='utf-8').splitlines():
         key=f'{section}.{m[1]}'
         value=re.split(r'(?:^|\s)#', m[2], maxsplit=1)
         values.setdefault(key,(value[0].strip(),value[1].strip() if len(value)>1 else ''))
-values.update({'video.fps_overlay':('false','BananaOS on-screen FPS counter.'),
+values.update({'video.rga_scaling':('false','Experimental hardware scaling to both panels at 1x. Bilinear only. Restart to apply.'),
+ 'video.fps_overlay':('false','BananaOS on-screen FPS counter.'),
  'video.render_scale':('1','Vulkan 3D internal integer resolution; not used with software 3D.'),
  'net.mode':('off','Online mode'), 'net.dns':('wiimmfi','DNS preset')})
 extras={
@@ -72,7 +73,7 @@ extras.pop('hotkeys.restart.alt')
 values.update({k:(d,'') for k,d in extras.items()})
 for key,default in {'hotkeys.slot_next':'F3','hotkeys.slot_prev':'F2','padhotkeys.fast_forward_toggle':'mod+rightshoulder','padhotkeys.mute':'none'}.items():
     values.setdefault(key,(default,''))
-front=['video.gpu3d','video.render_scale','video.adaptive','video.aa','video.screen','video.integer_scale','video.linear']
+front=['video.gpu3d','video.render_scale','video.rga_scaling','video.adaptive','video.aa','video.screen','video.integer_scale','video.linear']
 values={**{key:values[key] for key in front},**values}
 output=[]
 for s in sections:

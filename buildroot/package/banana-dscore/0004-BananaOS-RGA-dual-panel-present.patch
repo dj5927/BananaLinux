@@ -1,0 +1,657 @@
+diff --git a/dscore/src/frontend/sdl/banana_menu.h b/dscore/src/frontend/sdl/banana_menu.h
+index 7184238..63c6218 100644
+--- a/dscore/src/frontend/sdl/banana_menu.h
++++ b/dscore/src/frontend/sdl/banana_menu.h
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #pragma once
++#include "frontend/sdl/dmaheap.h"
+ #include <SDL2/SDL.h>
+ #include <algorithm>
+ #include <array>
+@@ -149,16 +150,49 @@ class Menu {
+     if(previews[n]){SDL_FreeSurface(previews[n]);previews[n]=nullptr;}
+     looked[n]=false;
+   }
++  void panel_output(const char* name) {
++    std::lock_guard<std::mutex> lock(m);
++    output_name=name;
++  }
+   void draw(SDL_Renderer* r,int panel) {
+     if(!enabled)return;
+     std::lock_guard<std::mutex> lock(m);
+-    const Uint32 now=SDL_GetTicks();
++    draw_locked(r,panel);
++  }
++  // Composite only when visible, directly in the scaler's completed KMS buffer.
++  // The software renderer has no window, EGL context or page-flip of its own.
++  bool draw_pixels(uint32_t* px,int w,int h,int stride,int panel,int dmabuf=-1) {
++    if(!enabled || !px || w<=0 || h<=0 || stride<w)return false;
++    std::lock_guard<std::mutex> lock(m);
++    if(!visible_locked(panel,SDL_GetTicks()))return false;
++    if(auto* s=SDL_CreateRGBSurfaceWithFormatFrom(px,w,h,32,stride*4,SDL_PIXELFORMAT_RGB888)){
++      if(auto* r=SDL_CreateSoftwareRenderer(s)){
++        if(dmabuf>=0)ds::sdl::dmaheap::sync_begin_rw(dmabuf);
++        draw_locked(r,panel);
++        SDL_RenderPresent(r);
++        if(dmabuf>=0)ds::sdl::dmaheap::sync_end_rw(dmabuf);
++        SDL_DestroyRenderer(r);
++        SDL_FreeSurface(s);
++        return true;
++      }
++      SDL_FreeSurface(s);
++    }
++    return false;
++  }
++ private:
++  bool visible_locked(int panel,Uint32 now) {
+     if(panel==0 && now-volume_poll>=140){
+       volume_poll=now; poll_volume();
+     }
+-    bool note_live=!note.empty() && !SDL_TICKS_PASSED(now,note_until);
+-    bool vol_live=volume_until && !SDL_TICKS_PASSED(now,volume_until);
+-    if(page==Page::Closed && (panel!=0 || !(note_live||vol_live||fps||fast)))return;
++    const bool note_live=!note.empty() && !SDL_TICKS_PASSED(now,note_until);
++    const bool vol_live=volume_until && !SDL_TICKS_PASSED(now,volume_until);
++    return page!=Page::Closed || (panel==0 && (note_live || vol_live || fps || fast));
++  }
++  void draw_locked(SDL_Renderer* r,int panel) {
++    const Uint32 now=SDL_GetTicks();
++    if(!visible_locked(panel,now))return;
++    const bool note_live=!note.empty() && !SDL_TICKS_PASSED(now,note_until);
++    const bool vol_live=volume_until && !SDL_TICKS_PASSED(now,volume_until);
+     int w=0,h=0;if(SDL_GetRendererOutputSize(r,&w,&h)!=0||w<=0||h<=0)return;
+     Paint p{*this,r,w,h};
+     if(page!=Page::Closed){
+@@ -177,6 +211,7 @@ class Menu {
+         p.text(397,12,74,41,std::to_string(host_volume)+"%",0xffffff,20,true);}
+     }
+   }
++ public:
+   void shutdown() {
+     std::lock_guard<std::mutex> lock(m);
+     for(auto& e:surfaces)SDL_FreeSurface(e.s);
+@@ -190,6 +225,7 @@ class Menu {
+   }
+  private:
+   std::mutex m;
++  std::string output_name="SDL";
+   Page page=Page::Closed;
+   Result pending{};
+   SettingsBook book;
+@@ -390,7 +426,8 @@ inline void Menu::top(const Paint& p){
+   if(gpu && !std::strcmp(gpu,"mali"))heading+="Vulkan 3D (libMali)";
+   else if(gpu && !std::strcmp(gpu,"fallback"))heading+=tr("Software 3D (Vulkan unavailable)","소프트웨어 3D (Vulkan 실패)");
+   else heading+="Software 3D (Panfrost)";
+-  p.text(26,0,438,43,heading,white,17);
++  heading+=" / "+output_name;
++  p.text(26,0,449,43,heading,white,15);
+   std::time_t now=std::time(nullptr);std::tm tm{};char date[40]{};
+   if(localtime_r(&now,&tm))std::strftime(date,sizeof date,"%m/%d  %H:%M",&tm);
+   p.text(485,0,138,43,date,white,17,true);
+diff --git a/dscore/src/frontend/sdl/display.cpp b/dscore/src/frontend/sdl/display.cpp
+index 2f265f9..e47ab62 100644
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -468,6 +468,7 @@ void Display::close() {
+     disp_.reset();
+   }
+   gpu_.reset(); // flushes what it has in flight
++  rga_failed_.store(false,std::memory_order_relaxed);
+   if (out_) {
+     out_->close();
+     out_.reset();
+@@ -520,7 +521,7 @@ void Display::layout() {
+ }
+ 
+ bool Display::try_gpu_present() {
+-  if (!gpu_wanted_ || !out_) return false;
++  if (!gpu_wanted_ || !out_ || (rot_ && gpu_mode_==GpuPresentMode::Rga)) return false;
+   std::string why;
+   if (gpu_mode_ != GpuPresentMode::Vulkan) gpu_ = open_rga_presenter(*out_, &why);
+   if (!gpu_ && gpu_mode_ != GpuPresentMode::Rga) {
+@@ -613,13 +614,17 @@ bool Display::prepare_gpu(GpuFrame& f) {
+   p.drawn = frontend::Rect{canvas_drawn_.x, canvas_drawn_.y, canvas_drawn_.w, canvas_drawn_.h};
+   p.grid = grid_strength_ > 0.0 ? static_cast<u32>(std::lround((1.0 - grid_strength_) * 256.0)) : 256u;
+   canvas_drawn_ = SDL_Rect{0, 0, 0, 0};
++  p.banana_panel=display_index_;
++  p.present_tag=present_tag_;
+   f.p = gpu_.get();
+   return true;
+ }
+ 
+ void Display::draw_gpu(const u32* const fb[SCREENS]) {
+   GpuFrame f;
+-  if (prepare_gpu(f)) f.p->present(fb, f.v, f.n, f.params);
++  if (prepare_gpu(f) && !f.p->present(fb, f.v, f.n, f.params) &&
++      f.p->kind()==FramePresenter::Kind::Rga)
++    rga_failed_.store(true,std::memory_order_relaxed);
+ }
+ 
+ void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS]) {
+@@ -639,6 +644,7 @@ void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS
+   for (int i = 0; i < n && i < 2; ++i) {
+     Display& d = *ds[i];
+     d.sync();
++    if (d.rga_failed()) continue;
+     if (!d.gpu_) {
+       d.draw(fb);
+       continue;
+@@ -652,11 +658,13 @@ void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS
+     stage[s].resize(static_cast<size_t>(SCREEN_W) * SCREEN_H);
+     std::memcpy(stage[s].data(), fb[s], stage[s].size() * sizeof(u32));
+   }
+-  stage_job = pt.post([frames, nf] {
++  stage_job = pt.post([frames, top=owners[0], bottom=owners[1], nf] {
++    Display* const active[2]={top,bottom};
+     const u32* const sfb[SCREENS] = {stage[0].data(), stage[1].data()};
+     for (int k = 0; k < nf; ++k) {
+       const GpuFrame& f = frames[k];
+-      f.p->present(sfb, f.v, f.n, f.params);
++      if (!f.p->present(sfb, f.v, f.n, f.params) && f.p->kind()==FramePresenter::Kind::Rga)
++        active[k]->rga_failed_.store(true,std::memory_order_relaxed);
+       if (retire) f.p->retire();
+     }
+   });
+@@ -1049,6 +1057,9 @@ void Display::draw_scanout(const u32* const fb[SCREENS], u32 width, u32 height,
+       std::memcpy(px + static_cast<size_t>(y) * dp, canvas_.data() + static_cast<size_t>(y) * lw,
+                   static_cast<size_t>(lw) * sizeof(u32));
+   }
++  // Draw onto the final frame, not the persistent scanline canvas: an
++  // old menu or top-panel OSD must never remain in the letterbox margins.
++  banana::overlay.draw_pixels(px,out_->width(),out_->height(),dp,display_index_);
+   // Mailbox (scanout.h): a frame that started on time, after one that did,
+   // may be dropped at the panel's pending flip (the tier decides at that
+   // vblank), so the next frame lands on the next vblank rather than every
+diff --git a/dscore/src/frontend/sdl/display.h b/dscore/src/frontend/sdl/display.h
+index d672de9..211a431 100644
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
+@@ -14,6 +14,7 @@
+ 
+ #include <SDL2/SDL.h>
+ 
++#include <atomic>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -197,6 +198,7 @@ public:
+     gpu_mode_ = mode;
+   }
+   bool gpu_present() const { return gpu_ != nullptr; }
++  bool rga_failed() const { return rga_failed_.load(std::memory_order_relaxed); }
+   bool rga_present() const {
+     return gpu_ && gpu_->kind() == FramePresenter::Kind::Rga;
+   } // bilinear only; no grid, seams or chunky
+@@ -372,6 +374,7 @@ private:
+   std::vector<u32> canvas_, scratch_row_; // the logical frame the direct present composes, and a row of it
+   std::vector<u16> scratch_map_;
+   u64 canvas_sig_ = 0;           // the views the canvas was last cleared for
++  std::atomic<bool> rga_failed_{false};
+   bool direct_lost_ = false;     // said once: the tier gave no buffer
+   int display_shown_ = 0;        // SDL display of the window, for the bridge's hook (read on the present thread)
+   int prev_tag_ = 0;             // the previous frame's present tag (draw_scanout_async)
+diff --git a/dscore/src/frontend/sdl/display_drm.cpp b/dscore/src/frontend/sdl/display_drm.cpp
+index 1f68d98..d876557 100644
+--- a/dscore/src/frontend/sdl/display_drm.cpp
++++ b/dscore/src/frontend/sdl/display_drm.cpp
+@@ -154,6 +154,24 @@ bool DrmOut::open(SDL_Window* win, int w, int h, int display_index) {
+     return false;
+   }
+ 
++  // Mirror BananaOS SDL's connector-first pass. Raw DRM connector order
++  // differs on RG DS; using it would reverse the two panels and their touch.
++  if (const char* first=std::getenv("SDL_KMSDRM_FIRST"); first && *first) {
++    constexpr u32 HDMI_A=11, EDP=14, DSI=16; // DRM connector types
++    for (auto it=conns.begin(); it!=conns.end(); ++it) {
++      drmu::mode_get_connector c={};
++      c.connector_id=*it;
++      if (ioctl(fd_,drmu::IOCTL_MODE_GETCONNECTOR,&c)<0) continue;
++      const char* type=c.connector_type==DSI ? "DSI" : c.connector_type==HDMI_A ? "HDMI-A"
++                        : c.connector_type==EDP ? "eDP" : "?";
++      char name[32];
++      std::snprintf(name,sizeof name,"%s-%u",type,c.connector_type_id);
++      if (std::strcmp(name,first)==0) {
++        std::rotate(conns.begin(),it,it+1);
++        break;
++      }
++    }
++  }
+   drmu::mode_modeinfo mode = {};
+   bool found = false;
+   int seen = 0;
+@@ -643,6 +661,13 @@ u32* DrmOut::begin_frame() {
+   }
+ }
+ 
++void DrmOut::cancel_frame() {
++  std::lock_guard<std::mutex> lk(g_m);
++  if (cur_ < 0) return;
++  if (!gpu_writes_) dmaheap::sync_end_write(bufs_[cur_].fd);
++  cur_=-1;
++}
++
+ void DrmOut::end_frame() {
+   std::unique_lock<std::mutex> lk(g_m);
+   if (dead_ || cur_ < 0) return;
+diff --git a/dscore/src/frontend/sdl/display_drm.h b/dscore/src/frontend/sdl/display_drm.h
+index 635a1e7..a91927e 100644
+--- a/dscore/src/frontend/sdl/display_drm.h
++++ b/dscore/src/frontend/sdl/display_drm.h
+@@ -68,6 +68,7 @@ public:
+   void set_gpu_writes(bool on) override { gpu_writes_ = on; }
+   void set_drop_if_pending(bool on) override { drop_if_pending_ = on; }
+   void set_present_tag(int tag) override { tag_ = tag; }
++  void cancel_frame() override;
+   void end_frame()
+       override; // flip now, or queue behind (or drop at, see set_drop_if_pending) the pending flip; does not wait
+   void flush() override; // wait until no flip is queued behind a pending one
+diff --git a/dscore/src/frontend/sdl/dmaheap.cpp b/dscore/src/frontend/sdl/dmaheap.cpp
+index 61294e7..427d26f 100644
+--- a/dscore/src/frontend/sdl/dmaheap.cpp
++++ b/dscore/src/frontend/sdl/dmaheap.cpp
+@@ -2,6 +2,7 @@
+ #include "dmaheap.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cerrno>
+ #include <cstdint>
+ #include <cstdio>
+@@ -29,22 +30,24 @@ constexpr unsigned long long kSyncEnd = 1ull << 2;   // DMA_BUF_SYNC_END
+ #define DMA_BUF_IOCTL_SYNC _IOW('b', 0, struct ds::sdl::dmaheap::dma_buf_sync)
+ #endif
+ 
+-bool g_no_sync = false; // set once the ioctl is known unsupported
++std::atomic<bool> g_no_sync{false}; // set once the ioctl is known unsupported
+ 
+ void sync(int fd, unsigned long long flags) {
+-  if (fd < 0 || g_no_sync) return;
++  if (fd < 0 || g_no_sync.load(std::memory_order_relaxed)) return;
+   dma_buf_sync s{flags};
+   while (ioctl(fd, DMA_BUF_IOCTL_SYNC, &s) != 0) {
+     if (errno == EINTR || errno == EAGAIN) continue;
+     // ENOTTY: no sync ioctl (legacy ION, uncached anyway); anything else is logged.
+     if (errno != ENOTTY) std::fprintf(stderr, "dmabuf: sync failed (%s); frames may tear\n", std::strerror(errno));
+-    g_no_sync = true;
++    g_no_sync.store(true,std::memory_order_relaxed);
+     return;
+   }
+ }
+ 
+ } // namespace
+ 
++void sync_begin_rw(int fd) { sync(fd, kSyncStart | kSyncWrite | 1ull); }
++void sync_end_rw(int fd) { sync(fd, kSyncEnd | kSyncWrite | 1ull); }
+ void sync_begin_write(int fd) { sync(fd, kSyncStart | kSyncWrite); }
+ void sync_end_write(int fd) { sync(fd, kSyncEnd | kSyncWrite); }
+ 
+diff --git a/dscore/src/frontend/sdl/dmaheap.h b/dscore/src/frontend/sdl/dmaheap.h
+index d3a68ef..707bedc 100644
+--- a/dscore/src/frontend/sdl/dmaheap.h
++++ b/dscore/src/frontend/sdl/dmaheap.h
+@@ -22,6 +22,8 @@ const char* chosen();
+ // Must bracket CPU writes to a dmabuf: the CMA heap maps pages cached, and
+ // without this the display can read stale cache. Allocators without the
+ // ioctl (legacy ION, uncached anyway) fail once and are not asked again.
++void sync_begin_rw(int fd);
++void sync_end_rw(int fd);
+ void sync_begin_write(int fd);
+ void sync_end_write(int fd);
+ 
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index 258a82e..54968a4 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -1722,6 +1722,14 @@ static int run(int argc, char** argv) {
+   ds::u64 fw_quiet_since = 0;
+   VideoSetup vs;
+   if (!parse_video(cfg, vs)) return 2;
++  const bool banana_rga_try=std::getenv("BANANA_DSCORE_RGA")!=nullptr;
++  if (banana_rga_try) {
++    vs.want_sink=ds::frontend::Sink::Kms;
++    vs.gpu_present=true;
++    vs.gpu_mode=ds::sdl::Display::GpuPresentMode::Rga;
++  }
++  bool banana_rga_active=false;
++  bool banana_scanlines=false;
+   const u32& grid = vs.grid;
+   const u8& seam_blend = vs.seam_blend;
+   u8& chunky = vs.chunky;
+@@ -1854,7 +1862,24 @@ sdl_ready:
+     }
+   }
+   startup_stage("sdl ready");
+-  if (!open_displays(vs, display, display2)) {
++  bool displays_open=open_displays(vs,display,display2);
++  if (banana_rga_try) {
++    banana_rga_active=displays_open && dual_window && display.rga_present() && display2.rga_present();
++    if (!banana_rga_active) {
++      std::fputs("DSCore present: RGA unavailable for both panels; falling back to SDL\n",stderr);
++      display2.close();
++      display.close();
++      vs.want_sink=ds::frontend::Sink::Renderer;
++      vs.gpu_present=false;
++      displays_open=open_displays(vs,display,display2);
++    } else {
++      std::fputs("DSCore present: RGA 2D active on both panels\n",stderr);
++      banana::overlay.panel_output("RGA 2D");
++    }
++  }
++  if (!displays_open) {
++    display2.close();
++    display.close();
+     SDL_Quit();
+     return 1;
+   }
+@@ -2806,11 +2831,26 @@ sdl_ready:
+     held.enhanced = flags != nullptr;
+     for (int s = 0; s < 2; ++s) held.flags[s] = !flags || flags[s];
+   };
++  const auto check_rga = [&] {
++    if (!banana_rga_active || (display.rga_present() && display2.rga_present() &&
++                               !display.rga_failed() && !display2.rga_failed())) return;
++    display.drop_gpu_present("disabled after a dual-panel RGA failure");
++    display2.drop_gpu_present("disabled after a dual-panel RGA failure");
++    banana_rga_active=false;
++    banana_scanlines=true;
++    banana::overlay.panel_output("Scanline");
++    std::fputs("DSCore present: RGA lost; both panels switched to CPU scanlines\n",stderr);
++  };
+   const auto present_held = [&] {
++    check_rga();
+     if (!held.src[0] || display.disp()) return false;
+     const u32* px[2] = {held.px[0].data(), held.px[1].data()};
+     const bool* flags = held.enhanced ? held.flags : nullptr;
+     ds::sdl::Display* const windows[2] = {&display, &display2};
++    if (banana_rga_active) {
++      ds::sdl::Display::draw_async(windows,2,px);
++      return true;
++    }
+     // On a scanout tier the held picture takes the direct present, where the
+     // bridge's hook blends the menu over it (Display::draw_scanout_async).
+     if (display.scanout_direct() && (!dual_window || display2.scanout_direct()))
+@@ -3410,9 +3450,11 @@ sdl_ready:
+       const char* e = std::getenv("DS_DIRECT_PRESENT");
+       return e ? std::atoi(e) : -1;
+     }();
++    check_rga();
+     const bool direct =
+-        direct_env != 0 && display.scanout_direct() && (!dual_window || display2.scanout_direct()) &&
+-        (direct_env == 1 || nds.gpu.enhanced_framebuffer(0) != nullptr || rgds::present_hook() != nullptr);
++        !banana_rga_active && (banana_scanlines || direct_env != 0) &&
++        display.scanout_direct() && (!dual_window || display2.scanout_direct()) &&
++        (banana_scanlines || direct_env == 1 || nds.gpu.enhanced_framebuffer(0) != nullptr || rgds::present_hook() != nullptr);
+     if (present && !shot_pending && !direct) {
+       // Scanout tiers block here until a buffer is free (DS_FPS "wait").
+       const Uint64 tw = SDL_GetPerformanceCounter();
+@@ -3585,7 +3627,12 @@ sdl_ready:
+         // (present_thread.h); DS_PRESENT_SYNC=1 keeps it here.
+         static const bool present_sync = std::getenv("DS_PRESENT_SYNC") != nullptr;
+ 
+-        if (!present_sync && display.gpu_present() && (!dual_window || display2.gpu_present())) {
++        if ((banana_rga_active || !present_sync) && display.gpu_present() && (!dual_window || display2.gpu_present())) {
++          if (banana_rga_active) {
++            // Replay the same native image on F-menu hold. The pointers must
++            // survive this scope (the lower cursor buffer already does).
++            remember_present(fb,ds::SCREEN_W,ds::SCREEN_H,nullptr);
++          }
+           ds::sdl::Display* const ds_[2] = {&display, &display2};
+           ds::sdl::Display::draw_async(ds_, dual_window ? 2 : 1, fb);
+         } else {
+diff --git a/dscore/src/frontend/sdl/scanout.h b/dscore/src/frontend/sdl/scanout.h
+index 75a6f84..bc5f403 100644
+--- a/dscore/src/frontend/sdl/scanout.h
++++ b/dscore/src/frontend/sdl/scanout.h
+@@ -46,6 +46,7 @@ public:
+ 
+   virtual u32* begin_frame() = 0; // free buffer's pixels, or null on protocol/driver error (caller falls back)
+   virtual void end_frame() = 0;
++  virtual void cancel_frame() { end_frame(); }
+   // Block until the last end_frame() is on its way to the panel. Needed by a
+   // caller that presents once and stops (pause menu), since a tier may defer
+   // its work to the next begin_frame() (DrmOut queues a flip). No-op elsewhere.
+diff --git a/dscore/src/frontend/sdl/video/present_rga.cpp b/dscore/src/frontend/sdl/video/present_rga.cpp
+index 5b4f32f..a2d70fd 100644
+--- a/dscore/src/frontend/sdl/video/present_rga.cpp
++++ b/dscore/src/frontend/sdl/video/present_rga.cpp
+@@ -20,10 +20,12 @@
+ #include "frontend/sdl/video/presenter.h"
+ #include "frontend/sdl/scanout.h"
+ #include "frontend/sdl/dmaheap.h"
++#include "frontend/sdl/banana_menu.h"
+ 
+ #include <SDL.h>
+ #include <algorithm>
+ #include <cerrno>
++#include <chrono>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+@@ -101,6 +103,10 @@ public:
+     return p;
+   }
+   ~RgaPresenter() override {
++    if (timed_jobs_)
++      std::fprintf(stderr,"RGA profile (panel %d): %llu jobs, %.3f ms mean, %.3f ms max\n",
++                   profile_panel_, static_cast<unsigned long long>(timed_jobs_),
++                   job_ns_/1e6/timed_jobs_, max_job_ns_/1e6);
+     sink_.set_gpu_writes(false);
+     if (fd_ >= 0) {
+       stream(false);
+@@ -120,7 +126,7 @@ public:
+     if (w == sink_.width() && h == sink_.height()) return Fit::Same;
+     std::string why;
+     if (sink_.reopen(win, w, h) && setup_capture(&why)) {
+-      cleared_.assign(static_cast<size_t>(std::max(0, sink_.bufs())), false);
++      reset_buffers();
+       return Fit::Changed;
+     }
+     std::fprintf(stderr, "rga present: %s\n", why.c_str());
+@@ -135,7 +141,7 @@ public:
+     const int buf = sink_.current();
+     ScanoutOut::DmabufPlane plane;
+     if (buf < 0 || !sink_.dmabuf_plane(buf, plane)) {
+-      sink_.end_frame();
++      sink_.cancel_frame();
+       return false;
+     }
+     // DS_RGA_DUMP=N:FILE: the finished panel buffer of the N-th presented frame, raw XRGB rows, and the views (diagnostic).
+@@ -143,7 +149,11 @@ public:
+     static const u64 dump_at = dump && std::strchr(dump, ':') ? std::strtoull(dump, nullptr, 10) : 300;
+     const Src& s = src_[frame_ % kSlots];
+     // The 1x frames into the RGA's source buffers (CPU write, cache cleaned for the device).
++    bool needed[frontend::SCREENS]{};
++    for (int i=0; i<nviews && i<frontend::SCREENS; ++i)
++      if (views[i].shown) needed[views[i].screen]=true;
+     for (int k = 0; k < frontend::SCREENS; ++k) {
++      if (!needed[k]) continue;
+       dmaheap::sync_begin_write(s.fd[k]);
+       std::memcpy(s.px[k], fb[k], kFrameBytes);
+       dmaheap::sync_end_write(s.fd[k]);
+@@ -165,6 +175,8 @@ public:
+       std::memset(px, 0, static_cast<size_t>(plane.stride_bytes) * plane.height);
+       dmaheap::sync_end_write(plane.fd);
+       cleared_[static_cast<size_t>(buf)] = true;
++    } else if (static_cast<size_t>(buf)<banana_dirty_.size() && banana_dirty_[buf]) {
++      clear_borders(px,plane,views,nviews);
+     }
+     bool shown = false;
+     for (int i = 0; i < nviews && i < frontend::SCREENS; ++i) {
+@@ -206,11 +218,24 @@ public:
+         std::fprintf(
+             stderr, "rga present: view %d screen %d rect %d,%d %dx%d shown %d blends %d alpha %u fade %d scratch %d\n",
+             i, v.screen, v.rect.x, v.rect.y, v.rect.w, v.rect.h, v.shown, v.blends, p.inset_alpha, fade, via_scratch);
++      static const bool profile=std::getenv("DS_PRESENT_PROFILE")!=nullptr;
++      const auto start=profile ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+       if (!job(s.fd[v.screen], sx, sy, sw, sh, via_scratch ? scratch_fd_ : plane.fd, r)) {
+         lost_ = true;
+-        sink_.end_frame();
++        // Do not hand a partially written buffer to KMS. Stream-off waits
++        // for (or aborts) the V4L2 job before the CPU fallback may reuse it.
++        stream(false);
++        sink_.cancel_frame();
+         return false;
+       }
++      if (profile) {
++        const auto ns=static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
++                       std::chrono::steady_clock::now()-start).count());
++        job_ns_+=ns;
++        max_job_ns_=std::max(max_job_ns_,ns);
++        ++timed_jobs_;
++        profile_panel_=p.banana_panel;
++      }
+       if (via_scratch) {
+         // The inset over what is there, at its alpha (a fade timer on the PiP).
+         dmaheap::sync_begin_write(plane.fd);
+@@ -268,7 +293,13 @@ public:
+                      plane.stride_bytes / 4);
+       }
+     }
+-    // The jobs are synchronous, so the buffer is complete: to the sink now.
++    // The jobs are synchronous, so the buffer is complete: compose the
++    // BananaOS UI before scanout, with no panel-sized SDL upload or copy.
++    const bool painted=banana::overlay.draw_pixels(px,int(plane.width),int(plane.height),
++                                                  int(plane.stride_bytes/4),p.banana_panel,plane.fd);
++    if (static_cast<size_t>(buf)<banana_dirty_.size()) banana_dirty_[buf]=painted;
++    sink_.set_present_tag(p.present_tag & ~2);
++    sink_.set_drop_if_pending((p.present_tag & 3)==0);
+     sink_.end_frame();
+     ++frame_;
+     return shown;
+@@ -297,6 +328,38 @@ public:
+ private:
+   explicit RgaPresenter(ScanoutOut& sink) : sink_(sink) {}
+ 
++  void reset_buffers() {
++    const auto n=static_cast<size_t>(std::max(0,sink_.bufs()));
++    cleared_.assign(n,false);
++    banana_dirty_.assign(n,false);
++  }
++
++  // The hardware fully overwrites the game view, but not the letterbox.
++  // Erase only stale UI pixels outside that view before reusing the buffer.
++  static void clear_borders(u32* px,const ScanoutOut::DmabufPlane& p,const View* views,int n) {
++    const int w=int(p.width),h=int(p.height);
++    const size_t stride=p.stride_bytes/4;
++    if (n==1 && views[0].shown && views[0].rect.x==0 && views[0].rect.y==0 &&
++        views[0].rect.w==w && views[0].rect.h==h) return;
++    dmaheap::sync_begin_rw(p.fd);
++    if (n!=1 || !views[0].shown) {
++      std::memset(px,0,size_t(p.stride_bytes)*p.height);
++    } else {
++      const auto& r=views[0].rect;
++      const int x0=std::clamp(r.x,0,w),x1=std::clamp(r.x+r.w,x0,w);
++      const int y0=std::clamp(r.y,0,h),y1=std::clamp(r.y+r.h,y0,h);
++      for (int y=0;y<h;++y) {
++        auto* row=px+size_t(y)*stride;
++        if (y<y0 || y>=y1) std::memset(row,0,size_t(w)*4);
++        else {
++          if (x0) std::memset(row,0,size_t(x0)*4);
++          if (x1<w) std::memset(row+x1,0,size_t(w-x1)*4);
++        }
++      }
++    }
++    dmaheap::sync_end_rw(p.fd);
++  }
++
+   struct Src {
+     int fd[frontend::SCREENS] = {-1, -1};
+     u32* px[frontend::SCREENS] = {};
+@@ -430,7 +493,7 @@ private:
+           return false;
+         }
+       }
+-    cleared_.assign(static_cast<size_t>(std::max(0, sink_.bufs())), false);
++    reset_buffers();
+     sink_.set_gpu_writes(true); // the device writes the sink's buffers; the CPU syncs its own touches
+     name_ = std::string("RGA present (rockchip-rga, ") +
+             (std::strcmp(SDL_GetCurrentVideoDriver(), "KMSDRM") == 0 ? "kms" : "dmabuf") + " scanout)";
+@@ -452,8 +515,13 @@ private:
+                " frame format: " + std::strerror(errno);
+       return false;
+     }
+-    if (type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) src_bytes_ = f.fmt.pix_mp.plane_fmt[0].sizeimage;
+-    else {
++    if (type == V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE) {
++      src_bytes_ = f.fmt.pix_mp.plane_fmt[0].sizeimage;
++      if (src_bytes_!=kFrameBytes || f.fmt.pix_mp.plane_fmt[0].bytesperline!=ds::SCREEN_W*4) {
++        if (why) *why="RGA source size/stride differs from the native DS frame";
++        return false;
++      }
++    } else {
+       dst_bytes_ = f.fmt.pix_mp.plane_fmt[0].sizeimage;
+       dst_stride_ = f.fmt.pix_mp.plane_fmt[0].bytesperline;
+     }
+@@ -493,7 +561,7 @@ private:
+       return false;
+     }
+     if (!set_format(V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE, p.width, p.height, why)) return false;
+-    if (dst_stride_ != p.stride_bytes) {
++    if (dst_stride_ != p.stride_bytes || dst_bytes_ != static_cast<u64>(p.stride_bytes)*p.height) {
+       if (why) *why = "RGA pitch differs from the scanout pitch";
+       return false;
+     }
+@@ -514,7 +582,12 @@ private:
+     s.r.top = y;
+     s.r.width = static_cast<u32>(w);
+     s.r.height = static_cast<u32>(h);
+-    return xioctl(fd_, VIDIOC_S_SELECTION, &s) == 0;
++    if (xioctl(fd_, VIDIOC_S_SELECTION, &s) != 0) return false;
++    if (s.r.left!=x || s.r.top!=y || s.r.width!=static_cast<u32>(w) || s.r.height!=static_cast<u32>(h)) {
++      errno=EINVAL;
++      return false;
++    }
++    return true;
+   }
+   bool queue(u32 type, int dmafd, u32 bytes) {
+     v4l2_plane pl{};
+@@ -536,7 +609,9 @@ private:
+     b.memory = V4L2_MEMORY_DMABUF;
+     b.m.planes = &pl;
+     b.length = 1;
+-    return xioctl(fd_, VIDIOC_DQBUF, &b) == 0;
++    if (xioctl(fd_, VIDIOC_DQBUF, &b) != 0) return false;
++    if (b.flags & V4L2_BUF_FLAG_ERROR) { errno=EIO; return false; }
++    return true;
+   }
+   // One synchronous job: source rectangle of `sfd` into `r` of `dfd`.
+   bool job(int sfd, int sx, int sy, int sw, int sh, int dfd, const frontend::Rect& r) {
+@@ -545,8 +620,12 @@ private:
+     if (!queue(V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE, sfd, src_bytes_) ||
+         !queue(V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE, dfd, dst_bytes_))
+       return fail("queue");
+-    pollfd p{fd_, POLLIN | POLLOUT, 0};
+-    if (poll(&p, 1, 500) <= 0) return fail("job timed out");
++    pollfd p{fd_, POLLIN, 0};
++    int rc;
++    do rc=poll(&p,1,100); while (rc<0 && errno==EINTR);
++    if (rc==0) { errno=ETIMEDOUT; return fail("job timed out"); }
++    if (rc<0) return fail("poll");
++    if (!(p.revents & POLLIN)) { errno=EIO; return fail("capture poll"); }
+     if (!dequeue(V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE) || !dequeue(V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE))
+       return fail("dequeue");
+     return true;
+@@ -565,6 +644,9 @@ private:
+   std::vector<u8> grid_col_, grid_row_;
+   std::vector<u16> grid_fac_;
+   Over over_[kSlots];
++  std::vector<bool> banana_dirty_;
++  int profile_panel_=-1;
++  u64 timed_jobs_=0,job_ns_=0,max_job_ns_=0;
+   std::vector<bool> cleared_; // per sink buffer: letterbox blacked for this layout
+   u64 frame_ = 0, layout_sig_ = 0;
+   bool lost_ = false;
+diff --git a/dscore/src/frontend/sdl/video/presenter.h b/dscore/src/frontend/sdl/video/presenter.h
+index acaff32..648a69f 100644
+--- a/dscore/src/frontend/sdl/video/presenter.h
++++ b/dscore/src/frontend/sdl/video/presenter.h
+@@ -29,6 +29,8 @@ public:
+     bool grid = false;
+   }; // grid: LCD grid applies to this view
+   struct Params {
++    int banana_panel=-1;
++    int present_tag=0;
+     int rot = 0;        // presented = logical rotated by this
+     int lw = 0, lh = 0; // the logical (unrotated) frame the rects are laid out in
+     u8 inset_alpha = 255;

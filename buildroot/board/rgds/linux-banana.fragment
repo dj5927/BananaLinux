@@ -109,7 +109,10 @@ CONFIG_HID_NINTENDO=m
 # NTFS game SD cards: loaded on demand, no boot-time cost when unused.
 CONFIG_NTFS3_FS=m
 CONFIG_NTFS3_LZX_XPRESS=y
-# CONFIG_VIDEO_ROCKCHIP_RGA is not set
+# DSCore native-scale display: independent of either GPU/3D driver.
+CONFIG_VIDEO_ROCKCHIP_RGA=m
+# CONFIG_VIDEO_ROCKCHIP_VDEC is not set
+# CONFIG_VIDEO_HANTRO is not set
 # CONFIG_USB_PULSE8_CEC is not set
 # CONFIG_USB_RAINSHADOW_CEC is not set
 # CONFIG_SERIO_SERPORT is not set
@@ -161,7 +164,17 @@ CONFIG_VIRTIO_NET=y
 # CONFIG_SND_SEQUENCER is not set
 # CONFIG_SND_TEST_COMPONENT is not set
 # CONFIG_SND_AUDIO_GRAPH_CARD2_CUSTOM_SAMPLE is not set
-# CONFIG_MEDIA_SUPPORT is not set
+# Keep media support limited to the V4L2 memory-to-memory RGA platform driver.
+CONFIG_MEDIA_SUPPORT=m
+CONFIG_MEDIA_SUPPORT_FILTER=y
+# CONFIG_MEDIA_CAMERA_SUPPORT is not set
+# CONFIG_MEDIA_ANALOG_TV_SUPPORT is not set
+# CONFIG_MEDIA_DIGITAL_TV_SUPPORT is not set
+# CONFIG_MEDIA_RADIO_SUPPORT is not set
+# CONFIG_MEDIA_SDR_SUPPORT is not set
+# CONFIG_MEDIA_TEST_SUPPORT is not set
+CONFIG_MEDIA_PLATFORM_SUPPORT=y
+CONFIG_V4L_MEM2MEM_DRIVERS=y
 # CONFIG_USB_GADGET is not set
 # CONFIG_FUSE_FS is not set
 # CONFIG_OVERLAY_FS is not set

@@ -1,5 +1,6 @@
 video	화면 · GPU	video.gpu3d	Vulkan 3D (libMali)	false	e:false|true	draw the 3D layer on the GPU (Vulkan, 1x, MSAA with aa): the polygon
 video	화면 · GPU	video.render_scale	Vulkan 3D 내부 해상도	1	e:1|2|3|4|5	Vulkan 3D internal integer resolution; not used with software 3D.
+video	화면 · GPU	video.rga_scaling	RGA 2D 스케일링	false	e:false|true	Experimental hardware scaling to both panels at 1x. Bilinear only. Restart to apply.
 video	화면 · GPU	video.adaptive	자동 3D 해상도	true	e:false|true	RG DS: at 2x-5x, a run of frames over budget while composition waits on
 video	화면 · GPU	video.aa	3D 안티앨리어싱	false	e:false|true	3D anti-aliasing: on the CPU raster the hardware's edge blend (edge
 video	화면 · GPU	video.screen	주 화면	top	e:top|bottom	top | bottom: the screen shown alone (single), large (pip) or dominant;

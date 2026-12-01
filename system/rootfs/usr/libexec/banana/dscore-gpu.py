@@ -28,7 +28,7 @@ def ini_graphics(path):
                 elif '=' in line and section=='video' and not line.startswith(('#',';')):
                     key,val=line.split('=',1)
                     key=key.strip()
-                    if key in ('gpu3d','render_scale'):
+                    if key in ('gpu3d','render_scale','rga_scaling'):
                         result[key]=re.split(r'(?:^|\s)[#;]',val.strip(),maxsplit=1)[0].strip()
     except FileNotFoundError:
         pass
@@ -50,7 +50,9 @@ def settings(config, rom, xdg):
             opts.update(ini_graphics(games/(key+'.ini')))
     opts.update(ini_graphics(games/(p.stem+'.ini')))
     scale=opts.get('render_scale','1')
-    return opts.get('gpu3d','false') in TRUE, scale if scale in ('1','2','3','4','5') else '1'
+    return (opts.get('gpu3d','false').lower() in TRUE,
+            scale if scale in ('1','2','3','4','5') else '1',
+            opts.get('rga_scaling','false').lower() in TRUE)
 
 
 def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
@@ -65,7 +67,7 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
     def handler(sig,frame):
         nonlocal stop
         stop=True
-    def execute(use_mali, scale, fallback=False):
+    def execute(use_mali, scale, rga, fallback=False):
         nonlocal child,close_failed
         gpu=None; gpu_log=None
         with tempfile.TemporaryDirectory(prefix='dscore-display-',dir=run_dir) as tmp:
@@ -74,6 +76,16 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
             env.update(BANANA_DSCORE_SUPERVISED='1',DS_GPU3D='1' if use_mali else '0',
                        RGDS_VK_SCALE=scale)
             env.pop('BANANA_DSCORE_VK_READY',None)
+            env.pop('BANANA_DSCORE_RGA',None)
+            if rga and use_mali and scale!='1':
+                info('RGA 2D skipped: Vulkan 3D internal scale is above 1x')
+            elif rga:
+                env['BANANA_DSCORE_RGA']='1'
+                # Load the matching image's module if udev/mdev didn't already.
+                try:
+                    subprocess.run(['modprobe','rockchip-rga'],timeout=4,check=False)
+                except (OSError,subprocess.TimeoutExpired) as e:
+                    info('RGA module load:',e)
             env['BANANA_DSCORE_GPU_ACTIVE']='mali' if use_mali else 'fallback' if fallback else 'panfrost'
             try:
                 if use_mali:
@@ -122,13 +134,13 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
     try:
         Path(run_dir).mkdir(parents=True,exist_ok=True)
         while not stop:
-            mali,scale=settings(config,rom,base.get('XDG_CONFIG_HOME',str(Path(config).parent.parent)))
-            rc,ready=execute(mali,scale)
+            mali,scale,rga=settings(config,rom,base.get('XDG_CONFIG_HOME',str(Path(config).parent.parent)))
+            rc,ready=execute(mali,scale,rga)
             if close_failed:return 1
             if stop:return 0
             if mali and rc not in (0,RESTART) and (rc==STARTUP_VULKAN_FAILED or not ready):
                 info('Vulkan startup failed; trying software after driver restore')
-                rc,_=execute(False,'1',fallback=True)
+                rc,_=execute(False,'1',rga,fallback=True)
             if rc!=RESTART:return rc if rc>=0 else 128-rc
             restarts+=1
             if restarts>64:return 1

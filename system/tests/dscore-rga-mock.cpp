@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Host-only smoke test of DSCore's V4L2 presenter; no RGA/DRM hardware.
+#include "frontend/sdl/banana_menu.h"
+#include "frontend/sdl/scanout.h"
+#include "frontend/sdl/video/presenter.h"
+#include <cassert>
+#include <cstdarg>
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <poll.h>
+#include <sys/mman.h>
+using namespace ds;
+using namespace ds::sdl;
+
+namespace {
+int device=-1, src=-1, dst=-1, width=0, height=0, capture_jobs=0;
+bool inject_error=false;
+v4l2_rect rect{};
+int backing(size_t len) {
+  int fd=memfd_create("rga-test",MFD_CLOEXEC);
+  assert(fd>=0 && ftruncate(fd,len)==0);
+  return fd;
+}
+struct Sink final: ScanoutOut {
+  int w,h,fd,presented=0,cancelled=0;
+  bool gpu=false,in_frame=false;
+  u32* data;
+  Sink(int w,int h):w(w),h(h),fd(backing(bytes())),data(map(fd)) {}
+  ~Sink() override { munmap(data,bytes()); ::close(fd); }
+  size_t bytes() const { return size_t(w)*h*4; }
+  u32* map(int f) const {
+    auto* p=mmap(nullptr,bytes(),PROT_READ|PROT_WRITE,MAP_SHARED,f,0);
+    assert(p!=MAP_FAILED);
+    return static_cast<u32*>(p);
+  }
+  bool reopen(SDL_Window*,int,int) override { return false; }
+  void close() override {}
+  int width() const override { return w; }
+  int height() const override { return h; }
+  int bufs() const override { return 1; }
+  int current() const override { return in_frame ? 0 : -1; }
+  u32* begin_frame() override { assert(gpu&&!in_frame); in_frame=true; return data; }
+  void cancel_frame() override { assert(in_frame); in_frame=false; ++cancelled; }
+  void end_frame() override { assert(in_frame); in_frame=false; ++presented; }
+  void set_gpu_writes(bool x) override { gpu=x; }
+  bool dmabuf_plane(int n,DmabufPlane& out) const override {
+    if(n!=0)return false;
+    out={fd,0,u32(w*4),u32(w),u32(h),0x34325258};
+    return true;
+  }
+};
+}
+
+namespace ds::sdl::dmaheap {
+int alloc(size_t n,const std::function<bool(int)>& usable,const char*) {
+  int fd=backing(n); assert(usable(fd)); return fd;
+}
+void sync_begin_rw(int) {}
+void sync_end_rw(int) {}
+void sync_begin_write(int) {}
+void sync_end_write(int) {}
+}
+
+extern "C" int __wrap_open(const char* p,int,...){
+  if(std::strcmp(p,"/dev/video0")!=0){errno=ENOENT; return -1;}
+  device=backing(4096);
+  return device;
+}
+extern "C" int __wrap_ioctl(int fd,unsigned long op,...){
+  assert(fd==device);
+  va_list ap;va_start(ap,op);void* p=va_arg(ap,void*);va_end(ap);
+  switch(op){
+    case VIDIOC_QUERYCAP: {
+      auto& c=*static_cast<v4l2_capability*>(p);
+      std::strcpy(reinterpret_cast<char*>(c.driver),"rockchip-rga");
+      c.device_caps=V4L2_CAP_VIDEO_M2M_MPLANE|V4L2_CAP_STREAMING;
+      break;
+    }
+    case VIDIOC_S_FMT:{
+      auto& f=*static_cast<v4l2_format*>(p);
+      auto& mp=f.fmt.pix_mp;
+      assert(mp.pixelformat==V4L2_PIX_FMT_XBGR32);
+      mp.plane_fmt[0].bytesperline=mp.width*4;
+      mp.plane_fmt[0].sizeimage=mp.width*mp.height*4;
+      if(f.type==V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE){width=mp.width;height=mp.height;}
+      else assert(mp.width==256&&mp.height==192);
+      break;
+    }
+    case VIDIOC_S_SELECTION:{
+      const auto& s=*static_cast<v4l2_selection*>(p);
+      if(s.target==V4L2_SEL_TGT_COMPOSE)rect=s.r;
+      else assert(s.r.left==0&&s.r.top==0&&s.r.width==256&&s.r.height==192);
+      break;
+    }
+    case VIDIOC_QBUF:{
+      const auto& b=*static_cast<v4l2_buffer*>(p);
+      assert(b.memory==V4L2_MEMORY_DMABUF);
+      if(b.type==V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)dst=b.m.planes[0].m.fd;
+      else src=b.m.planes[0].m.fd;
+      break;
+    }
+    case VIDIOC_DQBUF:{
+      auto& b=*static_cast<v4l2_buffer*>(p);
+      if(inject_error&&b.type==V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE)b.flags=V4L2_BUF_FLAG_ERROR;
+      break;
+    }
+    case VIDIOC_REQBUFS:case VIDIOC_STREAMON:case VIDIOC_STREAMOFF:break;
+    default: assert(false);
+  }
+  return 0;
+}
+extern "C" int __wrap_poll(pollfd* f,nfds_t n,int timeout){
+  assert(n==1&&f[0].fd==device&&f[0].events==POLLIN&&timeout>0);
+  assert(src>=0&&dst>=0);
+  size_t pixels=size_t(width)*height;
+  u32 input=0;
+  assert(pread(src,&input,4,0)==4);
+  auto* out=static_cast<u32*>(mmap(nullptr,pixels*4,PROT_READ|PROT_WRITE,MAP_SHARED,dst,0));
+  assert(out!=MAP_FAILED);
+  for(int y=rect.top;y<rect.top+int(rect.height);++y)
+    std::fill_n(out+size_t(y)*width+rect.left,rect.width,input);
+  munmap(out,pixels*4);
+  ++capture_jobs;
+  f[0].revents=POLLIN;
+  return 1;
+}
+
+int main(){
+  setenv("BANANA_DSCORE_MENU","1",1);
+  setenv("SDL_VIDEODRIVER","dummy",1);
+  assert(SDL_Init(SDL_INIT_VIDEO)==0);
+  banana::overlay.init("RGA smoke",{});
+  constexpr u32 blue=0xff3366bb, green=0xff22aa66;
+  std::vector<u32> a(256*192,blue),b(256*192,green);
+  const u32* fb[]={a.data(),b.data()};
+  int n=0;
+  for(auto dim:{std::pair{640,480},std::pair{1024,768}}){
+    for(int panel=0;panel<2;++panel){
+      Sink sink(dim.first,dim.second);
+      std::string why;
+      auto p=open_rga_presenter(sink,&why);
+      assert(p && p->kind()==FramePresenter::Kind::Rga);
+      FramePresenter::Params params;
+      params.banana_panel=panel;
+      params.lw=sink.w;params.lh=sink.h;
+      FramePresenter::View v{panel,{8,8,sink.w-16,sink.h-16},true,false};
+      auto draw=[&]{return p->present(fb,&v,1,params);};
+      assert(draw() && sink.data[0]==0);
+      assert(sink.data[8*sink.w+8]==(panel==0?blue:green));
+      banana::overlay.toggle(0); // pause UI overwrites letterbox
+      assert(draw() && (sink.data[0]&0xffffff)!=0);
+      banana::overlay.toggle(0);
+      assert(draw() && sink.data[0]==0); // no stale menu/OSD in the margin
+      inject_error=true;
+      assert(!draw() && sink.cancelled==1 && sink.presented==3);
+      inject_error=false;
+      p.reset();
+      assert(!sink.gpu);
+      ++n;
+    }
+  }
+  assert(n==4 && capture_jobs==16);
+  banana::overlay.shutdown();
+  SDL_Quit();
+  std::puts("PASS: two resolutions, both panels, overlay and cleanup, failed frame not presented");
+}
