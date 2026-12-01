@@ -1,0 +1,749 @@
+Match BananaOS 3DS pause widgets and distinguish emulation speed from gameplay image updates
+
+--- a/src/frontend/sdl/banana_menu.h
++++ b/src/frontend/sdl/banana_menu.h
+@@ -18,6 +18,7 @@
+ #include <unistd.h>
+ #include <vector>
+ #include "banana_settings.h"
++#include "banana_system_volume.h"
+ 
+ namespace banana {
+ enum class Page { Closed, Home, Save, Load, Quick, Restart, Quit, Options, Edit };
+@@ -43,7 +44,10 @@
+   }
+   bool open() {std::lock_guard<std::mutex> lock(m);return page!=Page::Closed;}
+   void toggle(int current) {std::lock_guard<std::mutex> lock(m);
+-    if (page == Page::Closed) {slot = current; pick = 0; page = Page::Home;}
++    if (page == Page::Closed) {
++      slot = hotkey_slot = current; pick = 0; page = Page::Home;
++      refresh_session_details(); mixer.Request();
++    }
+     else {if(page==Page::Edit)SDL_StopTextInput();page = Page::Closed;}
+   }
+   void key(Key k) { std::lock_guard<std::mutex> lock(m); key_unlocked(k); }
+@@ -69,7 +73,8 @@
+   void status(const char* en,const char* kr) {std::lock_guard<std::mutex> lock(m);
+     note=tr(en,kr); note_until=SDL_GetTicks()+1800;
+   }
+-  void values(int s,int f,bool a,int v,bool show,bool ff,double hz) {
++  void play_time(Uint64 ms) { std::lock_guard<std::mutex> lock(m); played_ms=ms; }
++  void values(int s,int f,bool a,int v,bool show,bool ff,double hz,double game_hz=-1) {
+     std::lock_guard<std::mutex> lock(m);
+     if (pending.action!=Command::Apply) {skip=std::clamp(s,0,3);speed=f;adaptive=a;volume=v;fps=show;}
+     // Keep the advanced page in sync with the five live quick controls.
+@@ -80,7 +85,7 @@
+       book.set("video.fps_overlay",fps?"true":"false");
+       last_live_skip=skip;last_live_speed=speed;last_live_adaptive=adaptive;last_live_vol=volume;last_live_fps=fps;
+     }
+-    fast=ff; rate=hz;
++    fast=ff; rate=hz; game_rate=game_hz;
+   }
+   bool finger(const SDL_Event& e, Uint32 lower_window) {
+     if (e.type!=SDL_FINGERDOWN && e.type!=SDL_FINGERMOTION && e.type!=SDL_FINGERUP &&
+@@ -97,15 +102,15 @@
+     if(y>=435 && y<=469 && x>=24 && x<140){key_unlocked(Key::Back);return true;}
+     if(y>=435 && y<=469 && x>=492 && x<616){key_unlocked(Key::Ok);return true;}
+     if(page==Page::Home) for(int i=0;i<6;++i) {
+-      int tx=24+i%3*201, ty=49+i/3*140;
++      int tx=24+i%3*201, ty=44+i/3*140;
+       if(x>=tx && x<tx+190 && y>=ty && y<ty+128){pick=i;key_unlocked(Key::Ok);return true;}
+     }
+     if(page==Page::Save || page==Page::Load) for(int i=0;i<10;++i) {
+       int tx=24+i%5*120, ty=66+i/5*154;
+       if(x>=tx && x<tx+112 && y>=ty && y<ty+134){slot=i;return true;}
+     }
+-    if(page==Page::Quick && x>=24 && x<616 && y>=61 && y<61+6*57) {
+-      quick=(y-61)/57; key_unlocked(quick==5?Key::Ok:x<320?Key::Left:Key::Right);return true;
++    if(page==Page::Quick && x>=24 && x<616 && y>=101 && y<101+6*51 && (y-101)%51<47) {
++      quick=(y-101)/51; key_unlocked(quick==5?Key::Ok:x<320?Key::Left:Key::Right);return true;
+     }
+     if(page==Page::Options && x>=24 && x<616){
+       if(y>=47 && y<87){
+@@ -131,8 +136,9 @@
+       if(at<int(SettingsBook::keyboard.size())){book.cursor=at;key_unlocked(Key::Ok);}
+       return true;
+     }
+-    if((page==Page::Restart||page==Page::Quit) && y>=252 && y<318 && x>=82 && x<557) {
+-      confirm=x>=320;key_unlocked(Key::Ok);
++    if((page==Page::Restart||page==Page::Quit) && y>=261 && y<333 &&
++       ((x>=96 && x<307)||(x>=333 && x<544))) {
++      confirm=x>=333;key_unlocked(Key::Ok);
+     }
+     return true;
+   }
+@@ -189,7 +195,7 @@
+  private:
+   bool visible_locked(int panel,Uint32 now) {
+     if(panel==0 && now-volume_poll>=140){
+-      volume_poll=now; poll_volume();
++      volume_poll=now; poll_volume(); mixer.Poll();
+     }
+     const bool note_live=!note.empty() && !SDL_TICKS_PASSED(now,note_until);
+     const bool vol_live=volume_until && !SDL_TICKS_PASSED(now,volume_until);
+@@ -207,15 +213,27 @@
+     }
+     if(panel==0){
+       if(fps || fast){
+-        char label[48]; if(fps)std::snprintf(label,sizeof label,"%.0f FPS%s",rate,fast?"  >>":"");
+-        else std::snprintf(label,sizeof label,">>");
+-        p.card(486,6,144,34,0x18232f,0x66809d);p.text(492,6,132,34,label,0xffffff,17,true);
++        if(fps){
++          char emu[24], game[24];
++          std::snprintf(emu,sizeof emu,"%.0f",rate);
++          if(game_rate>=0)std::snprintf(game,sizeof game,"%.0f",game_rate);
++          else std::snprintf(game,sizeof game,"--");
++          const std::string label=std::string(tr("EMU ","에뮬 "))+emu+
++            tr("   GAME ","   게임 화면 ")+game+" FPS"+(fast?"  >>":"");
++          const int y=page==Page::Closed?6:9;
++          const int x=page==Page::Closed?350:177, width=page==Page::Closed?280:283;
++          p.card(x,y,width,29,0x18232f,0x66809d);
++          p.text(x+5,y,width-10,29,label,0xffffff,16,true);
++        }else{p.card(570,6,60,29,0x18232f,0x66809d);p.text(571,6,58,29,">>",0xffffff,17,true);}
++      }
++      if(note_live && page==Page::Closed){p.card(10,8,206,35,0x18232f,0x66809d);p.text(17,8,192,35,note,0xffffff,19,true);}
++      if(vol_live && page==Page::Closed){
++        const int y=(fps||note_live)?44:6;
++        p.card(164,y,312,42,0x25232b,0x6d6472);
++        p.text(177,y+1,66,40,tr("VOL","볼륨"),0xf1ede2,17,true);
++        for(int i=0;i<10;++i)p.box(245+i*15,y+13,12,16,i<(host_volume+5)/10?0xffe68a:0x3a3540);
++        p.text(396,y+1,69,40,std::to_string(host_volume)+"%",0xffe68a,20,true);
+       }
+-      if(note_live){p.card(10,8,206,35,0x18232f,0x66809d);p.text(17,8,192,35,note,0xffffff,19,true);}
+-      if(vol_live){p.card(164,11,312,43,0x192337,0xeef3fd);
+-        p.text(173,12,67,41,tr("VOL","음량"),0xffffff,17,true);
+-        p.box(245,30,148,8,0x526579);p.box(245,30,148*host_volume/100,8,0xffd440);
+-        p.text(397,12,74,41,std::to_string(host_volume)+"%",0xffffff,20,true);}
+     }
+   }
+  public:
+@@ -266,10 +284,14 @@
+     pending={Command::Set,0,s.key,value};
+   }
+   void finish_edit(){commit_setting(book.edit);SDL_StopTextInput();page=Page::Options;}
+-  int pick=0,slot=0,quick=0;
++  int pick=0,slot=0,hotkey_slot=0,quick=0;
+   bool confirm=false;
+   Uint32 note_until=0,volume_until=0,volume_poll=0;
+-  double rate=0;
++  double rate=0,game_rate=-1;
++  Uint64 played_ms=0;
++  std::time_t recent_save=0;
++  int battery=-1;
++  SystemVolumeLevel mixer;
+   int host_volume=0;
+   std::string last_volume;
+   std::array<SDL_Surface*,10> previews{};
+@@ -398,8 +420,9 @@
+         box(x+cut,y+i,ww-2*cut,1,c);box(x+cut,y+hh-i-1,ww-2*cut,1,c);}
+       box(x,y+radius,ww,hh-2*radius,c);
+     }
+-    void card(int x,int y,int ww,int hh,unsigned fill,unsigned edge) const{
+-      round(x,y,ww,hh,11,edge);round(x+2,y+2,ww-4,hh-4,9,fill);
++    void card(int x,int y,int ww,int hh,unsigned fill,unsigned edge,bool selected=false) const{
++      const int d=selected?3:2;
++      round(x,y,ww,hh,11,edge);round(x+d,y+d,ww-2*d,hh-2*d,11-d,fill);
+     }
+     void picture(int x,int y,int ww,int hh,SDL_Surface* s,bool shrink=true)const{
+       if(!s)return;
+@@ -432,6 +455,9 @@
+     return previews[i];
+   }
+   void poll_volume();
++  void refresh_session_details();
++  void volume_row(const Paint& p,int y,int height);
++  void tile_icon(const Paint& p,int x,int y,int icon,unsigned fg);
+   void top(const Paint& p);
+   void advanced(const Paint& p);
+   void bottom(const Paint& p);
+@@ -452,23 +478,17 @@
+   std::ifstream f(path);
+   std::string type,extra;int value=0;
+   if(f>>type>>value && type=="volume" && !(f>>extra) && value>=0 && value<=100){
+-    host_volume=value;volume_until=SDL_GetTicks()+1500;
++    host_volume=value;mixer.Observe(value);volume_until=SDL_GetTicks()+1500;
+   }
+ }
+ inline void Menu::top(const Paint& p){
+   constexpr unsigned white=0xf2f4f8, soft=0xc8d7e3, blue=0x19364b, edge=0xeef3fd;
+   p.box(0,0,640,480,0x151622);
+-  const char* gpu=std::getenv("BANANA_DSCORE_GPU_ACTIVE");
+-  std::string heading="DSCore  /  ";
+-  if(gpu && !std::strcmp(gpu,"mali"))heading+="Vulkan 3D (libMali)";
+-  else if(gpu && !std::strcmp(gpu,"fallback"))heading+=tr("Software 3D (Vulkan unavailable)","소프트웨어 3D (Vulkan 실패)");
+-  else heading+="Software 3D (Panfrost)";
+-  heading+=" / "+output_name;
+-  p.text(26,0,449,43,heading,white,15);
+   std::time_t now=std::time(nullptr);std::tm tm{};char date[40]{};
+-  if(localtime_r(&now,&tm))std::strftime(date,sizeof date,"%m/%d  %H:%M",&tm);
+-  p.text(485,0,138,43,date,white,17,true);
+-  p.card(23,45,594,416,blue,edge);
++  if(localtime_r(&now,&tm))std::strftime(date,sizeof date,"%m/%d %H:%M",&tm);
++  p.text(454,1,162,39,date,white,19,true);
++  if(battery>=0)p.text(25,1,144,39,std::to_string(battery)+"%",white,19);
++  p.card(23,45,594,416,blue,edge,true);
+   if(page==Page::Options || page==Page::Edit){
+     const auto& s=book.current();
+     p.text(49,70,540,53,setting_title(s,ko),white,28);
+@@ -480,6 +500,11 @@
+     const std::string detail=s.key=="video.panel_filter"?tr("Nearest uses SDL. LCD adds a light scanline effect.","최근접은 SDL 출력 · LCD는 실선 효과"):
+         s.key=="video.rga_scaling"?tr("Nearest filtering uses SDL instead.","최근접 필터에서는 SDL로 출력해요."):s.help;
+     p.text(49,346,540,39,detail,soft,15);
++    const char* gpu=std::getenv("BANANA_DSCORE_GPU_ACTIVE");
++    const bool mali=gpu&&!std::strcmp(gpu,"mali"), fallback=gpu&&!std::strcmp(gpu,"fallback");
++    auto route=std::string(mali?"Vulkan 3D (libMali)":fallback?"Software 3D (Vulkan fallback)":"Software 3D (Panfrost)");
++    p.text(49,400,540,29,"DSCore / "+route+" / "+output_name,soft,16);
++
+     return;
+   }
+   if(page==Page::Save || page==Page::Load){
+@@ -493,20 +518,61 @@
+       std::strftime(date,sizeof date,"%m/%d  %H:%M",&tm);p.text(320,192,262,39,date,soft,18);}}
+     return;
+   }
+-  p.card(51,66,112,31,0xeef2fa,0xb3c3dc);
+-  p.text(57,66,100,31,tr("Paused","일시 정지"),0x192337,18,true);
+-  p.text(51,116,536,50,title,white,31);
++  p.card(51,66,113,29,0xeef2fa,0xb3c3dc);
++  p.text(54,65,106,31,tr("Paused","일시 정지"),0x192337,18,true);
++  p.text(51,117,538,49,title,white,31);
+   p.box(51,175,536,2,0x5f849c);
+-  p.text(51,188,536,39,tr("Shortcut keys","단축키"),soft,21);
+-  const std::array<const char*,6> keys{"F","F + R2","F + L2","F + R1","F + L1","F + START"};
+-  const std::array<const char*,6> help{tr("Pause menu","메뉴 열기"),tr("Quick save","빠른 저장"),
+-    tr("Quick load","빠른 불러오기"),tr("Toggle fast-forward","빨리감기 켜기 / 끄기"),
+-    tr("Toggle FPS","FPS 표시 켜기 / 끄기"),tr("Quit game","게임 종료")};
++  const auto mins=played_ms/60000;
++  p.text(51,186,184,35,std::to_string(mins/60)+"h "+std::to_string(mins%60)+"m",white,29);
++  p.text(51,222,184,20,tr("Current session","현재 세션"),soft,16);
++  std::string saved=tr("None yet","아직 없음");
++  if(recent_save && localtime_r(&recent_save,&tm) && std::strftime(date,sizeof date,"%m/%d %H:%M",&tm))saved=date;
++  p.text(256,186,332,35,saved,white,29);
++  p.text(256,222,332,20,tr("Recent save","최근 저장"),soft,16);
++  p.box(51,250,536,2,0x5f849c);
++  p.text(51,254,512,29,tr("Buttons","버튼"),soft,17);
++  const auto n=std::to_string(hotkey_slot+1);
++  const std::array<const char*,6> keys{"F / HOME","F + R2","F + L2","F + R1","F + L1","F + START"};
++  const std::array<std::string,6> help{tr("Open this menu","이 메뉴 열기"),
++    ko?"슬롯 "+n+" 저장":"Save slot "+n, ko?"슬롯 "+n+" 불러오기":"Load slot "+n,
++    tr("Toggle fast-forward","빨리감기 켜기 / 끄기"),tr("Toggle FPS","FPS 표시 켜기 / 끄기"),tr("Quit game","게임 종료")};
+   for(int i=0;i<6;++i){
+-    int y=230+i*33;p.card(51,y,140,28,0xeef2fa,0xc6cee3);
+-    p.text(55,y,131,28,keys[i],0x192337,17,true);p.text(211,y,375,28,help[i],white,21);
++    const bool right=i==5; const int y=283+(right?0:i)*31;
++    const int x=right?350:51, badge=right?121:134, detail=right?483:209, end=(right||i==0)?(right?587:340):587;
++    p.card(x,y,badge,26,0xeef2fa,0xc6cee3);
++    p.text(x+4,y,badge-8,26,keys[i],0x192337,16,true);p.text(detail,y,end-detail,26,help[i],white,18);
++  }
++}
++inline void Menu::refresh_session_details(){
++  recent_save=0;
++  for(const auto& f:files){
++    struct stat st{};
++    if(!f.empty() && !::stat(f.c_str(),&st) && S_ISREG(st.st_mode))
++      recent_save=std::max(recent_save,st.st_mtime);
++  }
++  battery=-1;
++  for(const char* name:{"/sys/class/power_supply/battery/capacity","/sys/class/power_supply/rk817-battery/capacity"}){
++    std::ifstream f(name); int v;
++    if((f>>v) && v>=0 && v<=100){battery=v;break;}
+   }
+ }
++inline void Menu::volume_row(const Paint& p,int y,int height){
++  const int level=mixer.Value(), segments=level<0?0:std::clamp((level+5)/10,0,10);
++  p.card(24,y,592,height,0x252831,0x464b58);
++  p.text(44,y+4,160,height-8,tr("Volume","볼륨"),0xf2f4f8,23);
++  const int bar_y=y+(height-16)/2;
++  for(int j=0;j<10;++j)p.box(246+j*21,bar_y,16,16,j<segments?0xffd440:0x414754);
++  p.text(501,y+4,93,height-8,level>=0?std::to_string(level)+"%":"—",0xf2f4f8,21,true);
++}
++inline void Menu::tile_icon(const Paint& p,int x,int y,int i,unsigned fg) {
++  auto box=[&](int u,int v,int w,int h){p.box(x+73+u,y+12+v,w,h,fg);};
++  if(i==0){for(int j=0;j<12;++j)box(j*3,2+j*2,3,std::max(2,45-4*j));}
++  if(i==1){box(2,2,38,4);box(2,2,4,40);box(36,2,4,40);box(2,38,38,4);box(10,4,20,11);box(10,22,23,4);box(10,22,4,17);box(29,22,4,17);}
++  if(i==2){box(1,10,42,4);box(1,10,4,30);box(39,10,4,30);box(1,36,42,4);box(9,3,14,4);box(9,3,4,8);box(19,16,6,16);box(14,21,16,6);}
++  if(i==3){for(int j=0;j<3;++j){box(0,5+j*14,44,4);box(9+(j%2)*20,1+j*14,6,12);}}
++  if(i==4){p.text(x+6,y+7,178,48,"↻",fg,38,true);}
++  if(i==5){box(0,0,25,4);box(0,0,4,45);box(21,0,4,45);box(0,41,25,4);box(15,19,29,6);box(37,13,6,18);box(43,17,5,10);}
++}
+ inline void Menu::bottom(const Paint& p){
+   constexpr unsigned bg=0x111317,panel=0x252831,edge=0x464b58,yellow=0xffd440,dark=0x16130d,white=0xf2f4f8;
+   p.box(0,0,640,480,bg);
+@@ -515,25 +581,23 @@
+     p.text(x+5,y,w-10,h,txt,selected?dark:white,20,true);
+   };
+   if(page==Page::Home){
+-    p.text(24,3,345,42,tr("Paused","일시 정지"),white,30);
+-    p.text(350,3,264,42,"DSCore",white,19,true);
++    p.text(24,2,184,37,tr("Paused","일시 정지"),white,30);
++    p.box(199,23,151,2,edge);p.text(362,7,254,28,title,white,17);
+     const std::array<const char*,6> labels{tr("Resume","계속하기"),tr("Save","저장"),tr("Load","불러오기"),
+       tr("Quick settings","빠른 설정"),tr("Restart","게임 재시작"),tr("Quit","게임 종료")};
+-    const std::array<const char*,6> caps{tr("Return to game","게임으로 돌아가기"),tr("Choose a slot","저장 슬롯 선택"),
+-      tr("Choose a state","저장 상태 선택"),tr("Picture and audio","화면 · 음량"),tr("From the beginning","타이틀 화면부터"),
+-      tr("Back to library","목록으로 돌아가기")};
++    const std::array<std::string,6> caps{tr("Or press F / HOME","또는 F / HOME 누르기"),
++      ko?"슬롯 "+std::to_string(files.size())+"개":std::to_string(files.size())+" slots",
++      tr("Choose a state","저장 상태 선택"),tr("Audio · settings","음량 · 설정"),
++      tr("From the title screen","타이틀 화면부터"),tr("Back to menu","메뉴로 돌아가기")};
+     for(int i=0;i<6;++i){
+-      int x=24+i%3*201,y=49+i/3*140;unsigned fg=i==pick?dark:(i==5?0xff8d95:white);
+-      p.card(x,y,190,128,i==pick?yellow:panel,i==pick?0xffe77d:i==5?0xae535e:edge);
+-      const char* icon[]={">","S","L","=","R","X"};
+-      p.text(x+5,y+9,180,44,icon[i],fg,32,true);
+-      p.text(x+5,y+59,180,35,labels[i],fg,24,true);
+-      p.text(x+5,y+95,180,25,caps[i],fg,16,true);
+-    }
+-    p.box(24,333,592,2,edge);
+-    p.text(28,350,140,45,tr("Game volume","게임 음량"),white,19);
+-    p.box(165,369,345,10,edge);p.box(165,369,345*volume/100,10,yellow);
+-    p.text(518,350,96,45,std::to_string(volume)+"%",white,21,true);
++      int x=24+i%3*201,y=44+i/3*140;unsigned fg=i==pick?dark:(i==5?0xff8d95:white);
++      p.card(x,y,190,128,i==pick?yellow:panel,i==pick?0xfff6ce:i==5?0xae535e:edge,i==pick);
++      tile_icon(p,x,y,i,fg);
++      p.text(x+5,y+60,180,34,labels[i],fg,26,true);
++      p.text(x+5,y+94,180,25,caps[i],fg,i==0?14:17,true);
++    }
++    p.box(24,321,592,2,edge);
++    volume_row(p,339,61);
+   }else if(page==Page::Save || page==Page::Load){
+     p.text(24,6,592,46,page==Page::Save?tr("Save state","상태 저장"):tr("Load state","상태 불러오기"),white,27);
+     for(int i=0;i<10;++i){
+@@ -547,30 +611,34 @@
+   }else if(page==Page::Options || page==Page::Edit){
+     advanced(p);
+   }else if(page==Page::Quick){
+-    p.text(24,6,592,46,tr("Quick settings","빠른 설정"),white,28);
++    p.text(24,10,592,40,tr("Quick settings","빠른 설정"),white,28);
++    volume_row(p,53,42);
+     const std::array<const char*,5> names{tr("Frameskip","프레임 생략"),tr("Frameskip mode","생략 방식"),
+       tr("Fast-forward limit","빨리감기 배속"),tr("FPS display","FPS 표시"),tr("Game volume","게임 음량")};
+     const std::array<std::string,5> v{skip?std::to_string(skip):tr("Off","끄기"),
+       adaptive?tr("Adaptive","자동"):tr("Fixed","고정"),speed?std::to_string(speed)+"x":tr("Unlimited","제한 없음"),
+       fps?tr("On","켜기"):tr("Off","끄기"),std::to_string(volume)+"%"};
+     for(int i=0;i<5;++i){
+-      int y=61+i*57;unsigned fg=i==quick?dark:white;
+-      p.card(24,y,592,51,i==quick?yellow:panel,i==quick?0xffe77d:edge);
+-      p.text(44,y,302,51,names[i],fg,23);p.text(349,y,244,51,"<  "+v[i]+"  >",fg,22,true);
++      int y=101+i*51;unsigned fg=i==quick?dark:white;
++      p.card(24,y,592,47,i==quick?yellow:panel,i==quick?0xffe77d:edge);
++      p.text(44,y,302,47,names[i],fg,23);p.text(349,y,244,47,"<  "+v[i]+"  >",fg,22,true);
+     }
+-    tile(24,61+5*57,592,51,tr("DSCore settings   >","DSCore 설정   >"),quick==5);
++    tile(24,101+5*51,592,47,tr("DSCore settings   >","DSCore 설정   >"),quick==5);
+   }else{
+-    p.card(56,105,528,255,panel,edge);
++    p.card(54,106,532,259,panel,yellow,true);
+     p.text(74,135,492,57,page==Page::Quit?tr("Quit this game?","게임을 종료할까요?"):
+       tr("Restart this game?","게임을 재시작할까요?"),white,29,true);
+-    p.text(74,196,492,39,tr("Unsaved progress will be lost.","저장하지 않은 진행 내용은 사라져요."),white,19,true);
+-    tile(82,252,222,66,tr("Cancel","취소"),!confirm);
+-    tile(335,252,222,66,tr("Confirm","확인"),confirm);
++    p.text(74,196,492,39,tr("Unsaved progress may be lost.","저장하지 않은 진행은 사라질 수 있어요."),white,19,true);
++    tile(96,261,211,72,tr("No","아니요"),!confirm);
++    tile(333,261,211,72,(page==Page::Quit?tr("Quit","종료"):tr("Restart","재시작")),confirm);
+   }
+   p.box(24,424,592,2,edge);tile(24,435,116,34,tr("B   Back","B  뒤로"),false);
+   p.text(145,435,338,34,page==Page::Options?
+          (book.tab_focus?tr("L/R: tabs  Down: select","L/R: 탭 · 아래: 항목"):tr("L/R: tabs  Left/Right: edit","L/R: 탭 · 좌우: 변경")):
+-         tr("D-pad / touch","방향키 · 터치"),white,17,true);
++         page==Page::Save?tr("Choose a slot to save","슬롯을 골라 저장"):
++         page==Page::Load?tr("Choose a slot to load","슬롯을 골라 불러오기"):
++         page==Page::Quit||page==Page::Restart?tr("A OK · B Cancel","A 확인  ·  B 취소"):
++         tr("Move with D-pad","방향키 이동"),white,17,true);
+   tile(492,435,124,34,tr("A   OK","A  확인"),false);
+ }
+ }
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -41,6 +41,7 @@
+ #include "lid.h"
+ #include "rgds_frontend_ui.hpp"
+ #include "banana_menu.h"
++#include "banana_frame_metrics.h"
+ #include "banana_integer_panel.h"
+ static bool banana_restart = false;
+ #include "rewind_ring.h"
+@@ -65,6 +66,7 @@
+ #include <sched.h>
+ #include <cctype>
+ #include <cerrno>
++#include <chrono>
+ #include <cstring>
+ #include <deque>
+ #include <fcntl.h>
+@@ -2539,9 +2541,8 @@
+       [&](const std::string& key,const std::string& fallback){return cfg.str(key,fallback);});
+   int banana_volume=std::clamp(cfg.num("audio.volume",100),0,100);
+   bool banana_fps=cfg.flag("video.fps_overlay",false);
+-  Uint32 banana_last=SDL_GetTicks();
+-  u64 banana_frame=0;
+-  double banana_rate=0;
++  banana::FrameMetrics banana_metrics;
++  banana::PlayTime banana_play;
+   int pip_touch_hold = std::max(0, cfg.num("video.pip_touch_hold", 60));
+   constexpr int PIP_FADE_STEP = 24; // ~10 frames rest to opaque
+   int pip_alpha = static_cast<int>(layout.pip_alpha * 255.0 + 0.5), pip_hold = 0;
+@@ -3112,11 +3113,6 @@
+     if(banana_enabled){
+       using K=banana::Key;
+       using Btn=ds::io::Io;
+-      const auto now=SDL_GetTicks();
+-      if(now-banana_last>=1000){
+-        if(!banana_open)banana_rate=1000.0*double(frames-banana_frame)/double(now-banana_last);
+-        banana_last=now; banana_frame=frames;
+-      }
+       if(banana_open){
+         const auto p=input.take_menu_presses();
+         if(p & (1u<<Btn::BTN_UP))banana::overlay.key(K::Up);
+@@ -3134,7 +3130,9 @@
+         using C=banana::Command;
+         if(job.action==C::Apply){
+           fs_limit=banana::overlay.skip;fs_adaptive=banana::overlay.adaptive;ff_speed=banana::overlay.speed;
+-          banana_volume=banana::overlay.volume;banana_fps=banana::overlay.fps;
++          banana_volume=banana::overlay.volume;
++          if(banana_fps!=banana::overlay.fps)banana_metrics.clear();
++          banana_fps=banana::overlay.fps;
+           audio.set_volume(banana_volume);fs_debt_ms=0;fs_left=0;fs_blocks=0;
+           const bool ok=store_banana("emu.frameskip",std::to_string(fs_limit))
+             & store_banana("emu.frameskip_mode",fs_adaptive?"adaptive":"fixed")
+@@ -3151,7 +3149,11 @@
+             else if(job.key=="emu.frameskip_mode"){fs_adaptive=job.value=="adaptive";fs_left=0;fs_debt_ms=0;fs_blocks=0;}
+             else if(job.key=="emu.ff_speed")ff_speed=std::atoi(job.value.c_str());
+             else if(job.key=="audio.volume"){banana_volume=std::atoi(job.value.c_str());audio.set_volume(banana_volume);}
+-            else if(job.key=="video.fps_overlay")banana_fps=job.value=="true";
++            else if(job.key=="video.fps_overlay"){
++              const bool show=job.value=="true";
++              if(banana_fps!=show)banana_metrics.clear();
++              banana_fps=show;
++            }
+             else banana::overlay.status("Applies after restart","재실행 후 적용");
+             std::fprintf(stderr,"Banana DSCore setting saved: %s\n",job.key.c_str());
+           }else banana::overlay.status("Settings not saved","설정을 저장하지 못했어요");
+@@ -3166,7 +3168,8 @@
+           break;
+         }
+       }
+-      banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_rate);
++      const auto rate=banana_metrics.rates();
++      banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,rate.emu,rate.game);
+     }
+     for (ds::sdl::Action a : actions) {
+       using A = ds::sdl::Action;
+@@ -3180,8 +3183,10 @@
+       case A::FpsToggle:
+         if (banana_enabled) {
+           banana_fps=!banana_fps;
++          banana_metrics.clear();
+           store_banana("video.fps_overlay",banana_fps?"true":"false");
+-          banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_rate);
++          const auto rate=banana_metrics.rates();
++          banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,rate.emu,rate.game);
+         }
+         break;
+       case A::Fullscreen:
+@@ -3295,6 +3300,7 @@
+                                      std::filesystem::copy_options::overwrite_existing, ignored);
+         }
+         if (load_state_file(nds, state_path(nds, session.states_dir, state_slot), loaded_layout, got_layout)) {
++          banana_metrics.clear();
+           apply_loaded_layout();
+           audio.clear();
+           pacer.reset();
+@@ -3321,6 +3327,8 @@
+       const Uint32 now = SDL_GetTicks();
+       if (!holding) {
+         holding = true;
++        banana_play.pause();
++        if (banana_enabled) banana::overlay.play_time(banana_play.milliseconds());
+         audio.pause(true);
+         for (int s = 0; s < 2; ++s) {
+           const size_t n =
+@@ -3356,6 +3364,7 @@
+     }
+     if (holding) {
+       holding = false;
++      banana_metrics.clear();
+       audio.pause(false);
+       pacer.reset();
+       lock.reset();
+@@ -3373,7 +3382,12 @@
+       const bool lid_changed = lid.poll(closed, nds.io.sleeping);
+       // The guest wakes to the host's time: emulated time stood still while the host slept. Under
+       // DS_LID_PULSE=0 a suspend can leave the lid unchanged, so the resume itself reseeds the clock too.
+-      if (lid.take_host_resumed() || (lid_changed && !closed)) nds.io.resync_rtc_clock();
++      const bool host_resumed = lid.take_host_resumed();
++      if (host_resumed || (lid_changed && !closed)) {
++        nds.io.resync_rtc_clock();
++        banana_play.pause();
++        banana_metrics.clear();
++      }
+       if (lid_changed) {
+         input.set_lid(closed);
+         if (closed) flush_save();
+@@ -3664,6 +3678,27 @@
+     }
+ 
+     const Uint64 t1 = SDL_GetPerformanceCounter();
++    if (banana_enabled) {
++      if (nds.io.sleeping) banana_play.pause();
++      else banana_play.frame(static_cast<u64>(std::chrono::duration_cast<std::chrono::milliseconds>(
++          std::chrono::steady_clock::now().time_since_epoch()).count()));
++      if (banana_fps) {
++        // This is a rate of distinct images queued for the primary game
++        // view, not the guest's internal swap cadence nor panel refresh.
++        const auto now=SDL_GetTicks();
++        if (present && !nds.io.sleeping) {
++          const int primary=dual_window ? vs.layout.primary : display.current_layout().primary;
++          if (scaled) {
++            const auto& dst=target[primary];
++            const u32 width=dst.xrun ? dst.xrun[ds::SCREEN_W] : 0;
++            const u32 height=dst.y_hi ? dst.y_hi-dst.y_lo : dst.h;
++            banana_metrics.frame(now,dst.px,width,height,dst.pitch,primary,true);
++          } else {
++            banana_metrics.frame(now,nds.gpu.framebuffer(primary),ds::SCREEN_W,ds::SCREEN_H,ds::SCREEN_W,primary);
++          }
++        } else banana_metrics.frame(now);
++      } else banana_metrics.clear();
++    }
+     if (present) {
+       const bool cursor = input.stylus_visible() && !log.reading();
+       // Crosshair is drawn in DS pixels, so it shrinks with a small view;
+--- /dev/null
++++ b/src/frontend/sdl/banana_system_volume.h
+@@ -0,0 +1,118 @@
++#pragma once
++
++#include <cerrno>
++#include <chrono>
++#include <csignal>
++#include <fcntl.h>
++#include <spawn.h>
++#include <sstream>
++#include <string>
++#include <sys/wait.h>
++#include <unistd.h>
++#include <utility>
++
++extern char** environ;
++
++namespace banana {
++
++// Read-only actual mixer percentage. v59 Settings::sync uses the same helper
++// as bananad. It may query ALSA or Bluetooth, so don't block the render thread.
++class SystemVolumeLevel {
++public:
++    using Clock = std::chrono::steady_clock;
++    explicit SystemVolumeLevel(std::string command = "/usr/libexec/banana/volume")
++        : command_(std::move(command)) {}
++    SystemVolumeLevel(const SystemVolumeLevel&) = delete;
++    SystemVolumeLevel& operator=(const SystemVolumeLevel&) = delete;
++    ~SystemVolumeLevel() {
++        if (child_ > 0) {
++            kill(child_, SIGKILL);
++            int status{};
++            while (waitpid(child_, &status, 0) < 0 && errno == EINTR) {}
++        }
++        if (out_ >= 0) close(out_);
++    }
++
++    int Value() const { return value_; } // -1 until successful get/observed event
++    void Observe(int percent) {
++        if (percent >= 0 && percent <= 100) {
++            value_ = percent;
++            ++observations_;
++        }
++    }
++
++    // On menu opening or first focus of the volume row; not required every frame.
++    bool Request(Clock::time_point now = Clock::now()) {
++        if (child_ > 0 || access(command_.c_str(), X_OK) != 0) return false;
++        int fd[2];
++        if (pipe2(fd, O_CLOEXEC | O_NONBLOCK) != 0) return false;
++        posix_spawn_file_actions_t actions;
++        if (posix_spawn_file_actions_init(&actions) != 0) {
++            close(fd[0]);
++            close(fd[1]);
++            return false;
++        }
++        int rc = posix_spawn_file_actions_addclose(&actions, fd[0]);
++        if (!rc) rc = posix_spawn_file_actions_adddup2(&actions, fd[1], STDOUT_FILENO);
++        if (!rc && fd[1] != STDOUT_FILENO) rc = posix_spawn_file_actions_addclose(&actions, fd[1]);
++        if (!rc) rc = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
++        char arg[] = "get";
++        char* argv[] = {command_.data(), arg, nullptr};
++        if (!rc) rc = posix_spawn(&child_, command_.c_str(), &actions, nullptr, argv, environ);
++        posix_spawn_file_actions_destroy(&actions);
++        close(fd[1]);
++        if (rc) {
++            close(fd[0]);
++            child_ = -1;
++            return false;
++        }
++        out_ = fd[0];
++        result_.clear();
++        timed_out_ = false;
++        deadline_ = now + std::chrono::seconds(1);
++        started_observation_ = observations_;
++        return true;
++    }
++
++    // Called each UI tick (only cheap waitpid/read if an initial request pending).
++    // True if a newly read value should trigger display repaint, no popup.
++    bool Poll(Clock::time_point now = Clock::now()) {
++        if (child_ <= 0) return false;
++        int status{};
++        const pid_t ended = waitpid(child_, &status, WNOHANG);
++        if (ended < 0 && errno == EINTR) return false;
++        if (!ended) {
++            if (!timed_out_ && now >= deadline_) {
++                timed_out_ = true;
++                kill(child_, SIGKILL);
++            }
++            return false;
++        }
++        child_ = -1;
++        char buffer[64];
++        ssize_t n = read(out_, buffer, sizeof buffer);
++        close(out_);
++        out_ = -1;
++        if (ended < 0 || timed_out_ || !WIFEXITED(status) || WEXITSTATUS(status) ||
++            started_observation_ != observations_ || n <= 0 || n == sizeof buffer)
++            return false;
++        result_.assign(buffer, static_cast<size_t>(n));
++        std::istringstream line(result_);
++        int percent = -1;
++        std::string extra;
++        if (!(line >> percent) || (line >> extra) || percent < 0 || percent > 100 ||
++            percent == value_) return false;
++        value_ = percent;
++        return true;
++    }
++
++private:
++    std::string command_, result_;
++    pid_t child_ = -1;
++    Clock::time_point deadline_{};
++    int out_ = -1, value_ = -1;
++    unsigned observations_ = 0, started_observation_ = 0;
++    bool timed_out_ = false;
++};
++
++} // namespace banana
+--- /dev/null
++++ b/src/frontend/sdl/banana_frame_metrics.h
+@@ -0,0 +1,114 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <vector>
++
++namespace banana {
++class FrameMetrics {
++ public:
++  struct Rates { double emu = 0, game = -1; };
++  Rates rates() const { return rates_; }
++  void clear() {
++    active_ = false;
++    previous_valid_ = false;
++    rates_ = {};
++  }
++
++  // One completed guest frame. A null image means the emulator did not
++  // submit a new game image (frameskip/fast-forward/lid), not a duplicate.
++  // Compare the primary game view before drawing cursor, UI or panel effects.
++  void frame(std::uint32_t now, const std::uint32_t* pixels = nullptr, unsigned w = 0,
++             unsigned h = 0, unsigned pitch = 0, unsigned view = 0, bool sampled = false) {
++    if (!active_) {
++      active_ = true;
++      start_ = now;
++      emu_frames_ = game_frames_ = 0;
++    } else ++emu_frames_;
++    if (pixels && w && h && w <= pitch && changed(pixels, w, h, pitch, view, sampled))
++      ++game_frames_;
++    const std::uint32_t elapsed = now - start_; // SDL ticks can wrap
++    if (elapsed >= 1000) {
++      rates_.emu = 1000.0 * emu_frames_ / elapsed;
++      rates_.game = previous_valid_ ? 1000.0 * game_frames_ / elapsed : -1;
++      start_ = now;
++      emu_frames_ = game_frames_ = 0;
++    }
++  }
++
++ private:
++  bool changed(const std::uint32_t* pixels, unsigned w, unsigned h, unsigned pitch,
++               unsigned view, bool sampled) {
++    const bool comparable = previous_valid_ && w == width_ && h == height_ &&
++                            view == view_ && sampled == sampled_;
++    const unsigned dw = sampled ? std::min(w, 64u) : w;
++    const unsigned dh = sampled ? std::min(h, 48u) : h;
++    if (!comparable) {
++      previous_.resize(std::size_t(dw) * dh);
++      width_ = w;
++      height_ = h;
++      view_ = view;
++      sampled_ = sampled;
++      previous_valid_ = true;
++    }
++    bool differs = false;
++    if (sampled) {
++      // Scanline fallback may use uncached panel memory. Bound its reads
++      // rather than pulling a multi-megabyte framebuffer off scanout.
++      for (unsigned y = 0; y < dh; ++y) {
++        const auto* row = pixels + std::size_t((2 * y + 1) * h / (2 * dh)) * pitch;
++        for (unsigned x = 0; x < dw; ++x) {
++          auto& old = previous_[std::size_t(y) * dw + x];
++          const std::uint32_t next = row[(2 * x + 1) * w / (2 * dw)] & 0x00ffffffu;
++          differs |= next != old;
++          old = next;
++        }
++      }
++    } else {
++      // Native game FB is always opaque ARGB; padding is never compared.
++      const std::size_t bytes = std::size_t(dw) * sizeof(*pixels);
++      if (pitch == dw) {
++        const std::size_t total = bytes * dh;
++        differs = comparable && std::memcmp(previous_.data(), pixels, total) != 0;
++        if (!comparable || differs) std::memcpy(previous_.data(), pixels, total);
++      } else {
++        for (unsigned y = 0; y < dh; ++y) {
++          auto* old = previous_.data() + std::size_t(y) * dw;
++          const auto* next = pixels + std::size_t(y) * pitch;
++          const bool row_changed = comparable && std::memcmp(old, next, bytes) != 0;
++          if (!comparable || row_changed) std::memcpy(old, next, bytes);
++          differs |= row_changed;
++        }
++      }
++    }
++    return comparable && differs;
++  }
++
++  std::vector<std::uint32_t> previous_;
++  bool active_ = false, previous_valid_ = false;
++  unsigned width_ = 0, height_ = 0, view_ = 0;
++  bool sampled_ = false;
++  std::uint32_t start_ = 0, emu_frames_ = 0, game_frames_ = 0;
++  Rates rates_{};
++};
++
++class PlayTime {
++ public:
++  std::uint64_t milliseconds() const { return total_; }
++  void pause() { seen_ = false; }
++  void frame(std::uint64_t now) {
++    // Do not bill a suspended process or a stale timer interval as play.
++    // Normal frame stalls under a second still count as elapsed play time.
++    if (seen_ && now >= last_ && now - last_ <= 1000) total_ += now - last_;
++    last_ = now;
++    seen_ = true;
++  }
++
++ private:
++  std::uint64_t last_ = 0, total_ = 0;
++  bool seen_ = false;
++};
++} // namespace banana
