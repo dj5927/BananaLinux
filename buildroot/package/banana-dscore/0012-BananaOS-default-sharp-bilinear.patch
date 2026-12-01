@@ -1,0 +1,11 @@
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -1742,7 +1742,7 @@
+   const bool banana_integer = banana_menu && vs.int_scale != ds::sdl::Display::IntScale::Off;
+   if (banana_menu) {
+     const auto effect = cfg.str("video.ds_2d_effect", "off");
+-    const auto shader = cfg.str("video.screen_shader", "off");
++    const auto shader = cfg.str("video.screen_shader", "sharp_bilinear");
+     if (!banana_integer)
+       vs.banana_look.shader=shader=="sharp_bilinear" ? banana::ScaleShader::SharpBilinear
+                          : shader=="bilinear" ? banana::ScaleShader::Bilinear

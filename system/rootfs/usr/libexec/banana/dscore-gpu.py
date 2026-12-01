@@ -49,10 +49,10 @@ def settings(config, rom, xdg):
             key=''.join(chr(n) if 32<=n<127 and n!=47 else '_' for n in code)
             opts.update(ini_graphics(games/(key+'.ini')))
     opts.update(ini_graphics(games/(p.stem+'.ini')))
-    scale=opts.get('render_scale','1')
-    return (opts.get('gpu3d','false').lower() in TRUE,
+    scale=opts.get('render_scale','2')
+    return (opts.get('gpu3d','true').lower() in TRUE,
             scale if scale in ('1','2','3','4','5') else '1',
-            opts.get('rga_scaling','false').lower() in TRUE)
+            opts.get('rga_scaling','true').lower() in TRUE)
 
 
 def session(binary, rom, args, config, data='/data', run_dir='/run/banana',

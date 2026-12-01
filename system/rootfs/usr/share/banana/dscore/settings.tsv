@@ -1,7 +1,7 @@
-video	화면	video.gpu3d	Vulkan 3D (libMali)	false	e:false|true	draw the 3D layer on the GPU (Vulkan, 1x, MSAA with aa): the polygon
-video	화면	video.render_scale	Vulkan 3D 내부 해상도	1	e:1|2|3|4|5	Vulkan 3D internal integer resolution; not used with software 3D.
-video	화면	video.rga_scaling	RGA 2D 스케일링	false	e:false|true	Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.
-video	화면	video.screen_shader	셰이더	off	e:off|sharp_bilinear|bilinear|nearest	Scales both screens before output. Overrides Screen filter; integer scaling takes priority.
+video	화면	video.gpu3d	Vulkan 3D (libMali)	true	e:false|true	Vulkan 3D (libMali); falls back to Software if Vulkan cannot start.
+video	화면	video.render_scale	Vulkan 3D 내부 해상도	2	e:1|2|3|4|5	Vulkan 3D internal integer resolution; not used with software 3D.
+video	화면	video.rga_scaling	RGA 2D 스케일링	true	e:false|true	Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.
+video	화면	video.screen_shader	셰이더	sharp_bilinear	e:off|sharp_bilinear|bilinear|nearest	Scales both screens before output. Overrides Screen filter; integer scaling takes priority.
 video	화면	video.panel_filter	화면 필터	auto	e:auto|linear|nearest|lcd	Linear is bilinear. Integer scale uses nearest SDL; LCD adds a light scanline.
 video	화면	video.ds_2d_effect	2D 합성 효과	off	e:off|sharp|smooth|crisp	Original DSCore effect for text and sprites on the enhanced screen; Vulkan 2x+, integer scaling off.
 video	화면	video.bezel	화면 테두리	off	e:off|thin|classic	Decorates the edge of the game picture on both panels.

@@ -8,7 +8,14 @@ export BANANA_NDS_CONFIG_DIR="$t/settings" BANANA_NDS_LAUNCHERS="$t/bins"
 export BANANA_DSCORE_BIN="$t/bins/engine" BANANA_DSCORE_SHARE="$src/../../share/banana/dscore"
 export BANANA_DSCORE_DATA="$t/data" BANANA_DSCORE_LOGS="$t/logs"
 export BANANA_DSCORE_RUN="$t/run"
-export BANANA_DSCORE_GPU_SUPERVISOR="$src/dscore-gpu.py"
+# Preserve the launch contract without loading GPU modules on the test host.
+cat >"$t/bins/supervisor.py" <<'GPU'
+#!/usr/bin/env python3
+import os
+import sys
+os.execv(sys.argv[1], sys.argv[1:])
+GPU
+export BANANA_DSCORE_GPU_SUPERVISOR="$t/bins/supervisor.py"
 export BANANA_DSCORE_SAVES="$t/saves" BANANA_DSCORE_STATES="$t/states"
 for name in dscore drastic bananads; do
     printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$name" >"$t/bins/run-$name"
@@ -21,9 +28,9 @@ BIN
 chmod +x "$t/bins/"*
 a="$t/_one/Game #1.nds"; b="$t/_two/Game #1.nds"; asi="$t/test.dsi"
 touch "$a" "$b" "$asi"
-test "$("$src/run-nds" "$a")" = drastic
-printf 'nds_emulator = dscore\n' >"$t/settings/settings.conf"
 test "$("$src/run-nds" "$a")" = dscore
+printf 'nds_emulator = superdrastic\n' >"$t/settings/settings.conf"
+test "$("$src/run-nds" "$a")" = drastic
 printf 'Game #1.nds = bananads\nGame #1.nds = superdrastic\n' >"$t/settings/nds-per-game.conf"
 test "$("$src/run-nds" "$a")" = drastic
 test "$("$src/run-nds" "$asi")" = bananads
@@ -33,6 +40,9 @@ BANANA_TOP=DSI-1 "$src/run-nds" "$a"
 grep -Fqx "arg: $a" "$t/logs/dscore.log"
 grep -Fqx 'arg: --dual-window' "$t/logs/dscore.log"
 grep -Fqx 'screen: upper=0,lower=1 SDL: DSI-1' "$t/logs/dscore.log"
+for line in 'gpu3d = true' 'render_scale = 2' 'rga_scaling = true' 'screen_shader = sharp_bilinear' 'integer_scale = off'; do
+    grep -Fxq "$line" "$t/data/config/dsperate/dsperate.ini"
+done
 A=$(printf %s "$a" | sha256sum); A=${A%% *}
 B=$(printf %s "$b" | sha256sum); B=${B%% *}
 test "$A" != "$B"

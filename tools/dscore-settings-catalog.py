@@ -76,13 +76,14 @@ for line in src.read_text(encoding='utf-8').splitlines():
         key=f'{section}.{m[1]}'
         value=re.split(r'(?:^|\s)#', m[2], maxsplit=1)
         values.setdefault(key,(value[0].strip(),value[1].strip() if len(value)>1 else ''))
-values.update({'video.rga_scaling':('false','Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.'),
+values.update({'video.rga_scaling':('true','Direct panel output with Rockchip scaling. Nearest or integer scale uses SDL. Restart to apply.'),
  'video.panel_filter':('auto','Linear is bilinear. Integer scale uses nearest SDL; LCD adds a light scanline.'),
- 'video.screen_shader':('off','Scales both screens before output. Overrides Screen filter; integer scaling takes priority.'),
+ 'video.screen_shader':('sharp_bilinear','Scales both screens before output. Overrides Screen filter; integer scaling takes priority.'),
  'video.ds_2d_effect':('off','Original DSCore effect for text and sprites on the enhanced screen; Vulkan 2x+, integer scaling off.'),
  'video.bezel':('off','Decorates the edge of the game picture on both panels.'),
  'video.fps_overlay':('false','BananaOS on-screen FPS counter.'),
- 'video.render_scale':('1','Vulkan 3D internal integer resolution; not used with software 3D.'),
+ 'video.render_scale':('2','Vulkan 3D internal integer resolution; not used with software 3D.'),
+ 'video.gpu3d':('true','Vulkan 3D (libMali); falls back to Software if Vulkan cannot start.'),
  'net.mode':('off','Online mode'), 'net.dns':('wiimmfi','DNS preset')})
 extras={
  'audio.latency_frames':'0','cheevos.badges':'','cheevos.helper':'','cheevos.list':'',

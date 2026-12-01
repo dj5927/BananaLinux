@@ -9,12 +9,13 @@ with tempfile.TemporaryDirectory() as folder:
  t=Path(folder); rom=t/'Game.nds'; rom.write_bytes(b'0'*12+b'ABCD')
  d=t/'xdg'; conf=d/'dsperate/dsperate.ini'; games=conf.parent/'games'; games.mkdir(parents=True)
  os.environ['XDG_CONFIG_HOME']=str(d)
- def value(v): conf.write_text('[video]\ngpu3d = '+v+'\nrender_scale=2\n')
+ assert m['settings'](conf,rom,d)==(True,'2',True)
+ def value(v): conf.write_text('[video]\ngpu3d = '+v+'\nrender_scale=2\nrga_scaling=false\n')
  value('true')
  (games/'ABCD.ini').write_text('[video]\ngpu3d=false\n')
- assert m['settings'](conf,rom,d)==(False,'2')
+ assert m['settings'](conf,rom,d)==(False,'2',False)
  (games/'Game.ini').write_text('[video]\ngpu3d=true # note\nrender_scale=4\n')
- assert m['settings'](conf,rom,d)==(True,'4')
+ assert m['settings'](conf,rom,d)==(True,'4',False)
  (games/'ABCD.ini').unlink();(games/'Game.ini').unlink()
  events=[]
  class Driver:

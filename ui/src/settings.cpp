@@ -6755,7 +6755,7 @@ namespace banana
 
 	int Settings::globalDsEmulator() const
 	{
-		const auto global = getConfValue(data + "/settings.conf", "nds_emulator", "superdrastic");
+		const auto global = getConfValue(data + "/settings.conf", "nds_emulator", "dscore");
 		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i]) return i;
 		return 1;
 	}
