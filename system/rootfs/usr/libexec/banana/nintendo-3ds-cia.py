@@ -151,6 +151,21 @@ def recover(profile):
                 else:
                     raise InstallError('storage')
 
+def install_diagnostic(stage, rec, detail=''):
+    print(f'CIA install: title={rec.title:016x} version={rec.version} '
+          f'contents={len(rec.contents)} stage={stage} {detail}', file=sys.stderr, flush=True)
+
+def print_native_tail(staging):
+    try:
+        file = staging/'Azahar/log/azahar_log.txt'
+        with file.open('rb') as f:
+            f.seek(max(0, f.seek(0, os.SEEK_END) - 8192))
+            lines = f.read(8192).decode('utf-8', errors='replace').splitlines()
+        for line in lines[-25:]:
+            print('  Azahar:', line.replace(str(staging), '<temporary install>'), file=sys.stderr)
+    except OSError:
+        pass
+
 def run_install(binary, candidate, rec, profile, status):
     target = title_dir(profile, rec.title)/'content'
     old = installed(target, rec.title)
@@ -178,16 +193,24 @@ def run_install(binary, candidate, rec, profile, status):
                 rc = proc.wait()
             finally:
                 watchdog.cancel()
-        if rc == 66:
-            raise InstallError('encrypted')
         if rc:
-            raise InstallError('invalid')
+            install_diagnostic('native-installer', rec, f'exit={rc}')
+            print_native_tail(staging)
+            raise InstallError('encrypted' if rc == 66 else 'invalid')
         source = title_dir(staging, rec.title)/'content'
-        result = installed(source, rec.title, strict=True)
-        if result.version != rec.version or result.contents != rec.contents:
-            raise InstallError('invalid')
+        try:
+            result = installed(source, rec.title, strict=True)
+            if result.version != rec.version or result.contents != rec.contents:
+                install_diagnostic('metadata-mismatch', rec, f'actual_version={result.version} actual_contents={len(result.contents)}')
+                raise InstallError('invalid')
+        except InstallError:
+            install_diagnostic('staged-content-verification', rec)
+            print_native_tail(staging)
+            raise
         tickets = list((staging/TICKETS).glob(f'{rec.title:016X}.*.tik'))
         if len(tickets) != 1 or not re.fullmatch(r'[0-9A-F]{16}\.[0-9A-F]{16}\.tik', tickets[0].name):
+            install_diagnostic('staged-ticket-verification', rec, f'found={len(tickets)}')
+            print_native_tail(staging)
             raise InstallError('invalid')
         target.parent.mkdir(parents=True, exist_ok=True)
         tikdir = checked_path(profile, TICKETS)
@@ -260,6 +283,7 @@ def perform(binary, profile, rom, inboxes, mode, emit):
             try:
                 run_install(binary, candidate, rec, profile, lambda state, n: emit(label, state, n))
             except InstallError as exc:
+                install_diagnostic('failed', rec, str(exc))
                 emit(label, str(exc), rec.version)
             except OSError as exc:
                 emit(label, 'space' if exc.errno == errno.ENOSPC else 'storage', rec.version)

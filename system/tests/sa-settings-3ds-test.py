@@ -58,13 +58,27 @@ class TestSettings(unittest.TestCase):
         view = AZ['settings'](a)
         self.assertTrue(view['ok'])
         self.assertEqual(view['frontend'], 'standalone')
-        self.assertEqual(len(view['options']), 25)
+        self.assertEqual(len(view['options']), 26)
         return {row['key']:row for row in view['options']}
 
     def launch_env(self, game, **kwargs):
         kwargs['SKULL_SA_DEFAULTS'] = str(self.global_file)
         LAUNCH['apply_stability'](kwargs, game, self.p.parent)
         return kwargs
+
+    def test_fractional_scale_and_pacing_inheritance(self):
+        self.assertEqual(self.launch_env(self.game)['SKULL_SA_FRAME_PACING'], '0')
+        self.call(values={'scale':'1.25','frame_pacing':'1'})
+        inherited=self.call(self.game)
+        self.assertEqual(inherited['scale']['current'], '1.25')
+        self.assertEqual(inherited['frame_pacing']['current'], '1')
+        override=self.call(self.game, values={'scale':'1.5','frame_pacing':'0'})
+        self.assertEqual(override['scale']['current'], '1.5')
+        self.assertEqual(self.launch_env(self.game)['SKULL_SA_FRAME_PACING'], '0')
+        self.assertEqual(self.launch_env(self.same_basename)['SKULL_SA_FRAME_PACING'], '1')
+        self.call(self.game, values={'scale':None,'frame_pacing':None})
+        self.assertEqual(self.call(self.game)['scale']['current'], '1.25')
+        self.assertEqual(self.launch_env(self.game)['SKULL_SA_FRAME_PACING'], '1')
 
     def test_reads_do_not_write_and_distinguish_same_basename(self):
         self.assertEqual(self.call(self.game)['scale']['current'], '1')

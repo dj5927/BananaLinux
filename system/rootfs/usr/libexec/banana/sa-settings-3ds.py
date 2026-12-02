@@ -35,8 +35,10 @@ def numbers(start, labels):
 # Values correspond to Options::LoadValues in src/banana_sa/main.cpp.
 # In-session fast-forward and presets are actions, not saved options.
 FIELDS = (
-    ('scale', '내부 해상도', 'screen', '1', numbers(1, ('1배', '2배', '3배', '4배')),
+    ('scale', '내부 해상도', 'screen', '1', tuple((k, k+'배') for k in ('1', '1.25', '1.5', '2', '3', '4')),
      '3D 렌더링 해상도 배율. 저메모리 기기에서는 1배로 실행됩니다.'),
+    ('frame_pacing', '프레임 페이싱', 'screen', '0', OFF_ON,
+     '지원되는 패널 주사율에 게임 프레임 간격을 맞춥니다. 켜거나 끈 뒤 게임을 다시 시작하세요.'),
     ('texture_filter', '텍스처 필터', 'screen', '0',
      numbers(0, ('꺼짐', 'Anime4K', 'Bicubic', 'ScaleForce', 'xBRZ', 'MMPX')),
      '게임의 텍스처 확대 방식을 바꿉니다.'),
@@ -171,6 +173,10 @@ def game_options(path, profile, game):
         del own['list_reuse']
     return own
 
+
+def frame_pacing(rom, profile, defaults):
+    own = game_options(profile/'profiles'/(rom_profile(rom)+'.conf'), profile, rom)
+    return own.get('frame_pacing', options_at(defaults, 'n3ds.').get('frame_pacing', '0'))
 
 def draw_reuse(rom, profile, defaults):
     """Return (effective persisted choice, forced). None preserves launcher default."""
