@@ -21,6 +21,14 @@ def sha(p):
 def win(p):return run(['wslpath','-w',p]).strip()
 try:
  assert (STAGE/'QA-PASSED').exists()
+ for _ in range(72):
+  if (STAGE/'3DS-SOURCE-APPROVED').is_file():break
+  time.sleep(5)
+ else:raise RuntimeError('Final 3DS corresponding source archive is not verified')
+ source=ASSETS/'banana-nintendo-3ds-v97-corresponding-source.tar.gz'
+ assert sha(source)==(STAGE/'3DS-SOURCE-APPROVED').read_text().strip()
+ assert sha(ASSETS/'banana-nintendo-3ds-r19.tar.gz')==(STAGE/'3DS-APPROVED').read_text().strip()
+ assert sha(ASSETS/'banana-dscore-v97-corresponding-source.tar.gz')=='76515f4ceab3f94814bf09ddc050681d3f47338121a61ce479f0f3b71a00aa80'
  assert api('repos/'+REMOTE+'/releases/latest')['tag_name']=='v0.5.3.6.83'
  sourcefile=STAGE/'SOURCE-COMMIT'
  assert sourcefile.exists()
