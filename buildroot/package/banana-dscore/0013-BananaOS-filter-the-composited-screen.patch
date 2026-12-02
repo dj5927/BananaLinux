@@ -1,7 +1,7 @@
 Apply BananaOS screen shaders after 2D/3D composition on both presenters
 
---- a/src/core/gpu/banana_shader_scale.h
-+++ b/src/core/gpu/banana_shader_scale.h
+--- a/dscore/src/core/gpu/banana_shader_scale.h
++++ b/dscore/src/core/gpu/banana_shader_scale.h
 @@ -31,18 +31,35 @@
    return 0xff000000u|rb|g;
  }
@@ -53,8 +53,8 @@ Apply BananaOS screen shaders after 2D/3D composition on both presenters
    ScaleShader shader_=ScaleShader::Off;
    std::vector<Tap> xs_,ys_;
    std::vector<std::uint32_t> rows_[2];
---- a/src/frontend/sdl/main.cpp
-+++ b/src/frontend/sdl/main.cpp
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
 @@ -1752,14 +1752,11 @@
        vs.grid=256; vs.grid_s=0; vs.seam_blend=0; vs.chunky=0; vs.banana_look.lcd=false;
        std::fprintf(stderr,"DSCore: screen shader %s (both panels)\n",shader.c_str());
@@ -73,8 +73,8 @@ Apply BananaOS screen shaders after 2D/3D composition on both presenters
                            : effect=="sharp" ? 1 : effect=="smooth" ? 2 : effect=="crisp" ? 3 : 0;
      nds.gpu.set_filter2d(effect_mode);
      setenv("RGDS_2D_FILTER", std::to_string(effect_mode).c_str(), 1);
---- a/src/frontend/sdl/display.cpp
-+++ b/src/frontend/sdl/display.cpp
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
 @@ -1109,9 +1109,10 @@
        u32 h = !enhanced || enhanced[i] ? height : SCREEN_H;
        if(i==styled && pixels[i]) {
@@ -88,8 +88,8 @@ Apply BananaOS screen shaders after 2D/3D composition on both presenters
            pixels[i]=banana_shader_fb_.data(); w=u32(dw); h=u32(dh);
          }
        }
---- a/src/frontend/sdl/video/present_rga.cpp
-+++ b/src/frontend/sdl/video/present_rga.cpp
+--- a/dscore/src/frontend/sdl/video/present_rga.cpp
++++ b/dscore/src/frontend/sdl/video/present_rga.cpp
 @@ -180,7 +180,8 @@
        if (!needed[k]) continue;
        dmaheap::sync_begin_write(s.fd[k]);

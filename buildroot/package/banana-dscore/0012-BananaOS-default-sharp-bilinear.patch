@@ -1,5 +1,5 @@
---- a/src/frontend/sdl/main.cpp
-+++ b/src/frontend/sdl/main.cpp
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
 @@ -1742,7 +1742,7 @@
    const bool banana_integer = banana_menu && vs.int_scale != ds::sdl::Display::IntScale::Off;
    if (banana_menu) {

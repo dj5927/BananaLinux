@@ -1,5 +1,5 @@
---- a/src/frontend/sdl/main.cpp
-+++ b/src/frontend/sdl/main.cpp
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
 @@ -1738,15 +1738,26 @@
      vs.chunky=0;
    }
@@ -30,8 +30,8 @@
      std::fputs("DSCore present: integer panel, cell-aligned 2x composite / nearest SDL\n", stderr);
    }
    const bool banana_rga_try=rga_requested && !banana_integer && panel_filter!="nearest";
---- a/src/frontend/sdl/banana_menu.h
-+++ b/src/frontend/sdl/banana_menu.h
+--- a/dscore/src/frontend/sdl/banana_menu.h
++++ b/dscore/src/frontend/sdl/banana_menu.h
 @@ -239,6 +239,9 @@
      if(v.empty())return tr("(empty)","(비어 있음)");
      if(s.key=="video.panel_filter"){

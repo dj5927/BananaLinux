@@ -1,5 +1,5 @@
 --- /dev/null
-+++ b/src/frontend/sdl/banana_integer_panel.h
++++ b/dscore/src/frontend/sdl/banana_integer_panel.h
 @@ -0,0 +1,31 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
@@ -32,8 +32,8 @@
 +  }
 +}
 +}
---- a/src/frontend/sdl/main.cpp
-+++ b/src/frontend/sdl/main.cpp
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
 @@ -41,6 +41,7 @@
  #include "lid.h"
  #include "rgds_frontend_ui.hpp"
@@ -132,8 +132,8 @@
              }
            } else if (!renderer_async || !ds::sdl::Display::draw_renderer_async(windows, dual_window ? 2 : 1, fb)) {
              display.draw(fb);
---- a/src/frontend/sdl/banana_menu.h
-+++ b/src/frontend/sdl/banana_menu.h
+--- a/dscore/src/frontend/sdl/banana_menu.h
++++ b/dscore/src/frontend/sdl/banana_menu.h
 @@ -239,7 +239,7 @@
      if(v.empty())return tr("(empty)","(비어 있음)");
      if(s.key=="video.panel_filter"){

@@ -1,0 +1,426 @@
+--- a/dscore/src/frontend/sdl/audio.h
++++ b/dscore/src/frontend/sdl/audio.h
+@@ -2,6 +2,8 @@
+ // DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
+ #pragma once
+ #include "core/spu/spu.h"
++#include "banana_ff_clock.h"
++#include "banana_ff_output.h"
+ 
+ #include <SDL2/SDL.h>
+ #include <vector>
+@@ -12,11 +14,11 @@
+ namespace ds::sdl {
+ 
+ // Audio output. Device opened at its own rate; the SPU stream (32728.5 Hz,
+-// or 47605.1 on a DSi title) is linearly resampled and queued, not pulled
+-// from a callback. The frame limiter is the clock; the queue drifts against
++// or 47605.1 on a DSi title) is linearly resampled into a bounded SPSC queue
++// consumed by SDL. The frame limiter is the clock; the queue drifts against
+ // the sound card's own crystal, so a dynamic rate controller nudges the
+ // resample step each frame to hold queue depth at target. Whole frames are
+-// dropped instead for what the controller can't answer: fast forward, and a
++// dropped instead for what the controller can't answer: uncapped playback, and a
+ // device that stops consuming (queue past MAX_FRAMES).
+ class Audio {
+ public:
+@@ -26,12 +28,12 @@
+   bool active() const { return dev_ != 0; }
+ 
+   // Drains the SPU ring into the queue. With `drop`, whole frames are
+-  // discarded once the queue is at target depth (fast forward), or once it
++  // discarded once the queue is at target depth (uncapped playback), or once it
+   // has drifted past MAX_FRAMES regardless.
+-  void push(NDS& nds, bool drop = false);
++  void push(NDS& nds, bool drop = false, double fast_limit = 0.0);
+   // Wall-clock rate against the console's own (frame limiter's rate / 59.8261
+   // * emu.speed): stretches the resample step so slowed playback drops in
+-  // pitch like a slowed console. Fast forward instead drops whole frames.
++  // pitch like a slowed console. Capped fast forward has a continuous clock.
+   void set_speed(double factor);
+   // A DS frame of audio, ms (console's 59.8261 Hz), the unit queue depth is measured in.
+   static constexpr double FRAME_MS = 1e3 * CYCLES_PER_FRAME / ARM9_CLOCK_HZ;
+@@ -66,7 +68,7 @@
+   // `dry`: the queue was empty when measured -- the closest thing to an
+   // underrun signal available (a queued device has no callback to catch one).
+   struct Stats {
+-    u64 frames = 0;     // frames the queue was measured on
++    u64 frames = 0;     // frames the software output queue was measured on
+     u64 dry = 0;        // ... and found empty
+     u64 under_half = 0; // ... and found under half a frame
+     u64 under_one = 0;
+@@ -83,9 +85,13 @@
+   bool muted() const { return muted_; }
+   void pause(bool p); // stop the device and drop what is queued
+   void clear() {
+-    if (dev_) SDL_ClearQueuedAudio(dev_);
++    output_.clear();
+     depth_ = -1.0;
+     trim_ = 0.0;
++    fast_clock_.reset();
++    over_ = false;
++    phase_ = 0;
++    prev_l_ = prev_r_ = 0;
+   }
+ 
+   // Microphone: default capture device at the SPU rate, mono. Opened
+@@ -115,6 +121,8 @@
+   u32 frame_bytes_ = 0;
+   u32 dev_samples_ = 0; // got.samples: the device's own period
+   Stats stats_;
++  AudioOutputQueue output_;
++  static void output_callback(void* user, Uint8* stream, int size);
+   u32 rate_ = spu::Spu::SAMPLE_RATE; // the device's rate
+   s16 prev_l_ = 0, prev_r_ = 0;      // resampler state: previous input frame
+   u32 phase_ = 0;                    // output phase within the input step, 16.16
+@@ -139,6 +147,8 @@
+   bool dbg_auto_ = false; // DS_AUDIO_AUTO: log every decision
+   int auto_frames_ = 0, auto_on_time_ = 0, auto_calm_ = 0, auto_settle_ = AUTO_SETTLE;
+   u64 auto_dry_mark_ = 0; // stats_.dry when this window opened
++  FastForwardClock fast_clock_;
++  bool was_fast_audio_ = false;
+   double speed_ = 1.0;    // wall-clock rate against the console's own
+   double depth_ = -1.0;   // smoothed queue depth in frames; < 0 until the first measurement
+   double trim_ = 0.0;     // controller's correction, as a fraction of the nominal rate
+--- a/dscore/src/frontend/sdl/audio.cpp
++++ b/dscore/src/frontend/sdl/audio.cpp
+@@ -32,8 +32,10 @@
+   }
+   want.format = AUDIO_S16SYS;
+   want.channels = 2;
+-  want.samples = 2048; // queue granularity only (no callback); fewer, larger device writes
+-  want.callback = nullptr;
++  want.samples = 2048; // retain the existing device period
++  want.callback = output_callback;
++  want.userdata = this;
++  output_.reset();
+   dev_ = SDL_OpenAudioDevice(nullptr, 0, &want, &got, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+   if (!dev_) {
+     if (!quiet_open_) std::fprintf(stderr, "audio: %s (continuing without sound)\n", SDL_GetError());
+@@ -52,6 +54,13 @@
+   return true;
+ }
+ 
++void Audio::output_callback(void* user, Uint8* stream, int size) {
++  auto& audio = *static_cast<Audio*>(user);
++  const u32 frames = audio.output_.pop(stream, static_cast<u32>(size) / 4);
++  const u32 bytes = frames * 4;
++  if (bytes < static_cast<u32>(size)) std::memset(stream + bytes, 0, size - bytes);
++}
++
+ void Audio::close() {
+   if (dev_) {
+     SDL_CloseAudioDevice(dev_);
+@@ -99,7 +108,7 @@
+   return mic_;
+ }
+ 
+-void Audio::push(NDS& nds, bool drop) {
++void Audio::push(NDS& nds, bool drop, double fast_limit) {
+   in_rate_ = nds.spu.output_rate_hz(); // live: a DSi title can move it to 47.6 kHz via SNDEXCNT
+ 
+   // A device SDL has stopped is one that was removed (we never stop ours; a pause reads as paused).
+@@ -118,13 +127,25 @@
+     quiet_open_ = false;
+   }
+ 
++  const bool fast_audio = fast_limit > 0.0;
++  if (fast_audio != was_fast_audio_) {
++    clear(); // do not replay the old clock's backlog on a speed transition
++    was_fast_audio_ = fast_audio;
++  }
++  const auto now_us = fast_audio ? static_cast<u64>(
++      static_cast<long double>(SDL_GetPerformanceCounter()) * 1000000.0L / SDL_GetPerformanceFrequency()) : 0;
++  const double fast_rate = fast_clock_.frame(fast_limit, now_us, FRAME_MS * 1000.0);
++  // A full SDL device period must fit, including on ALSA. This is output
++  // slack only; the game loop never waits for it or paces against it.
++  const double target = fast_audio ? std::max(3.0, device_buffer_frames() + 1.0) : target_frames_;
++
+   // Measure before queueing: depth is what's left to play, not plus this frame.
+   if (dev_) {
+-    const u32 queued = SDL_GetQueuedAudioSize(dev_);
++    const u32 queued = output_.size() * 4;
+     const double now = static_cast<double>(queued) / frame_bytes_;
+     depth_ = depth_ < 0 ? now : depth_ + (now - depth_) * DRC_SMOOTH;
+-    if (now > target_frames_ + MAX_FRAMES) over_ = true;
+-    else if (now <= target_frames_) over_ = false;
++    if (now > target + MAX_FRAMES) over_ = true;
++    else if (now <= target) over_ = false;
+     ++stats_.frames;
+     if (queued == 0) ++stats_.dry;
+     if (now < 0.5) ++stats_.under_half;
+@@ -133,7 +154,7 @@
+     if (now > stats_.max_depth) stats_.max_depth = now;
+   }
+ 
+-  if (over_ || (drop && (!dev_ || SDL_GetQueuedAudioSize(dev_) > frame_bytes_ * target_frames_))) {
++  if (over_ || (drop && (!dev_ || output_.size() * 4 > frame_bytes_ * target_frames_))) {
+     ++stats_.dropped;
+     nds.spu.drain();
+     return;
+@@ -142,7 +163,7 @@
+   // Steer the queue back to the target. Positive trim plays out faster than
+   // nominal, which drains a deep queue; negative fills a shallow one.
+   if (dev_ && depth_ >= 0) {
+-    const double err = depth_ - target_frames_;
++    const double err = depth_ - target;
+     trim_ = err * DRC_GAIN;
+     if (trim_ > DRC_CLAMP) trim_ = DRC_CLAMP;
+     else if (trim_ < -DRC_CLAMP) trim_ = -DRC_CLAMP;
+@@ -154,7 +175,7 @@
+     if (!dev_) continue;
+     // Always resampled, even at matching rates, since the trim is applied
+     // here. Step is input frames per output frame, 16.16.
+-    const double ratio = in_rate_ / rate_ * speed_ * (1.0 + trim_);
++    const double ratio = in_rate_ / rate_ * (fast_audio ? fast_rate : speed_) * (1.0 + trim_);
+     const u32 step = static_cast<u32>(ratio * 65536.0 + 0.5);
+     out_.resize((static_cast<size_t>(n / ratio) + 2) * 2);
+     size_t m = 0;
+@@ -163,8 +184,8 @@
+       while (phase_ < 0x10000) {
+         const u32 f = phase_;
+         if ((m + 1) * 2 > out_.size()) out_.resize(out_.size() * 2);
+-        out_[m * 2] = static_cast<s16>(prev_l_ + (((cl - prev_l_) * static_cast<s32>(f)) >> 16));
+-        out_[m * 2 + 1] = static_cast<s16>(prev_r_ + (((cr - prev_r_) * static_cast<s32>(f)) >> 16));
++        out_[m * 2] = continuous_audio_lerp(prev_l_, cl, f);
++        out_[m * 2 + 1] = continuous_audio_lerp(prev_r_, cr, f);
+         ++m;
+         phase_ += step;
+       }
+@@ -178,7 +199,7 @@
+       const int g = volume_ * 256 / 100;
+       for (size_t i = 0; i < m * 2; ++i) out[i] = static_cast<s16>((out[i] * g) >> 8);
+     }
+-    SDL_QueueAudio(dev_, out, static_cast<u32>(m * 4));
++    if (!output_.push(out, static_cast<u32>(m))) ++stats_.dropped;
+   }
+ }
+ 
+@@ -209,7 +230,7 @@
+   const size_t frames = static_cast<size_t>(ms / 1000.0 * rate_);
+   if (!frames) return;
+   const std::vector<s16> zero(frames * 2, 0);
+-  SDL_QueueAudio(dev_, zero.data(), static_cast<u32>(frames * 4));
++  output_.push(zero.data(), static_cast<u32>(frames));
+ }
+ 
+ void Audio::auto_tick(bool on_time) {
+@@ -263,15 +284,12 @@
+   if (!dev_) return;
+   SDL_PauseAudioDevice(dev_, p ? 1 : 0);
+   if (p) {
+-    SDL_ClearQueuedAudio(dev_);
+-    over_ = false;
+-    depth_ = -1.0;
+-    trim_ = 0.0;
++    clear();
+   }
+ }
+ 
+ double Audio::queued_frames() const {
+-  return dev_ ? static_cast<double>(SDL_GetQueuedAudioSize(dev_)) / frame_bytes_ : 0.0;
++  return dev_ ? static_cast<double>(output_.size()) * 4 / frame_bytes_ : 0.0;
+ }
+ 
+ double Audio::device_buffer_frames() const {
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
+@@ -73,8 +73,8 @@
+   // frame is copied out, so `fb` may change straight after. The others draw
+   // here, as draw() does. Every other call on a window waits for its present
+   // first, so none of them sees one half done.
+-  static void draw_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width=SCREEN_W,
+-                         u32 height=SCREEN_H,const bool* enhanced=nullptr);
++  static bool draw_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width=SCREEN_W,
++                         u32 height=SCREEN_H,const bool* enhanced=nullptr, bool drop_if_busy=false);
+   // RG DS: the same hand-off for SDL_Renderer windows. Each screen's image
+   // (enhanced width x height, or native) is staged, and the texture upload,
+   // draw and swap of every window run on the present thread, which then owns
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -628,13 +628,21 @@
+     rga_failed_.store(true,std::memory_order_relaxed);
+ }
+ 
+-void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS],u32 width,u32 height,
+-                         const bool* enhanced) {
++bool Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS],u32 width,u32 height,
++                         const bool* enhanced, bool drop_if_busy) {
+   // One copy of the frame for every window: the core writes the next frame
+   // into fb while the present thread reads this one. Reused once the job
+   // that read it is done.
+   static std::vector<u32> stage[SCREENS];
+   static u64 stage_job = 0;
++  PresentThread& pt = PresentThread::get();
++  // Check before sync, fit, layout or staging. A busy pair keeps owning its
++  // immutable snapshot; skip only this display update and keep polling input.
++  if (drop_if_busy) {
++    if (!pt.done(stage_job)) return false;
++    for (int i = 0; i < n && i < 2; ++i)
++      if (!PresentThread::get(ds[i]->lane_).done(ds[i]->job_)) return false;
++  }
+   // A frame reaches the sink at the next present, when its fence has long
+   // signalled: on the Mali-G52 a present's compute takes ~5 ms from submit
+   // to fence, so retiring it straight away holds the job that long per
+@@ -659,8 +667,7 @@
+       owners[nf++] = &d;
+     }
+   }
+-  if (!nf) return;
+-  PresentThread& pt = PresentThread::get();
++  if (!nf) return false;
+   pt.wait(stage_job);
+   for (int s = 0; s < SCREENS; ++s) {
+     stage[s].resize(static_cast<size_t>(frames[0].params.source_w[s])*frames[0].params.source_h[s]);
+@@ -677,6 +684,7 @@
+     }
+   });
+   for (int k = 0; k < nf; ++k) owners[k]->job_ = stage_job;
++  return true;
+ }
+ 
+ bool Display::draw_renderer_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width, u32 height,
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -3752,8 +3752,9 @@
+           ds::sdl::Display* const ds_[2] = {&display, &display2};
+           if (banana_rga_active) {
+             constexpr auto w=ds::gpu::Gpu::PRESENT_W,h=ds::gpu::Gpu::PRESENT_H;
+-            remember_present(enhanced,w,h,enhanced_screen);
+-            ds::sdl::Display::draw_async(ds_,dual_window ? 2 : 1,enhanced,w,h,enhanced_screen);
++            if (ds::sdl::Display::draw_async(ds_,dual_window ? 2 : 1,enhanced,w,h,enhanced_screen,
++                                            fast && !shot_pending))
++              remember_present(enhanced,w,h,enhanced_screen);
+           } else {
+             ds::sdl::Display::draw_async(ds_,dual_window ? 2 : 1,fb);
+           }
+@@ -3810,8 +3811,11 @@
+         }
+       }
+     }
+-    // Unlimited limiter outruns the speakers like fast forward: sheds audio the same way.
+-    audio.push(nds, fast || limiter_off);
++    const double scale = fast && ff_speed > 0 ? std::max(base_scale, static_cast<double>(ff_speed)) : base_scale;
++    const bool continuous_fast = fast && ff_speed > 0 && !limiter_off;
++    // Capped FF consumes every SPU block continuously at the faster clock.
++    // Uncapped mode retains upstream's bounded discard policy.
++    audio.push(nds, limiter_off || (fast && !continuous_fast), continuous_fast ? scale : 0.0);
+     if (present) {
+       static bool first_present = true;
+       if (first_present) {
+@@ -3938,7 +3942,7 @@
+     }
+     // Auto buffer size needs to know if the machine keeps up; fast forward
+     // doesn't get a vote, since it's behind by design.
+-    if (audio.active() && !(fast && ff_speed <= 0))
++    if (audio.active() && !fast && !limiter_off)
+       audio.auto_tick(static_cast<double>(t2 - t0) * ticks_to_ms <= frame_budget_ms);
+     // DS_AUDIO_QUEUE=<path>: one line a frame -- depth, rate-control ppm,
+     // target depth, dry count, SPU output rate.
+@@ -3988,7 +3992,6 @@
+     }
+     // base_scale is the limiter+emu.speed clock; fast forward floors it
+     // rather than multiplying (ff_speed is a multiple of real time). 0 uncaps.
+-    const double scale = fast && ff_speed > 0 ? std::max(base_scale, static_cast<double>(ff_speed)) : base_scale;
+     // The display lock holds at real-time speed only (a limiter within 3 % of
+     // the panel's rate), once the panel's period has held still.
+     if (lock.locked()) {
+--- /dev/null
++++ b/dscore/src/frontend/sdl/banana_ff_clock.h
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++
++namespace ds::sdl {
++// Capped FF has its own clock, independent of presented images and audio
++// queue admission. Long windows reject frame/panel jitter; a reached cap
++// stays exact instead of modulating pitch at each 85-ms measurement.
++class FastForwardClock {
++public:
++  void reset() { limit_ = 0; count_ = 0; }
++  double frame(double limit, std::uint64_t now_us, double frame_us) {
++    if (!(limit > 0) || !std::isfinite(limit)) { reset(); return 0; }
++    limit = std::clamp(limit, 0.05, 20.0);
++    if (limit != limit_ || now_us < mark_ || now_us - last_ > 1000000) {
++      limit_ = measured_ = rate_ = limit;
++      mark_ = now_us;
++      count_ = 0;
++    } else {
++      ++count_;
++      const auto elapsed = now_us - mark_;
++      if (elapsed >= 500000) {
++        const double observed = std::clamp(count_ * frame_us / elapsed, 0.05, limit);
++        measured_ = observed >= limit * 0.97 ? limit : observed;
++        mark_ = now_us;
++        count_ = 0;
++      }
++      // Slow slew avoids the old abrupt pitch jumps. It does not pace or
++      // wait for playback, and does not clamp a struggling game up to 1x.
++      rate_ += std::clamp(measured_ - rate_, -0.01, 0.01);
++    }
++    last_ = now_us;
++    return rate_;
++  }
++private:
++  double limit_ = 0, measured_ = 1, rate_ = 1;
++  std::uint64_t mark_ = 0, last_ = 0, count_ = 0;
++};
++
++inline std::int16_t continuous_audio_lerp(std::int16_t a, std::int16_t b, std::uint32_t fraction) {
++  // The difference may be 65535, which overflows a signed 32-bit product.
++  return static_cast<std::int16_t>(std::int64_t(a) +
++      ((std::int64_t(b) - a) * fraction >> 16));
++}
++} // namespace ds::sdl
+--- /dev/null
++++ b/dscore/src/frontend/sdl/banana_ff_output.h
+@@ -0,0 +1,46 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cstdint>
++#include <cstring>
++
++namespace ds::sdl {
++// Single emulation producer, single SDL callback consumer. No audio device
++// lock is taken by the producer, even when the driver stalls for a period.
++class AudioOutputQueue {
++public:
++  static constexpr std::uint32_t capacity = 65536;
++  static_assert(std::atomic<std::uint64_t>::is_always_lock_free);
++  void reset() { head_ = tail_ = discard_ = 0; } // before unpausing only
++  void clear() { discard_.store(head_.load(std::memory_order_relaxed),std::memory_order_release); }
++  std::uint32_t size() const {
++    const auto h = head_.load(std::memory_order_relaxed);
++    return static_cast<std::uint32_t>(h-std::max(tail_.load(std::memory_order_acquire),discard_.load(std::memory_order_relaxed)));
++  }
++  bool push(const std::int16_t* src,std::uint32_t n) {
++    const auto h=head_.load(std::memory_order_relaxed),t=tail_.load(std::memory_order_acquire);
++    if (n > capacity-(h-t)) return false;
++    const auto slot=static_cast<std::uint32_t>(h)&(capacity-1),first=std::min(n,capacity-slot);
++    if(first)std::memcpy(pcm_.data()+2*slot,src,4*first);
++    if(n>first)std::memcpy(pcm_.data(),src+2*first,4*(n-first));
++    head_.store(h+n,std::memory_order_release);
++    return true;
++  }
++  std::uint32_t pop(void* dst,std::uint32_t want) {
++    const auto t=std::max(tail_.load(std::memory_order_relaxed),discard_.load(std::memory_order_acquire));
++    const auto h=head_.load(std::memory_order_acquire);
++    const auto n=static_cast<std::uint32_t>(std::min<std::uint64_t>(want,h-t));
++    const auto slot=static_cast<std::uint32_t>(t)&(capacity-1),first=std::min(n,capacity-slot);
++    auto* bytes=static_cast<unsigned char*>(dst);
++    if(first)std::memcpy(bytes,pcm_.data()+2*slot,4*first);
++    if(n>first)std::memcpy(bytes+4*first,pcm_.data(),4*(n-first));
++    tail_.store(t+n,std::memory_order_release);
++    return n;
++  }
++private:
++  alignas(64) std::atomic<std::uint64_t> head_{0},tail_{0},discard_{0};
++  std::array<std::int16_t,2*capacity> pcm_{};
++};
++} // namespace ds::sdl

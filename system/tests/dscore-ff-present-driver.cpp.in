@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Includes the actual Display::draw_async body from the active engine.
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+using u64=std::uint64_t; using u32=std::uint32_t;
+constexpr int SCREENS=2,SCREEN_W=2,SCREEN_H=2;
+struct PresentThread {
+  unsigned posted=0,finished=0,waits=0;
+  bool forbid_wait=false;
+  std::vector<std::function<void()>> jobs;
+  static PresentThread& get(int lane=0){static PresentThread p[2];return p[lane];}
+  bool done(u64 t){return t<=finished;}
+  void finish(){for(auto& f:jobs)f();jobs.clear();finished=posted;}
+  void wait(u64 t){if(done(t))return;++waits;if(forbid_wait)throw std::runtime_error("input blocked behind present");finish();}
+  u64 post(std::function<void()> f){jobs.push_back(f);return ++posted;}
+};
+struct FramePresenter {
+  enum class Kind{Rga};
+  struct Params{u32 source_w[2]={2,2},source_h[2]={2,2};};
+  struct View{};
+  std::vector<u32> seen;
+  Kind kind(){return Kind::Rga;}
+  bool present(const u32* const s[2],const View*,int,const Params& p){
+    seen.assign(s[0],s[0]+p.source_w[0]*p.source_h[0]);return true;
+  }
+  void retire(){}
+};
+struct GpuFrame{FramePresenter* p=nullptr;FramePresenter::View v[2];int n=2;FramePresenter::Params params;};
+struct Display{
+  int lane_=0,prepared=0,fallback=0;
+  u64 job_=0;
+  std::atomic<bool> rga_failed_{false};
+  std::unique_ptr<FramePresenter> gpu_=std::make_unique<FramePresenter>();
+  bool rga_failed(){return rga_failed_.load();}
+  void sync(){PresentThread::get(lane_).wait(job_);job_=0;}
+  void draw(const u32* const*,u32,u32,const bool*){++fallback;}
+  bool prepare_gpu(GpuFrame& f){++prepared;f.p=gpu_.get();return true;}
+  static bool draw_async(Display* const ds[],int n,const u32* const fb[2],u32 width=2,u32 height=2,
+                         const bool* enhanced=nullptr,bool drop_if_busy=false);
+};
+// INSERT_ACTUAL_DRAW_ASYNC
+int main(){
+  Display a,b;Display* pair[2]={&a,&b};u32 pixels[4]={1,2,3,4};const u32* fb[2]={pixels,pixels};
+  auto& pt=PresentThread::get();pt.forbid_wait=true;
+  assert(Display::draw_async(pair,2,fb,2,2,nullptr,true));
+  pixels[0]=99;
+  for(int polls=0;polls<10000;++polls){
+    assert(!Display::draw_async(pair,2,fb,2,2,nullptr,true));
+    assert(a.prepared==1 && b.prepared==1); // no live presenter or snapshot touched
+  }
+  assert(pt.waits==0);pt.finish();
+  assert(a.gpu_->seen[0]==1 && b.gpu_->seen[0]==1); // immutable shared snapshot
+  assert(Display::draw_async(pair,2,fb,2,2,nullptr,true));pt.finish();
+  assert(a.gpu_->seen[0]==99 && b.gpu_->seen[0]==99);
+  // An independent lane must also be done before any prepare/sync/stage.
+  b.lane_=1;b.job_=PresentThread::get(1).post([]{});
+  assert(!Display::draw_async(pair,2,fb,2,2,nullptr,true));
+  PresentThread::get(1).finish();b.lane_=0;
+  assert(Display::draw_async(pair,2,fb,2,2,nullptr,true));pt.finish();
+  // Normal mode keeps the existing waiting contract.
+  pt.forbid_wait=false;
+  assert(Display::draw_async(pair,2,fb));assert(Display::draw_async(pair,2,fb));
+  assert(pt.waits>0);pt.finish();
+}

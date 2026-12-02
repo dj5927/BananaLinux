@@ -1,5 +1,5 @@
 --- /dev/null
-+++ b/src/core/gpu/banana_shader_scale.h
++++ b/dscore/src/core/gpu/banana_shader_scale.h
 @@ -0,0 +1,77 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
@@ -78,8 +78,8 @@
 +  std::vector<std::uint32_t> rows_[2];
 +};
 +}
---- a/src/core/gpu/gpu.cpp
-+++ b/src/core/gpu/gpu.cpp
+--- a/dscore/src/core/gpu/gpu.cpp
++++ b/dscore/src/core/gpu/gpu.cpp
 @@ -1423,7 +1423,7 @@
                db = int(a & 255) - int(b & 255);
      return dr <= 10 && dr >= -10 && dg <= 10 && dg >= -10 && db <= 10 && db >= -10;
@@ -98,8 +98,8 @@
    const u8 mode = marks ? 0 : setting;
    const bool candidate =
        screens_on_ && ((en.dispcnt() >> 16) & 3) == 1 && en.enhanced_3d() && ref3d_.gpu && ref3d_.scale > 1;
---- a/src/core/gpu/gpu.h
-+++ b/src/core/gpu/gpu.h
+--- a/dscore/src/core/gpu/gpu.h
++++ b/dscore/src/core/gpu/gpu.h
 @@ -522,7 +522,7 @@
    bool hd_valid_[2] = {};                              // the screen's rules describe a finished frame
    std::array<std::array<u8, kHdBands>, 2> hd_fresh_{}; // the band's rules match the previous frame's lines
@@ -109,8 +109,8 @@
    void hd_start();
    void hd_line(int e, int screen, u32 line, const u32* native, const u8* owner);
    void hd_publish(u32 job);
---- a/src/core/gpu/rgds_filter2d.hpp
-+++ b/src/core/gpu/rgds_filter2d.hpp
+--- a/dscore/src/core/gpu/rgds_filter2d.hpp
++++ b/dscore/src/core/gpu/rgds_filter2d.hpp
 @@ -28,6 +28,7 @@
  #include <cstddef>
  #include <cstdint>
@@ -165,8 +165,8 @@
        if (mode == Filter2D::Sharp) {
          // Panel pixel p covers [p, p+1) * src / dst of the source.
          // Inside one source pixel it is that pixel; across an edge it
---- a/src/frontend/sdl/main.cpp
-+++ b/src/frontend/sdl/main.cpp
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
 @@ -1742,12 +1742,28 @@
    const bool banana_integer = banana_menu && vs.int_scale != ds::sdl::Display::IntScale::Off;
    if (banana_menu) {
@@ -267,8 +267,8 @@
            banana::overlay.values(fs_limit,ff_speed,fs_adaptive,banana_volume,banana_fps,ff_toggle,banana_rate);
          }
          break;
---- a/src/frontend/sdl/config.cpp
-+++ b/src/frontend/sdl/config.cpp
+--- a/dscore/src/frontend/sdl/config.cpp
++++ b/dscore/src/frontend/sdl/config.cpp
 @@ -149,39 +149,30 @@
        return false;
      }
@@ -329,8 +329,8 @@
    }
    std::string text, err;
    for (const std::string& l : lines) {
---- a/src/frontend/sdl/display.cpp
-+++ b/src/frontend/sdl/display.cpp
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
 @@ -1097,10 +1097,24 @@
  }
  
@@ -367,8 +367,8 @@
        hd_rules_upload(v.screen);
      }
      if (profile) upload_ns += static_cast<u64>((std::chrono::steady_clock::now() - tu).count());
---- a/src/frontend/sdl/display.h
-+++ b/src/frontend/sdl/display.h
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
 @@ -348,6 +348,8 @@
    std::unique_ptr<DispOut> disp_; // display-engine tier; null otherwise
    bool chunky_ = false;
@@ -378,8 +378,8 @@
    double grid_strength_ = 0.0;
    int chunky_cell_ = 0;
    int disp_divisor_ = 1; // the divisor build_source_scale chose, restored after a page
---- a/src/frontend/sdl/banana_menu.h
-+++ b/src/frontend/sdl/banana_menu.h
+--- a/dscore/src/frontend/sdl/banana_menu.h
++++ b/dscore/src/frontend/sdl/banana_menu.h
 @@ -242,6 +242,8 @@
        if(v=="sharp")return tr("Sharp","또렷");
        if(v=="smooth")return tr("Smooth (bilinear)","부드럽게");
@@ -389,8 +389,8 @@
        if(v=="linear")return tr("Bilinear","바이리니어(선형)");
        if(v=="nearest")return tr("Nearest","최근접");
        if(v=="lcd")return tr("LCD grid","LCD 격자");
---- a/src/frontend/sdl/banana_frame_effects.h
-+++ b/src/frontend/sdl/banana_frame_effects.h
+--- a/dscore/src/frontend/sdl/banana_frame_effects.h
++++ b/dscore/src/frontend/sdl/banana_frame_effects.h
 @@ -1,6 +1,7 @@
  // SPDX-License-Identifier: GPL-3.0-or-later
  #pragma once
@@ -407,8 +407,8 @@
    bool active() const { return bezel || lcd; }
  };
  
---- a/src/frontend/sdl/video/present_rga.cpp
-+++ b/src/frontend/sdl/video/present_rga.cpp
+--- a/dscore/src/frontend/sdl/video/present_rga.cpp
++++ b/dscore/src/frontend/sdl/video/present_rga.cpp
 @@ -131,14 +131,21 @@
  
    bool present(const u32* const fb[2], const View* views, int nviews, const Params& p) override {
