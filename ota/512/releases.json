@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.99",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 한국어판 0.5.3.6.99 시험판\n\n- Nintendo 3DS와 DuckStation SA의 게임별 설정·에뮬레이터 기본 설정을 레트로아크와 같은 바나나OS 탭 메뉴로 통일했습니다.\n- 목록에서 X → 게임별 설정으로 진입합니다. 옵션은 메뉴에서 먼저 바뀌고, 저장 후 닫기(START) 또는 최종 뒤로 가기에서 한 번만 기록됩니다.\n- 설정 → 기타 게임기 → 에뮬레이터에서 Nintendo 3DS를 바로 열 수 있습니다. DuckStation SA는 PlayStation → DuckStation SA 설정에 있습니다.\n- 3DS X 첫 화면의 그리기 명령 재사용 단독 항목을 제거했습니다. 파이어엠블렘 IF 한국판에는 실기에서 확인된 재사용 끄기를 호환성 규칙으로 적용합니다.\n- 일반 세이브 및 다른 게임의 설정을 유지합니다. DSCORE는 배속 중 화면 출력이 밀릴 때 다음 구동 루프를 기다리게 하던 경로를 조정했습니다. 1배속 출력과 기존 오디오 처리는 유지했습니다. 드퀘4·드래곤볼 DS2 실기 확인은 남아 있습니다.\n",
+    "assets": [
+      {
+        "size": 482017280,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.99/banana-rgds-0.5.3.6.99.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.99/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 482129920,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.99/banana-rgds-plus-0.5.3.6.99.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.99/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.98",
     "draft": false,
     "prerelease": true,
