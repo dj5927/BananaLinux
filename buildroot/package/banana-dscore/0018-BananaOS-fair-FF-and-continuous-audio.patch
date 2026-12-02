@@ -1,0 +1,333 @@
+diff --git a/dscore/src/frontend/sdl/audio.cpp b/dscore/src/frontend/sdl/audio.cpp
+index 3b47a9d..6e72879 100644
+--- a/dscore/src/frontend/sdl/audio.cpp
++++ b/dscore/src/frontend/sdl/audio.cpp
+@@ -47,6 +47,9 @@ bool Audio::open(bool native_rate) {
+   prev_l_ = prev_r_ = 0;
+   phase_ = 0;
+   stats_ = Stats{};
++  callback_dry_ = false;
++  callback_l_ = callback_r_ = 0;
++  fast_callback_.store(false,std::memory_order_release);
+   SDL_PauseAudioDevice(dev_, 0);
+   std::fprintf(stderr, "audio: %s driver, %d Hz, %d channels, %u-sample buffer (%.2f frames)\n",
+                SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?", got.freq, got.channels, got.samples,
+@@ -59,6 +62,23 @@ void Audio::output_callback(void* user, Uint8* stream, int size) {
+   const u32 frames = audio.output_.pop(stream, static_cast<u32>(size) / 4);
+   const u32 bytes = frames * 4;
+   if (bytes < static_cast<u32>(size)) std::memset(stream + bytes, 0, size - bytes);
++  if (audio.fast_callback_.load(std::memory_order_acquire)) {
++    auto* pcm = reinterpret_cast<s16*>(stream);
++    if (audio.callback_dry_) {
++      const u32 ramp = std::min<u32>(64, frames);
++      for (u32 i=0;i<ramp;++i) for (u32 c=0;c<2;++c)
++        pcm[2*i+c] = continuous_audio_lerp(0,pcm[2*i+c],(i+1)*65536/ramp);
++    }
++    if (frames) { audio.callback_l_=pcm[2*frames-2]; audio.callback_r_=pcm[2*frames-1]; }
++    const u32 missing=static_cast<u32>(size)/4-frames;
++    const u32 ramp=std::min<u32>(64,missing);
++    for (u32 i=0;i<ramp;++i) {
++      pcm[2*(frames+i)]=continuous_audio_lerp(audio.callback_l_,0,(i+1)*65536/ramp);
++      pcm[2*(frames+i)+1]=continuous_audio_lerp(audio.callback_r_,0,(i+1)*65536/ramp);
++    }
++    audio.callback_dry_=missing!=0;
++    if (missing) audio.callback_l_=audio.callback_r_=0;
++  } else audio.callback_dry_=false;
+ }
+ 
+ void Audio::close() {
+@@ -127,14 +147,16 @@ void Audio::push(NDS& nds, bool drop, double fast_limit) {
+     quiet_open_ = false;
+   }
+ 
+-  const bool fast_audio = fast_limit > 0.0;
++  const bool fast_audio = fast_limit != 0.0 || drop;
++  fast_callback_.store(fast_audio,std::memory_order_release);
+   if (fast_audio != was_fast_audio_) {
+     clear(); // do not replay the old clock's backlog on a speed transition
+     was_fast_audio_ = fast_audio;
++    std::fprintf(stderr,"BananaOS FF2: continuous audio %s (limit %.2f)\n",fast_audio?"on":"off",fast_limit);
+   }
+   const auto now_us = fast_audio ? static_cast<u64>(
+       static_cast<long double>(SDL_GetPerformanceCounter()) * 1000000.0L / SDL_GetPerformanceFrequency()) : 0;
+-  const double fast_rate = fast_clock_.frame(fast_limit, now_us, FRAME_MS * 1000.0);
++  const double fast_rate = fast_clock_.frame(fast_audio ? (fast_limit>0?fast_limit:-1.0) : 0.0, now_us, FRAME_MS * 1000.0);
+   // A full SDL device period must fit, including on ALSA. This is output
+   // slack only; the game loop never waits for it or paces against it.
+   const double target = fast_audio ? std::max(3.0, device_buffer_frames() + 1.0) : target_frames_;
+@@ -154,7 +176,7 @@ void Audio::push(NDS& nds, bool drop, double fast_limit) {
+     if (now > stats_.max_depth) stats_.max_depth = now;
+   }
+ 
+-  if (over_ || (drop && (!dev_ || output_.size() * 4 > frame_bytes_ * target_frames_))) {
++  if (over_) {
+     ++stats_.dropped;
+     nds.spu.drain();
+     return;
+diff --git a/dscore/src/frontend/sdl/audio.h b/dscore/src/frontend/sdl/audio.h
+index f3e9502..f14ef52 100644
+--- a/dscore/src/frontend/sdl/audio.h
++++ b/dscore/src/frontend/sdl/audio.h
+@@ -18,8 +18,7 @@ namespace ds::sdl {
+ // consumed by SDL. The frame limiter is the clock; the queue drifts against
+ // the sound card's own crystal, so a dynamic rate controller nudges the
+ // resample step each frame to hold queue depth at target. Whole frames are
+-// dropped instead for what the controller can't answer: uncapped playback, and a
+-// device that stops consuming (queue past MAX_FRAMES).
++// dropped only for a device that stops consuming (queue past MAX_FRAMES).
+ class Audio {
+ public:
+   bool open(bool native_rate = true);
+@@ -27,9 +26,9 @@ public:
+   void close();
+   bool active() const { return dev_ != 0; }
+ 
+-  // Drains the SPU ring into the queue. With `drop`, whole frames are
+-  // discarded once the queue is at target depth (uncapped playback), or once it
+-  // has drifted past MAX_FRAMES regardless.
++  // Drains the SPU ring continuously into the queue. A negative fast_limit
++  // (or legacy `drop`) selects unlimited cadence; only a stopped/overfull
++  // device can cause a full-frame discard.
+   void push(NDS& nds, bool drop = false, double fast_limit = 0.0);
+   // Wall-clock rate against the console's own (frame limiter's rate / 59.8261
+   // * emu.speed): stretches the resample step so slowed playback drops in
+@@ -122,6 +121,9 @@ private:
+   u32 dev_samples_ = 0; // got.samples: the device's own period
+   Stats stats_;
+   AudioOutputQueue output_;
++  std::atomic<bool> fast_callback_{false};
++  bool callback_dry_ = false; // SDL callback only
++  s16 callback_l_ = 0, callback_r_ = 0;
+   static void output_callback(void* user, Uint8* stream, int size);
+   u32 rate_ = spu::Spu::SAMPLE_RATE; // the device's rate
+   s16 prev_l_ = 0, prev_r_ = 0;      // resampler state: previous input frame
+diff --git a/dscore/src/frontend/sdl/banana_ff_clock.h b/dscore/src/frontend/sdl/banana_ff_clock.h
+index 110c8aa..39cd87f 100644
+--- a/dscore/src/frontend/sdl/banana_ff_clock.h
++++ b/dscore/src/frontend/sdl/banana_ff_clock.h
+@@ -1,42 +1,40 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ #pragma once
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <cstdint>
+ 
+ namespace ds::sdl {
+-// Capped FF has its own clock, independent of presented images and audio
+-// queue admission. Long windows reject frame/panel jitter; a reached cap
+-// stays exact instead of modulating pitch at each 85-ms measurement.
++// Follow emulated frames, not displayed frames. A fixed even window cancels
++// alternating heavy/light frame pairs without a half-second stale estimate.
++// A negative limit denotes unlimited FF; zero denotes ordinary playback.
+ class FastForwardClock {
+ public:
+-  void reset() { limit_ = 0; count_ = 0; }
++  void reset() { limit_ = 0; count_ = slot_ = 0; total_ = 0; }
+   double frame(double limit, std::uint64_t now_us, double frame_us) {
+-    if (!(limit > 0) || !std::isfinite(limit)) { reset(); return 0; }
+-    limit = std::clamp(limit, 0.05, 20.0);
+-    if (limit != limit_ || now_us < mark_ || now_us - last_ > 1000000) {
+-      limit_ = measured_ = rate_ = limit;
+-      mark_ = now_us;
+-      count_ = 0;
++    if (limit == 0 || !std::isfinite(limit)) { reset(); return 0; }
++    const double ceiling = limit > 0 ? std::clamp(limit, 0.05, 20.0) : 20.0;
++    if (limit != limit_ || now_us <= last_ || now_us - last_ > 1000000) {
++      limit_ = limit; count_ = slot_ = 0; total_ = 0;
++      rate_ = limit > 0 ? ceiling : 1.0;
+     } else {
+-      ++count_;
+-      const auto elapsed = now_us - mark_;
+-      if (elapsed >= 500000) {
+-        const double observed = std::clamp(count_ * frame_us / elapsed, 0.05, limit);
+-        measured_ = observed >= limit * 0.97 ? limit : observed;
+-        mark_ = now_us;
+-        count_ = 0;
+-      }
+-      // Slow slew avoids the old abrupt pitch jumps. It does not pace or
+-      // wait for playback, and does not clamp a struggling game up to 1x.
+-      rate_ += std::clamp(measured_ - rate_, -0.01, 0.01);
++      const auto elapsed = now_us - last_;
++      if (count_ == spans_.size()) total_ -= spans_[slot_];
++      else ++count_;
++      spans_[slot_] = elapsed; total_ += elapsed;
++      slot_ = (slot_ + 1) % spans_.size();
++      const double observed = std::clamp(count_ * frame_us / total_, 0.05, ceiling);
++      rate_ = limit > 0 && observed >= ceiling * 0.97 ? ceiling : observed;
+     }
+     last_ = now_us;
+     return rate_;
+   }
+ private:
+-  double limit_ = 0, measured_ = 1, rate_ = 1;
+-  std::uint64_t mark_ = 0, last_ = 0, count_ = 0;
++  double limit_ = 0, rate_ = 1;
++  std::array<std::uint64_t,16> spans_{};
++  std::uint64_t last_ = 0, total_ = 0;
++  unsigned count_ = 0, slot_ = 0;
+ };
+ 
+ inline std::int16_t continuous_audio_lerp(std::int16_t a, std::int16_t b, std::uint32_t fraction) {
+diff --git a/dscore/src/frontend/sdl/banana_ff_scheduling.h b/dscore/src/frontend/sdl/banana_ff_scheduling.h
+new file mode 100644
+index 0000000..b21cb26
+--- /dev/null
++++ b/dscore/src/frontend/sdl/banana_ff_scheduling.h
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <cstdio>
++#if defined(__linux__)
++#include <pthread.h>
++#include <sched.h>
++#endif
++
++namespace ds::sdl {
++// A saturated FF loop must not monopolize its CPU as an RR/FIFO task.
++// Keep the original normal-play policy and all render/audio worker policies.
++class FastForwardScheduling {
++public:
++  ~FastForwardScheduling() { update(false); }
++  void update(bool fast) {
++#if defined(__linux__)
++    if (fast == fast_) return;
++    fast_ = fast;
++    if (fast) {
++      if (pthread_getschedparam(pthread_self(), &policy_, &saved_) != 0 ||
++          (policy_ != SCHED_RR && policy_ != SCHED_FIFO)) return;
++      sched_param normal{};
++      const int error = pthread_setschedparam(pthread_self(), SCHED_OTHER, &normal);
++      changed_ = error == 0;
++      if (error) std::fprintf(stderr,"FF scheduling: cannot use normal priority (%d)\n",error);
++      else std::fputs("BananaOS FF2: fair main thread during FF; worker priorities retained\n",stderr);
++    } else if (changed_) {
++      const int error = pthread_setschedparam(pthread_self(), policy_, &saved_);
++      if (error) std::fprintf(stderr,"FF scheduling: cannot restore normal-play priority (%d)\n",error);
++      else std::fprintf(stderr,"BananaOS FF2: normal-play policy restored (%d/%d)\n",policy_,saved_.sched_priority);
++      changed_ = false;
++    }
++#else
++    (void)fast;
++#endif
++  }
++  bool demoted() const { return changed_; }
++private:
++  bool fast_ = false, changed_ = false;
++#if defined(__linux__)
++  int policy_ = SCHED_OTHER;
++  sched_param saved_{};
++#endif
++};
++} // namespace ds::sdl
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index 0f39c78..b33c620 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -35,6 +35,7 @@
+ // RG DS: -1 not yet read (DS_ADAPTIVE / video.adaptive at the first frame), else the live choice.
+ static std::atomic<int> g_rgds_adaptive{-1};
+ #include "audio.h"
++#include "banana_ff_scheduling.h"
+ #include "config.h"
+ #include "display.h"
+ #include "input.h"
+@@ -2513,6 +2514,7 @@ sdl_ready:
+   bool ff_toggle = cfg.flag("emu.fast_forward", false);
+   int ff_speed = cfg.num("emu.ff_speed", 0), ff_skip = cfg.num("emu.ff_skip", 3);
+   bool was_fast = false, was_ff_raster = false;
++  ds::sdl::FastForwardScheduling ff_scheduling;
+   // Keep an A/B switch for device profiling; this changes host rendering only.
+   const bool ff_raster_enabled = !std::getenv("DS_FF_RASTER") || std::atoi(std::getenv("DS_FF_RASTER")) != 0;
+   std::vector<u32> cursor_enhanced_fb;
+@@ -3448,6 +3450,8 @@ sdl_ready:
+       }
+       fast = false;
+     }
++    ff_scheduling.update(fast);
++    pacer.suspend_rt_relief(ff_scheduling.demoted());
+     if (fast != was_fast) {
+       was_fast = fast;
+       pacer.reset();
+@@ -3812,10 +3816,10 @@ sdl_ready:
+       }
+     }
+     const double scale = fast && ff_speed > 0 ? std::max(base_scale, static_cast<double>(ff_speed)) : base_scale;
+-    const bool continuous_fast = fast && ff_speed > 0 && !limiter_off;
+-    // Capped FF consumes every SPU block continuously at the faster clock.
+-    // Uncapped mode retains upstream's bounded discard policy.
+-    audio.push(nds, limiter_off || (fast && !continuous_fast), continuous_fast ? scale : 0.0);
++    // Both capped and unlimited FF consume a continuous sample stream.
++    // A negative clock limit means follow the actual unlimited cadence.
++    audio.push(nds, false, (fast || limiter_off) ?
++        (fast && ff_speed > 0 && !limiter_off ? scale : -1.0) : 0.0);
+     if (present) {
+       static bool first_present = true;
+       if (first_present) {
+@@ -4032,7 +4036,7 @@ sdl_ready:
+       }
+     }
+     frame_late_start = false;
+-    if ((fast && ff_speed <= 0) || limiter_off) pacer.reset(); // unthrottled: do not bank the time it gains
++    if ((fast && ff_speed <= 0) || limiter_off) pacer.unthrottled(); // no speed debt; keep the RT fallback guard
+     else if (pace_locked) {
+       audio.set_speed(frame_ns / lock.period_ns()); // follows the period estimate; the trim takes the rest
+       // The lock's deadline is on CLOCK_MONOTONIC; the pacer counts SDL ticks: convert by the distance from now.
+diff --git a/dscore/src/frontend/sdl/pacer.h b/dscore/src/frontend/sdl/pacer.h
+index 3091c06..8257623 100644
+--- a/dscore/src/frontend/sdl/pacer.h
++++ b/dscore/src/frontend/sdl/pacer.h
+@@ -51,6 +51,12 @@ public:
+     frame_start_ = window_;
+   }
+   bool rt_relief() const { return relief_; }
++  void suspend_rt_relief(bool suspend) {
++    if (suspend == relief_suspended_) return;
++    relief_suspended_ = suspend;
++    window_ = frame_start_ = SDL_GetPerformanceCounter();
++    rt_busy_ = 0;
++  }
+ 
+   // Relief cost in us/frame since the last call, and frames it acted on.
+   double relief_us(unsigned* frames = nullptr) {
+@@ -64,6 +70,14 @@ public:
+   // Reset deadline to one period from now; call after unpause/load/speed change
+   // so the gap isn't repaid as a burst.
+   void reset() { next_ = SDL_GetPerformanceCounter(); }
++  // No speed cap, while retaining the RT guard if demotion was unavailable.
++  void unthrottled() {
++    Uint64 now = SDL_GetPerformanceCounter();
++    if (relief_ && !relief_suspended_) now = relieve(now);
++    next_ = now;
++    late_ = lost_ = 0;
++    if (relief_) frame_start_ = SDL_GetPerformanceCounter();
++  }
+ 
+   // This frame's deadline, in SDL performance-counter ticks (used by LAN slicing).
+   Uint64 next() const { return next_; }
+@@ -72,7 +86,7 @@ public:
+   void wait(double scale = 1.0) {
+     next_ += static_cast<Uint64>(scale > 0.0 ? period_ / scale : period_);
+     Uint64 now = SDL_GetPerformanceCounter();
+-    if (relief_) now = relieve(now);
++    if (relief_ && !relief_suspended_) now = relieve(now);
+     late_ = 0;
+     lost_ = 0;
+     if (now >= next_) {
+@@ -96,7 +110,7 @@ public:
+   bool wait_until(Uint64 deadline) {
+     next_ = deadline;
+     Uint64 now = SDL_GetPerformanceCounter();
+-    if (relief_) now = relieve(now);
++    if (relief_ && !relief_suspended_) now = relieve(now);
+     const bool late = now >= next_;
+     if (!late) sleep_until(next_, now);
+     if (relief_) frame_start_ = SDL_GetPerformanceCounter();
+@@ -207,6 +221,7 @@ private:
+ 
+   bool busy_ = false;       // spin the wait instead of sleeping it
+   bool relief_ = false;     // keep this thread under the kernel's RT bandwidth cap
++  bool relief_suspended_ = false; // FF demoted the emulation thread to SCHED_OTHER
+   double allowed_ = 0.0;    // fraction of wall time we may spend running at RT
+   double rt_period_ = 0.0;  // the kernel's RT accounting period, in ticks
+   Uint64 window_ = 0;       // start of the current accounting window
