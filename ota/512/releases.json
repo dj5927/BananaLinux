@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.96",
+    "draft": false,
+    "prerelease": true,
+    "body": "- DSCore 배속 중 메인·3D 작업 스레드의 실행 우선순위와 CPU 양보 처리를 개선했습니다.\n- 무제한 배속도 소리를 연속 처리하고, 부하 변화에 따른 오디오 끊김을 줄였습니다.\n- 기존 95의 게임별 레아 설정과 사용자 설정·세이브를 유지합니다.\n",
+    "assets": [
+      {
+        "size": 481730560,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.96/banana-rgds-0.5.3.6.96.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.96/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 481843200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.96/banana-rgds-plus-0.5.3.6.96.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.96/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.95",
     "draft": false,
     "prerelease": true,
