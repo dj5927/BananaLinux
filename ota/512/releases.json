@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.92",
+    "draft": false,
+    "prerelease": true,
+    "body": "- DSCore 배속 사운드를 연속 재생하도록 개선했습니다.\n- 배속 시 음높이 흔들림과 잡음을 줄였습니다.\n- 오디오·RGA 출력 대기로 인한 입력 지연을 개선했습니다.\n",
+    "assets": [
+      {
+        "size": 478607360,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.92/banana-rgds-0.5.3.6.92.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.92/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 478709760,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.92/banana-rgds-plus-0.5.3.6.92.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.92/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.91",
     "draft": false,
     "prerelease": true,
@@ -10,16 +34,160 @@
         "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/banana-rgds-0.5.3.6.91.update.tar"
       },
       {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/SHA256SUMS-512-rgds.txt"
+      },
+      {
         "size": 478863360,
         "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/banana-rgds-plus-0.5.3.6.91.update.tar"
       },
       {
         "size": 105,
         "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.5.3.6.90",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS / RG DS Plus 테스트 OTA (512 MiB 슬롯)\n\n- Nintendo 3DS(Azahar SA) 저장·불러오기 슬롯에서 작업이 성공하면 게임으로 바로 돌아가며, 완료 메시지가 잠깐 표시됩니다.\n- 빈 슬롯이나 실패 시에는 메뉴가 그대로 열려 있습니다.\n- DSCore는 v89와 같습니다. 정식 v83 채널은 변경하지 않았습니다.",
+    "assets": [
+      {
+        "size": 478760960,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/banana-rgds-0.5.3.6.90.update.tar"
       },
       {
         "size": 100,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.91/SHA256SUMS-512-rgds.txt"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 478873600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/banana-rgds-plus-0.5.3.6.90.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.90/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.5.3.6.89",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS / RG DS Plus 테스트 OTA (512 MiB 슬롯)\n\n- DSCore 빨리감기 중 RGA 화면 출력이 밀리면 새 화면만 건너뛰고 게임과 입력 처리는 계속합니다.\n- 진단 로그에 에뮬레이션 속도와 화면·오디오 처리 시간을 기록합니다.\n- 실기 확인용 버전입니다. 정식 채널은 변경하지 않았습니다.",
+    "assets": [
+      {
+        "size": 478760960,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.89/banana-rgds-0.5.3.6.89.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.89/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 478873600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.89/banana-rgds-plus-0.5.3.6.89.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.89/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.5.3.6.88",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS / RG DS Plus 테스트 OTA (512 MiB 시스템 슬롯)\n\n- DSCore 2배속에서 오디오 출력이 밀려도 게임과 입력 처리까지 기다리지 않도록 수정했습니다.\n- 배속 중 오디오가 1배속보다 느려지는 계산을 바로잡고, 짧은 출력 끊김의 틱 소리를 줄이도록 처리했습니다.\n- 오디오 지연을 주입한 테스트에서 입력 처리가 계속되는 것을 확인했습니다. 실기 검증 전이며, 정식 채널(v83)은 변경하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 478760960,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.88/banana-rgds-0.5.3.6.88.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.88/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 478873600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.88/banana-rgds-plus-0.5.3.6.88.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.88/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.5.3.6.87",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS / RG DS Plus 테스트 OTA (512 MiB 시스템 슬롯)\n\n- 새로 추가된 코어의 기본 실행과 게임 중 메뉴를 GBC·NES·SNES의 BananaFront 방식으로 통일했습니다.\n- DOSBox 하단 터치 키보드와 마우스를 유지했습니다. DOS 키 입력은 테스트했으며 윈도우와 PC 엔진 CD는 실기 확인 전입니다.\n- ScummVM 독립 실행판 메뉴와 정식 채널(v83)은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 479037440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.87/banana-rgds-0.5.3.6.87.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.87/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 479150080,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.87/banana-rgds-plus-0.5.3.6.87.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.87/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.5.3.6.86",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS / RG DS Plus 테스트 OTA (512 MiB 시스템 슬롯)\n\n- DOSBox Pure, PC 엔진/CD, 원더스완/컬러, MSX, 네오지오 포켓/컬러: 기존 코어 아이콘을 유지하고 게임 중 바나나 메뉴와 빠른 설정을 추가했습니다.\n- ScummVM SA: 3DS·NDS 스타일의 게임 메뉴와 에뮬레이터 기본 설정을 추가했습니다.\n- DOSBox: 하단 버튼 글자 가운데 정렬, 좁은 칸의 글자 크기 조정, ‘키보드’ 표기. 터치 키 입력을 DOSBox로 전달하도록 조정했습니다. DOS 입력은 확인했으며 부팅한 Windows 안에서의 입력은 아직 실기 확인 전입니다.\n\n정식 채널은 변경하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 479006720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.86/banana-rgds-0.5.3.6.86.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.86/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 479109120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.86/banana-rgds-plus-0.5.3.6.86.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.86/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.5.3.6.84",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.5.3.6.84 시험판\n\n- DOSBox Pure, PC Engine/CD, WonderSwan/Color, MSX, Neo Geo Pocket/Color 레트로아크 코어를 추가했습니다.\n- ScummVM은 독립 실행판입니다. 게임 폴더에 빈 `게임명.scummvm` 파일을 만들면 게임을 자동 검색합니다.\n- DOSBox와 ScummVM은 하단에서 마우스와 키보드를 터치로 전환합니다. 나머지 코어는 기존 바나나OS 하단 메뉴를 사용합니다.\n- PC Engine CD는 사용자가 준비한 시스템 카드 BIOS가 필요합니다. 게임과 상용 BIOS는 포함하지 않았습니다.\n- v82 이상 512 MiB 슬롯 기기용 OTA입니다. 업데이트 설정에서 시험판을 켜세요.\n",
+    "assets": [
+      {
+        "size": 478914560,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/banana-rgds-0.5.3.6.84.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 479027200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/banana-rgds-plus-0.5.3.6.84.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/SHA256SUMS-512-rgds-plus.txt"
       }
     ]
   },
