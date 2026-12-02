@@ -9,7 +9,13 @@ def run(args,**kw):return subprocess.check_output([str(x) for x in args],stderr=
 def git(*args):return run(['git','-C',REPO,'-c','user.name=BananaOS','-c','user.email=dj5927@users.noreply.github.com',*args])
 def github(*args):return run([GH,*args])
 def api(path):return json.loads(github('api',path))
-def release():return next((r for r in api('repos/'+REMOTE+'/releases?per_page=100') if r['tag_name']==TAG),None)
+release_id=None
+def release():
+ global release_id
+ if release_id is not None:return api('repos/'+REMOTE+'/releases/'+str(release_id))
+ info=next((r for r in api('repos/'+REMOTE+'/releases?per_page=100') if r['tag_name']==TAG),None)
+ if info:release_id=info['id']
+ return info
 def sha(p):
  with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 def win(p):return run(['wslpath','-w',p]).strip()
@@ -28,6 +34,10 @@ try:
  if info:assert info['target_commitish']==commit,'existing95 has different source'
  else:
   github('release','create',TAG,'--repo',REMOTE,'--target',commit,'--title','BananaOS Korean 0.5.3.6.95 - 게임별 코어 설정','--notes-file',win(ASSETS/'RELEASE-NOTES.md'),'--prerelease','--draft','--latest=false')
+ for attempt in range(10):
+  if release() is not None:break
+  time.sleep(2)
+ else:raise RuntimeError('Created draft is not visible in the release API yet; retry safely')
  for i,p in enumerate(files):
   info=release();existing={a['name']:a for a in info['assets']};expected='sha256:'+sha(p)
   if p.name in existing:assert existing[p.name]['size']==p.stat().st_size and existing[p.name].get('digest')==expected,p.name
