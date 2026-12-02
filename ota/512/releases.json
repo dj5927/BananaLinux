@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.94",
+    "draft": false,
+    "prerelease": true,
+    "body": "- 3DS 저장·로드의 불필요한 메모리 복사와 압축 부담을 줄였습니다.\n- 3DS 화면 출력 대기를 분리하고 중복 화면 처리를 줄였습니다.\n- 3DS 셰이더 생성·캐시, W-buffer와 반복 GPU 작업 처리를 개선했습니다.\n- 기존 업데이트·DLC 설치와 게임별 설정·세이브를 유지합니다.\n",
+    "assets": [
+      {
+        "size": 481781760,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.94/banana-rgds-0.5.3.6.94.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.94/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 481894400,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.94/banana-rgds-plus-0.5.3.6.94.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.94/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.93",
     "draft": false,
     "prerelease": true,
@@ -10,16 +34,16 @@
         "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/banana-rgds-0.5.3.6.93.update.tar"
       },
       {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/SHA256SUMS-512-rgds.txt"
+      },
+      {
         "size": 481740800,
         "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/banana-rgds-plus-0.5.3.6.93.update.tar"
       },
       {
         "size": 105,
         "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/SHA256SUMS-512-rgds-plus.txt"
-      },
-      {
-        "size": 100,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/SHA256SUMS-512-rgds.txt"
       }
     ]
   },
