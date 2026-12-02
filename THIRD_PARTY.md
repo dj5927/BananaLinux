@@ -29,12 +29,11 @@ This section indexes the provenance and source locations for the Korean Edition.
 | **Arcade: FinalBurn Neo** | The [v93 recipe](https://github.com/dj5927/BananaLinux/tree/v0.5.3.6.93/buildroot/package/libretro-fbneo) pins [aleksei74/FBNeo at 0b3e902](https://github.com/aleksei74/FBNeo/tree/0b3e902f9bde356d2651e27d21017f07921d854f), identifies the non-commercial FBNeo terms and installs the original license notices under `/usr/share/licenses/fbneo`. Do not assume MIT or commercial redistribution rights. |
 | **DOS, ScummVM, and additional libretro cores** | See the [v93 source notices](https://github.com/dj5927/BananaLinux/blob/v0.5.3.6.93/THIRD_PARTY.md) for DOSBox Pure, standalone ScummVM, Beetle PCE Fast, Beetle WonderSwan, Beetle NeoPop and blueMSX. That file lists the licenses and recipe locations for these components. |
 
-### 3DS 폰트 및 재배포 점검 / 3DS fonts and redistribution checks
+### 재배포 점검 / Redistribution checks
 
-- 확인한 두 3DS 런타임에는 `fonts/shared_font.bin`이 들어 있습니다. 아카이브에서 이 파일의 출처·저작권 고지·재배포 허가를 확인하지 못했습니다.
-- Both inspected 3DS archives contain `fonts/shared_font.bin` but do not identify its redistribution terms. They also do not contain a standalone Azahar GPL license text. This does not establish what other notices may be present elsewhere in a full image.
-- 배포 전에는 **풀 이미지와 OTA별**로 구성 요소 목록, 라이선스 원문·저작권 고지, 해당 빌드의 소스와 패치·빌드 스크립트 제공 경로를 확인해야 합니다. `shared_font.bin`은 권리와 고지 조건을 확인하거나, 재배포 가능한 대체 글꼴 또는 사용자가 직접 제공하는 방식으로 처리하기 전에는 새 배포에 포함하지 않는 것이 기준입니다.
-- Before publishing a new build, verify notices and matching source for each image and OTA, including the complete modified Azahar build inputs and any redistributed runtime components. Do not carry forward `shared_font.bin` without documented redistribution permission; use an appropriately licensed replacement or user-provided files instead.
+- Neither inspected 3DS archive contains a standalone Azahar GPL license text. This does not establish what other notices may be present elsewhere in a full image.
+- 배포 전에는 **풀 이미지와 OTA별**로 구성 요소 목록, 라이선스 원문·저작권 고지, 해당 빌드의 소스와 패치·빌드 스크립트 제공 경로를 확인해야 합니다.
+- Before publishing a new build, verify notices and matching source for each image and OTA, including the complete modified Azahar build inputs and any redistributed runtime components.
 
 ## Original BananaOS component notices
 
