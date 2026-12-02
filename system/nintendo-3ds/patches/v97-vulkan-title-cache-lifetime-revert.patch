@@ -7,7 +7,7 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
  git_branch_name(GIT_BRANCH)
 -# Preserve the CST revision shipped by BananaOS Azahar SA v93 through v96.
 -# Record the actual source identity separately in BUILD-INFO.
--if (ENABLE_SKULL_SA)
+-if (ENABLE_BANANA_SA)
 -    set(GIT_REV "2050605feff91b039491ecf39b347a76ce8a80b5")
 -    set(GIT_DESC "2050605fe")
 -    set(GIT_BRANCH "HEAD")
