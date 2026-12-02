@@ -1,11 +1,12 @@
 #!/bin/sh
 set -eu
 src=$(CDPATH= cd -- "$(dirname -- "$0")/../rootfs/usr/libexec/banana" && pwd)
+pkg=$(CDPATH= cd -- "$(dirname -- "$0")/../../buildroot/package/banana-dscore/rootfs/usr" && pwd)
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 mkdir -p "$t/bins" "$t/settings" "$t/_one" "$t/_two"
 export BANANA_NDS_CONFIG_DIR="$t/settings" BANANA_NDS_LAUNCHERS="$t/bins"
-export BANANA_DSCORE_BIN="$t/bins/engine" BANANA_DSCORE_SHARE="$src/../../share/banana/dscore"
+export BANANA_DSCORE_BIN="$t/bins/engine" BANANA_DSCORE_SHARE="$pkg/share/banana/dscore"
 export BANANA_DSCORE_DATA="$t/data" BANANA_DSCORE_LOGS="$t/logs"
 export BANANA_DSCORE_RUN="$t/run"
 # Preserve the launch contract without loading GPU modules on the test host.
@@ -28,15 +29,16 @@ BIN
 chmod +x "$t/bins/"*
 a="$t/_one/Game #1.nds"; b="$t/_two/Game #1.nds"; asi="$t/test.dsi"
 touch "$a" "$b" "$asi"
-test "$("$src/run-nds" "$a")" = dscore
+test "$("$src/run-nds" "$a")" = bananads
 printf 'nds_emulator = superdrastic\n' >"$t/settings/settings.conf"
 test "$("$src/run-nds" "$a")" = drastic
 printf 'Game #1.nds = bananads\nGame #1.nds = superdrastic\n' >"$t/settings/nds-per-game.conf"
 test "$("$src/run-nds" "$a")" = drastic
 test "$("$src/run-nds" "$asi")" = bananads
 printf 'Game #1.nds = dscore\n' >>"$t/settings/nds-per-game.conf"
-cp "$src/run-dscore" "$t/bins/run-dscore"
-BANANA_TOP=DSI-1 "$src/run-nds" "$a"
+test "$("$src/run-nds" "$a")" = bananads
+cp "$pkg/libexec/banana/run-dscore" "$t/bins/run-dscore"
+BANANA_TOP=DSI-1 "$t/bins/run-dscore" "$a"
 grep -Fqx "arg: $a" "$t/logs/dscore.log"
 grep -Fqx 'arg: --dual-window' "$t/logs/dscore.log"
 grep -Fqx 'screen: upper=0,lower=1 SDL: DSI-1' "$t/logs/dscore.log"
@@ -51,7 +53,7 @@ test -d "$t/saves/$A"
 grep -Fqx "arg: $t/saves/$A/game.sav" "$t/logs/dscore.log"
 grep -Fqx "arg: $t/states/$A" "$t/logs/dscore.log"
 printf '\n# user setting survives a launch\n' >>"$t/data/config/dsperate/dsperate.ini"
-"$src/run-nds" "$b"
+"$t/bins/run-dscore" "$b"
 test -f "$t/logs/dscore.previous.log"
 test -d "$t/states/$B"
 grep -Fqx '# user setting survives a launch' "$t/data/config/dsperate/dsperate.ini"
