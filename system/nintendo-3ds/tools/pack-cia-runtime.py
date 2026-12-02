@@ -16,11 +16,11 @@ p.add_argument('output_dir', type=Path)
 p.add_argument('version')
 args=p.parse_args()
 if not re.fullmatch(r'\d+(?:\.\d+){4}',args.version):
-    p.error('Expected a firmware version like 0.5.3.6.93')
-base_sha='c7b4bfb7b3c2829d4316eb061ff7baa5ba56f29b405a4f3ea69131181bda80ad'
+    p.error('Expected a firmware version like 0.5.3.6.94')
+base_sha='763a32e49f32b034be7dd10d94ef2ef35d4b2149c3633a16453cbd8bfaa44ff7'
 with args.base.open('rb') as stream:
     if hashlib.file_digest(stream,'sha256').hexdigest()!=base_sha:
-        p.error('Base runtime checksum does not match the v90 r20 payload')
+        p.error('Base runtime checksum does not match the v93 r21 payload')
 with args.binary.open('rb') as stream:
     h=stream.read(20)
     if not h.startswith(b'\x7fELF\x02\x01') or h[18:20]!=b'\xb7\x00':

@@ -1,2 +1,4 @@
-SKULL SA menu r21 (per-game update and DLC installation; r20 gameplay retained)
-SHA256 f5921fec13c9388bffc4aeee3b229e40cb4a1cac9f879466f274fb8aca8c30f5
+Azahar SA r21 + BananaOS v94 opt1
+SHA256 2dbf862d88a2b741cb56837692edd5bdde68dfafa6089412c4ecf435c304144d
+ENGINE_COMMIT 7bf9556fe26936d8f3be5e566da8e55af342ae2f
+CST_COMPATIBILITY preserved v93 revision identity
