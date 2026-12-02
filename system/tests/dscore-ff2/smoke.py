@@ -1,6 +1,6 @@
 from pathlib import Path
-import subprocess,os,re,struct,json,concurrent.futures,shutil,hashlib
-W=Path('/home/banana-builder/dscore-ff2');HOME=W.parent;OUT=W/'qa/smoke';OUT.mkdir(parents=True,exist_ok=True)
+import subprocess,os,re,struct,json,concurrent.futures,shutil,hashlib,tempfile
+W=Path('/home/banana-builder/dscore-ff2');HOME=W.parent;parent=W/'qa/smoke';parent.mkdir(parents=True,exist_ok=True);OUT=Path(tempfile.mkdtemp(prefix='workers-',dir=parent))
 src=W/'source/dscore';binary=W/'banana-dscore'
 probe=(HOME/'dscore-arm64/v88-audio-tests/probe.c').read_text().replace('static int sent_ff, sent_a, sent_up;','static int sent_ff, sent_a, sent_up, sent_fup, sent_off, sent_offup;')
 probe=probe.replace('f>=56','f>=40').replace('f>=65','f>=48').replace('f>=66','f>=49')
@@ -48,7 +48,7 @@ def check(case):
  savecmd=cmd[:-2];savecmd[savecmd.index('--frames')+1]='10'
  with (folder/'save.log').open('w') as log:subprocess.run(savecmd,check=True,stdout=log,stderr=log,timeout=60)
  assert any((folder/'states').iterdir())
- result={'board':board,'speed':speed,'policy_mock':mock,'input_during_260ms_output_stall':True,'press_release':ticks,'recorded_input_bytes':(folder/'input.bin').stat().st_size,'normal_restore':True,'autosave':True};print(json.dumps(result),flush=True);return result
+ result={'board':board,'speed':speed,'policy_mock':mock,'input_during_260ms_output_stall':True,'press_release':ticks,'recorded_input_bytes':(folder/'input.bin').stat().st_size,'normal_restore':True,'autosave':True,'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest()};print(json.dumps(result),flush=True);return result
 assert (W/'BUILD-PASSED.json').exists()
 cases=[(b,s,True) for b in ('rgds','rgds-plus') for s in (2,3,0)]+[('rgds',2,False)]
 with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(check,cases))

@@ -1,3 +1,117 @@
+diff --git a/dscore/src/core/host_cores.cpp b/dscore/src/core/host_cores.cpp
+index 2a25d19..1f7e191 100644
+--- a/dscore/src/core/host_cores.cpp
++++ b/dscore/src/core/host_cores.cpp
+@@ -227,6 +227,66 @@ bool thread_layout_on() { return g_layout.load(std::memory_order_relaxed) || std
+ #if defined(__linux__)
+ namespace {
+ std::atomic<int> g_worker_policy{-1}, g_worker_prio{0}; // -1: not latched
++struct FastWorker {
++  long tid;
++  pthread_t thread;
++  int saved_policy = -1;
++  sched_param saved{};
++};
++struct FastWorkers {
++  std::mutex mutex;
++  std::vector<FastWorker> workers;
++  bool fast = false;
++};
++FastWorkers& fast_workers() {
++  // Workers owned by process-static pools can exit during static teardown.
++  // Keep this small registry alive until the process ends, including TLS cleanup.
++  static FastWorkers* state = new FastWorkers;
++  return *state;
++}
++void fast_worker_policy(FastWorker& w, bool fast) {
++  if (fast) {
++    int policy;
++    sched_param saved{};
++    if (w.saved_policy < 0) {
++      if (pthread_getschedparam(w.thread,&policy,&saved) != 0 ||
++          (policy != SCHED_RR && policy != SCHED_FIFO)) return;
++    } else { policy=w.saved_policy;saved=w.saved; }
++    sched_param normal{};
++    const int error=pthread_setschedparam(w.thread,SCHED_OTHER,&normal);
++    if (!error) { w.saved_policy=policy;w.saved=saved; }
++    else std::fprintf(stderr,"FF worker scheduling: cannot use normal priority (%d)\n",error);
++  } else if (w.saved_policy >= 0) {
++    const int error=pthread_setschedparam(w.thread,w.saved_policy,&w.saved);
++    if (!error) w.saved_policy=-1;
++    else std::fprintf(stderr,"FF worker scheduling: cannot restore priority (%d)\n",error);
++  }
++}
++struct FastWorkerLifetime {
++  long tid = 0;
++  ~FastWorkerLifetime() {
++    if (!tid) return;
++    auto& state=fast_workers();
++    std::lock_guard<std::mutex> lock(state.mutex);
++    state.workers.erase(std::remove_if(state.workers.begin(),state.workers.end(),
++        [&](const FastWorker& w){return w.tid==tid;}),state.workers.end());
++  }
++};
++void register_fast_worker(ThreadRole role) {
++  if (role!=ThreadRole::Band && role!=ThreadRole::Line && role!=ThreadRole::EngineA) return;
++  static thread_local FastWorkerLifetime lifetime;
++  auto& state=fast_workers();
++  std::lock_guard<std::mutex> lock(state.mutex);
++  const long tid=current_tid();
++  auto it=std::find_if(state.workers.begin(),state.workers.end(),
++      [&](const FastWorker& w){return w.tid==tid;});
++  if (it==state.workers.end()) {
++    state.workers.push_back(FastWorker{tid,pthread_self()});
++    it=state.workers.end()-1;
++  }
++  lifetime.tid=tid;
++  if (state.fast) fast_worker_policy(*it,true);
++}
+ }
+ #endif
+ 
+@@ -266,12 +326,27 @@ void place_current_thread(ThreadRole role, u32 index) {
+         std::fprintf(stderr, "thread layout: scheduling policy %d/%d for role %d not set: %s\n", want,
+                      sp.sched_priority, static_cast<int>(role), std::strerror(e));
+   }
++  register_fast_worker(role);
+ #else
+   (void)role;
+   (void)index;
+ #endif
+ }
+ 
++void set_fast_forward_workers(bool fast) {
++#if defined(__linux__)
++  auto& state=fast_workers();
++  std::lock_guard<std::mutex> lock(state.mutex);
++  if (state.fast==fast) return;
++  state.fast=fast;
++  for (auto& worker:state.workers) fast_worker_policy(worker,fast);
++  std::fprintf(stderr,"BananaOS FF2: render workers %s; audio/driver priorities retained\n",
++      fast?"use fair scheduling":"restore normal-play scheduling");
++#else
++  (void)fast;
++#endif
++}
++
+ void place_foreign_threads() {
+ #if defined(__linux__)
+   const u64 m = role_mask(ThreadRole::Aux, 0);
+diff --git a/dscore/src/core/host_cores.h b/dscore/src/core/host_cores.h
+index d122117..75b89cc 100644
+--- a/dscore/src/core/host_cores.h
++++ b/dscore/src/core/host_cores.h
+@@ -39,6 +39,10 @@ bool thread_layout_on();
+ void latch_worker_sched();
+ // Places the calling thread (`index`: the band number).
+ void place_current_thread(ThreadRole role, u32 index = 0);
++// During fast forward, saturated raster/compositor workers use ordinary
++// scheduling too. Audio/present/driver (Aux) and main (Emu) are not changed.
++// Each live worker's prior policy is restored; later workers join the mode.
++void set_fast_forward_workers(bool fast);
+ // Moves every thread of the process not placed through place_current_thread
+ // (audio, driver pools, ...) to the aux core. Call after the libraries that
+ // start threads are up; again later catches lazily started ones.
 diff --git a/dscore/src/frontend/sdl/audio.cpp b/dscore/src/frontend/sdl/audio.cpp
 index 3b47a9d..6e72879 100644
 --- a/dscore/src/frontend/sdl/audio.cpp
@@ -221,7 +335,7 @@ index 0000000..b21cb26
 +};
 +} // namespace ds::sdl
 diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
-index 0f39c78..b33c620 100644
+index 0f39c78..b8b7683 100644
 --- a/dscore/src/frontend/sdl/main.cpp
 +++ b/dscore/src/frontend/sdl/main.cpp
 @@ -35,6 +35,7 @@
@@ -240,16 +354,18 @@ index 0f39c78..b33c620 100644
    // Keep an A/B switch for device profiling; this changes host rendering only.
    const bool ff_raster_enabled = !std::getenv("DS_FF_RASTER") || std::atoi(std::getenv("DS_FF_RASTER")) != 0;
    std::vector<u32> cursor_enhanced_fb;
-@@ -3448,6 +3450,8 @@ sdl_ready:
+@@ -3448,7 +3450,10 @@ sdl_ready:
        }
        fast = false;
      }
 +    ff_scheduling.update(fast);
 +    pacer.suspend_rt_relief(ff_scheduling.demoted());
      if (fast != was_fast) {
++      ds::set_fast_forward_workers(fast);
        was_fast = fast;
        pacer.reset();
-@@ -3812,10 +3816,10 @@ sdl_ready:
+     }
+@@ -3812,10 +3817,10 @@ sdl_ready:
        }
      }
      const double scale = fast && ff_speed > 0 ? std::max(base_scale, static_cast<double>(ff_speed)) : base_scale;
@@ -264,7 +380,7 @@ index 0f39c78..b33c620 100644
      if (present) {
        static bool first_present = true;
        if (first_present) {
-@@ -4032,7 +4036,7 @@ sdl_ready:
+@@ -4032,7 +4037,7 @@ sdl_ready:
        }
      }
      frame_late_start = false;
@@ -273,6 +389,14 @@ index 0f39c78..b33c620 100644
      else if (pace_locked) {
        audio.set_speed(frame_ns / lock.period_ns()); // follows the period estimate; the trim takes the rest
        // The lock's deadline is on CLOCK_MONOTONIC; the pacer counts SDL ticks: convert by the distance from now.
+@@ -4240,6 +4245,7 @@ sdl_ready:
+   lid.close();
+   mic_alsa.close();
+   input.close();
++  ds::set_fast_forward_workers(false);
+   audio.close();
+   display.close();
+   display2.close();
 diff --git a/dscore/src/frontend/sdl/pacer.h b/dscore/src/frontend/sdl/pacer.h
 index 3091c06..8257623 100644
 --- a/dscore/src/frontend/sdl/pacer.h
