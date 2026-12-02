@@ -166,6 +166,17 @@ def apply_stability(env, rom, data):
                 result[label] = overrides
         return result
     h = rom_profile(rom)
+    toggle = data/'profiles'/(h+'.list-reuse.conf')
+    try:
+        if toggle.is_file() and toggle.stat().st_size < 4096:
+            for line in toggle.read_text(encoding='utf-8').splitlines():
+                key, _, value = line.partition('=')
+                if key.strip() == 'list_reuse' and value.strip() in ('0','1'):
+                    env['BANANA_3DS_LIST_REUSE'] = value.strip()
+    except (OSError, UnicodeError) as exc:
+        log(f'Draw command reuse setting ignored: {exc}')
+    list_reuse = env.get('BANANA_3DS_OPT1') != '0' and env.get('BANANA_3DS_LIST_REUSE') != '0'
+    log(f'GPU draw command reuse={int(list_reuse)}')
     # Only consume a portable, explicitly copied settings file. Never touch the reference install.
     stem = Path(rom).stem
     sources = [

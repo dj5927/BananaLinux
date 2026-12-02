@@ -189,6 +189,7 @@ class Reset:
         if self.system=='n3ds':
             sa=self.root/'saves/3ds/SkullAzaharSA-b2';ident=fnv(self.game)
             self.remove(sa/'profiles'/(ident+'.conf'))
+            self.remove(sa/'profiles'/(ident+'.list-reuse.conf'))
             self.remove_unique([sa/'lizahar-games'/(self.rom.stem+'.ini')],self.rom.stem,'3ds')
             self.section(sa/'stability.ini','rom:'+ident)
         return self.changes

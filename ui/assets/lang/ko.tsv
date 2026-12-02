@@ -3689,3 +3689,6 @@ settings		12 frames	12프레임
 settings		Default	기본값
 settings		Filter	필터
 settings		Game settings reset. Shared settings with the same ROM name were kept.	게임별 설정을 초기화했습니다. 이름이 같은 게임과 공유하는 설정은 유지했습니다.
+settings		Draw command reuse	그리기 명령 재사용
+settings		Reuse repeated GPU draw commands. Try Off if this game crashes or shows rendering problems. Applies next launch.	반복되는 GPU 그리기 명령을 재사용합니다. 이 게임이 튕기거나 화면이 깨지면 꺼 보세요. 다음 실행부터 적용됩니다.
+settings		This game's draw command reuse setting could not be saved.	이 게임의 그리기 명령 재사용 설정을 저장하지 못했습니다.

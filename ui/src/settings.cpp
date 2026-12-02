@@ -6901,6 +6901,16 @@ namespace banana
 		return nullptr;
 	}
 
+	// Match run-panvk.py's path-based identity even if two ROMs share a name.
+	static std::string drawReuseProfile(const std::string& data, const std::string& game)
+	{
+		uint64_t h=14695981039346656037ULL;
+		for(unsigned char byte:game) h=(h^byte)*1099511628211ULL;
+		char id[17]; std::snprintf(id,sizeof id,"%016llx",static_cast<unsigned long long>(h));
+		return (std::filesystem::path(data).parent_path()/"saves/3ds/SkullAzaharSA-b2/profiles"/
+		        (std::string(id)+".list-reuse.conf")).string();
+	}
+
 	void Settings::openGame(const std::string& title, const std::string& romName, bool nds, const std::string& key,
 		const std::string& name, const std::string& sort, const std::string& path, const std::string& scraped, const std::string& system)
 	{
@@ -6940,7 +6950,11 @@ namespace banana
 		if (!key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);
 		if (nds && !path.empty()) pgRows.push_back(PG_ACH);
 		if (system == "n3ds" && !path.empty()) {
-			pgRows.insert(pgRows.begin(), PG_3DS_CIA);
+			pgRows.insert(pgRows.begin(), {PG_3DS_CIA, PG_3DS_LIST_REUSE});
+			pgRpgChoices.push_back({PG_3DS_LIST_REUSE,"list_reuse","Draw command reuse",
+				"Reuse repeated GPU draw commands. Try Off if this game crashes or shows rendering problems. Applies next launch.",
+				{"On","Off"},{"1","0"}});
+			pgRpg[PG_3DS_LIST_REUSE] = getConfValue(drawReuseProfile(data, path),"list_reuse","1") == "0";
 			startGameCia(false);
 		}
 		pgDelAll = pgDelArmed = pgChanged = false;
@@ -6994,6 +7008,18 @@ namespace banana
 		if (!n) { if (k == Key::B || k == Key::A) { close(); return CLOSED; } return NONE; }
 		PgRow row = pgRows[std::min(pgRow, n - 1)];
 		if (pgCiaBusy && (pgCiaInstall || k == Key::B || k == Key::START)) return NONE;
+		if (row == PG_3DS_LIST_REUSE && (k == Key::A || k == Key::LEFT || k == Key::RIGHT))
+		{
+			const std::string profile = drawReuseProfile(data, pgPath);
+			const bool off = !pgRpg[row];
+			std::error_code ec;
+			std::filesystem::create_directories(std::filesystem::path(profile).parent_path(),ec);
+			if (!ec) setConfValue(profile,"list_reuse",off?"0":"1");
+			if (!ec && getConfValue(profile,"list_reuse","") == (off?"0":"1")) {
+				pgRpg[row]=off; pgChanged=true; pgSaveError.clear();
+			} else pgSaveError="This game's draw command reuse setting could not be saved.";
+			return MOVED;
+		}
 		switch (k)
 		{
 		case Key::UP: case Key::DOWN:
@@ -7336,7 +7362,7 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
+		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : row == PG_3DS_LIST_REUSE ? "Change" : row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
 		float aw = faceWidth("A", act);
 		face("A", act, 622 - aw, aw);
 		be->endScreen();

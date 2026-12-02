@@ -36,9 +36,10 @@ class ResetTests(unittest.TestCase):
         self.assertEqual((self.data/'nds-per-game.conf').read_bytes(),b'# comment\nother.nds = keep\n')
     def test_sa_3ds_profile_and_section_keep_nand_and_defaults(self):
         game=str(self.root/'roms/3ds/if.3ds');ident=M.fnv(game);base='saves/3ds/SkullAzaharSA-b2/'
+        toggle=self.put(base+'profiles/'+ident+'.list-reuse.conf',b'list_reuse = 0\n')
         own=self.put(base+'profiles/'+ident+'.conf');other=self.put(base+'profiles/other.conf');nand=self.put(base+'Azahar/nand/keep.sav')
         stability=self.put(base+'stability.ini',('[graphics]\nasync_shader_compilation=true\n[rom:'+ident+']\ndisk_shader_cache=false\n[rom:other]\nkeep=true\n').encode())
-        self.reset('n3ds',game,'3ds/if.3ds');self.assertFalse(own.exists())
+        self.reset('n3ds',game,'3ds/if.3ds');self.assertFalse(own.exists());self.assertFalse(toggle.exists())
         self.assertEqual(other.read_bytes(),b'original');self.assertEqual(nand.read_bytes(),b'original')
         self.assertEqual(stability.read_text(),'[graphics]\nasync_shader_compilation=true\n[rom:other]\nkeep=true\n')
     def test_all_platform_x_overrides_keep_global_and_other_games(self):
