@@ -1062,7 +1062,7 @@ PY
         --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" --script "home 0" 2> "$vlog" ||
         { echo "FAIL $size: banana-ui (invalid settings) exited $?"; fail=1; }
     grep -q '^accent = yellow$' "$FX/data/settings.conf" || { echo "FAIL $size: an invalid accent kept: $(grep '^accent' "$FX/data/settings.conf")"; fail=1; }
-    grep -q '^nds_emulator = superdrastic$' "$FX/data/settings.conf" || { echo "FAIL $size: an invalid DS emulator kept: $(grep '^nds_emulator' "$FX/data/settings.conf")"; fail=1; }
+    grep -q '^nds_emulator = bananads$' "$FX/data/settings.conf" || { echo "FAIL $size: an invalid DS emulator kept: $(grep '^nds_emulator' "$FX/data/settings.conf")"; fail=1; }
     grep 'bench:' "$log" | sed "s/^banana-ui: /$size /"
     # the game panel with an emulator's RetroAchievements block (the universal companion's tier 0: rich presence and the
     # achievements closest to done, from BananaFront's rcheevos through the shared memory)

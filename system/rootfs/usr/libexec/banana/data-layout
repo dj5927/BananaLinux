@@ -18,6 +18,7 @@ mkdir -p $D/store/data $D/store/apps $D/store/tiles
 awk '/^\[/{if(id!="")print (f!=""?f:id); id=substr($0,2,length($0)-2); f=""} /^folder *=/{sub(/^folder *= */,""); f=$0} END{if(id!="")print (f!=""?f:id)}' \
     "$SYSTEMS" | while read -r f; do case $f in /*) ;; *) mkdir -p "$D/roms/$f" ;; esac; done
 [ -e "$D/banana/settings.conf" ] || cp -n /etc/banana/settings.conf "$D/banana/settings.conf"
+python3 /usr/libexec/banana/migrate-nds-bananads.py "$D/banana" || echo "data-layout: NDS selection migration failed" >&2
 # PortMaster: from the Store since 0.5.3, which writes Ports' PortMaster entry (a card that has PortMaster keeps it).
 # The entry an older BananaOS put on every card, for PortMaster never started there (so never unpacked from that
 # image, which no longer has it): it would start nothing, so it goes, and the Store offers PortMaster

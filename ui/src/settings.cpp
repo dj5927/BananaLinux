@@ -491,53 +491,6 @@ namespace banana
 			it.names = names; it.values = values; it.kind = kind;
 			items.push_back(it);
 		};
-		const auto dsCatalog = dscore::catalog();
-		const std::string dsIni = dscore::path(data);
-		const char* dsHelp = "Defaults for DSCore. Changes take effect the next time it starts.";
-		const char* dsHint = "This setting is used on the next launch unless a game has its own value.";
-		static constexpr const char* dsShaderHelp = "Applies to both DS screens. Overrides the screen filter. Integer scaling takes priority.";
-		if (!dsCatalog.empty()) {
-			struct Group { const char* id; const char* section; const char* label; const char* icon; };
-			const Group groups[] = {
-				{"dscore_display", "DSCore display", "Graphics", "picture"},
-				{"dscore_emulation", "DSCore emulation", "Emulation", "gamepad"},
-				{"dscore_audio", "DSCore audio", "Sound", "music"},
-				{"dscore_controls", "DSCore controls", "Controls", "gamepad"},
-				{"dscore_system", "DSCore system", "System", "nds"},
-			};
-			struct Option { int group; const char* key; const char* label; };
-			const Option options[] = {
-				{0,"video.gpu3d","3D renderer"}, {0,"video.render_scale","Internal resolution"},
-				{0,"video.rga_scaling","RGA scaling"}, {0,"video.screen_shader","Shader"}, {0,"video.panel_filter","Screen filter"},
-				{0,"video.ds_2d_effect","2D composition effect"},
-				{0,"video.bezel","Screen bezel"}, {0,"video.integer_scale","Integer scaling"},
-				{0,"video.adaptive","Adaptive GPU"}, {0,"video.aa","Anti-aliasing"},
-				{0,"video.fps_overlay","Emulation speed display"},
-				{1,"emu.frameskip","Frame skip"}, {1,"emu.frameskip_mode","Frame skip mode"},
-				{1,"emu.ff_speed","Fast-forward speed"}, {1,"emu.speed","Emulation speed"},
-				{1,"emu.limiter","Frame rate limit"}, {1,"emu.jit","JIT compiler"},
-				{2,"audio.enabled","Game audio"}, {2,"audio.volume","Game volume"},
-				{2,"audio.mic","Microphone"},
-				{3,"pad.stick_dpad","Analog stick as D-pad"}, {3,"pad.stylus_axis","Stylus stick"},
-				{3,"pad.stylus_size","Stylus cursor size"},
-				{4,"user.language","DS language"}, {4,"emu.dsi_enhanced","DSi enhanced mode"},
-			};
-			for (int i = 0; i < int(sizeof groups / sizeof groups[0]); ++i) {
-				const auto& group = groups[i];
-				const auto first = items.size();
-				for (const auto& option : options) if (option.group == i) {
-					auto c = std::find_if(dsCatalog.begin(), dsCatalog.end(),
-						[&](const auto& row) { return row.key == option.key; });
-					if (c == dsCatalog.end()) continue;
-					std::vector<std::string> names;
-					for (const auto& value : c->values) names.push_back(dscore::choiceName(c->key, value));
-					add(group.section, group.icon, option.label, c->key == "video.screen_shader" ? dsShaderHelp : dsHint,
-					    dsIni, option.key, names, c->values);
-					items.back().def = c->def;
-				}
-				if (items.size() > first) add("DSCore", group.icon, group.label, dsHelp, "", group.id, {}, {}, Item::PAGE);
-			}
-		}
 		// L2, R2, L3 and R3, a row each (keys <prefix>l2<suffix>...: nds_btn_l2, ra_btn_r3.snes), R3's help saying the RG DS
 		// Plus has none. As INFO rows (a hotkeys page's) they show those keys' rows as they are now (mirror), key "hk"
 		auto buttonRows = [&](const char* section, const char* icon, const std::string& help, const std::string& file, const std::string& prefix,
@@ -611,8 +564,8 @@ namespace banana
 		// before switching to it). Both draw the DS's 3D with SuperDrastic's Gengis Engine, always (run-drastic, run-bananads).
 		const char* N = "Nintendo DS";
 		add(N, "nds", "Emulator", "Which emulator plays DS games. X on a game in the library picks one for that game alone.",
-			menu, "nds_emulator", { "SuperDrastic", "BananaDS", "DSCORE" }, { "superdrastic", "bananads", "dscore" });
-		items.back().hints = { "DraStic: the fastest. Its own settings are on its page below.", "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below.", "DSCORE: standalone DS emulator with separate saves and game states." };
+			menu, "nds_emulator", { "BananaDS", "SuperDrastic" }, { "bananads", "superdrastic" });
+		items.back().hints = { "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below.", "DraStic: the fastest. Its own settings are on its page below." };
 		add(N, "nds", "Quick resume", "What quitting a game does.",
 			menu, "quick_resume", { "Off", "On" }, { "off", "on" });
 		items.back().hints = { "Quitting ends the game. Next time it starts from its title screen.", "Quitting keeps your place, even through a shutdown. Next time the game carries on from there." };
@@ -626,7 +579,6 @@ namespace banana
 			"", "ds_name", {}, {}, Item::PAGE);
 		add(N, "nds", "SuperDrastic", "SuperDrastic's own settings: picture, speed, sound and its hotkeys.", "", "nds_superdrastic", {}, {}, Item::PAGE);
 		add(N, "nds", "BananaDS", "BananaDS's own settings: picture, speed, sound and its hotkeys.", "", "nds_bananads", {}, {}, Item::PAGE);
-		if (!dsCatalog.empty()) add(N, "nds", "DSCore", dsHelp, "", "nds_dscore", {}, {}, Item::PAGE);
 		std::vector<std::string> shaderNames, shaderValues;
 		shaderChoices(data, shaderNames, shaderValues);
 		std::string shaderHelpS = "Sharp pixels: every DS pixel an exact square, no blur (4x4 on the RG DS Plus, 2x2 in a frame on the RG DS). Crisp: exact pixel-area scaling. Grid and LCD: the DS's screen grid. Colours: the DS's own, duller colours. CRT: a TV's scanlines. FSR: smooth edges, the heaviest. None: smooth scaling, no GPU work. Your own: .frag files in banana/shaders (letters, digits and . _ + - in the name).";
@@ -867,11 +819,10 @@ namespace banana
 			// DS already has its original dedicated settings. Provide the same engine settings here too.
 			page("nds","Nintendo DS");
 			const std::string ds=emulatorDefaultsSection("Nintendo DS");
-			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",{"SuperDrastic","BananaDS","DSCORE"},{"superdrastic","bananads","dscore"});
+			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",{"BananaDS","SuperDrastic"},{"bananads","superdrastic"});
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
-			if (!dsCatalog.empty()) add(ds.c_str(), "nds", "DSCore", dsHelp, "", "nds_dscore", {}, {}, Item::PAGE);
 			add(O,"gamepad","Emulators","Default settings for every installed game system and emulator.","","ra_cores",{},{},Item::PAGE);
 		}
 		// L2, R2, L3 and R3 alone in RetroArch's games (the page below; run-retroarch, bananad)
@@ -2986,89 +2937,7 @@ namespace banana
 		}
 		log("PASS DOSBox and ScummVM bottom screen defaults persist");
 
-		if (!dscore::catalog().empty()) {
-			auto select = [&](const std::string& key) {
-				const auto section = items[sel].section;
-				for (size_t i = 0; i < items.size(); ++i) {
-					if (items[i].section == section && items[i].key == key) { sel = int(i); return true; }
-				}
-				return false;
-			};
-			openSection("Emulators");
-			if (!select(emulatorDefaultsKey("nds")) || press(Key::A) != MOVED ||
-			    !select("nds_dscore") || press(Key::A) != MOVED ||
-			    !select("dscore_display") || press(Key::A) != MOVED ||
-			    !select("video.rga_scaling")) return false;
-			const std::string original = items[sel].values[items[sel].at];
-			const std::string flipped = original == "true" ? "false" : "true";
-			if (press(Key::RIGHT) != CHANGED) return false;
-			dscore::Ini cfg;
-			const auto file = dscore::path(data);
-			if (!cfg.read(file) || cfg.get("video.rga_scaling","") != flipped ||
-			    cfg.get("padhotkeys.quit","") != "mod+start") return false;
-			if (press(Key::LEFT) != CHANGED || !cfg.read(file) ||
-			    cfg.get("video.rga_scaling","") != original ||
-			    press(Key::B) != MOVED || items[sel].section != "DSCore" ||
-			    press(Key::B) != MOVED || items[sel].key != "nds_dscore") return false;
-			log("PASS Nintendo DS > DSCore > Graphics saves global options and preserves the shipped hotkeys");
-			const std::string rom = "Game = Test.한글.nds", path = data + "/../roms/nds/" + rom;
-			std::filesystem::create_directories(std::filesystem::path(path).parent_path());
-			std::string header(32, '\0'); header.replace(12, 4, "QA73");
-			{ std::ofstream f(path, std::ios::binary); f.write(header.data(), header.size()); }
-			setGameEmulator(rom, "superdrastic");
-			setPerGame("nds-per-game-shader.conf", rom, "lcd");
-			const auto perFile = dscore::gamePath(data, rom);
-			const auto codeFile = dscore::gameCodePath(data, path);
-			if (perFile.empty() || codeFile.empty() ||
-			    !dscore::putGame(codeFile, "video.render_scale", "3") ||
-			    !dscore::putGame(perFile, "audio.volume", "80")) return false;
-			openGame("DSCore test", rom, true, "nds/" + rom, "", "", path, "", "nds");
-			auto row = [&](PgRow choice) { return std::find(pgRows.begin(), pgRows.end(), choice) != pgRows.end(); };
-			if (!row(PG_3D) || row(PG_TIMING) || row(PG_DSCORE_RGA) ||
-			    pressGame(Key::RIGHT) != MOVED || row(PG_3D) || !row(PG_TIMING) ||
-			    pressGame(Key::RIGHT) != MOVED || row(PG_SHADER) || row(PG_TIMING) || !row(PG_DSCORE_RGA) ||
-			    gameEmulator(rom) != "dscore") return false;
-			if (auto c = dsChoice(PG_DSCORE_RES); !c || c->names[0].find("3×") == std::string::npos) return false;
-			auto at = [&](PgRow choice) { pgRow = int(std::find(pgRows.begin(), pgRows.end(), choice) - pgRows.begin()); };
-			at(PG_DSCORE_RES);
-			if (pressGame(Key::RIGHT) != MOVED || !cfg.read(perFile) || cfg.get("video.render_scale","") != "1" ||
-			    pressGame(Key::LEFT) != MOVED || !cfg.read(perFile) || cfg.get("video.render_scale","none") != "none" ||
-			    cfg.get("audio.volume","") != "80") return false;
-			if (const auto* effect = dsChoice(PG_DSCORE_EFFECT)) {
-				at(PG_DSCORE_EFFECT);
-				if (effect->values.size() < 5 || pressGame(Key::RIGHT) != MOVED ||
-				    pressGame(Key::RIGHT) != MOVED || pressGame(Key::RIGHT) != MOVED ||
-				    !cfg.read(perFile) || cfg.get("video.ds_2d_effect","") != "smooth") return false;
-			}
-			openGame("DSCore test", rom, true, "nds/" + rom, "", "", path, "", "nds");
-			if (row(PG_DSCORE_EFFECT) && dsChoice(PG_DSCORE_EFFECT)->values[pgDsValues[PG_DSCORE_EFFECT]] != "smooth") return false;
-			const auto currentCatalog = dscore::catalog();
-			if (std::any_of(currentCatalog.begin(), currentCatalog.end(),
-					[](const auto& c) { return c.key == "video.screen_shader"; })) {
-				const auto* shader = dsChoice(PG_DSCORE_SHADER);
-				if (!shader || shader->values != std::vector<std::string>{"","off","sharp_bilinear","bilinear","nearest"} ||
-				    shader->names[2] != "Sharp bilinear") return false;
-				at(PG_DSCORE_SHADER);
-				const auto beforeGlobal = dscore::get(file, "video.screen_shader", "off");
-				if (pressGame(Key::RIGHT) != MOVED || pressGame(Key::RIGHT) != MOVED ||
-				    !cfg.read(perFile) || cfg.get("video.screen_shader","") != "sharp_bilinear") return false;
-				// F's game menu saves to this same ROM INI, not the global INI.
-				if (!dscore::putGame(perFile, "video.screen_shader", "nearest") ||
-				    !dscore::putGame(perFile, "video.bezel", "thin")) return false;
-				openGame("DSCore test", rom, true, "nds/" + rom, "", "", path, "", "nds");
-				shader = dsChoice(PG_DSCORE_SHADER);
-				if (!shader || shader->values[pgDsValues[PG_DSCORE_SHADER]] != "nearest") return false;
-				at(PG_DSCORE_SHADER);
-				if (pressGame(Key::RIGHT) != MOVED || !cfg.read(perFile) ||
-				    cfg.get("video.screen_shader","inherited") != "inherited" || cfg.get("video.bezel","") != "thin" ||
-				    dscore::get(file, "video.screen_shader", "off") != beforeGlobal) return false;
-				log("PASS DSCore X shader round trips with the in-game ROM profile without changing global defaults");
-				pgRow = pgTop = 0;
-			}
-			if (pressGame(Key::LEFT) != MOVED || !row(PG_SHADER) || !row(PG_TIMING) || row(PG_DSCORE_RGA) ||
-			    perGame("nds-per-game-shader.conf", rom) != "lcd") return false;
-			log("PASS X game options select the effective NDS emulator and persist DSCore ROM INI overrides without touching legacy shaders");
-		}
+
 		// Exercise a real save through the same choice handler; then verify the
 		// game options expose inheritance separately from an explicit Auto.
 		for(const auto& sys:{std::string("easyrpg"),std::string("mkxp")}) {
@@ -6405,8 +6274,8 @@ namespace banana
 	}
 
 	// ---- the game page: a DS game's own emulator and shader ------------------------------------------------------
-	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads", "dscore" };
-	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS", "DSCORE" };
+	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads" };
+	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS" };
 	static constexpr int GAME_EMU_COUNT = sizeof(GAME_EMUS) / sizeof(*GAME_EMUS);
 
 	// a game's own choice in banana/<file> ("<rom file name> = <value>" a line, the name as on the card without its
@@ -6772,9 +6641,9 @@ namespace banana
 
 	int Settings::globalDsEmulator() const
 	{
-		const auto global = getConfValue(data + "/settings.conf", "nds_emulator", "dscore");
+		const auto global = getConfValue(data + "/settings.conf", "nds_emulator", "bananads");
 		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i]) return i;
-		return 1;
+		return 2; // BananaDS, including retired DSCore selections
 	}
 
 	int Settings::effectiveDsEmulator() const
@@ -6911,7 +6780,7 @@ namespace banana
 		if (!path.empty()) pgRows.push_back(PG_RESET);
 		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
-		pgEmu = 0;
+		pgEmu = cur == "dscore" ? 2 : 0;
 		for (int i = 1; i < GAME_EMU_COUNT; i++) if (cur == GAME_EMUS[i]) pgEmu = i;
 		// the shaders as Settings lists them (the card's included, as they are now), after "As in Settings"
 		std::vector<std::string> names, values;
@@ -7103,7 +6972,7 @@ namespace banana
 		if (const auto* c = rpgChoice((PgRow)row)) return c->help;
 		const bool plus = board_() == "rgds-plus";
 		return row == PG_EMU
-				? pgDsiOnly ? "This DSi game requires BananaDS." : "Set the emulator for this game only. DSCORE keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator."
+				? pgDsiOnly ? "This DSi game requires BananaDS." : "Set the emulator for this game only. Other games follow Settings > Nintendo DS > Emulator."
 				: row == PG_SHADER ? (plus ? joinTr(GAME_SHADER_HELP, PLUS_SHADER_NOTE) : std::string(GAME_SHADER_HELP))
 				: row == PG_3D ? "SuperDrastic (DraStic) only. On draws the DS's 3D beside the game, the faster way; Off draws it in step with "
 				  "the game, for a game whose 3D shows on the wrong screen or a frame late (the Dragon Quest games). The others follow "

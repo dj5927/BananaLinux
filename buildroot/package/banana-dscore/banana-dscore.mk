@@ -25,6 +25,7 @@ BANANA_DSCORE_PRE_CONFIGURE_HOOKS += BANANA_DSCORE_PREPARE_SPIRV
 
 
 define BANANA_DSCORE_INSTALL_TARGET_CMDS
+	cp -a $(BR2_EXTERNAL_BANANA_PATH)/package/banana-dscore/rootfs/. $(TARGET_DIR)/
 	$(INSTALL) -D -m 0755 $(BANANA_DSCORE_BUILDDIR)/src/frontend/sdl/dsperate $(TARGET_DIR)/usr/bin/banana-dscore
 endef
 

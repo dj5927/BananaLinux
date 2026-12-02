@@ -29,7 +29,7 @@ int main(int argc,char** argv) {
   assert(s.at("core.gba").empty());
   assert(s.at("ra_vsync")=="on");
   assert(s.at("unknown")=="keep");
-  assert(s.at("nds_emulator")=="superdrastic");
+  assert(s.at("nds_emulator")=="bananads");
   assert(read(p)==old);
  }
  assert(stat(p.c_str(),&after)==0);
