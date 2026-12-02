@@ -108,20 +108,32 @@ class TestSettings(unittest.TestCase):
         self.assertIn(b'nds.renderer = software\n', self.global_file.read_bytes())
         self.assertIn(b'legacy-data=\xff\n', self.global_file.read_bytes())
 
-    def test_locked_kr_title_even_with_existing_explicit_preferences(self):
+    def test_kr_title_safe_default_and_explicit_advanced_override(self):
         self.assertEqual(AZ['rom_title'](self.fe), FE)
         self.assertEqual(AZ['rom_title'](self.game), OTHER)
         fepath = self.p/(AZ['rom_profile'](self.fe)+'.conf')
         fepath.write_text('list_reuse=1\nright_skip=1\n')
         self.call(values={'list_reuse':'1'})
-        rows = self.call(self.fe, values={'list_reuse':'1','right_skip':'1','scale':'3'})
-        for key in ('right_skip','list_reuse'):
-            self.assertEqual(rows[key]['current'], '0')
-            self.assertTrue(rows[key]['locked'])
-            self.assertFalse(rows[key]['own'])
-        self.assertEqual(fepath.read_text(), 'list_reuse=1\nright_skip=1\nscale=3\n')
+        self.assertEqual(self.call(self.fe)['list_reuse']['current'], '0')
         self.assertEqual(self.launch_env(self.fe, BANANA_3DS_LIST_REUSE='1')['BANANA_3DS_LIST_REUSE'], '0')
+        rows = self.call(self.fe, values={'list_reuse':'1','right_skip':'1','scale':'3'})
+        self.assertEqual(rows['list_reuse']['category'], 'advanced')
+        self.assertEqual(rows['list_reuse']['base'], '0')
+        self.assertEqual(rows['list_reuse']['current'], '1')
+        self.assertFalse(rows['list_reuse']['locked'])
+        self.assertTrue(rows['list_reuse']['own'])
+        self.assertEqual(rows['right_skip']['current'], '0')
+        self.assertTrue(rows['right_skip']['locked'])
+        self.assertFalse(rows['right_skip']['own'])
+        self.assertEqual(self.launch_env(self.fe)['BANANA_3DS_LIST_REUSE'], '1')
+        self.assertEqual(self.call(self.fe, values={'list_reuse':'0'})['list_reuse']['current'], '0')
+        self.assertEqual(self.launch_env(self.fe)['BANANA_3DS_LIST_REUSE'], '0')
+        reset = self.call(self.fe, values={'list_reuse':None})['list_reuse']
+        self.assertFalse(reset['own'])
+        self.assertEqual(reset['current'], '0')
         self.assertEqual(self.launch_env(self.game)['BANANA_3DS_LIST_REUSE'], '1')
+        self.assertIn('list_reuse=1\n', fepath.read_text())
+        self.assertNotIn('list_reuse_override=', fepath.read_text())
 
     def test_legacy_precedence_migration_and_inherit(self):
         self.legacy.write_text('list_reuse = 0\n')

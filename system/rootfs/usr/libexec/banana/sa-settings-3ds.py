@@ -18,15 +18,21 @@ OFF_ON = (('0', '꺼짐'), ('1', '켜짐'))
 AUTO = (('-1', '자동'),) + OFF_ON
 RUNTIME_DEFAULT = (('-1', '런타임 기본값'),) + OFF_ON
 # Current production runtime's title-overrides.ini, verified in unit tests.
-# Draw command reuse runs in the launcher, so its rule does not need a rebuilt Azahar.
 TITLE_LOCKS = {
     **{int(i, 16): {'new_3ds': '1'} for i in
        ('000400000F700000', '000400000F700100', '000400000F700200',
         '000400000F70C100', '000400000F70CC00', '000400000F70CD00')},
     0x0004000000179800: {'right_skip': '0'},
-    0x0004000000188E00: {'right_skip': '0', 'list_reuse': '0'},
+    0x0004000000188E00: {'right_skip': '0'},
 }
 
+
+# This prior crash workaround is the title's default, not an immutable lock.
+REUSE_OFF_TITLE = 0x0004000000188E00
+# A distinct persisted key ensures an old unsafe setting that was previously
+# deliberately ignored cannot become active just by installing this update.
+REUSE_OVERRIDE = 'list_reuse_override'
+REUSE_WARNING = '파이어 엠블렘 IF는 기본 꺼짐입니다. 켜면 새 게임 시작 시 튕길 수 있습니다. 변경 후 게임을 다시 시작하세요.'
 
 def numbers(start, labels):
     return tuple((str(i), name) for i, name in enumerate(labels, start))
@@ -141,6 +147,8 @@ def options_at(path, prefix=''):
             val = '2'
         if val in CHOICES.get(key, ()):
             values[key] = val
+        elif key == REUSE_OVERRIDE and not prefix and val in ('0','1'):
+            values[key] = val
         elif key == 'list_reuse' and not prefix and val == 'inherit':
             values[key] = val
     return values
@@ -179,11 +187,10 @@ def frame_pacing(rom, profile, defaults):
     return own.get('frame_pacing', options_at(defaults, 'n3ds.').get('frame_pacing', '0'))
 
 def draw_reuse(rom, profile, defaults):
-    """Return (effective persisted choice, forced). None preserves launcher default."""
-    locked = TITLE_LOCKS.get(rom_title(rom), {}).get('list_reuse')
-    if locked is not None:
-        return locked, True
+    """Return (effective choice, safety default in effect). None preserves launcher default."""
     own = game_options(profile/'profiles'/(rom_profile(rom)+'.conf'), profile, rom)
+    if rom_title(rom) == REUSE_OFF_TITLE:
+        return own.get(REUSE_OVERRIDE, '0'), REUSE_OVERRIDE not in own
     return own.get('list_reuse', options_at(defaults, 'n3ds.').get('list_reuse')), False
 
 
@@ -223,7 +230,9 @@ def settings(args):
     default_path = data/'emulator-defaults.conf'
     scope = profile/'profiles'/(rom_profile(args.game)+'.conf') if args.game else default_path
     prefix = '' if args.game else 'n3ds.'
-    locked = TITLE_LOCKS.get(rom_title(args.game), {}) if args.game else {}
+    title = rom_title(args.game) if args.game else None
+    locked = TITLE_LOCKS.get(title, {})
+    compatibility_default = title == REUSE_OFF_TITLE
     if args.command == 'batch':
         batch = json.loads(args.edits)
         if (not isinstance(batch, dict) or set(batch) - {'values', 'reset'}
@@ -242,6 +251,8 @@ def settings(args):
                 updates.update({k: v for k, v in changes.items() if k not in locked})
                 # Explicitly suppress v98's sidecar when the user clears an existing
                 # draw option; one atomic write, and no deletion of legacy files.
+                if compatibility_default and 'list_reuse' in updates:
+                    updates[REUSE_OVERRIDE] = updates.pop('list_reuse')
                 if args.game and 'list_reuse' in updates and updates['list_reuse'] is None:
                     if legacy_reuse(profile, args.game) is not None:
                         updates['list_reuse'] = 'inherit'
@@ -253,10 +264,15 @@ def settings(args):
     rows = []
     for key, label, category, default, choices, help_text in FIELDS:
         base = defaults.get(key, default) if args.game else default
-        current = locked.get(key, own.get(key, base))
+        applied_key = key
+        if compatibility_default and key == 'list_reuse':
+            default = base = '0'
+            applied_key = REUSE_OVERRIDE
+            help_text = REUSE_WARNING
+        current = locked.get(key, own.get(applied_key, base))
         rows.append({'key': key, 'label': label, 'help': help_text, 'category': category,
                      'default': default, 'base': locked.get(key, base), 'current': current,
-                     'own': key in own and key not in locked, 'locked': key in locked,
+                     'own': applied_key in own and key not in locked, 'locked': key in locked,
                      'values': [list(x) for x in choices]})
     return {'ok': True, 'system': SYSTEM, 'core': 'azahar-sa', 'core_name': 'Nintendo 3DS',
             'name': 'Nintendo 3DS', 'frontend': 'standalone', 'scope': str(scope), 'game': args.game,

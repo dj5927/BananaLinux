@@ -26,18 +26,20 @@ std::string raJsonQuote(const std::string& s) {
     return out+"\"";
 }
 const char* raIds[]={"screen","audio","input","run","core","manage"};
-const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Manage"};
-const char* saIds[]={"screen","audio","input","run","system","advanced","manage"};
-constexpr int raCount=6, saCount=7;
+const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Manage"};
+const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","manage"};
+constexpr int raCount=6, saCount=8;
 bool saCategory(const std::string& name,int index) {
-    return name==saIds[index] || (index==5 && name.compare(0,5,"core/")==0);
+    return name==saIds[index] || (index==5 && name.compare(0,5,"core/")==0 && name!="core/patches");
 }
 template<class Options>
-std::vector<int> visibleSaTabs(const Options& options) {
+std::vector<int> visibleSaTabs(const Options& options,bool nintendo3ds) {
     std::vector<int> tabs;
-    for(int i=0;i<saCount-1;++i)
+    for(int i=0;i<saCount-1;++i) {
+        if(i==6&&!nintendo3ds) continue;
         if(options.empty() || std::any_of(options.begin(),options.end(),
             [i](const auto& o){return saCategory(o.category,i);})) tabs.push_back(i);
+    }
     tabs.push_back(saCount-1);
     return tabs;
 }
@@ -118,7 +120,7 @@ bool Settings::pollRaJob() {
 void Settings::rebuildRaRows() {
     raRows.clear();
     const bool sa=!raStandalone.empty();
-    const auto visible=visibleSaTabs(raOptions);
+    const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
     raTab=std::min(raTab,sa?int(visible.size())-1:raCount-1);
     if(raTab==(sa?int(visible.size()):raCount)-1&&!raChanges) {
         raRows={{-1,"changes","Changed settings","Show only values assigned to this scope."},
@@ -166,7 +168,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
         return MOVED;
     }
     if(k==Key::L||k==Key::R) {
-        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions).size());
+        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds").size());
         raTab=(raTab+(k==Key::L?tabs-1:1))%tabs;raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
     }
     const int n=int(raRows.size());
@@ -206,7 +208,7 @@ Settings::Result Settings::touchRaSettings(float x,float y) {
         return NONE;
     }
     if(y>=64&&y<=108) {
-        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions).size());
+        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds").size());
         const float tabWidth=raStandalone.empty()?101.f:606.f/tabs;
         raTab=std::max(0,std::min(tabs-1,int((x-18)/tabWidth)));raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
     }
@@ -256,7 +258,7 @@ void Settings::renderRaSettings() {
         (raResetPending||!raEdits.empty()||!raRemoved.empty())?lang::tr("Unsaved changes"):
         std::to_string(raModified)+" "+lang::tr("assigned"),true,16,400,26,200,p.muted,false,true);
     const bool sa=!raStandalone.empty();
-    const auto visible=visibleSaTabs(raOptions);
+    const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
     const int tabs=sa?int(visible.size()):raCount;
     const float width=sa?606.f/tabs:101.f;
     for(int i=0;i<tabs;++i) {

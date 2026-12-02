@@ -135,7 +135,6 @@ _sa_options = runpy.run_path(str(Path(__file__).resolve().parents[3] /
                                  'libexec/banana/sa-settings-3ds.py'))
 rom_profile = _sa_options['rom_profile']
 
-
 def apply_stability(env, rom, data):
     settings = {'async_shader_compilation': True, 'disk_shader_cache': True,
                 'mesa_shader_cache': True, 'use_skip_duplicate_frames': True}
@@ -170,11 +169,11 @@ def apply_stability(env, rom, data):
         data_defaults = data.parents[2]/'banana/emulator-defaults.conf' if len(data.parents) > 2 else Path('/data/banana/emulator-defaults.conf')
         defaults = Path(env.get('SKULL_SA_DEFAULTS', str(data_defaults)))
         env['SKULL_SA_FRAME_PACING'] = _sa_options['frame_pacing'](rom, data, defaults)
-        configured_reuse, locked_reuse = _sa_options['draw_reuse'](rom, data, defaults)
+        configured_reuse, reuse_safety_default = _sa_options['draw_reuse'](rom, data, defaults)
         if configured_reuse is not None:
             env['BANANA_3DS_LIST_REUSE'] = configured_reuse
-        if locked_reuse:
-            log('title compatibility: draw command reuse locked off')
+        if reuse_safety_default:
+            log('title compatibility: draw command reuse defaults to off')
     except (OSError, ValueError) as exc:
         log(f'Draw command reuse setting ignored: {exc}')
     list_reuse = env.get('BANANA_3DS_OPT1') != '0' and env.get('BANANA_3DS_LIST_REUSE') != '0'
@@ -187,8 +186,9 @@ def apply_stability(env, rom, data):
         (data/'stability.ini', [('rom:'+h,h)]),
     ]
     for file, sections in sources:
-        for profile, values in read_profile(file, sections).items():
+        for section, values in read_profile(file, sections).items():
             settings.update(values)
+            profile = section
     env['SKULL_SA_SKIP_DUPLICATES'] = str(int(settings['use_skip_duplicate_frames']))
     env['SKULL_SA_ASYNC_SHADER'] = str(int(settings['async_shader_compilation']))
     env['SKULL_SA_DISK_SHADER_CACHE'] = str(int(settings['disk_shader_cache']))

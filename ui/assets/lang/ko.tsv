@@ -3584,6 +3584,8 @@ settings		Set core options and frontend options for this game without opening Re
 settings		Emulator defaults	에뮬레이터 기본 설정
 settings		Audio	소리
 settings		Launch	실행
+settings		Game patches	게임패치
+settings		Advanced	고급
 settings		Core	코어
 settings		Manage	관리
 settings		Performance & timing	성능·타이밍
