@@ -23,3 +23,11 @@
 - Runtime scripts tested with temporary files/mock mounts: install, rollback, running-game refusal and invalid checksum rejection. ZIP CRC and binary SHA verified. Final hashes are in asset-manifest.json beside the ZIPs.
 - Delivery: D:\GPT\3ds skull\BananaOS-DSCore-FF-fix\release-assets\BananaOS-DSCore-FF-fix1-v91.zip. ZIP root dscore-ff-fix; copy to /data/store/ and run sh /data/store/dscore-ff-fix/apply.sh with NDS closed. It binds the existing /usr/bin/banana-dscore for this boot only. Reboot or restore.sh returns to the installed engine. No new platform or user-data migration.
 - Remaining: physical RG DS/Plus audio/panel timing/game responsiveness confirmation; OTA requested separately if the candidate is accepted. All jobs completed before handoff.
+
+## 2026-12-02 v92 테스트 OTA 공개 및 원격 검증 완료 [100%]
+- 배포: https://github.com/dj5927/BananaLinux/releases/tag/v0.5.3.6.92 (release465675158, prerelease=true, 정식 latest83 유지). 소스6230df065546f84d0e3b06028c2147adce9fd270, OTA 피드56db415. 본문은 실제 개선사항 세 줄만 작성.
+- 한 일: 두 모델의 공개91 원본 SHA 확인→DSCore와 두 버전 파일만 교체→내부 전체 해시 및512MiB 크기 확인→실제91 업데이터 적용/원복/설정 보존→원격 첨부4개 크기/서버 SHA 확인→공개 및512 OTA 피드 갱신 완료.
+- 원격 검증: 실제91 업데이트 스크립트에서 두 모델 모두 시험판 ON이면92 newer, OFF이면83 current 확인. GitHub 공개 OTA를 각각 끝까지 다운로드하여 원본과 크기·SHA 일치 및 ready 상태 확인.
+- RG DS: 478607360 bytes, SHA256 ea380ddf5f6b22fd0a0cbcfa5d0d9aba70cde30bebb581424ba0d93dd503df39. Plus:478709760 bytes, SHA256 4de0efebe0a74e866b02b350a2c2a133ee5b8dd1fbd2e2e86cea5459f3cb8c9f.
+- 위치: D:\GPT\3ds skull\BananaOS-DSCore-FF-fix\ota92, /home/banana-builder/dscore-arm64/v92-stage/{READY.json,PUBLISHED.json,REMOTE-ASSETS-VERIFIED.json,LIVE-VERIFIED.json}. 정상 배포 저장소는 /home/banana-builder/banana-dscore-v92-release 사용. 이전 banana-dscore-work는 일부 Git 객체 오류가 있으므로 새 배포를 그곳에서 push하지 말 것.
+- 남은 일: 사용자의 실기2배속 소리·입력 테스트. 배포/원격 검증 작업 모두 완료, 활성 백그라운드 작업 없음.
