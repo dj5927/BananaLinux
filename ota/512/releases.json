@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.101",
+    "draft": false,
+    "prerelease": true,
+    "body": "### Nintendo 3DS / Azahar SA\n- 내부 해상도 1.25×, 1.5× 추가. 기존 배율과 저메모리 기기의 1× 보호는 유지합니다.\n- 게임별 설정과 에뮬레이터 기본값의 화면 탭에 프레임 페이싱을 추가했습니다. 기본은 꺼짐입니다. 지원되는 두 패널의 주사율에 일반 재생 속도를 미세하게 맞추며 배속에는 적용하지 않습니다.\n- 화면 전환이 대기 중일 때만 DRM 이벤트를 확인하고 완료 캐시가 충분할 때 Vulkan 상태 재조회를 줄였습니다.\n- CIA 실패 시 설치 단계와 Azahar 오류 로그를 /run/banana/nintendo-3ds-cia.log에 남깁니다. 사용자 세이브, 드라이버, NCE 및 DLC 검증 정책은 변경하지 않았습니다.\n\nRG DS와 RG DS Plus 512 MiB OTA 시험판. v83 정식 채널과 Nintendo DS의 BananaDS 기본은 그대로입니다.\n",
+    "assets": [
+      {
+        "size": 474490880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.101/banana-rgds-0.5.3.6.101.update.tar"
+      },
+      {
+        "size": 101,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.101/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 474593280,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.101/banana-rgds-plus-0.5.3.6.101.update.tar"
+      },
+      {
+        "size": 106,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.101/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.100",
     "draft": false,
     "prerelease": true,
