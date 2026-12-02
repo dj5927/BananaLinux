@@ -488,7 +488,7 @@ namespace banana
 	}
 
     static void listRoms(const std::string& dir, const std::vector<std::string>& exts,
-                         std::vector<std::string>& out, int maxDepth, std::vector<romfolders::Folder>& folders)
+                         std::vector<std::string>& out, int maxDepth, std::vector<romfolders::Folder>& folders, bool n3ds)
     {
         romfolders::walk(dir,folders,maxDepth,{},[&](const auto& entry,const std::string& rel){
             std::error_code ec;if(!entry.is_regular_file(ec)||ec)return;
@@ -498,7 +498,7 @@ namespace banana
             const auto ln=lower(name);
             for(const auto& ext:exts)
                 if(ln.size()>ext.size()+1 && ln.compare(ln.size()-ext.size()-1,std::string::npos,"."+ext)==0){out.push_back(rel);break;}
-        });
+        }, [n3ds](const std::string& name) { return n3ds && lower(name) == "updata_dlc"; });
     }
 
 	// media/<kind>/<rom name>.png or .jpg. Each folder is listed once a scan and looked up in memory: a name that
@@ -549,10 +549,10 @@ namespace banana
 
 	// the folders under a system's folder that listRoms looks into (not art's or ES's own), to watch them as well: a game
 	// copied into one of them otherwise went unseen until the next scan for another reason
-    static void gameDirs(const std::string& dir, int maxPlainDepth, std::vector<std::string>& out)
+    static void gameDirs(const std::string& dir, int maxPlainDepth, std::vector<std::string>& out, bool n3ds)
     {
         std::vector<romfolders::Folder> folders;
-        romfolders::walk(dir,folders,maxPlainDepth,{},{},{},&out);
+        romfolders::walk(dir,folders,maxPlainDepth,{},{},[n3ds](const std::string& name) { return n3ds && lower(name) == "updata_dlc"; },&out);
     }
 
 	std::vector<std::string> Library::watchDirs() const
@@ -572,7 +572,7 @@ namespace banana
 				// the folders games are found in too (listRoms looks 2 deep); a system with a "changed" command, its
 				// folders' files too (Game & Watch's artwork zips, in artwork/)
 				if (native3ds::isSystem(d.id)) { std::vector<native3ds::Project> found; native3ds::scan(dir, found, &r); }
-				else gameDirs(dir, d.flat && d.changed.empty()?0:2, r);
+				else gameDirs(dir, d.flat && d.changed.empty()?0:2, r, d.id == "n3ds");
 			}
 		}
 		return r;
@@ -691,7 +691,7 @@ namespace banana
                         nativeNames.emplace(p.rel, p.title);
                     }
                 }
-                else listRoms(dir, def.exts, rels, def.flat ? 0 : 2, folders);
+                else listRoms(dir, def.exts, rels, def.flat ? 0 : 2, folders, def.id == "n3ds");
                 if(rpg::isSystem(def.id)||native3ds::isSystem(def.id)) {
                     std::set<std::string> leaves;
                     for(const auto& p:projects)if(!p.second.archive)leaves.insert(p.first);

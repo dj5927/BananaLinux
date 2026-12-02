@@ -1,0 +1,11 @@
+--- a/src/banana_sa/main.cpp
++++ b/src/banana_sa/main.cpp
+@@ -1224,5 +1224,9 @@
++#include "cia-mode.h"
++
+ int main(int argc,char** argv){
++    if (argc > 1 && (std::strcmp(argv[1], "--banana-install-cia") == 0 || std::strcmp(argv[1], "--banana-title-id") == 0))
++        return BananaCiaMode(argc, argv);
+     const bool qa=argc==4 && std::strcmp(argv[1],"--qa")==0;
+     if(argc!=(qa?4:3)) {std::fputs("usage: skull-sa [--qa] ROM DATA_DIRECTORY\n",stderr);return 64;}
+     const char* rom=argv[qa?2:1];

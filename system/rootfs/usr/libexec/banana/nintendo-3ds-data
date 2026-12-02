@@ -3,7 +3,7 @@
 set -eu
 d=${1:?media root required}
 s="$d/saves/3ds/SkullAzaharSA-b2"
-mkdir -p "$d/roms/3ds" "$s/cache" "$s/logs" "$s/profiles" "$s/fonts" "$s/lizahar-games"
+mkdir -p "$d/roms/3ds/updata_dlc" "$s/cache" "$s/logs" "$s/profiles" "$s/fonts" "$s/lizahar-games"
 # Prior private test packages allowed user-provided font overrides in their runtime.
 # Import only known local files into the writable user fonts directory, without replacing anything.
 for n in shared_font.bin bx.bin; do

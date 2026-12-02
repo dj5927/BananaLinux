@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -73,7 +74,7 @@ def extract(archive, staging):
     shutil.copyfile(loader, alias)
     alias.chmod(0o644)
 
-def install(data, manifest, curl='curl', bundle_dir=Path('/usr/share/banana/offline-runtimes')):
+def install(data, manifest, curl='curl', bundle_dir=Path('/usr/share/banana/offline-runtimes'), local_only=False):
     asset_version = manifest.get('asset_version', manifest['ota_version'])
     if (not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',manifest['ota_version']) or
         not re.fullmatch('[0-9]+(?:[.][0-9]+){4}',asset_version) or
@@ -99,6 +100,8 @@ def install(data, manifest, curl='curl', bundle_dir=Path('/usr/share/banana/offl
                 print('Nintendo 3DS: using bundled offline runtime',file=sys.stderr)
             elif verified(manual,manifest):
                 shutil.copyfile(manual,archive)
+            elif local_only:
+                raise RuntimeError('Nintendo 3DS offline runtime is missing')
             elif not recover(data,manifest,archive):
                 print('Nintendo 3DS: downloading firmware-pinned runtime',file=sys.stderr)
                 subprocess.run([curl, '-fL', '--proto', '=https', '--proto-redir', '=https',
@@ -123,9 +126,21 @@ def install(data, manifest, curl='curl', bundle_dir=Path('/usr/share/banana/offl
     return dest
 
 def main():
+    cia_path = Path(__file__).with_name('nintendo-3ds-cia.py')
+    if len(sys.argv) == 4 and sys.argv[1] in ('--cia-scan', '--cia-install'):
+        cia = runpy.run_path(str(cia_path))
+        return cia['main'](install, Path('/data'), sys.argv[1][6:], *sys.argv[2:])
     if len(sys.argv)!=3:
         return 64
     try:
+        lock = os.open('/run/banana/nintendo-3ds-session.lock', os.O_CREAT | os.O_RDWR, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        os.set_inheritable(lock, True)
+        cia = runpy.run_path(str(cia_path))
+        try:
+            cia['recover'](Path(sys.argv[2]))
+        except cia['InstallError'] as exc:
+            raise RuntimeError('Nintendo 3DS content recovery needs attention') from exc
         manifest=json.loads(Path('/usr/share/banana/nintendo-3ds/runtime.json').read_text())
         runtime=install(Path('/data'),manifest)
         launcher='/usr/lib/banana/nintendo-3ds/run-panvk.py'

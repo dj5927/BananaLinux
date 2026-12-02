@@ -1,2 +1,2 @@
-SKULL SA b3 fix6 menu r20 (slot save/load resumes gameplay)
-SHA256 096c1845bb380e971f80eea94325cc6587949d6e25142064afe228f0928777e8
+SKULL SA menu r21 (per-game update and DLC installation; r20 gameplay retained)
+SHA256 f5921fec13c9388bffc4aeee3b229e40cb4a1cac9f879466f274fb8aca8c30f5

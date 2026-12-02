@@ -3406,7 +3406,8 @@ namespace banana
 		bool scrapeChanged = pollScrape(t);
 		scrapeChanged |= pollSync(t);
 		scrapeChanged |= pollPickGames();
-		bool changed0 = page == GAMEPAD && updateGamepad(t);
+		bool changed0 = pollGameCia();
+		changed0 |= page == GAMEPAD && updateGamepad(t);
 		if (raCheck)
 		{
 			// (a reference of its own for the lock: the reset below can drop the last one, and the guard would unlock
@@ -3571,6 +3572,7 @@ namespace banana
 		if (page == GAMEPAD) return std::max(0, (int)(gamepadNext - t));
 		if (scanJob.running() || statusJob.running() || artJob.running() || checkJob.running() || volJob.running() || betaJob.running()) return 100;
 		if (btListJob.running() || btScanJob.running() || btActJob.running()) return 100;
+		if (pgCiaBusy) return 120;
 		if (pickLoading) return 150;	// (Choose games: the server's list as it comes)
 		if (page == ACHIEVEMENTS && achLoader && (achLoader->busy() || achLoader->fetchingBadges())) return 200;	// (the list, the badges as they come)
 		if (page == THEMES && thumbJob.running()) return 250;	// (the pictures as they come)
@@ -6915,6 +6917,10 @@ namespace banana
 		if (!key.empty()) { pgRows.push_back(PG_NAME); pgRows.push_back(PG_SORT); }
 		if (!key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);
 		if (nds && !path.empty()) pgRows.push_back(PG_ACH);
+		if (system == "n3ds" && !path.empty()) {
+			pgRows.insert(pgRows.begin(), PG_3DS_CIA);
+			startGameCia(false);
+		}
 		pgDelAll = pgDelArmed = pgChanged = false;
 		if (!rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
 		std::string cur = gameEmulator(romName);
@@ -6960,6 +6966,7 @@ namespace banana
 		int n = (int)pgRows.size();
 		if (!n) { if (k == Key::B || k == Key::A) { close(); return CLOSED; } return NONE; }
 		PgRow row = pgRows[std::min(pgRow, n - 1)];
+		if (pgCiaBusy && (pgCiaInstall || k == Key::B || k == Key::START)) return NONE;
 		switch (k)
 		{
 		case Key::UP: case Key::DOWN:
@@ -7035,6 +7042,10 @@ namespace banana
 		}
 		case Key::A: case Key::START:
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
+			if (k == Key::A && row == PG_3DS_CIA) {
+				if (!pgCiaBusy) startGameCia(pgCiaAvailable);
+				return MOVED;
+			}
 			if (k == Key::A && row == PG_ART)
 			{
 				if (!wifiOn()) { message = "Wi-Fi is off: switch it on in Settings > Network first."; return MOVED; }
@@ -7076,7 +7087,7 @@ namespace banana
 			float ry = 82 + (r - pgTop) * 64;
 			if (downY < ry || downY > ry + 56) continue;
 			if (r != pgRow) { pgRow = r; return MOVED; }
-			if (pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements: its page)
+			if (pgRows[r] == PG_3DS_CIA || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements: its page)
 			return pressGame(downX < 320 ? Key::LEFT : Key::RIGHT);	// the value's left or right half steps it
 		}
 		return NONE;
@@ -7086,6 +7097,7 @@ namespace banana
 	// a game page row's help (renderGame's top panel)
 	std::string Settings::gameHelpOf(int row)
 	{
+		if (row == PG_3DS_CIA) return pgCiaHelp;
 		if (!pgSaveError.empty()) return pgSaveError;
 		if (const auto* c = dsChoice((PgRow)row)) return c->help;
 		if (const auto* c = rpgChoice((PgRow)row)) return c->help;
@@ -7120,6 +7132,96 @@ namespace banana
 				: !message.empty() ? message
 				: "For a game the box art scrape got wrong or didn't find (a translation, a hack, another name): A types its name as "
 				  "libretro's collection has it, then you pick the right one from what it finds. Wi-Fi needed.";
+	}
+
+	static std::string ciaFailure(const std::string& code)
+	{
+		return lang::tr(code == "space" ? "Not enough space" : code == "title" ? "Cannot read this game's title ID"
+			: code == "encrypted" ? "Encrypted CIA is not supported" : code == "partial" ? "Would remove installed DLC"
+			: code == "older" ? "Older than installed version" : code == "storage" ? "Cannot write installed content"
+			: code == "busy" ? "Nintendo 3DS is already running" : code == "invalid" ? "Invalid or unsupported CIA"
+			: "Nintendo 3DS installer unavailable");
+	}
+
+	void Settings::startGameCia(bool install)
+	{
+		char name[] = "/run/banana/3ds-cia-ui-XXXXXX";
+		const int fd = mkstemp(name);
+		pgCiaAvailable = false;
+		if (fd < 0) {
+			pgCiaStatus = lang::tr("Installation failed");
+			pgCiaHelp = ciaFailure("storage");
+			return;
+		}
+		::close(fd);
+		pgCiaFile = name;
+		pgCiaBusy = true;
+		pgCiaInstall = install;
+		pgCiaStatus = lang::tr(install ? "Installing content" : "Checking content");
+		pgCiaHelp = lang::tr("Put CIA files in roms/3ds/updata_dlc. Only files for this game are offered.");
+		auto quote = [](const std::string& s) {
+			std::string out = "'";
+			for (char c : s) { if (c == '\'') out += "'\\''"; else out += c; }
+			return out + "'";
+		};
+		pgCiaJob.start(std::string("/usr/bin/python3 /usr/libexec/banana/nintendo-3ds-runtime.py ") +
+			(install ? "--cia-install " : "--cia-scan ") + quote(pgPath) + " " + quote(pgCiaFile) + " 2>> /run/banana/nintendo-3ds-cia.log");
+	}
+
+	bool Settings::pollGameCia()
+	{
+		if (!pgCiaBusy) return false;
+		std::string unused;
+		const bool done = pgCiaJob.take(unused);
+		std::ifstream status(pgCiaFile);
+		std::string line, job, progress, desc;
+		std::map<std::string, std::pair<std::string, int>> states;
+		while (std::getline(status, line)) {
+			std::istringstream in(line);
+			std::string kind, state;
+			int number = 0;
+			if (!(in >> kind >> state >> number)) continue;
+			if (kind == "job") job = state;
+			else if (kind == "update" || kind == "dlc") states[kind] = {state, number};
+		}
+		int available = 0, completed = 0, failed = 0;
+		for (const std::string kind : {"update", "dlc"}) {
+			auto it = states.find(kind);
+			if (it == states.end()) continue;
+			const auto& [state, number] = it->second;
+			const auto label = lang::tr(kind == "update" ? "Game update" : "DLC");
+			const auto reason = state == "progress" ? std::to_string(number) + "%"
+				: state == "installed" ? lang::tr("Installed") : state == "absent" ? lang::tr("No CIA found")
+				: state == "available" ? lang::tr("Ready to install") : state == "complete" ? lang::tr("Installation complete")
+				: ciaFailure(state);
+			if (!desc.empty()) desc += "   /   ";
+			desc += label + ": " + reason;
+			if (state == "progress") progress = label + " " + reason;
+			if (state == "available") ++available;
+			else if (state == "complete") ++completed;
+			else if (state != "absent" && state != "installed" && state != "progress") ++failed;
+		}
+		std::string value = progress.empty() ? lang::tr(pgCiaInstall ? "Installing content" : "Checking content") : progress;
+		if (!done && desc.empty()) return false;
+		if (done) {
+			unlink(pgCiaFile.c_str());
+			pgCiaFile.clear();
+			pgCiaBusy = false;
+			pgCiaAvailable = available > 0 || (failed > 0 && pgCiaInstall && job == "done");
+			if (job != "done") { value = lang::tr("Installation failed"); desc = ciaFailure(job); }
+			else if (failed && completed) value = lang::tr("Some content failed");
+			else if (failed) value = lang::tr("Installation failed");
+			else if (completed) value = lang::tr("Installation complete");
+			else if (available) value = lang::tr("Ready to install");
+			else if (std::any_of(states.begin(), states.end(), [](const auto& x) { return x.second.first == "installed"; })) value = lang::tr("Installed");
+			else value = lang::tr("No CIA found");
+			if (pgCiaInstall) toast("Update & DLC", value, failed || job != "done" ? 0xff7a4a : 0x6ad07a, failed || job != "done" ? 2 : 1, 4500);
+		}
+		desc += "\n" + lang::tr("Put CIA files in roms/3ds/updata_dlc. Only files for this game are offered.");
+		const bool changed = pgCiaStatus != value || pgCiaHelp != desc;
+		pgCiaStatus = value;
+		pgCiaHelp = desc;
+		return done || changed;
 	}
 
 	void Settings::renderGame()
@@ -7157,9 +7259,9 @@ namespace banana
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
 		auto label = [&](PgRow r) { if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_EMU ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
-			: r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : "Box art"; };
+			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : "Box art"; };
 		auto value = [&](PgRow r) { if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
-			: r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_ACH ? pgAchValue
+			: r == PG_3DS_CIA ? pgCiaStatus : r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_ACH ? pgAchValue
 			: r == PG_DELETE ? std::string(pgDelArmed ? (pgDelAll ? "A again: the game, saves and art" : "A again: the game (saves kept)") : pgDelAll ? "With its saves, states and art" : "Keep its saves and art")
 			: std::string(pgArtDone ? "Fetched" : "Find it by name"); };
 
@@ -7167,7 +7269,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text((rpgChoice(row) || dsChoice(row)) ? label(row) : row == PG_EMU ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : "This game's box art",
+		text((rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA) ? label(row) : row == PG_EMU ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);
@@ -7187,7 +7289,7 @@ namespace banana
 			Color c = on ? p.onPick : p.muted;
 			if (dsChoice(pgRows[r])) textFit(label(pgRows[r]), true, 20, 38, y + 16, 240, c, on, false);
 			else text(label(pgRows[r]), true, 20, 38, y + 16, c);
-			bool typed = (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || (pgRows[r] == PG_DELETE && pgDelArmed);
+			bool typed = pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || (pgRows[r] == PG_DELETE && pgDelArmed);
 			std::string v = fit(value(pgRows[r]), true, 19, dsChoice(pgRows[r]) ? 270 : typed ? 400 : 380);
 			float vw = text(v, true, 19, 0, 0, p.ink, false, 0, true);
 			if (typed) { text(v, true, 19, 586 - vw, y + 17, c); continue; }
@@ -7197,7 +7299,7 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		const char* act = row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
+		const char* act = row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
 		float aw = faceWidth("A", act);
 		face("A", act, 622 - aw, aw);
 		be->endScreen();

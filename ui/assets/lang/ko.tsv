@@ -3553,3 +3553,25 @@ settings		Show subtitles in games that support them.	지원되는 게임에서 �
 settings		Game menu	게임 메뉴
 settings		Quick settings	빠른 설정
 settings		Audio and gameplay	오디오 · 게임
+settings		Update & DLC	업데이트·DLC
+settings		Install content	설치
+settings		Check content	다시 확인
+settings		Game update	업데이트
+settings		Installation failed	설치 실패
+settings		Installation complete	설치 완료
+settings		Installing content	설치 중
+settings		Checking content	확인 중
+settings		Ready to install	설치 가능
+settings		No CIA found	CIA 없음
+settings		Some content failed	일부 설치 실패
+settings		Cannot read this game's title ID	게임 타이틀 ID를 읽을 수 없어요
+settings		Encrypted CIA is not supported	암호화된 CIA는 지원하지 않아요
+settings		Would remove installed DLC	기존 DLC를 덮어쓰면 일부가 사라져 설치하지 않았어요
+settings		Older than installed version	이미 더 최신 버전이 설치되어 있어요
+settings		Cannot write installed content	설치 데이터를 저장할 수 없어요
+settings		Nintendo 3DS is already running	3DS가 실행 중이에요
+settings		Invalid or unsupported CIA	지원하지 않거나 손상된 CIA예요
+settings		Nintendo 3DS installer unavailable	3DS 설치 기능을 시작할 수 없어요
+settings		Put CIA files in roms/3ds/updata_dlc. Only files for this game are offered.	CIA를 roms/3ds/updata_dlc에 넣으세요. 이 게임에 해당하는 파일만 설치해요.
+settings		Not enough space	저장 공간이 부족해요
+settings		Installed	설치됨
