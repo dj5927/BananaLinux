@@ -1,0 +1,79 @@
+{
+  "release": {
+    "tag": "v0.5.3.6.94",
+    "release_id": 465905920,
+    "source_commit": "490c75e01475b3fb2e2dd27e9587f7f0552cff73",
+    "feed_commit": "ecb45b9d5e6056150996253ec4ab85b9ae443e33",
+    "url": "https://github.com/dj5927/BananaLinux/releases/tag/v0.5.3.6.94",
+    "assets": 11
+  },
+  "packages": [
+    {
+      "board": "rgds",
+      "tar": "/mnt/d/GPT/3ds skull/BananaOS-3DS-v94-OTA/release-assets/banana-rgds-0.5.3.6.94.update.tar",
+      "size": 481781760,
+      "sha256": "43568d9a45dcf8ff67fbc0dc87e1cf86a6c7f65a2f19bcbc08de5bcbccde188a",
+      "rootfs_size": 388202496,
+      "changed_root_files": [
+        "etc/banana/version",
+        "usr/lib/banana/nintendo-3ds/BUILD-INFO.txt",
+        "usr/lib/os-release",
+        "usr/share/banana/nintendo-3ds/runtime.json",
+        "usr/share/banana/offline-runtimes/banana-nintendo-3ds-r19.tar.gz"
+      ],
+      "uid": 0
+    },
+    {
+      "board": "rgds-plus",
+      "tar": "/mnt/d/GPT/3ds skull/BananaOS-3DS-v94-OTA/release-assets/banana-rgds-plus-0.5.3.6.94.update.tar",
+      "size": 481894400,
+      "sha256": "52d55b56e173bc5ae5439104e075c40808650df6b6a92d6c6a36606a0b7fd967",
+      "rootfs_size": 388313088,
+      "changed_root_files": [
+        "etc/banana/version",
+        "usr/lib/banana/nintendo-3ds/BUILD-INFO.txt",
+        "usr/lib/os-release",
+        "usr/share/banana/nintendo-3ds/runtime.json",
+        "usr/share/banana/offline-runtimes/banana-nintendo-3ds-r19.tar.gz"
+      ],
+      "uid": 0
+    }
+  ],
+  "live": {
+    "phase": "passed",
+    "started": 1796193507.1193218,
+    "completed": [
+      {
+        "board": "rgds-plus",
+        "version": "0.5.3.6.94",
+        "size": 481894400,
+        "sha256": "52d55b56e173bc5ae5439104e075c40808650df6b6a92d6c6a36606a0b7fd967",
+        "stable": "0.5.3.6.83",
+        "state": "ready"
+      },
+      {
+        "board": "rgds",
+        "version": "0.5.3.6.94",
+        "size": 481781760,
+        "sha256": "43568d9a45dcf8ff67fbc0dc87e1cf86a6c7f65a2f19bcbc08de5bcbccde188a",
+        "stable": "0.5.3.6.83",
+        "state": "ready"
+      }
+    ],
+    "runtime_sha256": "5fb795af444f083438c54354e80b5de5b3de7c91c468073beb3001a656013ddd",
+    "finished": 1796193569.6729174
+  },
+  "selective_rollback": {
+    "baseline_runtime": "763a32e49f32b034be7dd10d94ef2ef35d4b2149c3633a16453cbd8bfaa44ff7",
+    "baseline_binary": "f5921fec13c9388bffc4aeee3b229e40cb4a1cac9f879466f274fb8aca8c30f5",
+    "v94_runtime": "5fb795af444f083438c54354e80b5de5b3de7c91c468073beb3001a656013ddd",
+    "v94_binary": "2dbf862d88a2b741cb56837692edd5bdde68dfafa6089412c4ecf435c304144d",
+    "rollback_proof_runtime_sha256": "763a32e49f32b034be7dd10d94ef2ef35d4b2149c3633a16453cbd8bfaa44ff7",
+    "changed_runtime_members": [
+      "azahar"
+    ],
+    "stock_runtime_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/banana-nintendo-3ds-r19.tar.gz",
+    "method": "Build a newer OTA using the preserved v93 engine/runtime while retaining current UI, DLC installer, DSCore and userdata. The OTA does not revert on reboot."
+  },
+  "verified_at": "2026-12-02 15:40"
+}
