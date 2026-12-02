@@ -306,6 +306,9 @@ namespace banana
 		std::map<std::string,std::string> raCategories;
 		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError;
 		bool raFromGame=false,raBusy=false,raResetAsk=false,raChanges=false;
+		bool raSaving=false,raCloseAfterSave=false,raResetPending=false;
+		std::map<std::string,std::string> raEdits;
+		std::set<std::string> raRemoved;
 		int raTab=0,raSel=0,raTop=0,raModified=0;
 		wifi::Job raJob;
 		bool raSettingsAvailable(const std::string& system) const;
@@ -375,6 +378,11 @@ namespace banana
 		bool pgNds = true, pgDsiOnly = false;
 		enum PgRow { PG_EMU, PG_SHADER, PG_3D, PG_MIC, PG_NAME, PG_SORT, PG_ART, PG_DELETE, PG_RES, PG_TIMING, PG_CPU, PG_ACH, PG_RPG_RGSS, PG_RPG_SCALE, PG_RPG_FONT1, PG_RPG_FONT2, PG_RPG_FONT1_SIZE, PG_RPG_FONT2_SIZE, PG_RPG_MIDI, PG_RPG_ENCODING, PG_RPG_MKXP_FONT, PG_RPG_FONT_HINT, PG_RPG_FONT_SCALE, PG_RPG_RENDER, PG_RPG_FILENAME_ENCODING, PG_RPG_RUBY, PG_RPG_PATCHES, PG_RPG_FONT_EFFECTS, PG_RPG_KEY_A, PG_RPG_KEY_B, PG_RPG_KEY_C, PG_RPG_KEY_X, PG_RPG_KEY_Y, PG_RPG_KEY_Z, PG_RPG_KEY_L, PG_RPG_KEY_R, PG_DSCORE_RENDER, PG_DSCORE_RES, PG_DSCORE_RGA, PG_DSCORE_FILTER, PG_DSCORE_EFFECT, PG_DSCORE_INTEGER, PG_DSCORE_BEZEL, PG_DSCORE_ADAPTIVE, PG_DSCORE_AA, PG_DSCORE_FPS, PG_DSCORE_FRAMESKIP, PG_DSCORE_VOLUME, PG_DSCORE_MIC, PG_DSCORE_SHADER, PG_3DS_CIA };
 		static constexpr PgRow PG_RA_SETTINGS=static_cast<PgRow>(int(PG_3DS_CIA)+1);
+		static constexpr PgRow PG_RESET=static_cast<PgRow>(int(PG_3DS_CIA)+2);
+		bool pgResetArmed=false,pgResetBusy=false;
+		wifi::Job pgResetJob;
+		void startGameReset();
+		bool pollGameReset();
 		struct RpgChoice { PgRow row; const char* key; const char* label; const char* help; std::vector<std::string> names, values; };
 		std::vector<RpgChoice> rpgChoices(const std::string& system);
 		void loadRpgChoices(const std::string& system, const std::string& key);

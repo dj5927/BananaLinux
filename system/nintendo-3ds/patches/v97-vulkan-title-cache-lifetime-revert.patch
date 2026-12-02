@@ -1,0 +1,220 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -588,13 +588,6 @@
+ get_git_head_revision(GIT_REF_SPEC GIT_REV)
+ git_describe(GIT_DESC --always --long --dirty)
+ git_branch_name(GIT_BRANCH)
+-# Preserve the CST revision shipped by BananaOS Azahar SA v93 through v96.
+-# Record the actual source identity separately in BUILD-INFO.
+-if (ENABLE_SKULL_SA)
+-    set(GIT_REV "2050605feff91b039491ecf39b347a76ce8a80b5")
+-    set(GIT_DESC "2050605fe")
+-    set(GIT_BRANCH "HEAD")
+-endif()
+ get_timestamp(BUILD_DATE)
+ 
+ # Boost
+diff --git b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+index bcc54f34..82d88330 100644
+--- b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -89,16 +89,13 @@ Shader::~Shader() {
+ }
+ 
+ GraphicsPipeline::GraphicsPipeline(const Instance& instance_, RenderManager& renderpass_cache_,
+-                                   const PipelineInfo& info_,
+-                                   std::shared_ptr<vk::UniquePipelineCache> pipeline_cache_owner_,
++                                   const PipelineInfo& info_, vk::PipelineCache pipeline_cache_,
+                                    vk::PipelineLayout layout_, std::array<Shader*, 3> stages_,
+                                    Common::ThreadWorker* worker_, PipelineParts* parts_,
+                                    Common::ThreadWorker* urgent_worker_)
+     : instance{instance_}, renderpass_cache{renderpass_cache_}, worker{worker_},
+       urgent_worker{urgent_worker_ ? urgent_worker_ : worker_}, parts{parts_},
+-      pipeline_layout{layout_}, pipeline_cache_owner{std::move(pipeline_cache_owner_)},
+-      pipeline_cache{pipeline_cache_owner ? **pipeline_cache_owner : vk::PipelineCache{}},
+-      info{info_}, stages{stages_} {}
++      pipeline_layout{layout_}, pipeline_cache{pipeline_cache_}, info{info_}, stages{stages_} {}
+ 
+ GraphicsPipeline::~GraphicsPipeline() = default;
+ 
+diff --git b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+index 85c8cc25..f79ff234 100644
+--- b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
++++ a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+@@ -406,8 +406,7 @@ class GraphicsPipeline : public Common::AsyncHandle {
+ public:
+     /// With `parts` the pipeline is put together from parts shared with other pipelines
+     explicit GraphicsPipeline(const Instance& instance, RenderManager& renderpass_cache,
+-                              const PipelineInfo& info,
+-                              std::shared_ptr<vk::UniquePipelineCache> pipeline_cache_owner,
++                              const PipelineInfo& info, vk::PipelineCache pipeline_cache,
+                               vk::PipelineLayout layout, std::array<Shader*, 3> stages,
+                               Common::ThreadWorker* worker, PipelineParts* parts = nullptr,
+                               Common::ThreadWorker* urgent_worker = nullptr);
+@@ -445,7 +444,6 @@ private:
+     /// The one to draw with
+     std::atomic<VkPipeline> current{};
+     vk::PipelineLayout pipeline_layout;
+-    std::shared_ptr<vk::UniquePipelineCache> pipeline_cache_owner;
+     vk::PipelineCache pipeline_cache;
+ 
+     PipelineInfo info;
+diff --git b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index 96de3194..9a4ccc01 100644
+--- b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -412,7 +412,6 @@ void PipelineCache::LoadCache(const std::atomic_bool& stop_loading,
+                               const VideoCore::DiskResourceLoadCallback& callback) {
+     // Loading has all cores; what is still being built when the game starts is held back
+     SetBackgroundBuildsThrottled(false);
+-    if (curr_disk_cache) DrainTitleWork();
+     const bool flag_set = SetCacheLoadFlag(GetProgramID());
+     LoadDriverPipelineDiskCache(stop_loading, callback);
+     LoadDiskCache(stop_loading, callback);
+@@ -435,8 +434,7 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
+     if (!driver_pipeline_cache) {
+         vk::PipelineCacheCreateInfo cache_info{};
+         try {
+-            driver_pipeline_cache = std::make_shared<vk::UniquePipelineCache>(
+-                instance.GetDevice().createPipelineCacheUnique(cache_info));
++            driver_pipeline_cache = instance.GetDevice().createPipelineCacheUnique(cache_info);
+         } catch (const vk::SystemError& err) {
+             LOG_ERROR(Render_Vulkan, "Failed to create pipeline cache: {}", err.what());
+             return;
+@@ -447,7 +445,6 @@ void PipelineCache::SwitchCache(u64 title_id, const std::atomic_bool& stop_loadi
+ 
+     SetBackgroundBuildsThrottled(false);
+     SCOPE_EXIT({ SetBackgroundBuildsThrottled(true); });
+-    DrainTitleWork();
+     const bool flag_set = SetCacheLoadFlag(title_id);
+ 
+     // Save current driver cache, if one was loaded, update program ID and load the new driver cache
+@@ -505,20 +502,13 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+         // Nothing of this title is stored yet, whatever the title before had
+         std::scoped_lock lock{driver_cache_mutex};
+         driver_cache_stored_size = 0;
+-        if (auto live = title_driver_caches[GetProgramID()].lock()) {
+-            driver_pipeline_cache = std::move(live);
+-            if (callback) callback(VideoCore::LoadCallbackStage::Build, 1, 1, "Driver Pipeline Cache");
+-            return;
+-        }
+     }
+ 
+     auto load_cache = [this, &cache_info, &callback](bool allow_fallback) {
+         const vk::Device device = instance.GetDevice();
+         std::scoped_lock lock{driver_cache_mutex};
+         try {
+-            driver_pipeline_cache = std::make_shared<vk::UniquePipelineCache>(
+-                device.createPipelineCacheUnique(cache_info));
+-            title_driver_caches[GetProgramID()] = driver_pipeline_cache;
++            driver_pipeline_cache = device.createPipelineCacheUnique(cache_info);
+         } catch (const vk::SystemError& err) {
+             LOG_ERROR(Render_Vulkan, "Failed to create pipeline cache: {}", err.what());
+             if (allow_fallback) {
+@@ -526,9 +516,7 @@ void PipelineCache::LoadDriverPipelineDiskCache(
+                 cache_info.initialDataSize = 0;
+                 cache_info.pInitialData = nullptr;
+                 try {
+-                    driver_pipeline_cache = std::make_shared<vk::UniquePipelineCache>(
+-                        device.createPipelineCacheUnique(cache_info));
+-                    title_driver_caches[GetProgramID()] = driver_pipeline_cache;
++                    driver_pipeline_cache = device.createPipelineCacheUnique(cache_info);
+                 } catch (const vk::SystemError& err) {
+                     LOG_ERROR(Render_Vulkan, "Failed to create fallback pipeline cache: {}",
+                               err.what());
+@@ -644,7 +632,7 @@ void PipelineCache::SaveDriverPipelineDiskCache() {
+     // holds it already. This is come by at every load of a save state and every exit, and
+     // the cache grows with every pipeline that is new to it.
+     const vk::Device device = instance.GetDevice();
+-    const auto cache_data = device.getPipelineCacheData(**driver_pipeline_cache);
++    const auto cache_data = device.getPipelineCacheData(*driver_pipeline_cache);
+     if (cache_data.size() == driver_cache_stored_size) {
+         LOG_INFO(Render_Vulkan, "The driver's pipeline cache is as stored ({} KB): not written",
+                  cache_data.size() / 1024);
+@@ -696,25 +684,15 @@ void PipelineCache::SaveDriverPipelineDiskCacheWhenDue() {
+     pipeline_workers.QueueWork([this] { SaveDriverPipelineDiskCache(); });
+ }
+ 
+-void PipelineCache::DrainTitleWork() {
+-    renderpass_cache.EndRendering();
+-    // Waiting draws can claim builds on the recording thread. Draining worker
+-    // queues alone does not establish the lifetime of title-owned objects.
+-    scheduler.Finish();
+-    shader_workers.WaitForRequests();
+-    pipeline_workers.WaitForRequests();
+-    urgent_pipeline_workers.WaitForRequests();
+-    pipeline_optimizer.WaitForRequests();
+-    current_pipeline = nullptr;
+-    current_pipeline_cache = nullptr;
+-}
+-
+ void PipelineCache::LoadDiskCache(const std::atomic_bool& stop_loading,
+                                   const VideoCore::DiskResourceLoadCallback& callback) {
+ 
+     // Pipelines of the caches that go may still be on the workers' lists, and shaders of
+     // theirs on the shader workers' (which write into the caches as well)
+-    DrainTitleWork();
++    shader_workers.WaitForRequests();
++    pipeline_workers.WaitForRequests();
++    urgent_pipeline_workers.WaitForRequests();
++    pipeline_optimizer.WaitForRequests();
+     disk_caches.clear();
+     curr_disk_cache =
+         disk_caches.emplace_back(std::make_shared<ShaderDiskCache>(*this, GetProgramID()));
+@@ -756,7 +734,10 @@ void PipelineCache::SwitchDiskCache(u64 title_id, const std::atomic_bool& stop_l
+     // Caches are dropped below, and with them their pipelines, which the workers may still
+     // have on their lists: built in one piece after their parts, a pipeline is on the
+     // optimizer's for seconds
+-    DrainTitleWork();
++    shader_workers.WaitForRequests();
++    pipeline_workers.WaitForRequests();
++    urgent_pipeline_workers.WaitForRequests();
++    pipeline_optimizer.WaitForRequests();
+ 
+     bool prev_applet = curr_disk_cache ? is_applet(curr_disk_cache->GetProgramID()) : false;
+     bool new_applet = is_applet(disk_caches[new_pos]->GetProgramID());
+diff --git b/src/video_core/renderer_vulkan/vk_pipeline_cache.h a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+index 2a222480..7b628c68 100644
+--- b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -175,7 +175,6 @@ private:
+     /// Switches the disk cache at runtime to use a different title ID
+     void SwitchDiskCache(u64 title_id, const std::atomic_bool& stop_loading,
+                          const VideoCore::DiskResourceLoadCallback& callback);
+-    void DrainTitleWork();
+ 
+     /// Marks the cache of the title as being loaded. Returns true when the flag was created.
+     bool SetCacheLoadFlag(u64 title_id);
+@@ -228,8 +227,7 @@ private:
+     DescriptorUpdateQueue& update_queue;
+ 
+     Pica::Shader::Profile profile{};
+-    std::shared_ptr<vk::UniquePipelineCache> driver_pipeline_cache;
+-    std::unordered_map<u64,std::weak_ptr<vk::UniquePipelineCache>> title_driver_caches;
++    vk::UniquePipelineCache driver_pipeline_cache;
+     /// Held while the driver's cache is replaced or written out
+     std::mutex driver_cache_mutex;
+     /// The size of the driver's cache as the file holds it: what was loaded from it or last
+diff --git b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+index 3273615d..778a6248 100644
+--- b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -580,7 +580,7 @@ GraphicsPipeline* ShaderDiskCache::GetPipeline(const PipelineInfo& info) {
+             parent.UseTrivialGeometryShader();
+         }
+         it.value() = std::make_unique<GraphicsPipeline>(
+-            parent.instance, parent.renderpass_cache, info, parent.driver_pipeline_cache,
++            parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
+             *parent.pipeline_layout, parent.current_shaders, &parent.pipeline_workers, Parts(),
+             &parent.urgent_pipeline_workers);
+     }
+@@ -1928,7 +1928,7 @@ bool ShaderDiskCache::InitPLCache(const std::atomic_bool& stop_loading,
+ 
+             auto [it_pl, _] = graphics_pipelines.try_emplace(pl_hash_opt);
+             it_pl.value() = std::make_unique<GraphicsPipeline>(
+-                parent.instance, parent.renderpass_cache, info, parent.driver_pipeline_cache,
++                parent.instance, parent.renderpass_cache, info, *parent.driver_pipeline_cache,
+                 *parent.pipeline_layout, shaders, &parent.pipeline_workers, Parts(),
+                 &parent.urgent_pipeline_workers);
+ 

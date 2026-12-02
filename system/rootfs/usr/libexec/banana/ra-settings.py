@@ -509,7 +509,14 @@ class Settings:
          'game':self.game,'scope':str(self.scope),'options':rows,'categories':self.meta['categories'],
          'modified':len(own),'version':self.meta.get('version','')}
 
-    def edit(self,key=None,value=None,reset=False):
+    def edit(self,key=None,value=None,reset=False,changes=None):
+        changes=({key:value} if key is not None else {}) if changes is None else changes
+        if not isinstance(changes,dict) or not isinstance(reset,bool): raise ValueError('Invalid settings batch')
+        allowed={o['key']:o for o in self.options()}
+        for k,v in changes.items():
+            if k not in allowed: raise ValueError('This core or frontend does not provide that option')
+            if v is not None and (not isinstance(v,str) or v not in [x[0] for x in allowed[k]['values']]):
+                raise ValueError('Invalid option value')
         self.scope.parent.mkdir(parents=True,exist_ok=True)
         self.store.mkdir(parents=True,exist_ok=True)
         with edit_transaction(self) as lock:
@@ -521,10 +528,7 @@ class Settings:
                 if not self.game:
                     patch_cfg(self.data/'emulator-defaults.conf',{self.system+'.'+LEGACY.get(o['key'],o['key'][3:]):None for o in self.frontend_options() if o['key'].startswith('ra.')})
                     patch_cfg(self.data/'settings.conf',{o['key'][4:]+'.'+self.system:None for o in self.frontend_options() if o['key'].startswith('job.')})
-            else:
-                option=next((o for o in self.options() if o['key']==key),None)
-                if not option: raise ValueError('This core or frontend does not provide that option')
-                if value is not None and value not in [x[0] for x in option['values']]: raise ValueError('Invalid option value')
+            for key,value in changes.items():
                 if not self.game and key.startswith('job.'):
                     patch_cfg(self.data/'settings.conf',{key[4:]+'.'+self.system:value})
                     d['values'].pop(key,None)
@@ -635,12 +639,13 @@ class Settings:
 
 def parser():
     p=argparse.ArgumentParser()
-    p.add_argument('command',choices=['probe','view','set','unset','reset','prepare'])
+    p.add_argument('command',choices=['probe','view','set','unset','reset','batch','prepare'])
     p.add_argument('--system',default='');p.add_argument('--core',default='')
     p.add_argument('--game',default='');p.add_argument('--data',default=str(system_path('/data/banana')))
     p.add_argument('--systems',default=str(system_path('/run/banana/systems.conf')))
     p.add_argument('--language',default='ko');p.add_argument('--output',default='')
     p.add_argument('--key',default='');p.add_argument('--value',default='')
+    p.add_argument('--edits',default='{}')
     p.add_argument('--run',default=str(system_path('/run/banana')))
     p.add_argument('--frontend',choices=['retroarch','bananafront'],default='retroarch')
     p.add_argument('--shell',action='store_true')
@@ -674,6 +679,10 @@ def main():
         elif a.command=='set': result=s.edit(a.key,a.value)
         elif a.command=='unset': result=s.edit(a.key,None)
         elif a.command=='reset': result=s.edit(reset=True)
+        elif a.command=='batch':
+            edits=json.loads(a.edits)
+            if not isinstance(edits,dict) or set(edits)-{'reset','values'}: raise ValueError('Invalid settings batch')
+            result=s.edit(reset=edits.get('reset',False),changes=edits.get('values',{}))
         else: result=s.prepare(a.run,a.frontend)
     except (OSError,ValueError,subprocess.SubprocessError) as e:
         result={'ok':False,'error':str(e)}

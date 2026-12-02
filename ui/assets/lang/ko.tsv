@@ -3481,9 +3481,9 @@ settings		Moving system	이동 중
 settings		Default order	기본 순서
 settings		Pick up	집기
 settings		Place	놓기
-settings		DSCore (experimental)	DSCore (시험판)
-settings		DSCore: experimental native DS emulator with separate saves and game states.	DSCore는 독립 실행형 시험판입니다. 기존 에뮬의 세이브와 섞이지 않습니다.
-settings		Set the emulator for this game only. DSCore is experimental and keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator.	이 게임에만 적용할 에뮬레이터를 고릅니다. DSCore는 시험판이며 세이브를 별도로 관리합니다. 다른 게임은 설정의 기본값을 따릅니다.
+settings		DSCORE	DSCORE
+settings		DSCORE: standalone DS emulator with separate saves and game states.	DSCORE는 독립 실행형 에뮬레이터입니다. 기존 에뮬의 세이브와 섞이지 않습니다.
+settings		Set the emulator for this game only. DSCORE keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator.	이 게임에만 적용할 에뮬레이터를 고릅니다. DSCORE는 세이브를 별도로 관리합니다. 다른 게임은 설정의 기본값을 따릅니다.
 settings		DSCore display	DSCore 그래픽
 settings		DSCore emulation	DSCore 에뮬레이션
 settings		DSCore audio	DSCore 소리
@@ -3597,6 +3597,18 @@ settings		Only settings in this scope are reset. Game files and saves are kept.	
 settings		Options provided by the selected core.	현재 선택한 코어가 제공하는 옵션입니다.
 settings		Default for this platform	이 플랫폼의 기본값
 settings		Reading core options...	코어 옵션 확인 중…
+settings		Saving settings...	설정 저장 중…
+settings		Unsaved changes	저장 전 변경사항
+settings		Save and close	저장 후 닫기
+settings		Reset game settings...	이 게임 설정 초기화…
+settings		Resetting game settings...	게임 설정 초기화 중…
+settings		A again: reset settings	A 다시 누르면 초기화
+settings		Reset to emulator defaults	에뮬레이터 기본값으로
+settings		Reset...	초기화…
+settings		Game settings could not be reset.	게임 설정을 초기화하지 못했습니다.
+settings		Game settings reset. This game now follows emulator defaults.	게임 설정을 초기화했습니다. 이제 에뮬레이터 기본값을 따릅니다.
+settings		Reset this game's settings? Press A again to confirm. ROMs, saves, names, box art and emulator defaults are kept.	이 게임의 개별 설정을 초기화할까요? A를 다시 누르면 진행합니다. ROM·세이브·게임명·표지·에뮬레이터 기본 설정은 유지됩니다.
+settings		Reset only this game's emulator and core options to inherited defaults. ROMs, saves, names and box art are kept. A asks first.	이 게임에 지정한 에뮬레이터·코어 옵션을 지우고 기본 설정을 따릅니다. ROM·세이브·게임명·표지는 유지됩니다. A를 누르면 확인합니다.
 settings		No available settings	설정할 항목이 없습니다
 settings		This frontend does not provide options in this category.	현재 실행 방식에서 지원하는 항목이 없는 분류입니다.
 settings		Inherited value	기본값
@@ -3676,3 +3688,4 @@ settings		12 frames	12프레임
 # Native core/frontend settings
 settings		Default	기본값
 settings		Filter	필터
+settings		Game settings reset. Shared settings with the same ROM name were kept.	게임별 설정을 초기화했습니다. 이름이 같은 게임과 공유하는 설정은 유지했습니다.

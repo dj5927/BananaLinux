@@ -77,6 +77,23 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(self.option(v,'core.test_filter')['category'],'core/video')
         self.assertEqual(self.option(v,'core.test_cpu')['category'],'core/performance')
 
+    def test_batch_validates_every_value_before_writing(self):
+        s=self.settings(self.game)
+        with self.assertRaises(ValueError):s.edit(changes={'core.test_filter':'on','core.test_cpu':'wrong'})
+        self.assertFalse(s.scope.exists())
+        s.edit(changes={'core.test_filter':'on','core.test_cpu':'200','ra.audio_latency':'32'})
+        self.assertEqual(M.load_json(s.scope)['values'],{'core.test_filter':'on','core.test_cpu':'200','ra.audio_latency':'32'})
+        s.edit(reset=True,changes={'core.test_cpu':'100'})
+        self.assertEqual(M.load_json(s.scope)['values'],{'core.test_cpu':'100'})
+
+    def test_batch_defaults_updates_legacy_and_preserves_other_platform(self):
+        s=self.settings()
+        s.edit(changes={'ra.audio_latency':'32','job.ra_btn_l2':'save','core.test_filter':'on'})
+        self.assertEqual(M.read_cfg(self.data/'emulator-defaults.conf')['snes.ra_audio_latency'],'32')
+        self.assertEqual(M.read_cfg(self.data/'settings.conf')['ra_btn_l2.snes'],'save')
+        self.assertEqual(self.option(self.settings(self.game).view(),'core.test_filter')['current'],'on')
+        self.assertEqual(self.option(self.settings(self.game,system='gb').view(),'core.test_filter')['current'],'off')
+
     def test_vulkan_core_does_not_offer_glsl_presets(self):
         s=self.settings(system='psx',core='swanstation')
         self.assertEqual(self.option(s.view(),'ra.ra_shader')['values'],[['off','Off']])

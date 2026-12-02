@@ -603,8 +603,8 @@ namespace banana
 		// before switching to it). Both draw the DS's 3D with SuperDrastic's Gengis Engine, always (run-drastic, run-bananads).
 		const char* N = "Nintendo DS";
 		add(N, "nds", "Emulator", "Which emulator plays DS games. X on a game in the library picks one for that game alone.",
-			menu, "nds_emulator", { "SuperDrastic", "BananaDS", "DSCore (experimental)" }, { "superdrastic", "bananads", "dscore" });
-		items.back().hints = { "DraStic: the fastest. Its own settings are on its page below.", "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below.", "DSCore: experimental native DS emulator with separate saves and game states." };
+			menu, "nds_emulator", { "SuperDrastic", "BananaDS", "DSCORE" }, { "superdrastic", "bananads", "dscore" });
+		items.back().hints = { "DraStic: the fastest. Its own settings are on its page below.", "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below.", "DSCORE: standalone DS emulator with separate saves and game states." };
 		add(N, "nds", "Quick resume", "What quitting a game does.",
 			menu, "quick_resume", { "Off", "On" }, { "off", "on" });
 		items.back().hints = { "Quitting ends the game. Next time it starts from its title screen.", "Quitting keeps your place, even through a shutdown. Next time the game carries on from there." };
@@ -912,7 +912,7 @@ namespace banana
 			// DS already has its original dedicated settings. Provide the same engine settings here too.
 			page("nds","Nintendo DS");
 			const std::string ds=emulatorDefaultsSection("Nintendo DS");
-			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",{"SuperDrastic","BananaDS","DSCore (experimental)"},{"superdrastic","bananads","dscore"});
+			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",{"SuperDrastic","BananaDS","DSCORE"},{"superdrastic","bananads","dscore"});
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
@@ -3427,6 +3427,7 @@ namespace banana
 		scrapeChanged |= pollPickGames();
 		bool changed0 = pollGameCia();
 		changed0 |= pollRaJob();
+		changed0 |= pollGameReset();
 		changed0 |= page == GAMEPAD && updateGamepad(t);
 		if (raCheck)
 		{
@@ -6443,7 +6444,7 @@ namespace banana
 
 	// ---- the game page: a DS game's own emulator and shader ------------------------------------------------------
 	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads", "dscore" };
-	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS", "DSCore (experimental)" };
+	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS", "DSCORE" };
 	static constexpr int GAME_EMU_COUNT = sizeof(GAME_EMUS) / sizeof(*GAME_EMUS);
 
 	// a game's own choice in banana/<file> ("<rom file name> = <value>" a line, the name as on the card without its
@@ -6824,7 +6825,7 @@ namespace banana
 		if (!pgNds) return;
 		pgRows.erase(std::remove_if(pgRows.begin(), pgRows.end(), [](PgRow row) {
 			return row == PG_EMU || row == PG_SHADER || row == PG_RES || row == PG_3D || row == PG_MIC ||
-			       row == PG_TIMING || row == PG_CPU || row >= PG_DSCORE_RENDER;
+			       row == PG_TIMING || row == PG_CPU || (row >= PG_DSCORE_RENDER && row <= PG_DSCORE_SHADER);
 		}), pgRows.end());
 		pgDsChoices.clear();
 		pgDsValues.clear();
@@ -6945,6 +6946,8 @@ namespace banana
 		pgDelAll = pgDelArmed = pgChanged = false;
 		if (!rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
 		if (!path.empty() && raSettingsAvailable(system)) pgRows.push_back(PG_RA_SETTINGS);
+		if (!path.empty()) pgRows.push_back(PG_RESET);
+		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
 		pgEmu = 0;
 		for (int i = 1; i < GAME_EMU_COUNT; i++) if (cur == GAME_EMUS[i]) pgEmu = i;
@@ -6985,6 +6988,8 @@ namespace banana
 
 	Settings::Result Settings::pressGame(Key k)
 	{
+		if(pgResetBusy) return NONE;
+		if(pgResetArmed && k!=Key::A) {pgResetArmed=false;if(k==Key::B)return MOVED;}
 		int n = (int)pgRows.size();
 		if (!n) { if (k == Key::B || k == Key::A) { close(); return CLOSED; } return NONE; }
 		PgRow row = pgRows[std::min(pgRow, n - 1)];
@@ -7065,6 +7070,10 @@ namespace banana
 		case Key::A: case Key::START:
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
 			if(k==Key::A && row==PG_RA_SETTINGS) { openRaSettings(pgSystem,pgPath,true); return MOVED; }
+			if(k==Key::A && row==PG_RESET) {
+				if(!pgResetArmed) {pgResetArmed=true;return MOVED;}
+				pgResetArmed=false;startGameReset();return MOVED;
+			}
 			if (k == Key::A && row == PG_3DS_CIA) {
 				if (!pgCiaBusy) startGameCia(pgCiaAvailable);
 				return MOVED;
@@ -7109,7 +7118,8 @@ namespace banana
 		{
 			float ry = 82 + (r - pgTop) * 64;
 			if (downY < ry || downY > ry + 56) continue;
-			if (r != pgRow) { pgRow = r; return MOVED; }
+			if (r != pgRow) { pgResetArmed=false;pgRow = r; return MOVED; }
+			if (pgRows[r] == PG_RESET) return pressGame(Key::A);
 			if (pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_3DS_CIA || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements: its page)
 			return pressGame(downX < 320 ? Key::LEFT : Key::RIGHT);	// the value's left or right half steps it
 		}
@@ -7121,13 +7131,16 @@ namespace banana
 	std::string Settings::gameHelpOf(int row)
 	{
 		if(row==PG_RA_SETTINGS) return "Set core options and frontend options for this game without opening RetroArch. Other games keep their defaults.";
+		if(row==PG_RESET) return pgResetBusy?"Resetting game settings...":!message.empty()?message:
+			pgResetArmed?"Reset this game's settings? Press A again to confirm. ROMs, saves, names, box art and emulator defaults are kept.":
+			"Reset only this game's emulator and core options to inherited defaults. ROMs, saves, names and box art are kept. A asks first.";
 		if (row == PG_3DS_CIA) return pgCiaHelp;
 		if (!pgSaveError.empty()) return pgSaveError;
 		if (const auto* c = dsChoice((PgRow)row)) return c->help;
 		if (const auto* c = rpgChoice((PgRow)row)) return c->help;
 		const bool plus = board_() == "rgds-plus";
 		return row == PG_EMU
-				? pgDsiOnly ? "This DSi game requires BananaDS." : "Set the emulator for this game only. DSCore is experimental and keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator."
+				? pgDsiOnly ? "This DSi game requires BananaDS." : "Set the emulator for this game only. DSCORE keeps its own saves and states. Other games follow Settings > Nintendo DS > Emulator."
 				: row == PG_SHADER ? (plus ? joinTr(GAME_SHADER_HELP, PLUS_SHADER_NOTE) : std::string(GAME_SHADER_HELP))
 				: row == PG_3D ? "SuperDrastic (DraStic) only. On draws the DS's 3D beside the game, the faster way; Off draws it in step with "
 				  "the game, for a game whose 3D shows on the wrong screen or a frame late (the Dragon Quest games). The others follow "
@@ -7282,9 +7295,9 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) { if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : r == PG_EMU ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+		auto label = [&](PgRow r) { if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : r == PG_EMU ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
 			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : "Box art"; };
-		auto value = [&](PgRow r) { if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return r == PG_RA_SETTINGS ? std::string("Open") : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
+		auto value = [&](PgRow r) { if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return r == PG_RA_SETTINGS ? std::string("Open") : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
 			: r == PG_3DS_CIA ? pgCiaStatus : r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_ACH ? pgAchValue
 			: r == PG_DELETE ? std::string(pgDelArmed ? (pgDelAll ? "A again: the game, saves and art" : "A again: the game (saves kept)") : pgDelAll ? "With its saves, states and art" : "Keep its saves and art")
 			: std::string(pgArtDone ? "Fetched" : "Find it by name"); };
@@ -7293,7 +7306,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text((rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS) ? label(row) : row == PG_EMU ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : "This game's box art",
+		text((row==PG_RESET || rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS) ? label(row) : row == PG_EMU ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);
@@ -7313,7 +7326,7 @@ namespace banana
 			Color c = on ? p.onPick : p.muted;
 			if (dsChoice(pgRows[r])) textFit(label(pgRows[r]), true, 20, 38, y + 16, 240, c, on, false);
 			else text(label(pgRows[r]), true, 20, 38, y + 16, c);
-			bool typed = pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || (pgRows[r] == PG_DELETE && pgDelArmed);
+			bool typed = pgRows[r] == PG_RESET || pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || (pgRows[r] == PG_DELETE && pgDelArmed);
 			std::string v = fit(value(pgRows[r]), true, 19, dsChoice(pgRows[r]) ? 270 : typed ? 400 : 380);
 			float vw = text(v, true, 19, 0, 0, p.ink, false, 0, true);
 			if (typed) { text(v, true, 19, 586 - vw, y + 17, c); continue; }
@@ -7323,7 +7336,7 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		const char* act = row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
+		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
 		float aw = faceWidth("A", act);
 		face("A", act, 622 - aw, aw);
 		be->endScreen();
