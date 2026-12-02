@@ -81,6 +81,16 @@ class ResetTests(unittest.TestCase):
         result=self.reset('snes',str(game),'snes/first/same.sfc')
         self.assertFalse(result['shared']);self.assertEqual(result['changed'],1)
         self.assertFalse(matching.exists());self.assertTrue(other.exists())
+    def test_duckstation_profile_reset_is_game_scoped(self):
+        game=str(self.root/'roms/psx/Test.cue')
+        exact=self.put('banana/duckstation-games/'+M.digest(game)+'.conf', b'panel = off\n')
+        other=self.put('banana/duckstation-games/'+M.digest(str(self.root/'roms/psx/_other/Test.cue'))+'.conf')
+        settings=self.put('banana/duckstation.conf',b'panel = on\n')
+        self.reset('psx',game,'psx/Test.cue')
+        self.assertFalse(exact.exists())
+        self.assertEqual(other.read_bytes(),b'original')
+        self.assertEqual(settings.read_bytes(),b'panel = on\n')
+        self.assertEqual((self.root/'saves/keep.sav').read_bytes(),b'keep save')
     def test_settings_directory_alias_is_not_reset(self):
         game=self.put('roms/nds/same.nds',b'\0'*12+b'ABCD')
         target=self.put('saves/user/same.ini',b'keep')

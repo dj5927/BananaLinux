@@ -438,10 +438,18 @@ namespace banana
 		if(system=="pico-8" && access("/data/roms/pico-8/pico8_64",F_OK)==0 &&
 			getConfValue(data+"/emulator-defaults.conf","pico-8.pico_engine","auto")!="fake08") return false;
 		for(const auto& sys:RA_SYSTEMS) if(system==sys.id) {
-			const auto core=getConfValue(data+"/settings.conf","core."+system,getConfValue("/etc/banana/settings.conf","core."+system,""));
-			return core!="duckstation_sa";
+			return standaloneSettings(system).empty();
 		}
 		return false;
+	}
+	std::string Settings::standaloneSettings(const std::string& system) const {
+		if(system=="n3ds") return "3ds";
+		if(system=="psx") {
+			const auto own=getConfValue(data+"/settings.conf","core.psx","");
+			const auto effective=own.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):own;
+			if(effective=="duckstation_sa") return "duck";
+		}
+		return "";
 	}
 	static std::string emulatorDefaultsSection(const std::string& label) { return label + " defaults"; }
 	// a RetroArch system's own buttons page (Other systems > Buttons > the system): its row's key, its section
@@ -828,20 +836,6 @@ namespace banana
 				add("SwanStation performance","gamepad",c.label.c_str(),c.help.c_str(),data+"/swanstation.conf",c.key.c_str(),c.names,c.values);
 				items.back().def=c.def;
 			}
-			if(coreInstalled("duckstation_sa")) {
-				const char* fixture=std::getenv("BANANA_DUCK_OPTIONS");
-				std::ifstream f(fixture?fixture:"/usr/share/banana/duckstation-options.tsv");
-				std::string line;
-				while(std::getline(f,line)) {
-					if(!line.empty() && line.back()=='\r') line.pop_back();
-					auto p=swanSplit(line,'\t');
-					if(p.size()!=6) continue;
-					auto values=swanSplit(p[4],'|'),names=swanSplit(p[5],'|');
-					if(values.empty() || values.size()!=names.size()) continue;
-					add("DuckStation SA settings","gamepad",p[2].c_str(),p[3].c_str(),data+"/duckstation.conf",p[0].c_str(),names,values);
-					items.back().def=p[1];
-				}
-			}
 			for (const auto& id: {std::string("easyrpg"),std::string("mkxp")}) {
 				const std::string label=id=="mkxp"?"MKXP":"EasyRPG",sec=emulatorDefaultsSection(label);
 				page(id,label);
@@ -864,46 +858,7 @@ namespace banana
 					add(sec.c_str(),"gamepad",c.label,c.help,df,(p.first+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
 				}
 			}
-            {
-                const std::string id="n3ds", sec=emulatorDefaultsSection("Nintendo 3DS");
-                page(id,"Nintendo 3DS");
-                add(sec.c_str(),"gamepad","Emulator","Settings apply on the next launch. A game override or a required compatibility rule takes priority.","","n3ds.engine_info",{"Azahar (SA)"},{""},Item::INFO);
-                const auto choice=[&](const char* key,const char* label,const char* hint,const char* def,
-                                      std::vector<std::string> names,std::vector<std::string> values) {
-                    add(sec.c_str(),"gamepad",label,hint,df,(id+"."+key).c_str(),std::move(names),std::move(values));
-                    items.back().def=def;
-                };
-                const auto toggle=[&](const char* key,const char* label,const char* hint,bool on) {
-                    choice(key,label,hint,on?"1":"0",{"Off","On"},{"0","1"});
-                };
-                const auto tri=[&](const char* key,const char* label,const char* hint) {
-                    choice(key,label,hint,"-1",{"Auto","Off","On"},{"-1","0","1"});
-                };
-                toggle("apk","APK fast shaders","Uses the fast APK shader path.",true);
-                toggle("hardware","Hardware shaders","Processes shaders on the GPU.",true);
-                toggle("accurate","Accurate shader multiplication","More accurate multiplication. The APK shader path can override it.",true);
-                toggle("right_skip","Skip right-eye rendering","May improve speed but breaks some games.",true);
-                choice("scale","Internal resolution","A higher scale is sharper but slower. Low-memory mode uses 1x.","1",{"1x","2x","3x","4x"},{"1","2","3","4"});
-                tri("async","Async shaders","Compiles shaders asynchronously. Some effects can be delayed.");
-                tri("disk","Disk shader cache","Keeps compiled shader data on storage.");
-                tri("dup","Skip duplicate frames","Avoids presenting unchanged frames.");
-                choice("skip_present","Frame skip","Skips more presented frames without changing game speed.","0",{"Off","1","2"},{"0","1","2"});
-                choice("texture_filter","Texture filter","Changes how game textures are enhanced.","0",{"Off","Anime4K","Bicubic","ScaleForce","xBRZ","MMPX"},{"0","1","2","3","4","5"});
-                choice("texture_sampling","Texture sampling","Selects the texture sampling method.","0",{"Game controlled","Nearest","Linear"},{"0","1","2"});
-                toggle("custom_textures","Custom textures","Loads texture packs where available. Disabled in low-memory mode.",false);
-                choice("clock","3DS CPU clock","Sets the emulated CPU speed. Changing it may affect compatibility.","100",{"100%","80%","70%","60%"},{"100","80","70","60"});
-                toggle("new_3ds","New 3DS mode","Uses the New Nintendo 3DS hardware model.",false);
-                choice("region","3DS region","Sets the emulated system region.","-1",{"Auto","Japan","North America","Europe","Australia","China","Korea","Taiwan"},{"-1","0","1","2","3","4","5","6"});
-                choice("language","3DS language","Sets the emulated system language.","-1",{"System default","Japanese","English","French","German","Italian","Spanish","Simplified Chinese","Korean","Dutch","Portuguese","Russian","Traditional Chinese"},{"-1","0","1","2","3","4","5","6","7","8","9","10","11"});
-                choice("font_mode","Shared font","Sets the default 3DS game font.","0",{"Original","Korean","BX/UX"},{"0","1","2"});
-                toggle("show_fps","Show FPS","Displays the current frame rate on the game screen.",false);
-                toggle("audio_stretch","Audio stretching","Adjusts audio playback during slowdowns.",false);
-                toggle("fe_ghosting","Fire Emblem ghosting fix","Applies the ghosting fix only to supported Fire Emblem titles.",false);
-                toggle("jit","Shader JIT","Enables shader just-in-time compilation.",true);
-                toggle("cpu_jit","CPU JIT","Enables CPU just-in-time compilation.",true);
-                tri("stream_cache","Mali stream cache","Changes Vulkan stream-buffer memory behavior.");
-                toggle("gpu_timing","3DS GPU timings","Simulates the original 3DS GPU timings.",false);
-            }
+			page("n3ds","Nintendo 3DS");
 			page("gameandwatch","Game & Watch");
 			const std::string gw=emulatorDefaultsSection("Game & Watch");
 			add(gw.c_str(),"gamepad","Emulator","Game & Watch uses its dedicated MAME engine.","","gameandwatch.engine_info",{"MAME (SA)"},{""},Item::INFO);
@@ -1607,6 +1562,8 @@ namespace banana
 		if (it.kind == Item::PAGE)
 		{
 			if (dir <= 0) return NONE;
+			if (it.key == emulatorDefaultsKey("n3ds")) { openRaSettings("n3ds","",false,"3ds"); return MOVED; }
+			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
 				const auto id=it.key.substr(12);
 				if(raSettingsAvailable(id)) openRaSettings(id,"",false);
@@ -2982,6 +2939,19 @@ namespace banana
 		wrapped(t, z, HELP_X, top, HELP_W, maxLines, c);
 	}
 
+	bool Settings::selectHeadlessSetting(const std::string& key)
+	{
+		if(page!=LIST || items.empty() || sel<0 || sel>=int(items.size())) return false;
+		const auto section=items[sel].section;
+		for(int i=0;i<int(items.size());++i) {
+			if(items[i].section!=section || items[i].key!=key) continue;
+			sel=i;
+			top=std::max(groupStart(groupOf(sel)), sel-ROWS+1);
+			return true;
+		}
+		return false;
+	}
+
 	// Headless regression: use the same A/B path as the handheld. Includes
 	// single-core systems and standalone engines even without ROMs present.
 	bool Settings::emulatorDefaultsCheck(const std::function<void(const std::string&)>& log)
@@ -2992,6 +2962,7 @@ namespace banana
 		for(const auto& it:items) if(it.section=="Emulators" && it.kind==Item::PAGE) keys.push_back(it.key);
 		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+8) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
 		for(const auto& key:keys) {
+			if (key == emulatorDefaultsKey("n3ds")) continue; // exercised by the staged standalone settings check
 			openSection("Emulators");
 			for(size_t i=0;i<items.size();++i) if(items[i].section=="Emulators"&&items[i].key==key) sel=int(i);
 			const auto* page=subpageFrom(key);
@@ -3014,16 +2985,7 @@ namespace banana
 			if (press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf",key,"")!="mouse") return false;
 		}
 		log("PASS DOSBox and ScummVM bottom screen defaults persist");
-        openSection(emulatorDefaultsSection("Nintendo 3DS"));
-        int cfg3ds=0;
-        for(size_t i=0;i<items.size();++i) {
-            if(items[i].section!=emulatorDefaultsSection("Nintendo 3DS"))continue;
-            if(items[i].kind==Item::CHOICE)++cfg3ds;
-            if(items[i].key=="n3ds.scale")sel=int(i);
-        }
-        if(cfg3ds!=24 || items[sel].key!="n3ds.scale" ||
-           press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf","n3ds.scale","")!="2") return false;
-        log("PASS Nintendo 3DS defaults persist through the handheld settings page");
+
 		if (!dscore::catalog().empty()) {
 			auto select = [&](const std::string& key) {
 				const auto section = items[sel].section;
@@ -6901,16 +6863,6 @@ namespace banana
 		return nullptr;
 	}
 
-	// Match run-panvk.py's path-based identity even if two ROMs share a name.
-	static std::string drawReuseProfile(const std::string& data, const std::string& game)
-	{
-		uint64_t h=14695981039346656037ULL;
-		for(unsigned char byte:game) h=(h^byte)*1099511628211ULL;
-		char id[17]; std::snprintf(id,sizeof id,"%016llx",static_cast<unsigned long long>(h));
-		return (std::filesystem::path(data).parent_path()/"saves/3ds/SkullAzaharSA-b2/profiles"/
-		        (std::string(id)+".list-reuse.conf")).string();
-	}
-
 	void Settings::openGame(const std::string& title, const std::string& romName, bool nds, const std::string& key,
 		const std::string& name, const std::string& sort, const std::string& path, const std::string& scraped, const std::string& system)
 	{
@@ -6950,16 +6902,12 @@ namespace banana
 		if (!key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);
 		if (nds && !path.empty()) pgRows.push_back(PG_ACH);
 		if (system == "n3ds" && !path.empty()) {
-			pgRows.insert(pgRows.begin(), {PG_3DS_CIA, PG_3DS_LIST_REUSE});
-			pgRpgChoices.push_back({PG_3DS_LIST_REUSE,"list_reuse","Draw command reuse",
-				"Reuse repeated GPU draw commands. Try Off if this game crashes or shows rendering problems. Applies next launch.",
-				{"On","Off"},{"1","0"}});
-			pgRpg[PG_3DS_LIST_REUSE] = getConfValue(drawReuseProfile(data, path),"list_reuse","1") == "0";
+			pgRows.insert(pgRows.begin(), PG_3DS_CIA);
 			startGameCia(false);
 		}
 		pgDelAll = pgDelArmed = pgChanged = false;
 		if (!rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
-		if (!path.empty() && raSettingsAvailable(system)) pgRows.push_back(PG_RA_SETTINGS);
+		if (!path.empty() && (raSettingsAvailable(system) || !standaloneSettings(system).empty())) pgRows.push_back(PG_RA_SETTINGS);
 		if (!path.empty()) pgRows.push_back(PG_RESET);
 		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
@@ -7008,18 +6956,6 @@ namespace banana
 		if (!n) { if (k == Key::B || k == Key::A) { close(); return CLOSED; } return NONE; }
 		PgRow row = pgRows[std::min(pgRow, n - 1)];
 		if (pgCiaBusy && (pgCiaInstall || k == Key::B || k == Key::START)) return NONE;
-		if (row == PG_3DS_LIST_REUSE && (k == Key::A || k == Key::LEFT || k == Key::RIGHT))
-		{
-			const std::string profile = drawReuseProfile(data, pgPath);
-			const bool off = !pgRpg[row];
-			std::error_code ec;
-			std::filesystem::create_directories(std::filesystem::path(profile).parent_path(),ec);
-			if (!ec) setConfValue(profile,"list_reuse",off?"0":"1");
-			if (!ec && getConfValue(profile,"list_reuse","") == (off?"0":"1")) {
-				pgRpg[row]=off; pgChanged=true; pgSaveError.clear();
-			} else pgSaveError="This game's draw command reuse setting could not be saved.";
-			return MOVED;
-		}
 		switch (k)
 		{
 		case Key::UP: case Key::DOWN:
@@ -7095,7 +7031,7 @@ namespace banana
 		}
 		case Key::A: case Key::START:
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
-			if(k==Key::A && row==PG_RA_SETTINGS) { openRaSettings(pgSystem,pgPath,true); return MOVED; }
+			if(k==Key::A && row==PG_RA_SETTINGS) { openRaSettings(pgSystem,pgPath,true,standaloneSettings(pgSystem)); return MOVED; }
 			if(k==Key::A && row==PG_RESET) {
 				if(!pgResetArmed) {pgResetArmed=true;return MOVED;}
 				pgResetArmed=false;startGameReset();return MOVED;
@@ -7156,6 +7092,7 @@ namespace banana
 	// a game page row's help (renderGame's top panel)
 	std::string Settings::gameHelpOf(int row)
 	{
+		if(row==PG_RA_SETTINGS && !standaloneSettings(pgSystem).empty()) return "Set this game only. Changes are saved once on exit and apply on the next launch.";
 		if(row==PG_RA_SETTINGS) return "Set core options and frontend options for this game without opening RetroArch. Other games keep their defaults.";
 		if(row==PG_RESET) return pgResetBusy?"Resetting game settings...":!message.empty()?message:
 			pgResetArmed?"Reset this game's settings? Press A again to confirm. ROMs, saves, names, box art and emulator defaults are kept.":
@@ -7362,7 +7299,7 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : row == PG_3DS_LIST_REUSE ? "Change" : row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
+		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
 		float aw = faceWidth("A", act);
 		face("A", act, 622 - aw, aw);
 		be->endScreen();

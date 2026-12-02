@@ -1100,6 +1100,10 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			logf("PASS native core settings");
 		}
 		else if (op == "settingssection") { std::string section; std::getline(cs >> std::ws,section); settings.openSection(section); }
+		else if (op == "settingskey") {
+			std::string key; cs >> key;
+			if(!settings.selectHeadlessSetting(key)) {logf("Missing setting %s",key.c_str());return 2;}
+		}
 		else if (op == "helpcheck") { int n = settings.helpCheck([&](const std::string& l) { logf("%s", l.c_str()); }); logf("helpcheck: %d texts", n); }
 		// search <text>: the search keyboard open with that text typed (START then searches)
 		else if (op == "search") { std::string t; std::getline(cs, t); size_t b = t.find_first_not_of(' '); settings.openSearch(b == std::string::npos ? "" : t.substr(b)); logf("search open: \"%s\"", t.c_str()); }
@@ -3279,7 +3283,20 @@ int main(int argc, char** argv)
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
 		auto easyPanel=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(lib.gameKey(game))+".panel","");
 		if(easyPanel.empty()) easyPanel=emulatorDefault("panel","auto");
-		if(nativeDuck) easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
+		if(nativeDuck) {
+			easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
+			const std::string cmd="/usr/bin/python3 /usr/libexec/banana/sa-settings-duck.py get --system psx --key panel --data "+
+				shellQuote(o.data)+" --game "+shellQuote(rom)+" 2>/dev/null";
+			if(FILE* f=popen(cmd.c_str(),"r")) {
+				char result[16]{};
+				if(fgets(result,sizeof result,f)) {
+					std::string v(result);
+					if(!v.empty() && v.back()=='\n') v.pop_back();
+					if(v=="on"||v=="off") easyPanel=v;
+				}
+				pclose(f);
+			}
+		}
 		// An explicit FBNeo dual-panel setting gives BananaFront both DRM outputs for the session.
 		// The same lowercase archive shortname is used by BananaFront's per-game setting.
 		std::string fbneoName;

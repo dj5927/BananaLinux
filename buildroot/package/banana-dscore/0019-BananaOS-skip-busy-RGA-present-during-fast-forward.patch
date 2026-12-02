@@ -1,0 +1,85 @@
+diff --git a/dscore/src/frontend/sdl/display.cpp b/dscore/src/frontend/sdl/display.cpp
+index 47edd7f..f46867c 100644
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -581,6 +581,10 @@ void Display::sync() const {
+   job_ = 0;
+ }
+ 
++bool Display::present_job_ready() const {
++  return !job_ || PresentThread::get(lane_).ticket_ready(job_);
++}
++
+ void Display::move_lane(int lane) {
+   sync();
+   // EGL lets one thread hold a context at a time: the old lane lets go of
+diff --git a/dscore/src/frontend/sdl/display.h b/dscore/src/frontend/sdl/display.h
+index e6102e0..6cab4d5 100644
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
+@@ -200,6 +200,8 @@ public:
+     gpu_mode_ = mode;
+   }
+   bool gpu_present() const { return gpu_ != nullptr; }
++  // The producer owns job_ and lane_; do not touch display resources here.
++  bool present_job_ready() const;
+   bool rga_failed() const { return rga_failed_.load(std::memory_order_relaxed); }
+   bool rga_present() const {
+     return gpu_ && gpu_->kind() == FramePresenter::Kind::Rga;
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index 5f81da2..4b2925c 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -3504,7 +3504,7 @@ sdl_ready:
+       std::fprintf(stderr,
+                    "frameskip: this game display-captures its frames, which cannot be skipped exactly;\n"
+                    "           drop --no-frameskip-capture (or [emu] frameskip_capture = true) to skip them anyway\n");
+-    const bool present = shot_pending
++    const bool want_present = shot_pending
+                              ? !skipped
+                              : (!skipped && !fs_partial &&
+                                 (ff_raster || !fast || ff_skip <= 0 || frames % static_cast<u64>(ff_skip + 1) == 0));
+@@ -3536,7 +3536,14 @@ sdl_ready:
+       const char* e = std::getenv("DS_DIRECT_PRESENT");
+       return e ? std::atoi(e) : -1;
+     }();
+-    check_rga();
++    // RGA stages both screens in one shared job. If it is still working
++    // during fast-forward, skip this visual update before touching either
++    // window or staging buffer. The guest and its audio/input still advance.
++    // Defer an RGA fallback until the same job is safe to dismantle.
++    const bool rga_busy = fast && banana_rga_active && !shot_pending &&
++                         (!display.present_job_ready() || !display2.present_job_ready());
++    const bool present = want_present && !rga_busy;
++    if (!rga_busy) check_rga();
+     const bool direct =
+         !banana_rga_active && (banana_scanlines || direct_env != 0) &&
+         display.scanout_direct() && (!dual_window || display2.scanout_direct()) &&
+@@ -3550,7 +3557,7 @@ sdl_ready:
+       wait_ticks += SDL_GetPerformanceCounter() - tw;
+     }
+     set_scale_targets(target, scaled);
+-    fb_current = present && !scaled; // a skipped frame renders nothing
++    fb_current = want_present && !scaled; // RGA busy only suppresses output, not guest rendering
+ 
+     const Uint64 t0 = SDL_GetPerformanceCounter();
+ #if DSPERATE_NET
+diff --git a/dscore/src/frontend/sdl/present_thread.h b/dscore/src/frontend/sdl/present_thread.h
+index ab80990..a723245 100644
+--- a/dscore/src/frontend/sdl/present_thread.h
++++ b/dscore/src/frontend/sdl/present_thread.h
+@@ -78,6 +78,14 @@ public:
+     return done_ >= ticket;
+   }
+ 
++  // Fast-forward may skip a visual update rather than wait for the older one.
++  // Treat lock contention as busy as well; a zero ticket is always ready.
++  bool ticket_ready(u64 ticket) {
++    if (!ticket) return true;
++    std::unique_lock<std::mutex> lk(m_, std::try_to_lock);
++    return lk.owns_lock() && done_ >= ticket;
++  }
++
+   struct Stats {
+     u64 jobs, job_ns, job_max_ns, waits, wait_ns, long_waits;
+   };

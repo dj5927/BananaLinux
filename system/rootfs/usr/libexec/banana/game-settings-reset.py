@@ -186,6 +186,8 @@ class Reset:
             if self.rom.suffix.casefold()!='.zip' and self.rom.is_file():
                 code=ds_code(self.rom)
                 if code and code!=stem:self.remove_unique([games/(code+'.ini')],code,'nds-ini')
+        if self.system=='psx':
+            self.remove(self.data/'duckstation-games'/(digest(self.game)+'.conf'))
         if self.system=='n3ds':
             sa=self.root/'saves/3ds/SkullAzaharSA-b2';ident=fnv(self.game)
             self.remove(sa/'profiles'/(ident+'.conf'))

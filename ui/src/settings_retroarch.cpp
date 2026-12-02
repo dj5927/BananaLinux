@@ -26,6 +26,21 @@ std::string raJsonQuote(const std::string& s) {
     return out+"\"";
 }
 const char* raIds[]={"screen","audio","input","run","core","manage"};
+const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Manage"};
+const char* saIds[]={"screen","audio","input","run","system","advanced","manage"};
+constexpr int raCount=6, saCount=7;
+bool saCategory(const std::string& name,int index) {
+    return name==saIds[index] || (index==5 && name.compare(0,5,"core/")==0);
+}
+template<class Options>
+std::vector<int> visibleSaTabs(const Options& options) {
+    std::vector<int> tabs;
+    for(int i=0;i<saCount-1;++i)
+        if(options.empty() || std::any_of(options.begin(),options.end(),
+            [i](const auto& o){return saCategory(o.category,i);})) tabs.push_back(i);
+    tabs.push_back(saCount-1);
+    return tabs;
+}
 std::string raGroupName(const std::string& s) {
     if(s=="video") return "Video";
     if(s=="audio") return "Audio";
@@ -37,8 +52,8 @@ std::string raGroupName(const std::string& s) {
 }
 }
 
-void Settings::openRaSettings(const std::string& system,const std::string& game,bool fromGame) {
-    raSystem=system;raGame=game;raFromGame=fromGame;
+void Settings::openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone) {
+    raSystem=system;raGame=game;raFromGame=fromGame;raStandalone=standalone;
     raTab=raSel=raTop=0;raGroup.clear();raRows.clear();raOptions.clear();
     raError.clear();raCoreName.clear();raModified=0;raResetAsk=false;raChanges=false;
     raEdits.clear();raRemoved.clear();raResetPending=raCloseAfterSave=raSaving=false;
@@ -47,10 +62,13 @@ void Settings::openRaSettings(const std::string& system,const std::string& game,
 
 void Settings::startRaJob(const std::string& action,const std::string& key,const std::string& value) {
     if(raBusy) return;
-    const char* helper=getenv("BANANA_RA_SETTINGS_HELPER");
-    std::string cmd="/usr/bin/python3 "+raQuote(helper&&*helper?helper:"/usr/libexec/banana/ra-settings.py")+" "+action+
-        " --system "+raQuote(raSystem)+" --data "+raQuote(data)+" --systems "+raQuote(systemsConf)+
-        " --language "+raQuote(lang::current().code);
+    const char* helper=getenv(raStandalone=="3ds"?"BANANA_SA_3DS_SETTINGS_HELPER":
+                              raStandalone=="duck"?"BANANA_SA_DUCK_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
+    const std::string installed=raStandalone.empty()?"/usr/libexec/banana/ra-settings.py":
+        "/usr/libexec/banana/sa-settings-"+raStandalone+".py";
+    std::string cmd="/usr/bin/python3 "+raQuote(helper&&*helper?helper:installed)+" "+action+
+        " --system "+raQuote(raSystem)+" --data "+raQuote(data);
+    if(raStandalone.empty()) cmd+=" --systems "+raQuote(systemsConf)+" --language "+raQuote(lang::current().code);
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(!key.empty()) cmd+=" --key "+raQuote(key);
     if(action=="set") cmd+=" --value "+raQuote(value);
@@ -71,14 +89,14 @@ bool Settings::pollRaJob() {
         raError=doc?doc->str("error"):"Core settings could not be read.";
         return true;
     }
-    raCoreName=doc->str("name");raFrontend=doc->str("frontend");
+    raCoreName=doc->str("name");if(raCoreName.empty())raCoreName=doc->str("core_name");raFrontend=doc->str("frontend");
     raModified=int(doc->num("modified"));raOptions.clear();raCategories.clear();
     if(const auto* cats=doc->get("categories"))
         for(const auto& c:cats->obj) if(c.second&&c.second->isStr()) raCategories[c.first]=c.second->s;
     if(const auto* opts=doc->get("options")) for(const auto& p:opts->arr) {
         if(!p||!p->isObj()) continue;
         RaOption o;o.key=p->str("key");o.label=p->str("label");o.help=p->str("help");
-        o.category=p->str("category");o.base=p->str("base");o.current=p->str("current");o.own=p->flag("own");
+        o.category=p->str("category");o.base=p->str("base");o.current=p->str("current");o.own=p->flag("own");o.locked=p->flag("locked");
         if(const auto* vs=p->get("values")) for(const auto& v:vs->arr)
             if(v&&v->arr.size()==2&&v->arr[0]->isStr()&&v->arr[1]->isStr()) {
                 o.values.push_back(v->arr[0]->s);o.names.push_back(v->arr[1]->s);
@@ -99,10 +117,13 @@ bool Settings::pollRaJob() {
 
 void Settings::rebuildRaRows() {
     raRows.clear();
-    if(raTab==5&&!raChanges) {
+    const bool sa=!raStandalone.empty();
+    const auto visible=visibleSaTabs(raOptions);
+    raTab=std::min(raTab,sa?int(visible.size())-1:raCount-1);
+    if(raTab==(sa?int(visible.size()):raCount)-1&&!raChanges) {
         raRows={{-1,"changes","Changed settings","Show only values assigned to this scope."},
             {-1,"reset","Reset these settings","Only settings in this scope are reset. Game files and saves are kept."}};
-    } else if(raTab==4&&raGroup.empty()&&!raChanges) {
+    } else if(!sa&&raTab==4&&raGroup.empty()&&!raChanges) {
         for(const auto& o:raOptions) if(o.category.compare(0,5,"core/")==0) {
             const auto g=o.category.substr(5);
             if(std::none_of(raRows.begin(),raRows.end(),[&](const RaRow& r){return r.id==g;}))
@@ -111,7 +132,8 @@ void Settings::rebuildRaRows() {
     } else {
         for(size_t i=0;i<raOptions.size();++i) {
             const auto& o=raOptions[i];
-            if(raChanges?o.own:(raTab==4?o.category=="core/"+raGroup:o.category==raIds[raTab]))
+            if(raChanges?o.own:sa?saCategory(o.category,visible[raTab]):
+                (raTab==4?o.category=="core/"+raGroup:o.category==raIds[raTab]))
                 raRows.push_back({int(i),o.key,o.label,o.help});
         }
     }
@@ -125,7 +147,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
         if(k==Key::B) {raResetAsk=false;return MOVED;}
         if(k==Key::A) {
             raResetAsk=false;raResetPending=true;raEdits.clear();raRemoved.clear();raModified=0;
-            for(auto& o:raOptions) {o.own=false;o.current=o.base;}
+            for(auto& o:raOptions) if(!o.locked) {o.own=false;o.current=o.base;}
             rebuildRaRows();return MOVED;
         }
         return NONE;
@@ -144,7 +166,8 @@ Settings::Result Settings::pressRaSettings(Key k) {
         return MOVED;
     }
     if(k==Key::L||k==Key::R) {
-        raTab=(raTab+(k==Key::L?5:1))%6;raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
+        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions).size());
+        raTab=(raTab+(k==Key::L?tabs-1:1))%tabs;raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
     }
     const int n=int(raRows.size());
     if(!n) return NONE;
@@ -154,12 +177,13 @@ Settings::Result Settings::pressRaSettings(Key k) {
     const auto row=raRows[raSel];
     if(row.option<0) {
         if(k!=Key::A&&k!=Key::RIGHT) return NONE;
-        if(raTab==4) {raGroup=row.id;raSel=raTop=0;rebuildRaRows();}
+        if(raStandalone.empty()&&raTab==4) {raGroup=row.id;raSel=raTop=0;rebuildRaRows();}
         else if(row.id=="changes") {raChanges=true;raSel=raTop=0;rebuildRaRows();}
         else if(row.id=="reset") raResetAsk=true;
         return MOVED;
     }
     auto& o=raOptions[row.option];
+    if(o.locked)return NONE;
     if(k==Key::X) {
         raModified-=o.own?1:0;o.own=false;o.current=o.base;
         raEdits.erase(o.key);raRemoved.insert(o.key);rebuildRaRows();return MOVED;
@@ -182,7 +206,9 @@ Settings::Result Settings::touchRaSettings(float x,float y) {
         return NONE;
     }
     if(y>=64&&y<=108) {
-        raTab=std::max(0,std::min(5,int((x-18)/101)));raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
+        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions).size());
+        const float tabWidth=raStandalone.empty()?101.f:606.f/tabs;
+        raTab=std::max(0,std::min(tabs-1,int((x-18)/tabWidth)));raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
     }
     if(y>=122&&y<370) {
         const int row=raTop+int((y-122)/62);
@@ -211,7 +237,7 @@ void Settings::renderRaSettings() {
     icon("gamepad",50,HEAD_ICON_Y,3);
     text(raFromGame?"Game settings":"Emulator defaults",true,17,170,HEAD_SECTION_Y,p.muted);
     textFit(raCoreName.empty()?raSystem:raCoreName,true,28,170,HEAD_LABEL_Y,420,p.ink,true);
-    textFit(raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
+    textFit(!raStandalone.empty()?"Standalone emulator":raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
     textFit(raFromGame?pgTitle:lang::tr("Default for this platform"),true,21,50,154,540,p.ink,true);
     textFit(row?row->label:lang::tr(raBusy?"Reading core options...":"No available settings"),true,24,50,199,540,p.ink,true);
     std::string help=!raError.empty()?raError:raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
@@ -219,7 +245,7 @@ void Settings::renderRaSettings() {
     helpText(help,241,354,p.muted);
     if(opt) {
         textFit(lang::tr("Inherited value")+": "+lang::tr(valueName(*opt,opt->base)),true,18,50,365,540,p.muted,false);
-        textFit(opt->own?"Assigned to this scope":"Following defaults",true,18,50,397,540,p.accent,false);
+        textFit(opt->locked?"Locked for compatibility":opt->own?"Assigned to this scope":"Following defaults",true,18,50,397,540,p.accent,false);
     } else textFit(raFromGame?"Changes apply only to this game.":"Games without overrides follow these defaults.",true,17,50,397,540,p.muted,false);
     be->endScreen();
 
@@ -229,10 +255,18 @@ void Settings::renderRaSettings() {
     textFit(raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
         (raResetPending||!raEdits.empty()||!raRemoved.empty())?lang::tr("Unsaved changes"):
         std::to_string(raModified)+" "+lang::tr("assigned"),true,16,400,26,200,p.muted,false,true);
-    for(int i=0;i<6;++i) {
-        const bool on=i==raTab;box(on?"pick":"slot",on,18+i*101,64,98,44);
-        const auto label=lang::tr(raTabs[i]);const float w=text(label,true,18,0,0,p.ink,false,0,true);
-        text(label,true,18,67+i*101-w/2,76,on?p.onPick:p.muted);
+    const bool sa=!raStandalone.empty();
+    const auto visible=visibleSaTabs(raOptions);
+    const int tabs=sa?int(visible.size()):raCount;
+    const float width=sa?606.f/tabs:101.f;
+    for(int i=0;i<tabs;++i) {
+        const bool on=i==raTab;
+        const float x=18+i*width;
+        box(on?"pick":"slot",on,x,64,width-3,44);
+        const auto label=lang::tr(sa?saTabs[visible[i]]:raTabs[i]);
+        const float font=sa?17.f:18.f;
+        const float w=text(label,true,font,0,0,p.ink,false,0,true);
+        text(label,true,font,x+(width-3-w)/2,76,on?p.onPick:p.muted);
     }
     if(raResetAsk) {
         textFit("Reset these settings?",true,25,38,156,564,p.ink,true);
@@ -248,9 +282,10 @@ void Settings::renderRaSettings() {
             const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
             textFit(r.label,true,19,34,y+16,o?290:500,c,on);
             if(o) {
-                auto v=valueName(*o,o->current);if(!o->own) v=lang::tr("Default")+": "+lang::tr(v);
+                auto v=valueName(*o,o->current);if(o->locked) v=lang::tr("Locked")+": "+lang::tr(v);
+                else if(!o->own) v=lang::tr("Default")+": "+lang::tr(v);
                 textFit(v,true,18,354,y+17,212,c,on,true);
-                arrow(false,334,y+21,c);arrow(true,588,y+21,c);
+                if(!o->locked){arrow(false,334,y+21,c);arrow(true,588,y+21,c);}
             } else arrow(true,588,y+21,c);
         }
         text("L/R: Category",true,15,34,383,p.muted);

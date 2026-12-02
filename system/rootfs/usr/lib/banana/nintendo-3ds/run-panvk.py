@@ -4,6 +4,7 @@
 import configparser
 import hashlib
 import re
+import runpy
 import os
 import signal
 import fcntl
@@ -129,12 +130,11 @@ def panvk_environment(parent, driver):
                  SKULL_EXPECT_MALI='1', SKULL_SA_GPU_TIMERS='0')
     return clean
 
-def rom_profile(rom):
-    # Same FNV seed/bytes and filename as the existing menu's per-ROM profile.
-    h = 14695981039346656037
-    for b in os.fsencode(rom):
-        h = ((h ^ b) * 1099511628211) & 0xffffffffffffffff
-    return f'{h:016x}'
+# Frontend and launch use one path hash, choice precedence, and compatibility table.
+_sa_options = runpy.run_path(str(Path(__file__).resolve().parents[3] /
+                                 'libexec/banana/sa-settings-3ds.py'))
+rom_profile = _sa_options['rom_profile']
+
 
 def apply_stability(env, rom, data):
     settings = {'async_shader_compilation': True, 'disk_shader_cache': True,
@@ -166,14 +166,15 @@ def apply_stability(env, rom, data):
                 result[label] = overrides
         return result
     h = rom_profile(rom)
-    toggle = data/'profiles'/(h+'.list-reuse.conf')
     try:
-        if toggle.is_file() and toggle.stat().st_size < 4096:
-            for line in toggle.read_text(encoding='utf-8').splitlines():
-                key, _, value = line.partition('=')
-                if key.strip() == 'list_reuse' and value.strip() in ('0','1'):
-                    env['BANANA_3DS_LIST_REUSE'] = value.strip()
-    except (OSError, UnicodeError) as exc:
+        data_defaults = data.parents[2]/'banana/emulator-defaults.conf' if len(data.parents) > 2 else Path('/data/banana/emulator-defaults.conf')
+        defaults = Path(env.get('SKULL_SA_DEFAULTS', str(data_defaults)))
+        configured_reuse, locked_reuse = _sa_options['draw_reuse'](rom, data, defaults)
+        if configured_reuse is not None:
+            env['BANANA_3DS_LIST_REUSE'] = configured_reuse
+        if locked_reuse:
+            log('title compatibility: draw command reuse locked off')
+    except (OSError, ValueError) as exc:
         log(f'Draw command reuse setting ignored: {exc}')
     list_reuse = env.get('BANANA_3DS_OPT1') != '0' and env.get('BANANA_3DS_LIST_REUSE') != '0'
     log(f'GPU draw command reuse={int(list_reuse)}')

@@ -19,14 +19,13 @@ from pathlib import Path
 SCHEMA = Path("/usr/share/banana/duckstation-options.tsv")
 ENGINE = Path("/usr/lib/banana/duckstation/duckstation-nogui")
 
+spec = importlib.util.spec_from_file_location("duckstation_settings", Path(__file__).with_name("sa-settings-duck.py"))
+duck_settings = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(duck_settings)
+
 def options(schema):
-    rows = {}
-    for line in schema.read_text(encoding="utf-8").splitlines():
-        key, default, label, help_, allowed, names = line.split("\t")
-        values = allowed.split("|")
-        assert default in values and len(values) == len(names.split("|")) and key not in rows
-        rows[key] = (default, values)
-    return rows
+    return {k: (row["default"], [entry[0] for entry in row["values"]])
+            for k, row in duck_settings.schema_rows(schema).items()}
 
 def read_values(path, ini=False):
     out, section = {}, ""
@@ -107,7 +106,7 @@ def import_bios(data, bios, log):
             if f.is_file(): log("BIOS candidate: "+f.name+" bytes="+str(f.stat().st_size))
         except OSError as e: log("BIOS candidate unavailable: "+f.name+" "+str(e))
 
-def prepare(data, schema=SCHEMA, log=lambda msg: None):
+def prepare(data, schema=SCHEMA, log=lambda msg: None, game_options=None):
     opts = options(schema)
     user = data/"banana/duckstation"
     cfg = data/"banana/duckstation.conf"
@@ -118,9 +117,10 @@ def prepare(data, schema=SCHEMA, log=lambda msg: None):
     for folder in ("memcards", "savestates", "cache", "gamesettings", "bios"):
         (user/folder).mkdir(exist_ok=True)
     wanted=read_values(cfg)
-    current=read_values(ini, True)
     selected={k:wanted.get(k,d) if wanted.get(k,d) in allowed else d
               for k,(d,allowed) in opts.items()}
+    selected.update({k:v for k,v in (game_options or {}).items()
+                     if k in opts and v in opts[k][1]})
     updates={k:v for k,v in selected.items() if "." in k}
     updates.update({
         "Main.SettingsVersion":"3", "Main.StartFullscreen":"true",
@@ -217,22 +217,22 @@ class MaliSession:
                 try: (self.freq/name).write_text(value)
                 except OSError as e: self.log("GPU restore: "+str(e))
 
-def sync_native(ini,cfg,opts,selected):
+def sync_native(ini,cfg,opts,selected,game_options=None):
     native=read_values(ini, True)
-    old=read_values(cfg)
-    # Preserve user-selected panel and unrelated values. Only sync supported
-    # values actually changed in the native global settings file.
-    changed=False
-    for k,(default,allowed) in opts.items():
-        if "." not in k: continue
-        v=native.get(k)
-        # A BananaOS menu setting changed while the game was running takes
-        # precedence over native settings written on shutdown.
-        if k in old and old[k] != selected[k]:
-            continue
-        if v in allowed and v != selected[k]:
-            old[k]=v;changed=True
-    if changed: atomic_write(cfg, "".join(k+" = "+v+"\n" for k,v in old.items()))
+    # A game-scoped Banana override must never be written back as a default.
+    # Sync only settings the native global menu actually changed, unless the
+    # Banana panel/editor already changed the global value during this run.
+    with (cfg.parent/".duckstation-settings.lock").open("a+b") as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        old=duck_settings.read_conf(cfg)
+        changes={}
+        for k,(default,allowed) in opts.items():
+            if "." not in k or k in (game_options or {}): continue
+            v=native.get(k)
+            if old.get(k,default) != selected[k]: continue
+            if v in allowed and v != selected[k]:
+                changes[k]=v
+        duck_settings.patch_conf(cfg,changes)
 
 def run(rom, data, engine=ENGINE, schema=SCHEMA, run_dir=Path("/run/banana")):
     key=os.environ.get("BANANA_GAME_KEY", "psx/"+Path(rom).name)
@@ -277,7 +277,9 @@ def run(rom, data, engine=ENGINE, schema=SCHEMA, run_dir=Path("/run/banana")):
             if fifo:
                 fd=os.open(fifo,os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
                 if not stat.S_ISFIFO(os.fstat(fd).st_mode): raise RuntimeError("invalid command channel")
-            user,ini,cfg,opts,selected=prepare(data,schema,msg)
+            game_options=duck_settings.game_overrides(
+                data/"banana", os.path.abspath(rom), duck_settings.schema_rows(schema))
+            user,ini,cfg,opts,selected=prepare(data,schema,msg,game_options)
             env=os.environ.copy()
             env.update(HOME=str(user/"home"),XDG_CONFIG_HOME=str(user/"config"),
                        DUCKSTATION_NOGUI_PLATFORM="vty",SDL_AUDIODRIVER="alsa",
@@ -352,7 +354,7 @@ def run(rom, data, engine=ENGINE, schema=SCHEMA, run_dir=Path("/run/banana")):
                         try: child.wait(timeout=2)
                         except subprocess.TimeoutExpired: signal_child(signal.SIGKILL);child.wait(timeout=2)
                 if ready:
-                    try: sync_native(ini,cfg,opts,selected)
+                    try: sync_native(ini,cfg,opts,selected,game_options)
                     except OSError as e: msg("settings sync: "+repr(e))
             for m in markers.values(): m.unlink(missing_ok=True)
             if quick is not None: quick.close()

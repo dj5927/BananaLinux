@@ -56,7 +56,8 @@ namespace banana
 		void setLibraryPaths(const std::string& systems, const std::string& roms) { systemsConf = systems; romRoot = roms; }
 		void open();
 		void openPower();	// the Power list (Sleep, Restart, Shut down): Y on the groups
-		void openSection(const std::string& section);	// a list with no tile (Shown systems)
+		void openSection(const std::string& section);
+		bool selectHeadlessSetting(const std::string& key);	// a list with no tile (Shown systems)
 		// the systems for Shown systems (id, name): settings.conf's shelf.<id>; a change there is SHELVES
 		void setSystems(const std::vector<std::pair<std::string, std::string>>& systems);
 		std::vector<std::pair<std::string, std::string>> shelfSystems;
@@ -299,12 +300,12 @@ namespace banana
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
 		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD, SHELF_ORDER, RASETTINGS } page = LIST;
-		struct RaOption { std::string key,label,help,category,base,current; std::vector<std::string> values,names; bool own=false; };
+		struct RaOption { std::string key,label,help,category,base,current; std::vector<std::string> values,names; bool own=false,locked=false; };
 		struct RaRow { int option; std::string id,label,help; };
 		std::vector<RaOption> raOptions;
 		std::vector<RaRow> raRows;
 		std::map<std::string,std::string> raCategories;
-		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError;
+		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError,raStandalone;
 		bool raFromGame=false,raBusy=false,raResetAsk=false,raChanges=false;
 		bool raSaving=false,raCloseAfterSave=false,raResetPending=false;
 		std::map<std::string,std::string> raEdits;
@@ -312,7 +313,8 @@ namespace banana
 		int raTab=0,raSel=0,raTop=0,raModified=0;
 		wifi::Job raJob;
 		bool raSettingsAvailable(const std::string& system) const;
-		void openRaSettings(const std::string& system,const std::string& game,bool fromGame);
+		std::string standaloneSettings(const std::string& system) const;
+		void openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone="");
 		void startRaJob(const std::string& action,const std::string& key="",const std::string& value="");
 		bool pollRaJob();
 		void rebuildRaRows();
@@ -379,7 +381,6 @@ namespace banana
 		enum PgRow { PG_EMU, PG_SHADER, PG_3D, PG_MIC, PG_NAME, PG_SORT, PG_ART, PG_DELETE, PG_RES, PG_TIMING, PG_CPU, PG_ACH, PG_RPG_RGSS, PG_RPG_SCALE, PG_RPG_FONT1, PG_RPG_FONT2, PG_RPG_FONT1_SIZE, PG_RPG_FONT2_SIZE, PG_RPG_MIDI, PG_RPG_ENCODING, PG_RPG_MKXP_FONT, PG_RPG_FONT_HINT, PG_RPG_FONT_SCALE, PG_RPG_RENDER, PG_RPG_FILENAME_ENCODING, PG_RPG_RUBY, PG_RPG_PATCHES, PG_RPG_FONT_EFFECTS, PG_RPG_KEY_A, PG_RPG_KEY_B, PG_RPG_KEY_C, PG_RPG_KEY_X, PG_RPG_KEY_Y, PG_RPG_KEY_Z, PG_RPG_KEY_L, PG_RPG_KEY_R, PG_DSCORE_RENDER, PG_DSCORE_RES, PG_DSCORE_RGA, PG_DSCORE_FILTER, PG_DSCORE_EFFECT, PG_DSCORE_INTEGER, PG_DSCORE_BEZEL, PG_DSCORE_ADAPTIVE, PG_DSCORE_AA, PG_DSCORE_FPS, PG_DSCORE_FRAMESKIP, PG_DSCORE_VOLUME, PG_DSCORE_MIC, PG_DSCORE_SHADER, PG_3DS_CIA };
 		static constexpr PgRow PG_RA_SETTINGS=static_cast<PgRow>(int(PG_3DS_CIA)+1);
 		static constexpr PgRow PG_RESET=static_cast<PgRow>(int(PG_3DS_CIA)+2);
-		static constexpr PgRow PG_3DS_LIST_REUSE=static_cast<PgRow>(int(PG_3DS_CIA)+3);
 		bool pgResetArmed=false,pgResetBusy=false;
 		wifi::Job pgResetJob;
 		void startGameReset();
