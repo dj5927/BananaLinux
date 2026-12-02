@@ -1,0 +1,16 @@
+{
+  "base": "570c9e9a8d81a35699c4d3cc06d19b735982550b",
+  "engine": "a55ade4d4c39d2d1b75fcbdfd2f8fdaac20b8155",
+  "paths": [
+    "dscore/src/core/host_cores.cpp",
+    "dscore/src/core/host_cores.h",
+    "dscore/src/frontend/sdl/audio.cpp",
+    "dscore/src/frontend/sdl/audio.h",
+    "dscore/src/frontend/sdl/banana_ff_clock.h",
+    "dscore/src/frontend/sdl/banana_ff_scheduling.h",
+    "dscore/src/frontend/sdl/main.cpp",
+    "dscore/src/frontend/sdl/pacer.h"
+  ],
+  "forward_bytes_exact": true,
+  "reverse_bytes_exact": true
+}

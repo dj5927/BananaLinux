@@ -1,0 +1,14 @@
+[
+  {
+    "board": "rgds",
+    "95_to_96": true,
+    "96_to_95": true,
+    "3d_capture_state": true
+  },
+  {
+    "board": "rgds-plus",
+    "95_to_96": true,
+    "96_to_95": true,
+    "3d_capture_state": true
+  }
+]
