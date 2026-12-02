@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.100",
+    "draft": false,
+    "prerelease": true,
+    "body": "## Nintendo DS\n- 안정화 작업 동안 DSCore를 시험판에서 제외했습니다. 새 기본 에뮬레이터는 BananaDS입니다.\n- 기존 전체·게임별 DSCore 선택은 업데이트 뒤 첫 부팅에서 BananaDS로 자동 전환됩니다. 이미 고른 SuperDrastic은 유지됩니다.\n- ROM, 세이브, 상태 저장 파일은 삭제하지 않습니다. DSCore 전용 저장 데이터는 원래 위치에 남으며 BananaDS에 자동으로 가져오지 않습니다.\n- Nintendo 3DS와 DuckStation SA는 v99와 동일합니다.\n\nRG DS / RG DS Plus 512 MiB OTA 시험판입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 477644800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.100/banana-rgds-0.5.3.6.100.update.tar"
+      },
+      {
+        "size": 101,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.100/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 477747200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.100/banana-rgds-plus-0.5.3.6.100.update.tar"
+      },
+      {
+        "size": 106,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.100/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.99",
     "draft": false,
     "prerelease": true,
