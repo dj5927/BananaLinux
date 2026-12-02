@@ -48,6 +48,7 @@ namespace banana
 		// that doesn't fit its box at the smallest size, one line each to log; and how many were checked (ui/tests)
 		int helpCheck(const std::function<void(const std::string&)>& log);
 		bool emulatorDefaultsCheck(const std::function<void(const std::string&)>& log);
+		bool retroarchSettingsCheck(const std::function<void(const std::string&)>& log);
 		Settings(rnds::Backend* be, const std::string& assets, const std::string& dataDir, float scale, const std::string& variant);
 		void setVariant(const std::string& variant);	// "dark", "light", or "carts" (dark, in Inter: setFontDir first)
 		void setFontDir(const std::string& dir) { fontDir = dir; }
@@ -297,7 +298,24 @@ namespace banana
 		std::string about, wifiInfo, ip;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
-		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD, SHELF_ORDER } page = LIST;
+		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD, SHELF_ORDER, RASETTINGS } page = LIST;
+		struct RaOption { std::string key,label,help,category,base,current; std::vector<std::string> values,names; bool own=false; };
+		struct RaRow { int option; std::string id,label,help; };
+		std::vector<RaOption> raOptions;
+		std::vector<RaRow> raRows;
+		std::map<std::string,std::string> raCategories;
+		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError;
+		bool raFromGame=false,raBusy=false,raResetAsk=false,raChanges=false;
+		int raTab=0,raSel=0,raTop=0,raModified=0;
+		wifi::Job raJob;
+		bool raSettingsAvailable(const std::string& system) const;
+		void openRaSettings(const std::string& system,const std::string& game,bool fromGame);
+		void startRaJob(const std::string& action,const std::string& key="",const std::string& value="");
+		bool pollRaJob();
+		void rebuildRaRows();
+		Result pressRaSettings(Key k);
+		Result touchRaSettings(float x,float y);
+		void renderRaSettings();
 		// Shown systems > manual order. Edits remain staged until START.
 		std::vector<std::string> orderDefaults, orderAtOpen, orderEdit;
 		int orderSel = 0, orderTop = 0;
@@ -356,6 +374,7 @@ namespace banana
 		int pgRow = 0, pgTop = 0, pgEmu = 0, pgShader = 0, pg3d = 0, pgMic = 0, pgRes = 0, pgTiming = 0, pgCpu = 0;	// (pg3d, pgMic, pgRes, pgTiming, pgCpu: 0 as in Settings)
 		bool pgNds = true, pgDsiOnly = false;
 		enum PgRow { PG_EMU, PG_SHADER, PG_3D, PG_MIC, PG_NAME, PG_SORT, PG_ART, PG_DELETE, PG_RES, PG_TIMING, PG_CPU, PG_ACH, PG_RPG_RGSS, PG_RPG_SCALE, PG_RPG_FONT1, PG_RPG_FONT2, PG_RPG_FONT1_SIZE, PG_RPG_FONT2_SIZE, PG_RPG_MIDI, PG_RPG_ENCODING, PG_RPG_MKXP_FONT, PG_RPG_FONT_HINT, PG_RPG_FONT_SCALE, PG_RPG_RENDER, PG_RPG_FILENAME_ENCODING, PG_RPG_RUBY, PG_RPG_PATCHES, PG_RPG_FONT_EFFECTS, PG_RPG_KEY_A, PG_RPG_KEY_B, PG_RPG_KEY_C, PG_RPG_KEY_X, PG_RPG_KEY_Y, PG_RPG_KEY_Z, PG_RPG_KEY_L, PG_RPG_KEY_R, PG_DSCORE_RENDER, PG_DSCORE_RES, PG_DSCORE_RGA, PG_DSCORE_FILTER, PG_DSCORE_EFFECT, PG_DSCORE_INTEGER, PG_DSCORE_BEZEL, PG_DSCORE_ADAPTIVE, PG_DSCORE_AA, PG_DSCORE_FPS, PG_DSCORE_FRAMESKIP, PG_DSCORE_VOLUME, PG_DSCORE_MIC, PG_DSCORE_SHADER, PG_3DS_CIA };
+		static constexpr PgRow PG_RA_SETTINGS=static_cast<PgRow>(int(PG_3DS_CIA)+1);
 		struct RpgChoice { PgRow row; const char* key; const char* label; const char* help; std::vector<std::string> names, values; };
 		std::vector<RpgChoice> rpgChoices(const std::string& system);
 		void loadRpgChoices(const std::string& system, const std::string& key);

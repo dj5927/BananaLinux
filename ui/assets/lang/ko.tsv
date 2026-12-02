@@ -3575,3 +3575,104 @@ settings		Nintendo 3DS installer unavailable	3DS 설치 기능을 시작할 수 
 settings		Put CIA files in roms/3ds/updata_dlc. Only files for this game are offered.	CIA를 roms/3ds/updata_dlc에 넣으세요. 이 게임에 해당하는 파일만 설치해요.
 settings		Not enough space	저장 공간이 부족해요
 settings		Installed	설치됨
+
+# Native core/frontend settings
+settings		Game settings	게임별 설정
+settings		Core & frontend settings	코어·레아 상세 설정
+settings		Set core options and frontend defaults without opening RetroArch.	레아 메뉴를 열지 않고 코어 옵션과 기본 설정을 조절합니다.
+settings		Set core options and frontend options for this game without opening RetroArch. Other games keep their defaults.	레아 메뉴를 열지 않고 이 게임의 코어·화면·소리·조작을 설정합니다. 다른 게임은 기존 기본값을 따릅니다.
+settings		Emulator defaults	에뮬레이터 기본 설정
+settings		Audio	소리
+settings		Launch	실행
+settings		Core	코어
+settings		Manage	관리
+settings		Performance & timing	성능·타이밍
+settings		System & BIOS	시스템·BIOS
+settings		Other core options	기타 코어 옵션
+settings		DIP switches	DIP 스위치
+settings		Changed settings	변경한 항목 보기
+settings		Show only values assigned to this scope.	여기서 별도로 지정한 항목만 모아봅니다.
+settings		Reset these settings	이 설정 초기화
+settings		Only settings in this scope are reset. Game files and saves are kept.	현재 범위에 지정한 설정만 초기화합니다. 게임과 세이브 파일은 유지합니다.
+settings		Options provided by the selected core.	현재 선택한 코어가 제공하는 옵션입니다.
+settings		Default for this platform	이 플랫폼의 기본값
+settings		Reading core options...	코어 옵션 확인 중…
+settings		No available settings	설정할 항목이 없습니다
+settings		This frontend does not provide options in this category.	현재 실행 방식에서 지원하는 항목이 없는 분류입니다.
+settings		Inherited value	기본값
+settings		Assigned to this scope	별도로 지정한 값 사용 중
+settings		Following defaults	기본값 따름
+settings		Changes apply only to this game.	변경한 설정은 이 게임에만 적용됩니다.
+settings		Games without overrides follow these defaults.	별도 게임 설정이 없으면 이 기본값을 따릅니다.
+settings		Saving / reading...	저장·확인 중…
+settings		assigned	개 지정
+settings		Reset these settings?	현재 범위의 설정을 초기화할까요?
+settings		Game files, saves and other profiles are kept.	게임·세이브·다른 게임의 설정은 유지합니다.
+settings		L/R: Category	L/R: 카테고리
+settings		Core settings could not be read.	코어 설정을 읽지 못했습니다.
+settings		Load state on start	시작 시 빠른 로드
+settings		Bilinear filtering	부드러운 화면 보간
+settings		Aspect ratio	화면 비율
+settings		Audio synchronization	오디오 동기화
+settings		Resampler quality	리샘플 품질
+settings		Fast-forward limit	배속 상한
+settings		Analog to D-pad	아날로그 → 방향키
+settings		Turbo period	연사 간격
+settings		Core provided	코어 제공 비율
+settings		Square pixels	원본 픽셀 비율
+settings		Full screen	화면에 맞춤
+settings		Lowest	최저
+settings		Lower	낮음
+settings		Higher	높음
+settings		Highest	최고
+settings		L2 action	L2 버튼 동작
+settings		R2 action	R2 버튼 동작
+settings		L3 action	L3 버튼 동작
+settings		R3 action	R3 버튼 동작
+settings		Game button	게임 버튼
+settings		Choose the installed screen effect for this scope.	현재 범위에 적용할 화면 효과를 선택합니다.
+settings		Fill the space around the game with the platform border.	게임 화면 주변에 해당 플랫폼 테두리를 표시합니다.
+settings		Enlarge the picture by whole pixels.	픽셀을 정수 배율로 확대합니다. 화면에 여백이 생길 수 있습니다.
+settings		Lower values reduce delay but may cause crackling.	낮추면 소리 지연이 줄지만 끊김이나 잡음이 생길 수 있습니다.
+settings		Save an automatic state when this game exits.	게임을 종료할 때 자동 슬롯에 빠른 저장을 남깁니다.
+settings		Resume from the automatic state on the next start.	다음에 실행할 때 자동 빠른 저장에서 이어갑니다.
+settings		Choose this button action without changing F hotkeys.	이 버튼을 단독으로 눌렀을 때의 동작입니다. F 조합키는 유지됩니다.
+settings		Smooth fractional enlargement. Off keeps pixels crisp.	비정수 배율의 픽셀 경계를 부드럽게 합니다. 끄면 픽셀을 또렷하게 표시합니다.
+settings		Choose the game picture shape.	게임 화면의 가로세로 비율을 선택합니다.
+settings		Synchronize presentation with the display refresh.	화면의 표시 주기에 맞춰 프레임을 출력합니다.
+settings		Keep audio timing synchronized with emulation.	게임 진행 속도와 소리의 재생 타이밍을 맞춥니다.
+settings		Change emulator volume without changing system volume.	기기 전체 볼륨과 별개로 에뮬레이터의 음량을 조절합니다.
+settings		Audio resampling quality; higher values require more CPU.	오디오 변환 품질입니다. 높을수록 CPU 사용량이 늘어납니다.
+settings		Maximum speed while fast-forward is active.	배속 중 최대 속도입니다. 실제 속도는 게임과 기기 성능에 따라 달라집니다.
+settings		Show the emulator frame rate.	현재 게임의 에뮬레이터 FPS를 표시합니다.
+settings		Use a stick as the digital directional pad.	아날로그 스틱을 디지털 방향키로 사용합니다.
+settings		Repeat interval for a turbo-enabled button.	연사 버튼의 반복 간격을 프레임 수로 정합니다.
+settings		Map this RetroPad input to a core button. Hardware hotkeys remain unchanged.	게임에 전달할 버튼을 바꿉니다. 기기의 F 조합키 동작은 유지합니다.
+settings		This emulator has its own standalone settings	이 에뮬레이터는 별도의 단독 실행 설정을 사용합니다
+settings		Core options could not be read	코어 옵션을 읽지 못했습니다
+settings		The selected core is not installed	선택한 코어가 설치되어 있지 않습니다
+settings		A button	A 버튼
+settings		B button	B 버튼
+settings		X button	X 버튼
+settings		Y button	Y 버튼
+settings		L button	L 버튼
+settings		R button	R 버튼
+settings		L2 button	L2 버튼
+settings		R2 button	R2 버튼
+settings		L3 button	L3 버튼
+settings		R3 button	R3 버튼
+settings		START button	START 버튼
+settings		SELECT button	SELECT 버튼
+settings		UP button	UP 버튼
+settings		DOWN button	DOWN 버튼
+settings		LEFT button	LEFT 버튼
+settings		RIGHT button	RIGHT 버튼
+settings		2 frames	2프레임
+settings		4 frames	4프레임
+settings		6 frames	6프레임
+settings		8 frames	8프레임
+settings		12 frames	12프레임
+
+# Native core/frontend settings
+settings		Default	기본값
+settings		Filter	필터

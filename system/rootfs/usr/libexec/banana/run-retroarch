@@ -6,7 +6,12 @@ CORE=/usr/lib/libretro/$1_libretro.so
 # setting <key>: the card's value, else the image's template (a card from an older Banana, or a line taken out)
 # Per-system defaults are separate from global settings and the core's own overrides.
 . "$(dirname "$0")/emulator-defaults"
+[ ! -f "$(dirname "$0")/ra-settings-launch" ] || . "$(dirname "$0")/ra-settings-launch"
 setting() {
+    if command -v ra_profile_override >/dev/null 2>&1; then
+        v=$(ra_profile_override "$1")
+        if [ -n "$v" ]; then printf '%s' "$v"; return; fi
+    fi
     v=$(emu_override "$1")
     if [ -n "$v" ]; then printf '%s' "$v"; return; fi
     v=$(sed -n "/^ *$1 *= */{s///;h};\${x;p}" /data/banana/settings.conf 2>/dev/null)
@@ -259,6 +264,12 @@ if [ -n "$u" ]; then
 elif [ -f $A ]; then
     set_cfg cheevos_enable false
 fi
+# Prepare profiles after legacy global migrations; per-game audio/shader values
+# must never enter the global set_cfg paths above.
+if command -v ra_profile_prepare >/dev/null 2>&1; then
+    export BANANA_RA_FORCE_LOAD=$ONCE
+    ra_profile_prepare retroarch "$c" "${BANANA_ROM:-$2}" || exit 1
+fi
 # RetroArch hotkeys Off (a setting before 0.5.1, gone): RetroArch ran with a copy of the joypad profiles in /run and its
 # hotkey lines as nul, the card's own lines kept in KEEP. A run of it cut short (power lost, a hang after RetroArch saved
 # its settings) left retroarch.cfg pointing at the /run folder, gone after a restart: no profile, no way out but the
@@ -504,6 +515,12 @@ case "$v" in true|false)
 esac
 SA=
 [ ! -s "$SCFG" ] || SA="|$SCFG"
+PA=
+[ -z "${BANANA_RA_PROFILE_APPEND:-}" ] || PA="|$BANANA_RA_PROFILE_APPEND"
+# Boot resume always wins over a game's ordinary automatic-load setting.
+if [ "$ONCE" = 1 ] && [ -n "${BANANA_RA_PROFILE_CONFIG:-}" ]; then
+    printf 'savestate_auto_load = "true"\n' >> "$BANANA_RA_PROFILE_APPEND"
+fi
 
 if [ -n "$BANANA_DRM_LEASE_FD" ]; then
     # the game panel (banana-ui keeps the other panel): RetroArch draws on the panel it was lent (a DRM lease, its
@@ -518,7 +535,7 @@ if [ -n "$BANANA_DRM_LEASE_FD" ]; then
     # the Pokemon companion (Settings > Other systems): RetroArch's stdout, where it answers the panel's
     # READ_CORE_MEMORY commands, into the pipe banana-ui reads (its log goes to the file above, not there)
     if [ -n "$BANANA_RA_OUT" ] && [ -p "$BANANA_RA_OUT" ]; then exec 4>"$BANANA_RA_OUT"; else exec 4>&1; fi
-    LD_PRELOAD=/usr/lib/banana/banana-leaseshim.so retroarch --config $CFG --appendconfig "$L|$RA$BA$RBA$SA" --verbose \
+    LD_PRELOAD=/usr/lib/banana/banana-leaseshim.so retroarch --config $CFG --appendconfig "$L|$RA$BA$RBA$SA$PA" --verbose \
         --log-file /run/banana/retroarch.log -L "$CORE" "$2" < "${BANANA_RA_CMD:-/dev/null}" >&4 &
     P=$!
     exec 4>&-
@@ -534,7 +551,7 @@ else
     printf 'stdin_cmd_enable = "true"\n' > $L
     [ $ONCE = 1 ] && echo 'savestate_auto_load = "true"' >> $L
     [ -n "$GBASAVE" ] && printf 'savefile_directory = "%s"\nsort_savefiles_enable = "false"\n' $GBASAVE >> $L
-    retroarch --config $CFG --appendconfig "$L|$RA$BA$RBA$SA" -L "$CORE" "$2" < $FIFO &
+    retroarch --config $CFG --appendconfig "$L|$RA$BA$RBA$SA$PA" -L "$CORE" "$2" < $FIFO &
     P=$!
 fi
 trap 'kill -TERM $P 2>/dev/null' TERM INT HUP

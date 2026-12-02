@@ -1,0 +1,38 @@
+#!/bin/sh
+# Native profile adapter. No card text is evaluated: the sourced file is generated
+# by our helper, with shell-quoted validated values, under its private /run directory.
+ra_profile_prepare() {
+    BANANA_RA_PROFILE_ACTIVE=0
+    BANANA_RA_PROFILE_CONFIG=
+    BANANA_RA_PROFILE_APPEND=
+    [ -f /usr/libexec/banana/ra-settings.py ] || return 0
+    rp_env=$(/usr/bin/python3 /usr/libexec/banana/ra-settings.py prepare \
+        --system "${BANANA_SYSTEM:-}" --core "$2" --game "$3" --frontend "$1" --shell) || {
+        echo 'BananaOS: could not apply the selected game/core settings' >&2
+        return 1
+    }
+    [ -n "$rp_env" ] || return 0
+    case "$rp_env" in /run/banana/ra-profile-*/env) ;; *) return 1 ;; esac
+    [ -f "$rp_env" ] && [ ! -L "$rp_env" ] || return 1
+    . "$rp_env"
+    [ -z "${BANANA_RA_RA_BTN_L2:-}" ] || export ra_btn_l2="$BANANA_RA_RA_BTN_L2"
+    [ -z "${BANANA_RA_RA_BTN_R2:-}" ] || export ra_btn_r2="$BANANA_RA_RA_BTN_R2"
+    [ -z "${BANANA_RA_RA_BTN_L3:-}" ] || export ra_btn_l3="$BANANA_RA_RA_BTN_L3"
+    [ -z "${BANANA_RA_RA_BTN_R3:-}" ] || export ra_btn_r3="$BANANA_RA_RA_BTN_R3"
+    return 0
+}
+
+ra_profile_override() {
+    case "$1" in
+        ra_shader) printf '%s' "${BANANA_RA_RA_SHADER:-}" ;;
+        ra_border) printf '%s' "${BANANA_RA_RA_BORDER:-}" ;;
+        ra_audio_latency) printf '%s' "${BANANA_RA_AUDIO_LATENCY:-}" ;;
+        video_scale_integer) printf '%s' "${BANANA_RA_VIDEO_SCALE_INTEGER:-}" ;;
+        savestate_auto_save) printf '%s' "${BANANA_RA_SAVESTATE_AUTO_SAVE:-}" ;;
+        savestate_auto_load) printf '%s' "${BANANA_RA_SAVESTATE_AUTO_LOAD:-}" ;;
+        ra_btn_l2.*) printf '%s' "${BANANA_RA_RA_BTN_L2:-}" ;;
+        ra_btn_r2.*) printf '%s' "${BANANA_RA_RA_BTN_R2:-}" ;;
+        ra_btn_l3.*) printf '%s' "${BANANA_RA_RA_BTN_L3:-}" ;;
+        ra_btn_r3.*) printf '%s' "${BANANA_RA_RA_BTN_R3:-}" ;;
+    esac
+}

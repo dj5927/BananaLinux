@@ -9,8 +9,13 @@ case $1 in /*) CORE=$1 ;; esac          # (tests: a core by its path)
 ROM=$2
 # Per-system defaults are separate from global settings and the core's own overrides.
 . "$(dirname "$0")/emulator-defaults"
+[ ! -f "$(dirname "$0")/ra-settings-launch" ] || . "$(dirname "$0")/ra-settings-launch"
 export BANANA_FACE_LAYOUT="$(face_layout)"
 setting() {
+    if command -v ra_profile_override >/dev/null 2>&1; then
+        v=$(ra_profile_override "$1")
+        if [ -n "$v" ]; then printf '%s' "$v"; return; fi
+    fi
     v=$(emu_override "$1")
     if [ -n "$v" ]; then printf '%s' "$v"; return; fi
     v=$(sed -n "/^ *$1 *= */{s///;h};\${x;p}" /data/banana/settings.conf 2>/dev/null)
@@ -25,15 +30,23 @@ if [ -n "$BANANA_SYSTEM" ] && [ "${1#/}" = "$1" ]; then
     done
 fi
 [ -f "$CORE" ] || { echo "no core $1" >&2; exit 1; }
+if command -v ra_profile_prepare >/dev/null 2>&1; then
+    rp_core=${CORE##*/}; rp_core=${rp_core%_libretro.so}
+    ra_profile_prepare bananafront "$rp_core" "${BANANA_ROM:-$ROM}" || exit 1
+fi
 CFG=/data/retroarch/retroarch.cfg
 ra_cfg() {
+    if command -v ra_profile_override >/dev/null 2>&1; then
+        v=$(ra_profile_override "$1")
+        if [ -n "$v" ]; then printf '%s' "$v"; return; fi
+    fi
     v=$(emu_override "$1")
     if [ -n "$v" ]; then printf '%s' "$v"; return; fi
     sed -n "/^$1 = \"\(.*\)\"/{s//\1/;h};\${x;p}" $CFG 2>/dev/null; }
 mkdir -p /data/saves /data/states /data/screenshots
 # the saves in the one folder the Home server syncs (saves-flat: a card's core folders migrated once per boot)
 [ -x /usr/libexec/banana/saves-flat ] && /usr/libexec/banana/saves-flat
-set -- --system "${BANANA_SYSTEM:-}" --config /data/retroarch/config "$CORE" "$ROM"
+set -- --system "${BANANA_SYSTEM:-}" --config "${BANANA_RA_PROFILE_CONFIG:-/data/retroarch/config}" "$CORE" "$ROM"
 # the Game Boy Advance's one save folder for every GBA core (run-retroarch's /data/saves/gba): the same files, and a
 # game with no save there yet gets the newest one from a core's folder, as there
 # (as run-retroarch's)
@@ -85,7 +98,12 @@ lat=$(setting ra_audio_latency)
 case $lat in 32|64|128) set -- --audio-latency $lat "$@" ;; esac
 # Quick resume: RetroArch's savestate_auto_save (what the setting writes); after Power off after sleeping, the
 # automatic state loaded this once whatever the setting
-[ "$(ra_cfg savestate_auto_save)" = true ] && set -- --resume-save --resume-load "$@"
+[ "$(ra_cfg savestate_auto_save)" = true ] && set -- --resume-save "$@"
+if [ -n "${BANANA_RA_SAVESTATE_AUTO_LOAD:-}" ]; then
+    [ "$BANANA_RA_SAVESTATE_AUTO_LOAD" != true ] || set -- --resume-load "$@"
+else
+    [ "$(ra_cfg savestate_auto_save)" != true ] || set -- --resume-load "$@"
+fi
 if [ -f /run/banana/resume-once ] && [ "$(cat /run/banana/resume-once 2>/dev/null)" = "${BANANA_ROM:-$ROM}" ]; then
     rm -f /run/banana/resume-once; set -- --resume-load "$@"
     echo "run-bananafront: resuming after Power off after sleeping" >&2
@@ -133,7 +151,7 @@ if [ -n "$u" ] && [ "$(ra_cfg cheevos_enable)" != false ]; then
     export BANANAFRONT_RA_USER="$u" BANANAFRONT_RA_PASSWORD="$(acct ra_password)" BANANAFRONT_RA_TOKEN="$(acct ra_retroarch_token)"
     [ "$(ra_cfg cheevos_hardcore_mode_enable)" = true ] && export BANANAFRONT_RA_HARDCORE=1
 fi
-export BANANAFRONT_DATA=/data/bananafront
+export BANANAFRONT_DATA="${BANANA_RA_PROFILE_BF_DATA:-/data/bananafront}"
 # the panel without a lease: RetroArch's video_monitor_index (2 the top, 1 the bottom); the other one dark
 L=/data/banana/logs; mkdir -p $L
 [ -f $L/bananafront.log ] && mv -f $L/bananafront.log $L/bananafront.1.log

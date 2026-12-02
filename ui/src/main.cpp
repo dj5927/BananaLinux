@@ -1095,6 +1095,10 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			if(!settings.emulatorDefaultsCheck([&](const std::string& l){ logf("%s",l.c_str()); })) { logf("FAIL emulator defaults"); return 1; }
 			logf("PASS all emulator defaults");
 		}
+		else if (op == "rasettingscheck") {
+			if(!settings.retroarchSettingsCheck([&](const std::string& l){logf("%s",l.c_str());})) return 1;
+			logf("PASS native core settings");
+		}
 		else if (op == "settingssection") { std::string section; std::getline(cs >> std::ws,section); settings.openSection(section); }
 		else if (op == "helpcheck") { int n = settings.helpCheck([&](const std::string& l) { logf("%s", l.c_str()); }); logf("helpcheck: %d texts", n); }
 		// search <text>: the search keyboard open with that text typed (START then searches)

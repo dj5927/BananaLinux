@@ -1,0 +1,270 @@
+// Native settings for installed libretro cores. The helper reads metadata in an
+// isolated child; this page never starts RetroArch or a game.
+#include "settings.h"
+#include "settings_draw.h"
+#include "json.h"
+#include <algorithm>
+#include <cstdlib>
+#include <chrono>
+
+namespace banana {
+namespace {
+std::string raQuote(const std::string& s) {
+    std::string out="'";
+    for(char c:s) out+=c=='\''?"'\\''":std::string(1,c);
+    return out+"'";
+}
+const char* raTabs[]={"Screen","Audio","Controls","Launch","Core","Manage"};
+const char* raIds[]={"screen","audio","input","run","core","manage"};
+std::string raGroupName(const std::string& s) {
+    if(s=="video") return "Video";
+    if(s=="audio") return "Audio";
+    if(s=="input") return "Controls";
+    if(s=="performance") return "Performance & timing";
+    if(s=="system") return "System & BIOS";
+    if(s=="other") return "Other core options";
+    return s;
+}
+}
+
+void Settings::openRaSettings(const std::string& system,const std::string& game,bool fromGame) {
+    raSystem=system;raGame=game;raFromGame=fromGame;
+    raTab=raSel=raTop=0;raGroup.clear();raRows.clear();raOptions.clear();
+    raError.clear();raCoreName.clear();raModified=0;raResetAsk=false;raChanges=false;
+    page=RASETTINGS;startRaJob("view");
+}
+
+void Settings::startRaJob(const std::string& action,const std::string& key,const std::string& value) {
+    if(raBusy) return;
+    const char* helper=getenv("BANANA_RA_SETTINGS_HELPER");
+    std::string cmd="/usr/bin/python3 "+raQuote(helper&&*helper?helper:"/usr/libexec/banana/ra-settings.py")+" "+action+
+        " --system "+raQuote(raSystem)+" --data "+raQuote(data)+" --systems "+raQuote(systemsConf)+
+        " --language "+raQuote(lang::current().code);
+    if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
+    if(!key.empty()) cmd+=" --key "+raQuote(key);
+    if(action=="set") cmd+=" --value "+raQuote(value);
+    raBusy=true;raError.clear();
+    raJob.start(cmd+" 2>/dev/null",getenv("BANANA_RA_SETTINGS_SYNC")!=nullptr);
+}
+
+bool Settings::pollRaJob() {
+    if(!raBusy) return false;
+    std::string output;
+    if(!raJob.take(output)) return false;
+    raBusy=false;
+    std::string why;auto doc=parseJson(output,&why);
+    if(!doc||!doc->flag("ok")) {
+        raError=doc?doc->str("error"):"Core settings could not be read.";
+        return true;
+    }
+    raCoreName=doc->str("name");raFrontend=doc->str("frontend");
+    raModified=int(doc->num("modified"));raOptions.clear();raCategories.clear();
+    if(const auto* cats=doc->get("categories"))
+        for(const auto& c:cats->obj) if(c.second&&c.second->isStr()) raCategories[c.first]=c.second->s;
+    if(const auto* opts=doc->get("options")) for(const auto& p:opts->arr) {
+        if(!p||!p->isObj()) continue;
+        RaOption o;o.key=p->str("key");o.label=p->str("label");o.help=p->str("help");
+        o.category=p->str("category");o.base=p->str("base");o.current=p->str("current");o.own=p->flag("own");
+        if(const auto* vs=p->get("values")) for(const auto& v:vs->arr)
+            if(v&&v->arr.size()==2&&v->arr[0]->isStr()&&v->arr[1]->isStr()) {
+                o.values.push_back(v->arr[0]->s);o.names.push_back(v->arr[1]->s);
+            }
+        if(!o.key.empty()&&!o.values.empty()) raOptions.push_back(std::move(o));
+    }
+    rebuildRaRows();return true;
+}
+
+void Settings::rebuildRaRows() {
+    raRows.clear();
+    if(raTab==5&&!raChanges) {
+        raRows={{-1,"changes","Changed settings","Show only values assigned to this scope."},
+            {-1,"reset","Reset these settings","Only settings in this scope are reset. Game files and saves are kept."}};
+    } else if(raTab==4&&raGroup.empty()&&!raChanges) {
+        for(const auto& o:raOptions) if(o.category.compare(0,5,"core/")==0) {
+            const auto g=o.category.substr(5);
+            if(std::none_of(raRows.begin(),raRows.end(),[&](const RaRow& r){return r.id==g;}))
+                raRows.push_back({-1,g,raCategories.count(g)?raCategories.at(g):raGroupName(g),"Options provided by the selected core."});
+        }
+    } else {
+        for(size_t i=0;i<raOptions.size();++i) {
+            const auto& o=raOptions[i];
+            if(raChanges?o.own:(raTab==4?o.category=="core/"+raGroup:o.category==raIds[raTab]))
+                raRows.push_back({int(i),o.key,o.label,o.help});
+        }
+    }
+    raSel=std::max(0,std::min(raSel,int(raRows.size())-1));
+    raTop=raSel/4*4;
+}
+
+Settings::Result Settings::pressRaSettings(Key k) {
+    if(raBusy) return NONE;
+    if(raResetAsk) {
+        if(k==Key::B) {raResetAsk=false;return MOVED;}
+        if(k==Key::A) {raResetAsk=false;startRaJob("reset");return MOVED;}
+        return NONE;
+    }
+    if(k==Key::B||k==Key::START) {
+        if(k==Key::B&&(raChanges||!raGroup.empty())) {raChanges=false;raGroup.clear();raSel=raTop=0;rebuildRaRows();return MOVED;}
+        page=raFromGame?GAME:LIST;
+        if(!raFromGame) for(auto& item:items) load(item);
+        return MOVED;
+    }
+    if(k==Key::L||k==Key::R) {
+        raTab=(raTab+(k==Key::L?5:1))%6;raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
+    }
+    const int n=int(raRows.size());
+    if(!n) return NONE;
+    if(k==Key::UP||k==Key::DOWN) {
+        raSel=(raSel+(k==Key::UP?n-1:1))%n;raTop=raSel/4*4;return MOVED;
+    }
+    const auto row=raRows[raSel];
+    if(row.option<0) {
+        if(k!=Key::A&&k!=Key::RIGHT) return NONE;
+        if(raTab==4) {raGroup=row.id;raSel=raTop=0;rebuildRaRows();}
+        else if(row.id=="changes") {raChanges=true;raSel=raTop=0;rebuildRaRows();}
+        else if(row.id=="reset") raResetAsk=true;
+        return MOVED;
+    }
+    const auto& o=raOptions[row.option];
+    if(k==Key::X) {startRaJob("unset",o.key);return MOVED;}
+    if(k==Key::A||k==Key::LEFT||k==Key::RIGHT) {
+        auto it=std::find(o.values.begin(),o.values.end(),o.current);
+        const int at=it==o.values.end()?0:int(it-o.values.begin());
+        const int to=(at+(k==Key::LEFT?int(o.values.size())-1:1))%int(o.values.size());
+        startRaJob("set",o.key,o.values[to]);return MOVED;
+    }
+    return NONE;
+}
+
+Settings::Result Settings::touchRaSettings(float x,float y) {
+    if(raBusy) return NONE;
+    if(y>=418&&y<=466) return pressRaSettings(x<200?Key::B:x<410?Key::X:Key::START);
+    if(raResetAsk) {
+        if(y>=250&&y<=320) return pressRaSettings(x<320?Key::B:Key::A);
+        return NONE;
+    }
+    if(y>=64&&y<=108) {
+        raTab=std::max(0,std::min(5,int((x-18)/101)));raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
+    }
+    if(y>=122&&y<370) {
+        const int row=raTop+int((y-122)/62);
+        if(row>=int(raRows.size())) return NONE;
+        if(row!=raSel) {raSel=row;return MOVED;}
+        return pressRaSettings(x<425?Key::A:x<480?Key::LEFT:Key::RIGHT);
+    }
+    if(y>=376&&y<410&&raRows.size()>4) {
+        const int pages=(int(raRows.size())+3)/4;
+        const int to=(raSel/4+(x<320?pages-1:1))%pages;
+        raSel=raTop=to*4;return MOVED;
+    }
+    return NONE;
+}
+
+void Settings::renderRaSettings() {
+    const SPal p=pal(light);
+    const RaRow* row=raRows.empty()?nullptr:&raRows[raSel];
+    const RaOption* opt=row&&row->option>=0?&raOptions[row->option]:nullptr;
+    auto valueName=[](const RaOption& o,const std::string& v) {
+        auto i=std::find(o.values.begin(),o.values.end(),v);
+        return i==o.values.end()?v:o.names[i-o.values.begin()];
+    };
+    be->beginScreen(0);
+    box("screen",false,0,0,640,480);box("hero",false,18,20,604,436);
+    icon("gamepad",50,HEAD_ICON_Y,3);
+    text(raFromGame?"Game settings":"Emulator defaults",true,17,170,HEAD_SECTION_Y,p.muted);
+    textFit(raCoreName.empty()?raSystem:raCoreName,true,28,170,HEAD_LABEL_Y,420,p.ink,true);
+    textFit(raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
+    textFit(raFromGame?pgTitle:lang::tr("Default for this platform"),true,21,50,154,540,p.ink,true);
+    textFit(row?row->label:lang::tr(raBusy?"Reading core options...":"No available settings"),true,24,50,199,540,p.ink,true);
+    std::string help=!raError.empty()?raError:raBusy?lang::tr("Reading core options..."):
+        row?lang::tr(row->help):lang::tr("This frontend does not provide options in this category.");
+    helpText(help,241,354,p.muted);
+    if(opt) {
+        textFit(lang::tr("Inherited value")+": "+lang::tr(valueName(*opt,opt->base)),true,18,50,365,540,p.muted,false);
+        textFit(opt->own?"Assigned to this scope":"Following defaults",true,18,50,397,540,p.accent,false);
+    } else textFit(raFromGame?"Changes apply only to this game.":"Games without overrides follow these defaults.",true,17,50,397,540,p.muted,false);
+    be->endScreen();
+
+    be->beginScreen(1);box("screen",false,0,0,640,480);
+    box("bubble",false,18,14,604,42);
+    text(raFromGame?"Game settings":"Emulator defaults",true,21,34,23,p.ink);
+    textFit(raBusy?"Saving / reading...":std::to_string(raModified)+" "+lang::tr("assigned"),true,16,400,26,200,p.muted,false,true);
+    for(int i=0;i<6;++i) {
+        const bool on=i==raTab;box(on?"pick":"slot",on,18+i*101,64,98,44);
+        const auto label=lang::tr(raTabs[i]);const float w=text(label,true,18,0,0,p.ink,false,0,true);
+        text(label,true,18,67+i*101-w/2,76,on?p.onPick:p.muted);
+    }
+    if(raResetAsk) {
+        textFit("Reset these settings?",true,25,38,156,564,p.ink,true);
+        wrapped("Game files, saves and other profiles are kept.",18,38,206,564,2,p.muted);
+        box("slot",false,38,265,270,54);text("Cancel",true,22,110,280,p.ink);
+        box("pick",true,332,265,270,54);text("Reset",true,22,410,280,p.onPick);
+    } else if(raRows.empty()) {
+        wrapped(raBusy?"Reading core options...":!raError.empty()?raError:"No available settings",20,38,158,564,6,p.muted);
+    } else {
+        for(int i=raTop;i<int(raRows.size())&&i<raTop+4;++i) {
+            const auto& r=raRows[i];const bool on=i==raSel;const auto c=on?p.onPick:p.muted;
+            const float y=122+(i-raTop)*62;box(on?"pick":"slot",on,18,y,604,56);
+            const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
+            textFit(r.label,true,19,34,y+16,o?290:500,c,on);
+            if(o) {
+                auto v=valueName(*o,o->current);if(!o->own) v=lang::tr("Default")+": "+lang::tr(v);
+                textFit(v,true,18,354,y+17,212,c,on,true);
+                arrow(false,334,y+21,c);arrow(true,588,y+21,c);
+            } else arrow(true,588,y+21,c);
+        }
+        text("L/R: Category",true,15,34,383,p.muted);
+        text(std::to_string(raSel/4+1)+" / "+std::to_string((raRows.size()+3)/4),true,16,550,382,p.muted);
+    }
+    face("B","Back",18,faceWidth("B","Back"));
+    const float xw=faceWidth("X","Default");face("X","Default",320-xw/2,xw);
+    const float aw=faceWidth("START","Done");face("START","Done",622-aw,aw);
+    be->endScreen();
+}
+
+bool Settings::retroarchSettingsCheck(const std::function<void(const std::string&)>& log) {
+    auto check=[&](bool ok,const std::string& what) {log(std::string(ok?"PASS ":"FAIL ")+what);return ok;};
+    auto settle=[&]() {
+        for(int i=0;raBusy&&i<1000;++i) {pollRaJob();if(raBusy)std::this_thread::sleep_for(std::chrono::milliseconds(10));}
+        return !raBusy&&raError.empty();
+    };
+    const char* file=getenv("BANANA_RA_UI_GAME");
+    const std::string game=file&&*file?file:"/data/roms/snes/same.sfc";
+    openGame("Native core settings test","same.sfc",false,"snes/same.sfc","","",game,"","snes");
+    const auto originalRows=pgRows;
+    const auto entry=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
+    if(!check(entry!=pgRows.end(),"X menu keeps rows and adds native settings")) return false;
+    pgRow=int(entry-pgRows.begin());pressGame(Key::A);
+    if(!check(page==RASETTINGS&&settle()&&!raOptions.empty(),"X entry reads installed core options")) return false;
+    raSel=0;
+    for(size_t i=0;i<raRows.size();++i) if(raRows[i].id=="ra.video_scale_integer") raSel=int(i);
+    pressRaSettings(Key::RIGHT);
+    if(!check(settle()&&raModified>0,"game setting saved and reflected")) return false;
+    pressRaSettings(Key::X);
+    if(!check(settle()&&raModified==0,"X restores inheritance")) return false;
+    for(int i=0;i<4;++i) pressRaSettings(Key::R);
+    if(!check(raTab==4&&!raRows.empty(),"core category groups available")) return false;
+    pressRaSettings(Key::A);
+    if(!check(!raGroup.empty()&&!raRows.empty()&&raRows[0].option>=0,"core subgroup opens")) return false;
+    renderRaSettings();
+    pressRaSettings(Key::B);pressRaSettings(Key::B);
+    if(!check(page==GAME&&pgRows==originalRows,"B restores unchanged X menu")) return false;
+    openSection("Super Nintendo defaults");
+    int at=-1;
+    for(size_t i=0;i<items.size();++i) if(items[i].key=="ra_settings.snes") at=int(i);
+    if(!check(at>=0,"emulator defaults exposes the same native settings")) return false;
+    sel=at;change(1);
+    if(!check(page==RASETTINGS&&settle()&&raGame.empty(),"defaults entry has platform scope")) return false;
+    for(int i=0;i<5;++i) pressRaSettings(Key::R);
+    pressRaSettings(Key::DOWN);pressRaSettings(Key::A);
+    if(!check(raResetAsk,"reset requires confirmation")) return false;
+    pressRaSettings(Key::B);
+    if(!check(!raResetAsk,"reset can be cancelled")) return false;
+    pressRaSettings(Key::START);
+    if(!check(page==LIST,"Done restores emulator defaults")) return false;
+    openRaSettings("snes",game,true);settle();
+    for(int i=0;i<4;++i)pressRaSettings(Key::R);
+    if(!raRows.empty())pressRaSettings(Key::A);
+    return check(raError.empty(),"final native core page ready for screenshot");
+}
+}

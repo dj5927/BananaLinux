@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Behavioral tests for native libretro settings. No game or RetroArch needed."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+import argparse
+
+HERE=Path(__file__).resolve().parent
+HELPER=Path(os.environ.get('RA_SETTINGS_HELPER',str(HERE.parent/'rootfs/usr/libexec/banana/ra-settings.py')))
+spec=importlib.util.spec_from_file_location('ra_settings',HELPER)
+M=importlib.util.module_from_spec(spec);spec.loader.exec_module(M)
+CORE=r'''
+#include <stdbool.h>
+typedef bool (*env_t)(unsigned,void*);
+struct value {const char *value,*label;};
+struct option {const char *key,*desc,*desc_cat,*info,*info_cat,*category;struct value values[128];const char *def;};
+struct category {const char *key,*desc,*info;};
+struct options {struct category *cats;struct option *defs;};
+struct sys {const char *name,*version,*exts;bool full,block;};
+static struct category cats[]={{"video","Video",""},{0}};
+static struct option defs[]={
+ {"test_filter","Filter",0,"Image filter",0,"video",{{"off","Off"},{"on","On"}},"off"},
+ {"test_cpu","CPU clock",0,"Emulated clock",0,0,{{"100","100%"},{"200","200%"}},"100"},
+ {0}};
+void retro_set_environment(env_t cb) { struct options x={cats,defs};unsigned v=0;cb(52,&v);if(v>=2)cb(67,&x);}
+void retro_get_system_info(struct sys *s) {*s=(struct sys){"TestCore","1.0","test",false,false};}
+void retro_init(void) {}
+void retro_deinit(void) {}
+'''
+
+class NativeSettingsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.libtmp=tempfile.TemporaryDirectory()
+        d=Path(cls.libtmp.name);(d/'core.c').write_text(CORE)
+        subprocess.run(['cc','-shared','-fPIC',str(d/'core.c'),'-o',str(d/'test.so')],check=True)
+        cls.lib=d/'test.so'
+
+    @classmethod
+    def tearDownClass(cls): cls.libtmp.cleanup()
+
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
+        M.ROOT=self.root
+        self.data=self.root/'data/banana';self.data.mkdir(parents=True)
+        self.ra=self.root/'data/retroarch';self.ra.mkdir()
+        self.cores=self.root/'usr/lib/libretro';self.cores.mkdir(parents=True)
+        for name in ['snes9x','gambatte','mgba','swanstation']:
+            shutil.copyfile(self.lib,self.cores/(name+'_libretro.so'))
+        self.env=patch.dict(os.environ,{'BANANA_RA_ROOT':str(self.root),'BANANA_RA_CORE_DIRS':str(self.cores)})
+        self.env.start()
+        (self.root/'etc/banana').mkdir(parents=True)
+        (self.root/'etc/banana/settings.conf').write_text('ra_frontend = retroarch\nra_audio_latency = 64\nra_shader = off\n')
+        (self.data/'emulator-defaults.conf').write_text('# preserve this comment\nsnes.ra_audio_latency = 128\nunknown.keep = example\n')
+        (self.ra/'retroarch.cfg').write_text('audio_volume = "0"\nvideo_scale_integer = "false"\n')
+        self.game='/data/roms/snes/action/same.sfc'
+
+    def tearDown(self): self.env.stop();self.tmp.cleanup()
+
+    def settings(self,game='',system='snes',core=''):
+        return M.Settings(argparse.Namespace(data=str(self.data),system=system,core=core,game=game,
+            systems=str(self.root/'run/banana/systems.conf'),language='ko'))
+
+    @staticmethod
+    def option(view,key):return next(x for x in view['options'] if x['key']==key)
+
+    def test_installed_core_metadata_and_categories(self):
+        s=self.settings();v=s.view()
+        self.assertEqual(v['name'],'TestCore')
+        self.assertEqual(self.option(v,'core.test_filter')['values'],[['off','Off'],['on','On']])
+        self.assertEqual(self.option(v,'core.test_filter')['category'],'core/video')
+        self.assertEqual(self.option(v,'core.test_cpu')['category'],'core/performance')
+
+    def test_vulkan_core_does_not_offer_glsl_presets(self):
+        s=self.settings(system='psx',core='swanstation')
+        self.assertEqual(self.option(s.view(),'ra.ra_shader')['values'],[['off','Off']])
+        with self.assertRaises(ValueError):s.edit('ra.ra_shader','lcd')
+
+    def test_game_inherits_defaults_and_isolation(self):
+        self.settings().edit('core.test_filter','on')
+        a=self.settings(self.game);self.assertEqual(self.option(a.view(),'core.test_filter')['current'],'on')
+        a.edit('core.test_filter','off')
+        self.assertEqual(self.option(a.view(),'core.test_filter')['current'],'off')
+        b=self.settings('/data/roms/snes/other/same.sfc')
+        self.assertEqual(self.option(b.view(),'core.test_filter')['current'],'on')
+        self.assertNotEqual(a.scope,b.scope)
+        self.assertEqual(self.option(self.settings(self.game,core='mgba').view(),'core.test_filter')['current'],'off')
+        self.assertEqual(self.option(self.settings(self.game,system='gb').view(),'core.test_filter')['current'],'off')
+
+    def test_frontend_defaults_share_legacy_controls(self):
+        s=self.settings();v=s.view()
+        self.assertTrue(self.option(v,'ra.audio_latency')['own'])
+        s.edit('ra.audio_latency','32')
+        self.assertEqual(M.read_cfg(self.data/'emulator-defaults.conf')['snes.ra_audio_latency'],'32')
+        content=(self.data/'emulator-defaults.conf').read_text()
+        self.assertIn('# preserve this comment\n',content);self.assertIn('unknown.keep = example\n',content)
+        g=self.settings(self.game)
+        self.assertEqual(self.option(g.view(),'ra.audio_latency')['current'],'32')
+        g.edit('ra.audio_latency','128')
+        self.assertEqual(M.read_cfg(self.data/'emulator-defaults.conf')['snes.ra_audio_latency'],'32')
+        g.edit('ra.audio_latency',None)
+        self.assertEqual(self.option(g.view(),'ra.audio_latency')['current'],'32')
+
+    def test_validation_and_unknown_values_preserved(self):
+        s=self.settings(self.game)
+        with self.assertRaises(ValueError):s.edit('core.test_filter','shell;bad')
+        with self.assertRaises(ValueError):s.edit('missing.option','on')
+        s.edit('core.test_filter','on')
+        d=M.load_json(s.scope);d['future_meta']={'keep':True};d['values']['future.setting']='unknown';M.atomic_json(s.scope,d)
+        s.edit('core.test_cpu','200')
+        d=M.load_json(s.scope);self.assertTrue(d['future_meta']['keep']);self.assertEqual(d['values']['future.setting'],'unknown')
+
+    def test_reset_game_only_keeps_other_files(self):
+        self.settings().edit('core.test_filter','on')
+        a=self.settings(self.game);a.edit('core.test_filter','off')
+        b=self.settings('/data/roms/snes/other.sfc');b.edit('core.test_cpu','200')
+        before=b.scope.read_bytes();cfg=(self.data/'emulator-defaults.conf').read_bytes()
+        a.edit(reset=True)
+        self.assertEqual(self.option(a.view(),'core.test_filter')['current'],'on')
+        self.assertEqual(b.scope.read_bytes(),before);self.assertEqual((self.data/'emulator-defaults.conf').read_bytes(),cfg)
+
+    def test_launch_overlay_preserves_native_cfg_opt_rmp(self):
+        c=self.ra/'config/TestCore';c.mkdir(parents=True)
+        (c/'TestCore.opt').write_text('test_filter = "off"\nunknown = "keep"\n')
+        (c/'same.opt').write_text('test_cpu = "200"\n')
+        (c/'same.cfg').write_text('unknown_ui = "keep"\n')
+        r=self.ra/'config/remaps/TestCore';r.mkdir(parents=True)
+        (r/'TestCore.rmp').write_text('input_player1_btn_b = "0"\nunknown_map = "keep"\n')
+        originals={str(p):p.read_bytes() for p in self.ra.rglob('*') if p.is_file()}
+        s=self.settings(self.game);s.edit('core.test_filter','on');s.edit('map.input_player1_btn_b','8')
+        prepared=s.prepare(self.root/'run/banana','retroarch')
+        stage=Path(prepared['stage'])
+        self.assertEqual(M.read_cfg(stage/'config/TestCore/same.opt'),{'test_filter':'on','test_cpu':'200','unknown':'keep'})
+        self.assertEqual(M.read_cfg(stage/'config/remaps/TestCore/same.rmp')['unknown_map'],'keep')
+        self.assertEqual(M.read_cfg(stage/'config/remaps/TestCore/same.rmp')['input_player1_btn_b'],'8')
+        self.assertEqual(M.read_cfg(stage/'config/TestCore/same.cfg')['unknown_ui'],'keep')
+        for p,before in originals.items(): self.assertEqual(Path(p).read_bytes(),before)
+
+    def test_bananafront_supported_options_and_scale(self):
+        (self.data/'settings.conf').write_text('ra_frontend = bananafront\n')
+        s=self.settings(self.game)
+        keys={o['key'] for o in s.view()['options']}
+        self.assertNotIn('ra.video_vsync',keys)
+        self.assertNotIn('map.input_player1_btn_b',keys)
+        s.edit('ra.video_scale_integer','true')
+        bf=self.root/'data/bananafront';bf.mkdir();(bf/'picture.conf').write_text('scale.snes = "stretch"\nscale.gb = "fit"\n')
+        original=(bf/'picture.conf').read_bytes()
+        stage=Path(s.prepare(self.root/'run/banana','bananafront')['stage'])
+        self.assertEqual(M.read_cfg(stage/'bananafront/picture.conf')['scale.snes'],'integer')
+        self.assertEqual(M.read_cfg(stage/'bananafront/picture.conf')['scale.gb'],'fit')
+        self.assertEqual((bf/'picture.conf').read_bytes(),original)
+
+    def test_failed_replace_does_not_truncate_profile(self):
+        s=self.settings(self.game);s.edit('core.test_filter','on');before=s.scope.read_bytes()
+        with patch.object(M.os,'replace',side_effect=OSError('disk full')):
+            with self.assertRaises(OSError):s.edit('core.test_filter','off')
+        self.assertEqual(s.scope.read_bytes(),before)
+
+    def test_failed_defaults_commit_rolls_back_legacy_file(self):
+        s=self.settings()
+        before=(self.data/'emulator-defaults.conf').read_bytes()
+        replace=M.os.replace
+        def fail_profile(src,dst):
+            if Path(dst)==s.scope:raise OSError('profile commit failed')
+            return replace(src,dst)
+        with patch.object(M.os,'replace',side_effect=fail_profile):
+            with self.assertRaises(OSError):s.edit('ra.audio_latency','32')
+        self.assertEqual((self.data/'emulator-defaults.conf').read_bytes(),before)
+
+    def test_unedited_other_platform_launch_does_not_probe(self):
+        self.settings(self.game).edit('core.test_filter','on')
+        env={**os.environ,'BANANA_RA_ROOT':str(self.root),'BANANA_RA_CORE_DIRS':'/nonexistent'}
+        p=subprocess.run(['python3',str(HELPER),'prepare','--system','gba','--core','gpsp','--game','/data/roms/gba/untouched.gba','--data',str(self.data)],env=env,capture_output=True,text=True)
+        self.assertEqual(p.returncode,0,p.stderr)
+        self.assertFalse(json.loads(p.stdout)['active'])
+
+    def test_corrupt_profile_is_reported_without_rewriting(self):
+        s=self.settings(self.game);s.scope.parent.mkdir(parents=True);s.scope.write_text('{broken')
+        with self.assertRaises(ValueError):s.view()
+        self.assertEqual(s.scope.read_text(),'{broken')
+
+if __name__=='__main__':unittest.main(verbosity=2)
