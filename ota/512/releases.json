@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.93",
+    "draft": false,
+    "prerelease": true,
+    "body": "## 0.5.3.6.93 시험판\n\n- v92의 DSCore 변경을 그대로 유지합니다.\n- Nintendo 3DS 게임 목록에서 **X → 업데이트·DLC → A**로 해당 게임의 업데이트와 DLC를 설치할 수 있습니다. 설치 상태, 진행률, 완료 또는 실패 사유가 표시됩니다.\n- 설치할 CIA는 **roms/3ds/updata_dlc**에 넣으세요. 업데이트 후 재부팅하면 폴더가 자동 생성되고, 안의 파일은 게임 목록에서 제외됩니다.\n- 원본 CIA와 게임 ROM, 세이브·설정은 유지합니다. 전체 일괄 설치는 포함하지 않았습니다.\n- RG DS와 RG DS Plus는 각 기종의 업데이트 파일을 사용하세요. 실기 검증 전 시험판입니다.\n",
+    "assets": [
+      {
+        "size": 481628160,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/banana-rgds-0.5.3.6.93.update.tar"
+      },
+      {
+        "size": 481740800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/banana-rgds-plus-0.5.3.6.93.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.93/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.92",
     "draft": false,
     "prerelease": true,
