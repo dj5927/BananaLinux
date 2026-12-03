@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.5.3.6.104",
+    "draft": false,
+    "prerelease": true,
+    "body": "### 게임패드\n- 게임용 A/B, 방향키, 다른 버튼의 역할을 변경할 수 있습니다. X → 게임별 설정 → 조작은 해당 게임만, 기타 게임기 → 에뮬레이터 또는 버튼의 조작 항목은 선택한 코어·독립 에뮬레이터의 기본값입니다.\n- 연결된 가상 패드의 종류와 아날로그 모드는 실제 코어/에뮬레이터가 지원할 때만 표시합니다. 아날로그 모드와 스틱을 방향키로 쓰는 옵션은 서로 다릅니다.\n- 바나나OS 메뉴 조작, F 조합 및 레트로아크 단축키는 변경하지 않습니다. 기존 게임 파일과 저장 데이터는 유지합니다.\n\n### 인게임 빠른 설정\n- 바나나 프론트엔드와 바나나가 메뉴를 표시하는 호환 독립 에뮬레이터에서 **게임별 설정**을 열 수 있습니다. 목록의 X 메뉴와 같은 설정을 사용하며, 메뉴를 나오면 일시정지한 게임으로 돌아갑니다. 실행 시 설정하는 항목은 다음 실행에 적용됩니다.\n- 레트로아크 자체 메뉴는 변경하지 않았습니다. ScummVM은 게임별 화면·자막 설정을 공유하지만 범용 버튼 변경은 제공하지 않습니다.\n\nRG DS·RG DS Plus용 내부 검증 후보. 물리 기기 검증 및 공개 OTA는 별도입니다.\n",
+    "assets": [
+      {
+        "size": 474480640,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.104/banana-rgds-0.5.3.6.104.update.tar"
+      },
+      {
+        "size": 101,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.104/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 474583040,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.104/banana-rgds-plus-0.5.3.6.104.update.tar"
+      },
+      {
+        "size": 106,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.104/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.103",
     "draft": false,
     "prerelease": true,
@@ -452,30 +476,6 @@
       {
         "size": 105,
         "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.84/SHA256SUMS-512-rgds-plus.txt"
-      }
-    ]
-  },
-  {
-    "tag_name": "v0.5.3.6.83",
-    "draft": false,
-    "prerelease": false,
-    "body": "## BananaOS 0.5.3.6.83 시험판\n\n- Nintendo 3DS(Azahar), PSP(PPSSPP), 드림캐스트(Flycast) 런타임을 시스템 이미지에 포함했습니다. 새 설치 후 Wi-Fi 없이 첫 실행에 필요한 런타임을 준비합니다.\n- DSCore의 F+L1 표시는 화면 변화 FPS 대신 실제 에뮬레이션 속도(%)로 바뀝니다. 정상 속도는 100%입니다.\n- v82 설치자는 설정의 업데이트 확인을 사용하세요. v81 이하에서는 기종에 맞는 새 풀 이미지로 설치해야 합니다.\n",
-    "assets": [
-      {
-        "size": 362270720,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.83/banana-rgds-0.5.3.6.83.update.tar"
-      },
-      {
-        "size": 196,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.83/SHA256SUMS-512-rgds.txt"
-      },
-      {
-        "size": 362383360,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.83/banana-rgds-plus-0.5.3.6.83.update.tar"
-      },
-      {
-        "size": 206,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.83/SHA256SUMS-512-rgds-plus.txt"
       }
     ]
   }
