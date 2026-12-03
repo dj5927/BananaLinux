@@ -29,6 +29,16 @@ const char* raIds[]={"screen","audio","input","run","core","manage"};
 const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Manage"};
 const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","manage"};
 constexpr int raCount=6, saCount=8;
+constexpr const char* frontendHotkeysGroup="controls.frontend";
+constexpr const char* gamepadSettingsGroup="controls.gamepad";
+constexpr const char* frontendHotkeysLabel="Frontend hotkeys";
+constexpr const char* gamepadSettingsLabel="Gamepad settings";
+bool frontendHotkey(const std::string& key) {
+    return key=="job.ra_btn_l2" || key=="job.ra_btn_r2" || key=="job.ra_btn_l3" || key=="job.ra_btn_r3";
+}
+bool controlsGroup(const std::string& id) {
+    return id==frontendHotkeysGroup || id==gamepadSettingsGroup;
+}
 bool saCategory(const std::string& name,int index) {
     return name==saIds[index] || (index==5 && name.compare(0,5,"core/")==0 && name!="core/patches");
 }
@@ -150,9 +160,20 @@ void Settings::rebuildRaRows() {
     const bool sa=!raStandalone.empty();
     const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
     raTab=std::min(raTab,sa?int(visible.size())-1:raCount-1);
+    const bool input=sa?visible[raTab]==2:raTab==2;
     if(raTab==(sa?int(visible.size()):raCount)-1&&!raChanges) {
         raRows={{-1,"changes","Changed settings","Show only values assigned to this scope."},
             {-1,"reset","Reset these settings","Only settings in this scope are reset. Game files and saves are kept."}};
+    } else if(input&&raGroup.empty()&&!raChanges) {
+        const auto has=[&](bool jobs) {
+            return std::any_of(raOptions.begin(),raOptions.end(),[&](const RaOption& o) {
+                return o.category=="input" && frontendHotkey(o.key)==jobs;
+            });
+        };
+        if(has(true)) raRows.push_back({-1,frontendHotkeysGroup,frontendHotkeysLabel,
+            "Choose the frontend action when L2, R2, L3 or R3 is pressed alone. F combinations stay fixed."});
+        if(has(false)) raRows.push_back({-1,gamepadSettingsGroup,gamepadSettingsLabel,
+            "Set the controller type, analog behavior and buttons sent to the game, not frontend shortcuts."});
     } else if(!sa&&raTab==4&&raGroup.empty()&&!raChanges) {
         for(const auto& o:raOptions) if(o.category.compare(0,5,"core/")==0) {
             const auto g=o.category.substr(5);
@@ -162,7 +183,8 @@ void Settings::rebuildRaRows() {
     } else {
         for(size_t i=0;i<raOptions.size();++i) {
             const auto& o=raOptions[i];
-            if(raChanges?o.own:sa?saCategory(o.category,visible[raTab]):
+            if(raChanges?o.own:input?(o.category=="input" &&
+                frontendHotkey(o.key)==(raGroup==frontendHotkeysGroup)):sa?saCategory(o.category,visible[raTab]):
                 (raTab==4?o.category=="core/"+raGroup:o.category==raIds[raTab]))
                 raRows.push_back({int(i),o.key,o.label,o.help});
         }
@@ -183,7 +205,14 @@ Settings::Result Settings::pressRaSettings(Key k) {
         return NONE;
     }
     if(k==Key::B||k==Key::START) {
-        if(k==Key::B&&(raChanges||!raGroup.empty())) {raChanges=false;raGroup.clear();raSel=raTop=0;rebuildRaRows();return MOVED;}
+        if(k==Key::B&&(raChanges||!raGroup.empty())) {
+            const auto parent=raGroup;raChanges=false;raGroup.clear();raSel=raTop=0;rebuildRaRows();
+            if(controlsGroup(parent)) {
+                const auto previous=std::find_if(raRows.begin(),raRows.end(),[&](const RaRow& r){return r.id==parent;});
+                if(previous!=raRows.end()){raSel=int(previous-raRows.begin());raTop=raSel/4*4;}
+            }
+            return MOVED;
+        }
         if(raResetPending||!raEdits.empty()||!raRemoved.empty()) {
             std::string edits="{\"reset\":"+std::string(raResetPending?"true":"false")+",\"values\":{";
             bool first=true;
@@ -207,7 +236,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
     const auto row=raRows[raSel];
     if(row.option<0) {
         if(k!=Key::A&&k!=Key::RIGHT) return NONE;
-        if(raStandalone.empty()&&raTab==4) {raGroup=row.id;raSel=raTop=0;rebuildRaRows();}
+        if(controlsGroup(row.id)||(raStandalone.empty()&&raTab==4)) {raGroup=row.id;raSel=raTop=0;rebuildRaRows();}
         else if(row.id=="changes") {raChanges=true;raSel=raTop=0;rebuildRaRows();}
         else if(row.id=="reset") raResetAsk=true;
         return MOVED;
@@ -319,6 +348,8 @@ void Settings::renderRaSettings() {
             } else arrow(true,588,y+21,c);
         }
         text("L/R: Category",true,15,34,383,p.muted);
+        if(controlsGroup(raGroup))
+            textFit(raGroup==frontendHotkeysGroup?frontendHotkeysLabel:gamepadSettingsLabel,true,16,235,382,294,p.ink,false);
         text(std::to_string(raSel/4+1)+" / "+std::to_string((raRows.size()+3)/4),true,16,550,382,p.muted);
     }
     face("B","Back",18,faceWidth("B","Back"));
