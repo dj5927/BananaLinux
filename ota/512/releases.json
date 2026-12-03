@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.6",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·RG DS Plus 시험판입니다. MKXP 게임별 설정에서 Ruby 1.8.7, 1.9.3, 3.1.6, 3.2.3을 선택할 수 있습니다. 첫 화면 이후 오류가 나면 다른 Ruby로 자동 재실행하지 않고 원래 오류를 남깁니다. 게임별 진행 및 번역 문제는 별도 검증 중입니다. 정식판은 변경하지 않았습니다.",
+    "assets": [
+      {
+        "size": 469032960,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.6/banana-rgds-0.6.0.6.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.6/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 469135360,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.6/banana-rgds-plus-0.6.0.6.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.6/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.5",
     "draft": false,
     "prerelease": true,
