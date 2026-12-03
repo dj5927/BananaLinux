@@ -82,6 +82,9 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
         if(!raCoreOverride.empty()) cmd+=" --core "+raQuote(raCoreOverride);
     }
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
+    if(!raGame.empty() && !gameKey.empty() &&
+       (raStandalone=="psp" || raStandalone=="dreamcast" || raStandalone=="scummvm"))
+        cmd+=" --profile-key "+raQuote(gameKey);
     if(!key.empty()) cmd+=" --key "+raQuote(key);
     if(action=="set") cmd+=" --value "+raQuote(value);
     if(action=="batch") cmd+=" --edits "+raQuote(value);
