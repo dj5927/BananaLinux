@@ -368,6 +368,7 @@ namespace banana
 		// light theme, for this game; gameClose puts the theme back before the menu is drawn again
 		if (light && getConfValue(data + "/settings.conf", "retroarch_panel_theme", "theme") == "dark") { setVariant("dark"); gPanelDark = true; }
 		gFlash = gDown = -1; gSeen = -1; awardsSeen = 0; wake = false;
+		gLibretroFast = false;
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear();
 		gSwanMenu=gSwanOptions=gSwanF=false;
@@ -616,6 +617,7 @@ namespace banana
 	void Settings::gameClose()
 	{
 		gSwanNative=gSwanMenu=gSwanOptions=false;
+		gLibretroFast = false;
 		gPortCover.reset();
 		// the unlocks of this game's run kept for the library's list (on a thread: the card's write isn't the menu's wait)
 		if (raw) { auto w = raw; std::thread([w] { RaWatch::save(w); }).detach(); }
@@ -2145,7 +2147,7 @@ namespace banana
 		{
 			const int i = ids[n];
 			float x = left + n * tstep, y = 300;
-			bool on = gFlash == i;
+			bool on = i == 3 ? gLibretroFast : gFlash == i;
 			box(on ? "pick" : "slot", on, x, y, tw, 120);
 			Color fg = on ? p.onPick : (i == 4 ? Color::hex(0xff8a96) : p.ink);
 			int k = std::max(1, (int)std::lround(3 * s));

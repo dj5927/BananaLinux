@@ -140,6 +140,11 @@ namespace banana
 		// dimmed bottom panel, as a touch does (gameplay buttons don't)
 		bool gameWake() { bool w = wake; wake = false; return w; }
 		void gameRender();
+		bool gameLibretroFastForward(bool on) {
+			if (gLibretroFast == on) return false;
+			gLibretroFast = on;
+			return true;
+		}
 		bool gameQuitPending() const { return gQuitConfirm; }
 		bool gameConfirmKey(const InputEvent& ev, GameAction& action);
 		void gameRequestQuit();
@@ -908,6 +913,7 @@ namespace banana
 		void gamePanelEnd();
 		void gameQuitOverlay();
 		int gScreen = 1, gFlash = -1, gDown = -1;
+		bool gLibretroFast = false;  // from the emulator, not the tap flash
 		// the States view (universal companion tier 0): slots 0-9 with their thumbnails; a slot tapped twice loads it
 		bool gStates = false;
 		int gSlotSel = -1, gSlotPick = -1;

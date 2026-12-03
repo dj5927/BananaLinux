@@ -1,0 +1,15 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -547,6 +547,12 @@
+     else if (!strcmp(w, "STATE_SLOT_PLUS")) { if (slot < 999) slot++; frontend_event(BF_EV_SLOT, slot); }
+     else if (!strcmp(w, "STATE_SLOT_MINUS")) { if (slot > -1) slot--; frontend_event(BF_EV_SLOT, slot); }
+     else if (!strcmp(w, "FAST_FORWARD") || !strcmp(w, "FAST_FORWARD_HOLD")) ff = !ff;
++    else if (!strcmp(w, "BANANA_GET_FAST_FORWARD")) {
++        if (reply_out) {
++            fprintf(reply_out, "BANANA_FAST_FORWARD %d\n", ff && !ra_hardcore());
++            fflush(reply_out);
++        }
++    }
+     else if (!strcmp(w, "PAUSE_TOGGLE")) paused = !paused;
+     else if (!strcmp(w, "MENU_TOGGLE")) frontend_menu();
+     else if (!strcmp(w, "BANANA_GAME_SETTINGS_ACK")) bf_game_settings_ack(true);

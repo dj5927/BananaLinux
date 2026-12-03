@@ -1665,6 +1665,12 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			std::string phase, runtime; cs>>phase; std::getline(cs>>std::ws,runtime);
 			settings.rpgLaunchStatus(phase,runtime);
 		}
+		else if (op == "gfast")
+		{
+			int on = -1;
+			if (!(cs >> on) || (on != 0 && on != 1)) return 2;
+			settings.gameLibretroFastForward(on != 0);
+		}
 		else if (op == "safastassert")
 		{
 			int expected=0; cs>>expected;
@@ -3018,6 +3024,8 @@ int main(int argc, char** argv)
 		SwanMenuPause swanPause;
 		std::string swanReply;
 		bool bfSettingsOpen=false, bfSettingsAcceptInput=false;
+		bool fastForwardSupported=false;
+		double nextFastForwardCheck=0;
 		auto swanSend=[&](const char* c) {
 			return pipeWrite(cmdFd,c,strlen(c));
 		};
@@ -3101,6 +3109,13 @@ int main(int argc, char** argv)
 				if(volume->animating(t) && t>=nextVolumeFrame) { want=true; nextVolumeFrame=t+33; }
 			}
 			bottomIdle.tick(t);	// the bottom game panel dims on its own idle timer too (the game is on the other)
+			// Read the live libretro frontend flag: physical hotkeys and touch share the same state.
+			if (paint && !nativeControl && !scummPanel && cmdFd>=0 && outFd>=0 && t>=nextFastForwardCheck) {
+				nextFastForwardCheck=t+(fastForwardSupported ? 150 : 1000);
+				// A status query is best-effort; never block the game panel on a full command pipe.
+				constexpr char query[]="BANANA_GET_FAST_FORWARD\n";
+				(void)::write(cmdFd,query,sizeof query-1);
+			}
 			if (outFd >= 0)
 			{
 				// the companion's reads of the game's memory, on RetroArch's stdin beside the tiles' commands
@@ -3303,6 +3318,11 @@ syncRpgPause();
                                     }
                                     if(!bfSettingsOpen) swanSend("BANANA_GAME_SETTINGS_CLOSE\n");
                                 }
+                            }
+                            else if (line=="BANANA_FAST_FORWARD 0" || line=="BANANA_FAST_FORWARD 1") {
+                                fastForwardSupported=true;
+                                std::lock_guard<std::mutex> l(worker.uiLock);
+                                if (settingsView.gameLibretroFastForward(line.back()=='1')) want=true;
                             }
                             else if(line.rfind("GET_STATUS PAUSED ",0)==0) swanPause.status(true,nowMs(),swanSend);
 							else if(line.rfind("GET_STATUS PLAYING ",0)==0) swanPause.status(false,nowMs(),swanSend);

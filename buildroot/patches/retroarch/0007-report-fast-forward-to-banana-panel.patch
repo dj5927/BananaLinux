@@ -1,0 +1,37 @@
+--- a/command.c
++++ b/command.c
+@@ -1036,6 +1036,16 @@
+ 
+    *max_bytes = 0;
+    return NULL;
++}
++
++bool command_banana_get_fast_forward(command_t *cmd, const char *arg)
++{
++   const bool active = (runloop_state_get_ptr()->flags & RUNLOOP_FLAG_FASTMOTION) != 0;
++   const char *reply = active ? "BANANA_FAST_FORWARD 1\n" : "BANANA_FAST_FORWARD 0\n";
++
++   (void)arg;
++   cmd->replier(cmd, reply, strlen(reply));
++   return true;
+ }
+ 
+ bool command_get_status(command_t *cmd, const char* arg)
+--- a/command.h
++++ b/command.h
+@@ -423,6 +423,7 @@
+ };
+ 
+ bool command_version(command_t *cmd, const char* arg);
++bool command_banana_get_fast_forward(command_t *cmd, const char *arg);
+ bool command_get_status(command_t *cmd, const char* arg);
+ bool command_get_config_param(command_t *cmd, const char* arg);
+ bool command_show_osd_msg(command_t *cmd, const char* arg);
+@@ -446,6 +447,7 @@
+ #endif
+    { "VERSION",          command_version,          "No argument"},
+    { "GET_STATUS",       command_get_status,       "No argument" },
++   { "BANANA_GET_FAST_FORWARD", command_banana_get_fast_forward, "No argument" },
+    { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
+    { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
+ #if defined(HAVE_CHEEVOS)
