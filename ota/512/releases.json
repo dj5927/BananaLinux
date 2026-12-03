@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.3",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·RG DS Plus 한글 시험판입니다. PS1에서 DuckStation SA를 선택하면 정상적으로 해당 에뮬레이터와 바나나 인게임 메뉴를 사용하도록 v105의 DuckStation 런타임을 복원했습니다. 해당 런타임이 없다면 다른 코어로 조용히 넘어가지 않습니다. 업데이트 후 첫 부팅에 내장 아날로그 보정만 한 번 초기화하며 기존 보정 파일은 banana/gamepad-calibration.pre-0.6.0.3.conf에 백업합니다. 게임·세이브·버튼 설정은 변경하지 않습니다. 두 기종의 OTA 적용·복귀는 검증했으며 실기 구동은 확인이 필요합니다. 정식판 v0.5.3.6.83은 그대로입니다.",
+    "assets": [
+      {
+        "size": 469022720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.3/banana-rgds-0.6.0.3.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.3/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 469125120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.3/banana-rgds-plus-0.6.0.3.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.3/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.2",
     "draft": false,
     "prerelease": true,
