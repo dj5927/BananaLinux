@@ -66,3 +66,13 @@ Pocket Native 0.6.1 (both images: `buildroot/package/pocket-native`, for compile
 third-party licences its build lists in THIRD_PARTY_LICENSES.txt) is downloaded as a prebuilt zip made by
 `tools/pocket-native/make-runtime.sh` from its release tag; it holds no game code or data. PokeDaisy (GPL-3.0) is not
 in the image: the Store downloads its release from pokedaisy.com.
+
+### DuckStation SA
+
+The bundled standalone NoGUI build is the legacy GPLv3 DuckStation build
+carried forward unchanged from the BananaOS v0.5.3.6.105 images; the runtime
+directory also contains its license and resource notices.
+[Modified DuckStation source](https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.27/banana-duckstation-0.5.3.6.27-sources.tar.gz)
+and [Banana SA integration overlays](https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.31/banana-sa-quick-0.5.3.6.31-sources.tar.gz)
+are available separately. The repository's `system/duckstation` directory
+contains build instructions and the Banana-specific changes.

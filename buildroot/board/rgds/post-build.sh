@@ -40,6 +40,10 @@ else
     python3 "$(dirname "$0")/../../../tools/bundle-offline-runtimes.py" "$T"
 fi
 
+# The PS1 menu advertises the standalone engine only when the real payload is present.
+# Use the local prior OTA for offline builds; otherwise cache the hash-pinned OTA.
+sh "$(dirname "$0")/../../../tools/bundle-duckstation-runtime.sh" "$T" "${2:-rgds}" "$BINARIES_DIR/duckstation-base"
+
 # Pin the previously published RPG runtime without moving any user files.
 rpg_input=${BANANA_RPG_RUNTIME_DIR:-"$BINARIES_DIR/banana-rpg-input"}
 if [ -d "$rpg_input" ]; then

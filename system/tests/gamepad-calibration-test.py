@@ -28,6 +28,8 @@ class Calibration(unittest.TestCase):
         self.driver = self.sysfs / 'joystick_profile'
         self.driver.write_text('0\n')
         self.profile = self.tmp / 'calibration.conf'
+        self.marker = self.tmp / cal.RESET_MARKER
+        self.backup = self.tmp / cal.RESET_BACKUP
         self.lock = self.tmp / 'lock'
         self.data_failed = self.tmp / 'data-failed'
         self.addCleanup(patch.stopall)
@@ -111,6 +113,7 @@ class Calibration(unittest.TestCase):
         self.assertEqual(self.profile.read_text(), example)
 
     def test_cold_boot_driver_present_after_first_attempt(self):
+        self.marker.touch()  # exercise routine boot restore after the migration
         self.assertEqual(cal.main(['save', example_v2]), 0)
         self.driver.unlink()
         def late_driver(_):
@@ -122,6 +125,7 @@ class Calibration(unittest.TestCase):
         self.assertEqual(self.profile.read_text(), example_v2 + '\n')
 
     def test_frontend_retry_after_boot_timeout_reapplies_existing_profile(self):
+        self.marker.touch()  # exercise routine boot restore after the migration
         self.profile.write_text(example_v2 + '\n')
         self.driver.unlink()
         with patch.object(cal, 'BOOT_WAIT', 0), contextlib.redirect_stderr(StringIO()):
@@ -132,6 +136,60 @@ class Calibration(unittest.TestCase):
         self.assertEqual(self.driver.read_text(), example_v2 + '\n')
         with patch.object(cal, 'write_profile', side_effect=AssertionError('already active')):
             self.assertEqual(cal.main(['load', '--boot']), 0)
+
+    def test_ota_resets_once_and_preserves_other_data(self):
+        original = ('  ' + example_v2 + '  \n').encode()
+        self.profile.write_bytes(original)
+        self.driver.write_text(example_v2 + '\n')
+        unrelated = self.tmp / 'settings.conf'
+        unrelated.write_text('core.psx = duckstation_sa\n')
+        self.assertEqual(cal.main(['load', '--boot']), 0)
+        self.assertEqual(self.backup.read_bytes(), original)
+        self.assertEqual(self.driver.read_text(), '0\n')
+        self.assertEqual(self.profile.read_text(), '0\n')
+        self.assertTrue(self.marker.is_file())
+        self.assertEqual(unrelated.read_text(), 'core.psx = duckstation_sa\n')
+        self.assertEqual(cal.main(['save', example]), 0)
+        self.driver.write_text('0\n')
+        self.assertEqual(cal.main(['load', '--boot']), 0)
+        self.assertEqual(self.driver.read_text(), example + '\n')
+        self.assertEqual(self.profile.read_text(), example + '\n')
+        self.assertEqual(self.backup.read_bytes(), original)
+
+    def test_fresh_boot_does_not_reset_later_calibration(self):
+        self.assertEqual(cal.main(['load', '--boot']), 0)
+        self.assertTrue(self.marker.is_file())
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.profile.exists())
+        self.assertEqual(cal.main(['save', example_v2]), 0)
+        self.driver.write_text('0\n')
+        self.assertEqual(cal.main(['load', '--boot']), 0)
+        self.assertEqual(self.driver.read_text(), example_v2 + '\n')
+        self.assertEqual(self.profile.read_text(), example_v2 + '\n')
+        self.assertFalse(self.backup.exists())
+
+    def test_migration_retries_without_dropping_original(self):
+        self.profile.write_text(example_v2 + '\n')
+        self.driver.unlink()
+        with patch.object(cal, 'BOOT_WAIT', 0), contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['load', '--boot']), 1)
+        self.assertEqual(self.profile.read_text(), example_v2 + '\n')
+        self.assertEqual(self.backup.read_text(), example_v2 + '\n')
+        self.assertFalse(self.marker.exists())
+        self.driver.write_text('0\n')
+        self.assertEqual(cal.main(['load', '--boot']), 0)
+        self.assertEqual(self.profile.read_text(), '0\n')
+        self.assertTrue(self.marker.is_file())
+
+    def test_failed_reset_backup_preserves_profile(self):
+        self.profile.write_text(example + '\n')
+        self.driver.write_text(example + '\n')
+        with patch.object(cal, 'write_migration_file', side_effect=OSError('read-only')), contextlib.redirect_stderr(StringIO()):
+            self.assertEqual(cal.main(['load', '--boot']), 1)
+        self.assertEqual(self.profile.read_text(), example + '\n')
+        self.assertEqual(self.driver.read_text(), example + '\n')
+        self.assertFalse(self.backup.exists())
+        self.assertFalse(self.marker.exists())
 
     def test_driver_not_writing_profile_is_reported(self):
         self.profile.write_text('0\n')
@@ -144,6 +202,8 @@ class Calibration(unittest.TestCase):
         self.data_failed.touch()
         with patch.object(cal, 'apply_saved', side_effect=AssertionError('temporary data')):
             self.assertEqual(cal.main(['load', '--boot']), 0)
+        self.assertFalse(self.marker.exists())
+        self.assertFalse(self.backup.exists())
 
     def test_symlink_not_replaced_or_read(self):
         target = self.tmp / 'rogue-target'

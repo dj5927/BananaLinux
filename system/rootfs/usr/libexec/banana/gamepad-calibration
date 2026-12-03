@@ -16,6 +16,8 @@ PROFILE = Path('/data/banana/gamepad-calibration.conf')
 LOCK = Path('/run/banana/gamepad-calibration.lock')
 DATA_FAILED = Path('/run/banana/data-failed')
 MAX_PROFILE = 256
+RESET_MARKER = 'gamepad-calibration-0603.done'
+RESET_BACKUP = 'gamepad-calibration.pre-0.6.0.3.conf'
 BOOT_WAIT = 2.0
 RETRY_DELAY = 0.10
 TRANSIENT = (errno.ENOENT, errno.ENODEV, errno.EAGAIN, errno.EBUSY)
@@ -63,6 +65,72 @@ def apply_saved(sysfs, path, wait):
             time.sleep(RETRY_DELAY)
 
 
+def sync_directory(path):
+    try:
+        dfd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except OSError as exc:
+        # Some exFAT mounts cannot fsync directories. Flush the rename instead.
+        os.sync()
+        if exc.errno not in (errno.EINVAL, errno.EROFS, errno.ENOTSUP):
+            print(f'gamepad-calibration: directory flush: {exc}', file=sys.stderr)
+
+
+def write_migration_file(path, contents):
+    # Same-filesystem replace keeps an interrupted write from looking complete.
+    fd, temp = tempfile.mkstemp(prefix='.gamepad-calibration.', dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as out:
+            out.write(contents)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temp, path)
+        sync_directory(path.parent)
+    finally:
+        try:
+            os.unlink(temp)
+        except FileNotFoundError:
+            pass
+
+
+def reset_legacy_once(sysfs, path, wait):
+    marker = path.with_name(RESET_MARKER)
+    backup = path.with_name(RESET_BACKUP)
+    if path.parent.is_symlink() or marker.is_symlink():
+        raise ValueError('refusing a symbolic link')
+    if marker.is_file():
+        return False
+    if path.is_symlink() or backup.is_symlink():
+        raise ValueError('refusing a symbolic link')
+    reset = False
+    if path.exists():
+        if not path.is_file() or (backup.exists() and not backup.is_file()):
+            raise ValueError('not a regular calibration file')
+        with path.open('rb') as source:
+            old = source.read(MAX_PROFILE + 1)
+        if len(old) > MAX_PROFILE:
+            raise ValueError('saved profile is too long to migrate')
+        if old != b'0\n':
+            if not backup.exists():
+                write_migration_file(backup, old)
+            deadline = time.monotonic() + wait
+            while True:
+                try:
+                    persist(sysfs, path, '0')
+                    break
+                except OSError as exc:
+                    if exc.errno not in TRANSIENT or time.monotonic() >= deadline:
+                        raise
+                    time.sleep(RETRY_DELAY)
+            reset = True
+    # Also mark a fresh install: a profile saved later must not be reset.
+    write_migration_file(marker, b'0.6.0.3\n')
+    return reset
+
+
 def persist(sysfs, path, profile):
     profile = normalize(profile)
     if path.is_symlink() or path.parent.is_symlink():
@@ -83,19 +151,7 @@ def persist(sysfs, path, profile):
         except OSError:
             write_profile(sysfs, previous)
             raise
-        try:
-            dfd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
-            try:
-                os.fsync(dfd)
-            finally:
-                os.close(dfd)
-        except OSError as exc:
-            # exFAT support varies. The file itself was flushed; it has already
-            # replaced the prior profile, so do not roll back the live profile.
-            # Complete the rename on filesystems where directory fsync is unavailable.
-            os.sync()
-            if exc.errno not in (errno.EINVAL, errno.EROFS, errno.ENOTSUP):
-                print(f'gamepad-calibration: directory flush: {exc}', file=sys.stderr)
+        sync_directory(path.parent)
     finally:
         try:
             os.unlink(temp)
@@ -111,7 +167,7 @@ def main(argv):
         return 2
     try:
         # A missing calibration file must never stop regular boot.
-        if loading and (DATA_FAILED.exists() or not PROFILE.exists()):
+        if loading and (DATA_FAILED.exists() or (not boot and not PROFILE.exists())):
             return 0
         if not loading and DATA_FAILED.exists():
             raise ValueError('settings storage is unavailable; the profile would not survive reboot')
@@ -119,7 +175,9 @@ def main(argv):
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             sysfs = SYSFS / 'rocknix-singleadc-joypad' / 'joystick_profile'
             if boot:
-                if apply_saved(sysfs, PROFILE, BOOT_WAIT):
+                if reset_legacy_once(sysfs, PROFILE, BOOT_WAIT):
+                    print('gamepad-calibration: cleared legacy calibration once; backup retained')
+                if PROFILE.exists() and apply_saved(sysfs, PROFILE, BOOT_WAIT):
                     print('gamepad-calibration: restored and verified the saved profile')
             elif loading:
                 if sysfs.is_file():

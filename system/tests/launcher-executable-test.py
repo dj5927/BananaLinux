@@ -8,7 +8,8 @@ import sys
 root = Path(sys.argv[1])
 settings = root / 'etc/banana/systems.conf'
 commands = {'/usr/libexec/banana/run-bananafront', '/usr/libexec/banana/run-duckstation',
-            '/usr/libexec/banana/run-retroarch'}
+            '/usr/libexec/banana/run-retroarch',
+            '/usr/lib/banana/duckstation/duckstation-nogui'}
 for cmd in re.findall(r'^\s*run\s*=\s*(.+)$', settings.read_text(), re.MULTILINE):
     argv = shlex.split(cmd)
     if argv and argv[0].startswith('/usr/libexec/banana/'):
