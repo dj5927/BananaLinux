@@ -36,6 +36,12 @@ constexpr const char* gamepadSettingsLabel="Gamepad settings";
 bool frontendHotkey(const std::string& key) {
     return key=="job.ra_btn_l2" || key=="job.ra_btn_r2" || key=="job.ra_btn_l3" || key=="job.ra_btn_r3";
 }
+template<class Options>
+bool hasFrontendHotkeys(const Options& options) {
+    return std::any_of(options.begin(),options.end(),[](const auto& o) {
+        return o.category=="input" && frontendHotkey(o.key);
+    });
+}
 bool controlsGroup(const std::string& id) {
     return id==frontendHotkeysGroup || id==gamepadSettingsGroup;
 }
@@ -161,18 +167,17 @@ void Settings::rebuildRaRows() {
     const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
     raTab=std::min(raTab,sa?int(visible.size())-1:raCount-1);
     const bool input=sa?visible[raTab]==2:raTab==2;
+    const bool flatInput=sa&&input&&!hasFrontendHotkeys(raOptions);
     if(raTab==(sa?int(visible.size()):raCount)-1&&!raChanges) {
         raRows={{-1,"changes","Changed settings","Show only values assigned to this scope."},
             {-1,"reset","Reset these settings","Only settings in this scope are reset. Game files and saves are kept."}};
-    } else if(input&&raGroup.empty()&&!raChanges) {
-        const auto has=[&](bool jobs) {
-            return std::any_of(raOptions.begin(),raOptions.end(),[&](const RaOption& o) {
-                return o.category=="input" && frontendHotkey(o.key)==jobs;
-            });
-        };
-        if(has(true)) raRows.push_back({-1,frontendHotkeysGroup,frontendHotkeysLabel,
+    } else if(input&&!flatInput&&raGroup.empty()&&!raChanges) {
+        const bool hasGamepad=std::any_of(raOptions.begin(),raOptions.end(),[](const RaOption& o) {
+            return o.category=="input" && !frontendHotkey(o.key);
+        });
+        if(hasFrontendHotkeys(raOptions)) raRows.push_back({-1,frontendHotkeysGroup,frontendHotkeysLabel,
             "Choose the frontend action when L2, R2, L3 or R3 is pressed alone. F combinations stay fixed."});
-        if(has(false)) raRows.push_back({-1,gamepadSettingsGroup,gamepadSettingsLabel,
+        if(hasGamepad) raRows.push_back({-1,gamepadSettingsGroup,gamepadSettingsLabel,
             "Set the controller type, analog behavior and buttons sent to the game, not frontend shortcuts."});
     } else if(!sa&&raTab==4&&raGroup.empty()&&!raChanges) {
         for(const auto& o:raOptions) if(o.category.compare(0,5,"core/")==0) {
@@ -348,7 +353,8 @@ void Settings::renderRaSettings() {
             } else arrow(true,588,y+21,c);
         }
         text("L/R: Category",true,15,34,383,p.muted);
-        if(controlsGroup(raGroup))
+        const bool flatInput=sa&&visible[raTab]==2&&!raChanges&&!hasFrontendHotkeys(raOptions);
+        if(controlsGroup(raGroup)||flatInput)
             textFit(raGroup==frontendHotkeysGroup?frontendHotkeysLabel:gamepadSettingsLabel,true,16,235,382,294,p.ink,false);
         text(std::to_string(raSel/4+1)+" / "+std::to_string((raRows.size()+3)/4),true,16,550,382,p.muted);
     }
