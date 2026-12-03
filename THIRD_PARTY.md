@@ -44,7 +44,12 @@ Our Buildroot recipes pin the corresponding source in `buildroot/package/libretr
 
 ## Pocket Native (3DS_NATIVE)
 
-The former Korean Pocket Native 0.6.5 frontend adaptation is retained in system/native3ds for reference. The integrated runtime is described separately below.
+Legacy compiled game folders use Pocket Native 0.6.5 with the BananaOS Korean frontend
+(upstream commit `39b1661cfc82b41a9ce2635dbde834823c7930ec`, MIT).
+The runtime archive is pinned by `buildroot/package/banana-native3ds`.
+The frontend patches, build recipe and font assets are documented in `system/native3ds`;
+the [complete corresponding source archive](https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.56/banana-native3ds-0.5.3.6.56-sources.tar.gz)
+and license notices are available. No games, console system data or official logo assets are included.
 
 DSCore is GPL-3.0-or-later; the pinned [RG DS Core source](https://github.com/kleinrein/rgds-core/tree/a9691b9e4408518594adfe07211cd716f000f9b6/dscore) and the BananaOS changes in buildroot/package/banana-dscore are its corresponding source inputs. No BIOS dump is packaged.
 
@@ -57,7 +62,7 @@ No DOS software or firmware is bundled with the core.
 The original source archive, its hash, and BananaOS SDL input/control patch are referenced by
 `buildroot/package/banana-scummvm`. Engine data, GUI themes and font/format notices come from
 that release; no adventure game files are distributed.
-Pocket Native (both images: `buildroot/package/pocket-native`, the 3DS shelf; MIT, by whovian64 and fearkov, with the
+Pocket Native 0.6.1 (both images: `buildroot/package/pocket-native`, for compiled kit launchers; MIT, by whovian64 and fearkov, with the
 third-party licences its build lists in THIRD_PARTY_LICENSES.txt) is downloaded as a prebuilt zip made by
 `tools/pocket-native/make-runtime.sh` from its release tag; it holds no game code or data. PokeDaisy (GPL-3.0) is not
 in the image: the Store downloads its release from pokedaisy.com.

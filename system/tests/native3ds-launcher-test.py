@@ -1,12 +1,15 @@
 from pathlib import Path
 import importlib.util, json, os, signal, struct, subprocess, sys, tempfile, time, unittest
+from unittest.mock import patch
 root=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('native_launcher',root/'rootfs/usr/libexec/banana/native3ds_launcher.py')
 module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
 
 class LauncherTests(unittest.TestCase):
     def setUp(self):
-        self.root=Path(tempfile.mkdtemp(prefix='native-launcher-'))
+        temp=tempfile.TemporaryDirectory(prefix='native-launcher-')
+        self.addCleanup(temp.cleanup)
+        self.root=Path(temp.name)
         self.platform=self.root/'3DS_NATIVE';self.game=self.platform/'한글 게임 $(echo BAD)'
         self.game.mkdir(parents=True)
         (self.game/'game.3ds').write_bytes(bytes(0x400))
@@ -29,8 +32,60 @@ sys.exit(3 if os.environ.get('TEST_RESTART')=='1' and count==0 else 0)
 ''')
         binary.chmod(0o755)
         self.env=os.environ|{'BANANA_NATIVE_RUNTIME':str(self.runtime),'BANANA_NATIVE_RUN':str(self.root/'run')}
-    def run_launcher(self,extra=None):
-        return subprocess.run([sys.executable,str(root/'rootfs/usr/libexec/banana/native3ds_launcher.py'),str(self.game)],env=self.env|(extra or {}),capture_output=True,text=True,timeout=12)
+    def run_launcher(self,extra=None,path=None):
+        return subprocess.run([sys.executable,str(root/'rootfs/usr/libexec/banana/native3ds_launcher.py'),str(path or self.game)],env=self.env|(extra or {}),capture_output=True,text=True,timeout=12)
+
+    def test_kit_and_legacy_choose_separate_defaults(self):
+        with patch.dict(os.environ,{},clear=True):
+            self.assertEqual(module.runtime_for(self.platform),Path('/usr/lib/banana/3ds-native'))
+            self.assertEqual(module.runtime_for(self.root/'POCKET-NATIVE'),Path('/usr/share/pocket-native-banana-menu'))
+
+    def test_legacy_config_and_precaches_unchanged(self):
+        config=self.platform/'.banana/config'
+        config.mkdir(parents=True)
+        (config/'settings.toml').write_text('identity = "legacy"')
+        vertex=self.game/'vertex'
+        vertex.mkdir()
+        (vertex/'precache.txt').write_text('active original')
+        (vertex/'precache.txt.off').write_text('old alternate')
+        result=self.run_launcher()
+        self.assertEqual(result.returncode,0,result.stderr)
+        log=(self.game/'data/log.txt').read_text()
+        self.assertIn('0.6.5 (legacy Korean)',log)
+        self.assertIn('runtime='+str(self.runtime),log)
+        self.assertEqual((config/'settings.toml').read_text(),'identity = "legacy"')
+        self.assertEqual((vertex/'precache.txt').read_text(),'active original')
+        self.assertEqual((vertex/'precache.txt.off').read_text(),'old alternate')
+        with patch.dict(os.environ,{},clear=True):
+            env=module.environment(self.game,self.platform,self.game/'game.3ds',self.game/'title.so',module.LEGACY_RUNTIME)
+        self.assertNotIn('ZAKURO_KMS_TOP',env)
+        self.assertNotIn('MESA_SHADER_CACHE_DIR',env)
+        self.assertEqual(env['POCKET_NATIVE_POWER'],'/usr/lib/banana/3ds-native/power.sh')
+
+    def test_official_kit_keeps_its_own_config_and_data(self):
+        kit_shelf=self.root/'roms'/'3ds'/'Pocket Native'
+        kit=kit_shelf/'pocket-native'
+        title='0004000000123400'
+        game=kit/'games'/title
+        game.parent.mkdir(parents=True)
+        self.game.rename(game)
+        launcher=kit_shelf/'한글 변환 게임.sh'
+        launcher.write_text(
+            '#!/bin/sh' + chr(10) + 'exec "$(dirname "$0")/pocket-native/run.sh" "' + title + '"' + chr(10)
+        )
+        data=game/'data'
+        data.mkdir()
+        save=data/'save.bin'
+        save.write_bytes(b'KIT-SAVE')
+        result=self.run_launcher({'BANANA_TOP':'DSI-2'},path=launcher)
+        self.assertEqual(result.returncode,0,result.stderr)
+        env=json.loads((data/'test-env.json').read_text())
+        self.assertEqual(env['POCKET_NATIVE_CONFIG'],str(kit/'config'))
+        self.assertEqual(env['ZAKURO_DATA'],str(data))
+        self.assertEqual(env['ZAKURO_KMS_TOP'],'DSI-2')
+        self.assertEqual(env['BANANA_NATIVE_TITLE'],launcher.stem)
+        self.assertEqual(save.read_bytes(),b'KIT-SAVE')
+        self.assertIn('0.6.1 (kit)',(data/'log.txt').read_text())
     def test_valid_execution_sd_paths_and_save_preserved(self):
         data=self.game/'data';data.mkdir();save=data/'save.bin';save.write_bytes(b'UNCHANGED')
         result=self.run_launcher();self.assertEqual(result.returncode,0,result.stderr)

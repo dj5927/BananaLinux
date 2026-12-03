@@ -14,6 +14,18 @@ import time
 class LaunchError(Exception):
     pass
 
+# Keep each compiled game's matching engine, menu, title profiles and power
+# helper together. Old folders and new kits can use different code ABIs.
+LEGACY_RUNTIME = Path('/usr/lib/banana/3ds-native')
+KIT_RUNTIME = Path('/usr/share/pocket-native-banana-menu')
+
+def is_kit(platform):
+    return platform.name.casefold() == 'pocket-native'
+
+def runtime_for(platform):
+    default = KIT_RUNTIME if is_kit(platform) else LEGACY_RUNTIME
+    return Path(os.environ.get('BANANA_NATIVE_RUNTIME', default))
+
 def one_file(folder, wanted):
     matches=[p for p in folder.iterdir() if p.name.casefold()==wanted.casefold()]
     if len(matches)!=1:
@@ -128,7 +140,7 @@ def report_error(message):
 
 def environment(folder,platform,rom,code,runtime,title=None):
     data=folder/'data'
-    config=platform/'config' if platform.name.casefold()=='pocket-native' else platform/'.banana'/'config'
+    config=platform/'config' if is_kit(platform) else platform/'.banana'/'config'
     if data.is_symlink() or config.is_symlink():raise LaunchError('게임 저장 폴더가 올바르지 않습니다.')
     data.mkdir(exist_ok=True);config.mkdir(parents=True,exist_ok=True)
     env=os.environ.copy()
@@ -138,12 +150,14 @@ def environment(folder,platform,rom,code,runtime,title=None):
                ZAKURO_RECOMPILED=str(code),ZAKURO_SHADER_MANIFEST=str(data/'shaders.txt'),
                ZAKURO_VERTEX_LIST=str(folder/'vertex'/'vertex.txt'),
                POCKET_NATIVE_TITLES=str(runtime/'titles'),POCKET_NATIVE_CONFIG=str(config),
-               POCKET_NATIVE_POWER=str(runtime/'power.sh'), ZAKURO_KMS_TOP=env.get('BANANA_TOP','DSI-2'))
-    if Path('/run').is_dir():
-        env.setdefault('XDG_RUNTIME_DIR','/run')
-    env.setdefault('TERM','linux')
-    env.setdefault('MESA_SHADER_CACHE_DIR','/data/cache/pocket-native/mesa')
-    env.setdefault('MESA_SHADER_CACHE_MAX_SIZE','512M')
+               POCKET_NATIVE_POWER=str(runtime/'power.sh'))
+    if is_kit(platform):
+        env['ZAKURO_KMS_TOP']=env.get('BANANA_TOP','DSI-2')
+        if Path('/run').is_dir():
+            env.setdefault('XDG_RUNTIME_DIR','/run')
+        env.setdefault('TERM','linux')
+        env.setdefault('MESA_SHADER_CACHE_DIR','/data/cache/pocket-native/mesa')
+        env.setdefault('MESA_SHADER_CACHE_MAX_SIZE','512M')
     env.setdefault('BANANA_NATIVE_TITLE',title or folder.name)
     drops=data/'drops.txt'
     if drops.is_file():env['ZAKURO_DROP_DRAWS']=drops.read_text(encoding='utf-8')[:65536]
@@ -178,18 +192,21 @@ def main(argv):
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,forward)
     try:
         folder,platform,rom,code,needed=inspect(argv[0])
-        runtime=Path(os.environ.get('BANANA_NATIVE_RUNTIME','/usr/share/pocket-native-banana-menu'))
+        kit=is_kit(platform)
+        runtime=runtime_for(platform)
+        version='0.6.1' if kit else '0.6.5'
         binary=runtime/'pocket-native'
         if not binary.is_file() or not os.access(binary,os.X_OK):
             raise LaunchError('3DS_NATIVE 실행 파일이 없습니다. 설치 패키지를 다시 적용하세요.')
-        kit_title=Path(argv[0]).stem if platform.name.casefold()=='pocket-native' else None
+        kit_title=Path(argv[0]).stem if kit else None
         env=environment(folder,platform,rom,code,runtime,kit_title)
         logpath=folder/'data'/'log.txt'
         with logpath.open('w',encoding='utf-8',buffering=1) as log:
-            log.write('3DS_NATIVE BananaOS 0.6.0 / Pocket Native 0.6.1 + Banana menu\n')
+            log.write(f"3DS_NATIVE BananaOS / Pocket Native {version} ({'kit' if kit else 'legacy Korean'})\n")
+            log.write(f'runtime={runtime}\n')
             log.write('game='+str(folder)+'\ndata='+env['ZAKURO_DATA']+'\nconfig='+env['POCKET_NATIVE_CONFIG']+'\n')
             log.write('dependencies='+json.dumps(needed)+'\n')
-            safeguard=protect_low_memory_precache(folder,env)
+            safeguard=protect_low_memory_precache(folder,env) if kit else None
             if safeguard:log.write(safeguard+'\n')
             log.flush()
             quick_restarts=0
@@ -203,7 +220,7 @@ def main(argv):
                 if quick_restarts>=3:raise LaunchError('게임 재시작이 반복됩니다. data/log.txt를 확인하세요.')
             else:status=128+interrupted[-1]
         power=runtime/'power.sh'
-        if power.is_file() and os.access(power,os.X_OK):
+        if kit and power.is_file() and os.access(power,os.X_OK):
             try:
                 subprocess.run([str(power),'normal'],cwd=folder,env=env,timeout=5,
                                check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
@@ -214,7 +231,7 @@ def main(argv):
                 failed.seek(max(0,logpath.stat().st_size-65536))
                 incompatible=b'of the interface' in failed.read(65536)
             if incompatible:
-                raise LaunchError('게임 변환 키트 버전이 다릅니다. Pocket Native 0.6.1 호환 키트로 다시 변환하세요. 기존 세이브는 그대로입니다.')
+                raise LaunchError(f'게임 변환 버전이 다릅니다. Pocket Native {version} 호환 도구로 다시 변환하세요. 기존 세이브는 그대로입니다.')
             raise LaunchError('게임을 실행하지 못했습니다. 변환 버전과 게임 폴더의 data/log.txt를 확인하세요.')
         return 128+interrupted[-1] if interrupted else 0
     except (LaunchError,OSError,ValueError) as error:
