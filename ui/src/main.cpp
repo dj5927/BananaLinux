@@ -1231,6 +1231,34 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			std::string key; cs>>key;
 			settings.rpgMenuKey(key=="up"?Key::UP:key=="down"?Key::DOWN:key=="left"?Key::LEFT:key=="right"?Key::RIGHT:key=="a"?Key::A:Key::B);
 		}
+        else if (op == "running-game-settings-check")
+        {
+            const std::string rom="/data/roms/mkxp/SharedGame/Game.exe";
+            settings.gameSystem("mkxp");
+            settings.gameRom(rom);
+            settings.gameProjectKey("mkxp/SharedGame/Game.exe");
+            settings.gameOpen("Shared Game","mkxp",1,true);
+            settings.rpgMenuToggle();
+            settings.rpgMenuKey(Key::UP); // wraps from the first quick option to Game settings
+            settings.rpgMenuKey(Key::A);
+            if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) {
+                logf("FAIL running Game settings did not open above paused quick menu");
+                return 2;
+            }
+            settings.render();
+            settings.press(Key::B);
+            if(settings.runningGameSettingsOpen() || !settings.rpgMenuActive() || !settings.rpgPauseRequested()) {
+                logf("FAIL running Game settings did not return to paused quick menu");
+                return 2;
+            }
+            settings.rpgMenuKey(Key::B);
+            if(settings.rpgPauseRequested()) {
+                logf("FAIL running Game settings resume left game paused");
+                return 2;
+            }
+            settings.gameClose();
+            logf("PASS running Game settings roundtrip without exiting running session");
+        }
 		else if (op == "rpgmenuassert")
 		{
 			int menu=0,pause=0; cs>>menu>>pause;
@@ -2859,7 +2887,7 @@ int main(int argc, char** argv)
 	VirtualMouse vmouse;
 	bool mouseOn = false;
 	bool keysOn = false;
-	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative)
+	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge)
 	{
 		auto markMkxpQuit = [&]() {
 			if (gameSysId != "mkxp") return;
@@ -2877,6 +2905,7 @@ int main(int argc, char** argv)
 		bool scummHotkey=false;
 		SwanMenuPause swanPause;
 		std::string swanReply;
+		bool bfSettingsOpen=false;
 		auto swanSend=[&](const char* c) {
 			return pipeWrite(cmdFd,c,strlen(c));
 		};
@@ -2933,8 +2962,12 @@ int main(int argc, char** argv)
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
 			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
 			settingsView.gameOpen(title, sysName, panelScreen, input.hasTouch(panelScreen));
-			if (gameSysId=="dos" || gameSysId=="scummvm")
-				settingsView.gameComputerPanel(getConfValue(o.data + "/emulator-defaults.conf", gameSysId + ".computer_panel", "menu"));
+			if (gameSysId=="dos" || gameSysId=="scummvm") {
+                std::string view=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(projectKey)+".computer_panel","");
+                if(view.empty() || view=="inherit")
+                    view=getConfValue(o.data+"/emulator-defaults.conf",gameSysId+".computer_panel","menu");
+                settingsView.gameComputerPanel(view);
+            }
 			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && paint && disp.rpgMenuAvailable());
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
@@ -2983,7 +3016,12 @@ int main(int argc, char** argv)
 			}
 			{
 				std::lock_guard<std::mutex> l(worker.uiLock);
-				syncRpgPause();
+                const bool editing=settingsView.runningGameSettingsOpen();
+                if(bfSettingsOpen && !editing && swanSend("BANANA_GAME_SETTINGS_CLOSE\n")) {
+                    bfSettingsOpen=false;
+                    want=true;
+                }
+syncRpgPause();
 				if(!nativeControl && !scummPanel) {
 					swanPause.request((swanNative && settingsView.swanMenuActive()) || settingsView.gameQuitPending());
                     // BananaFront has no GET_STATUS reply; closing an unacknowledged popup must stop polling.
@@ -3003,12 +3041,30 @@ int main(int argc, char** argv)
 				if (nativeControl && overlayShown && !settingsView.rpgMenuActive() && !(volume && volume->active(t))) {
 					disp.rpgMenuHide(); overlayShown=false;
 				}
-				if (settingsView.gameUpdate(t)) want = true;
+                if (editing ? (settingsView.update(t) || settingsView.animating())
+                            : settingsView.gameUpdate(t)) want = true;
 				if (settingsView.gameWake()) bottomIdle.activity(t);	// an achievement on the panel: shown lit
 				if (paint && want && !disp.flipPending())
 				{
-					settingsView.gameRender();
-					const bool volumeActive=volume && volume->active(t);
+                    if (editing) {
+                        // The emulator owns gameScreen through its existing DRM lease.
+                        // Page 1 is the shared editor's controls; on reverse layout copy
+                        // that list into the one physical screen retained by Banana.
+                        if (overlayShown) {
+                            disp.rpgMenuHide();
+                            overlayShown=false;
+                        }
+                        settingsView.render();
+                        if (panelScreen==0)
+                            std::memcpy(be.canvas(0),be.pixels(1),size_t(disp.width())*disp.height()*sizeof(uint32_t));
+                        const uint32_t* pixels[2]={be.pixels(0),be.pixels(1)};
+                        Damage submission[2]={be.takeDamage(0),be.takeDamage(1)};
+                        submission[gameScreen]=Damage{};
+                        disp.present(pixels,submission);
+                        want=false;
+                    } else {
+                        settingsView.gameRender();
+                        const bool volumeActive=volume && volume->active(t);
 					const bool topMenu=(nativeRpg || nativeEasy) && settingsView.rpgMenuActive() && settingsView.rpgTopMenu();
 					if (topMenu) {
 						const uint32_t* frame=be.pixels(gameScreen);
@@ -3049,7 +3105,8 @@ int main(int argc, char** argv)
 					const uint32_t* scr[2] = { be.pixels(0), be.pixels(1) };
 					Damage dmg[2] = { be.takeDamage(0), be.takeDamage(1) };
 					disp.present(scr, dmg);
-					want = false;
+                        want = false;
+                    }
 				}
 			}
 			// for testing over SSH (as /run/banana/launch): "x y" in /run/banana/panel-tap, a tap on the game panel at
@@ -3064,6 +3121,11 @@ int main(int argc, char** argv)
 				float k = disp.height() / 480.0f;
 				std::lock_guard<std::mutex> l(worker.uiLock);
 				if (w == "tab") settingsView.gcShow((int)tx);
+                else if (tx >= 0 && ty >= 0 && settingsView.runningGameSettingsOpen())
+                {
+                    settingsView.touch(tx*k,ty*k,true);
+                    settingsView.touch(tx*k,ty*k,false);
+                }
 				else if (tx >= 0 && ty >= 0)
 				{
 					settingsView.gameTouch(tx * k, ty * k, true);
@@ -3106,7 +3168,22 @@ int main(int argc, char** argv)
 						while((nl=swanReply.find('\n'))!=std::string::npos) {
 							auto line=swanReply.substr(0,nl);
 							swanReply.erase(0,nl+1);
-							if(line.rfind("GET_STATUS PAUSED ",0)==0) swanPause.status(true,nowMs(),swanSend);
+                            constexpr const char* bridgeOpen="BANANA_GAME_SETTINGS_OPEN ";
+                            if(settingsBridge && line.rfind(bridgeOpen,0)==0) {
+                                const auto core=line.substr(std::strlen(bridgeOpen));
+                                if(!core.empty() && core.size()<=63 &&
+                                    core.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")==std::string::npos) {
+                                    std::lock_guard<std::mutex> l(worker.uiLock);
+                                    if(!settingsView.runningGameSettingsOpen() &&
+                                       settingsView.openRunningGameSettings(title,gameRomPath,projectKey,gameSysId,core)) {
+                                        bfSettingsOpen=swanSend("BANANA_GAME_SETTINGS_ACK\n");
+                                        if(!bfSettingsOpen) settingsView.closeRunningGameSettings();
+                                        else { want=true; bottomIdle.activity(nowMs()); }
+                                    }
+                                    if(!bfSettingsOpen) swanSend("BANANA_GAME_SETTINGS_CLOSE\n");
+                                }
+                            }
+                            else if(line.rfind("GET_STATUS PAUSED ",0)==0) swanPause.status(true,nowMs(),swanSend);
 							else if(line.rfind("GET_STATUS PLAYING ",0)==0) swanPause.status(false,nowMs(),swanSend);
 						}
 						// Ignore a contentless response (no newline in some RA versions).
@@ -3128,6 +3205,12 @@ int main(int argc, char** argv)
 						if (ev.type == InputEvent::PRESS)
 						{
 							std::lock_guard<std::mutex> l(worker.uiLock);
+                            if(settingsView.runningGameSettingsOpen()) {
+                                // F remains reserved and cannot become a remappable game input.
+                                if(ev.key!=Key::MENU) settingsView.press(ev.key);
+                                bottomIdle.activity(nowMs());want=true;
+                                return;
+                            }
 							if(swanNative) {
 								Settings::GameAction a;
 								if(settingsView.swanKeyEvent(ev,a)) {
@@ -3173,6 +3256,14 @@ int main(int argc, char** argv)
 							if (nativeControl) { std::lock_guard<std::mutex> l(worker.uiLock); Settings::GameAction a; settingsView.rpgKeyEvent(ev,a); }
 							return;
 						}
+                        if(paint && settingsView.runningGameSettingsOpen()) {
+                            if(ev.screen==panelScreen && (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
+                                std::lock_guard<std::mutex> l(worker.uiLock);
+                                settingsView.touch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN);
+                                bottomIdle.activity(nowMs());want=true;
+                            }
+                            return;
+                        }
 						const bool saTop=nativeEasy && ev.screen==gameScreen && settingsView.rpgMenuActive() && settingsView.rpgTopMenu();
 						if (!paint || (ev.screen != panelScreen && !saTop)) return;
 						if (ev.type == InputEvent::TOUCH_MOVE)	// (the GBA companion's pages scroll by drag)
@@ -3211,6 +3302,10 @@ int main(int argc, char** argv)
 						}
 					});
 		}
+        {
+            std::lock_guard<std::mutex> l(worker.uiLock);
+            settingsView.closeRunningGameSettings();
+        }
 		if (pidFd >= 0) ::close(pidFd);
 		if (nativeControl) { if(paint) disp.rpgMenuClose(); unlink(pausePath.c_str()); unlink(launchStatusPath.c_str()); }
 		if (gbaHost)
@@ -3385,7 +3480,10 @@ int main(int argc, char** argv)
 		bool gcOn = !wantsSwan && !nativeScumm && !nativeRpg && !nativePort && !nativeEasy && !pkOn && panel && settings["game_companion"] == "on" &&
 			((access("/data/banana/companions", F_OK) == 0 && gameComp.open(rom, "/data/banana/companions", sd.id)) ||
 				gameComp.open(rom, "/usr/share/banana/companions", sd.id));	// (the card's own first)
-		if (pkOn || gcOn || (wantsSwan && panel))
+        // BananaFront signals its paused Quick Settings from the same stdout
+        // pipe as the companion. No lease/panel means no bridge capability.
+        const bool settingsBridge=panel && ra && !nativeRpg && !nativeScumm && !nativeEasy && !wantsSwan;
+		if (pkOn || gcOn || (wantsSwan && panel) || settingsBridge)
 		{
 			unlink(OUT);
 			if (mkfifo(OUT, 0600) == 0) outFd = ::open(OUT, O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -3536,6 +3634,8 @@ int main(int argc, char** argv)
 				setenv("BANANA_RA_CMD", FIFO, 1);
 				if (compLink.open()) setenv(BCOMP_ENV, BCOMP_DEFAULT_PATH, 1);
 				if (outFd >= 0) setenv("BANANA_RA_OUT", OUT, 1);
+                if(settingsBridge && outFd>=0) setenv("BANANA_GAME_SETTINGS_BRIDGE","1",1);
+                else unsetenv("BANANA_GAME_SETTINGS_BRIDGE");
 			}
 			else if((nativePort || nativeEasy) && cmdFd>=0) setenv("BANANA_RA_CMD",FIFO,1);
 			if (ndsPage)
@@ -3564,7 +3664,7 @@ int main(int argc, char** argv)
 			}
 			if (panel || nativePort || nativeEasy)
 			{
-				gamePanel(pid, status, gameScreen, cmdFd, outFd, lib.gameAt(game).title, sd.name, lib.gameKey(game), panel, lib.gameAt(game).box, swanNative);
+				gamePanel(pid, status, gameScreen, cmdFd, outFd, lib.gameAt(game).title, sd.name, lib.gameKey(game), panel, lib.gameAt(game).box, swanNative, settingsBridge && outFd>=0);
 			}
 			else if (ndsPage)
 			{
