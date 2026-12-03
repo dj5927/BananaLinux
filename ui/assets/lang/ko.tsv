@@ -2925,7 +2925,7 @@ settings		Apply / restart	적용 / 재시작
 settings		Settings saved. Apply / restart to use them.	설정 저장 완료. 적용 / 재시작을 눌러 반영하세요.
 settings		Filename encoding	파일명 인코딩
 settings		Ruby runtime	Ruby 런타임
-settings		Auto checks scripts and tries other installed runtimes after failure. Manual selection uses only that runtime. Changes apply next launch.	자동은 스크립트를 검사하고 실패 시 다른 런타임으로 재시도합니다. 수동은 선택한 런타임만 사용합니다. 다음 실행부터 적용됩니다.
+settings		Auto selects a bundled Ruby. A manual selection takes effect on next launch.	자동은 번들에 포함된 Ruby를 고릅니다. 직접 선택한 버전은 다음 실행부터 적용됩니다.
 settings		Valid UTF-8 names are preserved. Select the original encoding for old Korean or Japanese filenames. Changes apply after restart.	UTF-8 파일명은 그대로 사용합니다. 구형 한글·일본어 파일명은 원래 인코딩을 선택하세요. 재시작 후 적용됩니다.
 settings		Game Boy Advance defaults	Game Boy Advance 기본 설정
 settings		Game Boy Color defaults	Game Boy Color 기본 설정

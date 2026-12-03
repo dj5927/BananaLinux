@@ -401,7 +401,7 @@ def main():
         status=base.get("BANANA_MKXP_STATUS_FILE")
         if status:
             attempt=journal["attempts"][-1] if journal["attempts"] else {}
-            phase={"preflight":"preflight","launching":"preflight","runtime-failed":"retry","restart":"restart","all-failed":"failed","no-runtime":"failed","manual-runtime-missing":"failed"}.get(outcome,"running" if attempt.get("ready") else "starting")
+            phase={"preflight":"preflight","launching":"preflight","runtime-failed":"retry","game-crashed":"failed","restart":"restart","all-failed":"failed","no-runtime":"failed","manual-runtime-missing":"failed"}.get(outcome,"running" if attempt.get("ready") else "starting")
             name={"ruby18":"Ruby 1.8.7","ruby19":"Ruby 1.9.3","ruby31":"Ruby 3.1.6","ruby32":"Ruby 3.2.3"}.get(attempt.get("runtime"),"")
             path=Path(status); tmp=path.with_name(path.name+".tmp")
             try:
@@ -549,6 +549,12 @@ def main():
         if rc==0 and not timed_out:
             if mode=="auto" and was_ready: save_json(cachepath,{"signature":signature,"probes":results,"last_success":key})
             log("Normal exit"); event("normal-exit"); return 0
+        if was_ready:
+            # A runtime that already presented a frame was not a startup failure.
+            # Do not silently open the game again or replace the first crash log.
+            log("Game exited after first frame; no runtime fallback")
+            event("game-crashed")
+            return 1
         event("runtime-failed")
         if mode=="auto":
             save_json(cachepath,{"signature":signature,"probes":results,"last_success":None})

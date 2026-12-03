@@ -118,13 +118,13 @@ def main():
             return rc,journal,stream.getvalue()
         behavior.update(ruby19="latefail",ruby18="success",ruby31="success",ruby32="success")
         rc,j,out=execute()
-        assert rc==0 and len(calls)==2 and calls[0]=="ruby19", (calls,j)
+        assert rc==1 and calls==["ruby19"], (calls,j)
         assert j["attempts"][0]["ready"] and j["attempts"][0]["exit_code"]==9
-        assert j["outcome"]=="normal-exit" and "Runtime failed" in out
-        winner=calls[-1]
+        assert j["outcome"]=="game-crashed" and "no runtime fallback" in out
+        behavior["ruby19"]="success"
         rc,j,out=execute(reset=False)
-        assert rc==0 and calls==[winner] and not probes
-        print("PASS late crash fallback, per-attempt error journal, successful runtime cache")
+        assert rc==0 and calls==["ruby19"] and not probes
+        print("PASS post-frame crash returns to launcher, first crash journal and runtime kept")
         behavior.clear(); rc,j,out=execute()
         assert rc==1 and len(set(calls))==4 and len(calls)==4 and j["outcome"]=="all-failed"
         assert all(x["exit_code"]==23 for x in j["attempts"])
