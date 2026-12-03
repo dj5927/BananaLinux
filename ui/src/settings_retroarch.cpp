@@ -29,6 +29,11 @@ const char* raIds[]={"screen","audio","input","run","core","manage"};
 const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Manage"};
 const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","manage"};
 constexpr int raCount=6, saCount=8;
+constexpr const char* pceCardKey="pcecd.system_card";
+constexpr const char* pceCardDirect="pcecd.system_card.direct";
+bool pceCardPicker(const std::string& group) {
+    return group==pceCardKey || group==pceCardDirect;
+}
 constexpr const char* frontendHotkeysGroup="controls.frontend";
 constexpr const char* gamepadSettingsGroup="controls.gamepad";
 constexpr const char* frontendHotkeysLabel="Frontend hotkeys";
@@ -168,7 +173,12 @@ void Settings::rebuildRaRows() {
     raTab=std::min(raTab,sa?int(visible.size())-1:raCount-1);
     const bool input=sa?visible[raTab]==2:raTab==2;
     const bool flatInput=sa&&input&&!hasFrontendHotkeys(raOptions);
-    if(raTab==(sa?int(visible.size()):raCount)-1&&!raChanges) {
+    if(pceCardPicker(raGroup)) {
+        const auto card=std::find_if(raOptions.begin(),raOptions.end(),[](const RaOption& o){return o.key==pceCardKey;});
+        if(card!=raOptions.end()) for(size_t i=0;i<card->values.size();++i)
+            raRows.push_back({-1,card->values[i],
+                std::string(card->current==card->values[i]?"> ":"")+card->names[i],card->help});
+    } else if(raTab==(sa?int(visible.size()):raCount)-1&&!raChanges) {
         raRows={{-1,"changes","Changed settings","Show only values assigned to this scope."},
             {-1,"reset","Reset these settings","Only settings in this scope are reset. Game files and saves are kept."}};
     } else if(input&&!flatInput&&raGroup.empty()&&!raChanges) {
@@ -210,6 +220,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
         return NONE;
     }
     if(k==Key::B||k==Key::START) {
+        if(raGroup==pceCardDirect) raGroup.clear();
         if(k==Key::B&&(raChanges||!raGroup.empty())) {
             const auto parent=raGroup;raChanges=false;raGroup.clear();raSel=raTop=0;rebuildRaRows();
             if(controlsGroup(parent)) {
@@ -229,6 +240,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
         return MOVED;
     }
     if(k==Key::L||k==Key::R) {
+        if(raGroup==pceCardDirect) return NONE;
         const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds").size());
         raTab=(raTab+(k==Key::L?tabs-1:1))%tabs;raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
     }
@@ -238,6 +250,24 @@ Settings::Result Settings::pressRaSettings(Key k) {
         raSel=(raSel+(k==Key::UP?n-1:1))%n;raTop=raSel/4*4;return MOVED;
     }
     const auto row=raRows[raSel];
+    if(pceCardPicker(raGroup)) {
+        if(k!=Key::A) return NONE;
+        auto card=std::find_if(raOptions.begin(),raOptions.end(),[](const RaOption& o){return o.key==pceCardKey;});
+        if(card==raOptions.end() || std::find(card->values.begin(),card->values.end(),row.id)==card->values.end())
+            return NONE;
+        const bool own=row.id!="auto";
+        if(card->current!=row.id || card->own!=own) {
+            raModified+=int(own)-int(card->own);
+            card->own=own;
+            card->current=row.id;
+            if(own) {raRemoved.erase(card->key);raEdits[card->key]=row.id;}
+            else {raEdits.erase(card->key);raRemoved.insert(card->key);}
+        }
+        const bool direct=raGroup==pceCardDirect;
+        raGroup.clear();raSel=raTop=0;
+        if(direct) return pressRaSettings(Key::B);  // Save via the ordinary batch handler.
+        rebuildRaRows();return MOVED;
+    }
     if(row.option<0) {
         if(k!=Key::A&&k!=Key::RIGHT) return NONE;
         if(controlsGroup(row.id)||(raStandalone.empty()&&raTab==4)) {raGroup=row.id;raSel=raTop=0;rebuildRaRows();}
@@ -247,6 +277,13 @@ Settings::Result Settings::pressRaSettings(Key k) {
     }
     auto& o=raOptions[row.option];
     if(o.locked)return NONE;
+    if(o.key==pceCardKey && (k==Key::A || k==Key::RIGHT)) {
+        raGroup=pceCardKey;
+        const auto at=std::find(o.values.begin(),o.values.end(),o.current);
+        raSel=at==o.values.end()?0:int(at-o.values.begin());
+        rebuildRaRows();return MOVED;
+    }
+    if(o.key==pceCardKey && k==Key::LEFT) return NONE;
     if(k==Key::X) {
         raModified-=o.own?1:0;o.own=false;o.current=o.base;
         raEdits.erase(o.key);raRemoved.insert(o.key);rebuildRaRows();return MOVED;
@@ -263,12 +300,13 @@ Settings::Result Settings::pressRaSettings(Key k) {
 
 Settings::Result Settings::touchRaSettings(float x,float y) {
     if(raBusy) return NONE;
-    if(y>=418&&y<=466) return pressRaSettings(x<200?Key::B:x<410?Key::X:Key::START);
+    if(y>=418&&y<=466) return pressRaSettings(x<200?Key::B:x<410?(pceCardPicker(raGroup)?Key::A:Key::X):Key::START);
     if(raResetAsk) {
         if(y>=250&&y<=320) return pressRaSettings(x<320?Key::B:Key::A);
         return NONE;
     }
     if(y>=64&&y<=108) {
+        if(raGroup==pceCardDirect) return NONE;
         const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds").size());
         const float tabWidth=raStandalone.empty()?101.f:606.f/tabs;
         raTab=std::max(0,std::min(tabs-1,int((x-18)/tabWidth)));raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
@@ -277,7 +315,7 @@ Settings::Result Settings::touchRaSettings(float x,float y) {
         const int row=raTop+int((y-122)/62);
         if(row>=int(raRows.size())) return NONE;
         if(row!=raSel) {raSel=row;return MOVED;}
-        return pressRaSettings(x<425?Key::A:x<480?Key::LEFT:Key::RIGHT);
+        return pressRaSettings(pceCardPicker(raGroup)||x<425?Key::A:x<480?Key::LEFT:Key::RIGHT);
     }
     if(y>=376&&y<410&&raRows.size()>4) {
         const int pages=(int(raRows.size())+3)/4;
@@ -291,6 +329,9 @@ void Settings::renderRaSettings() {
     const SPal p=pal(light);
     const RaRow* row=raRows.empty()?nullptr:&raRows[raSel];
     const RaOption* opt=row&&row->option>=0?&raOptions[row->option]:nullptr;
+    const bool cards=pceCardPicker(raGroup);
+    const bool direct=raGroup==pceCardDirect;
+    const std::string cardLabel=lang::current().code=="ko"?"시스템카드":"System Card";
     auto valueName=[](const RaOption& o,const std::string& v) {
         auto i=std::find(o.values.begin(),o.values.end(),v);
         return i==o.values.end()?v:o.names[i-o.values.begin()];
@@ -302,7 +343,7 @@ void Settings::renderRaSettings() {
     textFit(raCoreName.empty()?raSystem:raCoreName,true,28,170,HEAD_LABEL_Y,420,p.ink,true);
     textFit(!raStandalone.empty()?"Standalone emulator":raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
     textFit(raFromGame?pgTitle:lang::tr(raCoreOverride.empty()&&raStandalone.empty()?"Default for this platform":"Default for this emulator"),true,21,50,154,540,p.ink,true);
-    textFit(row?row->label:lang::tr(raBusy?"Reading core options...":"No available settings"),true,24,50,199,540,p.ink,true);
+    textFit(row?row->label:lang::tr(raBusy?"Reading core options...":"No available settings"),!cards,24,50,199,540,p.ink,true);
     std::string help=!raError.empty()?raError:raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
         row?lang::tr(row->help):lang::tr("This frontend does not provide options in this category.");
     helpText(help,241,354,p.muted);
@@ -322,7 +363,11 @@ void Settings::renderRaSettings() {
     const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
     const int tabs=sa?int(visible.size()):raCount;
     const float width=sa?606.f/tabs:101.f;
-    for(int i=0;i<tabs;++i) {
+    if(direct) {
+        box("slot",false,18,64,604,44);
+        text(cardLabel,false,21,34,75,p.ink);
+    }
+    for(int i=0;!direct&&i<tabs;++i) {
         const bool on=i==raTab;
         const float x=18+i*width;
         box(on?"pick":"slot",on,x,64,width-3,44);
@@ -343,22 +388,25 @@ void Settings::renderRaSettings() {
             const auto& r=raRows[i];const bool on=i==raSel;const auto c=on?p.onPick:p.muted;
             const float y=122+(i-raTop)*62;box(on?"pick":"slot",on,18,y,604,56);
             const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
-            textFit(r.label,true,19,34,y+16,o?290:500,c,on);
+            textFit(r.label,!cards,19,34,y+16,o?290:500,c,on);
             if(o) {
                 auto v=valueName(*o,o->current);if(o->locked) v=lang::tr("Locked")+": "+lang::tr(v);
                 else if(!o->own) v=lang::tr("Default")+": "+lang::tr(v);
                 textFit(v,true,18,354,y+17,212,c,on,true);
-                if(!o->locked){arrow(false,334,y+21,c);arrow(true,588,y+21,c);}
-            } else arrow(true,588,y+21,c);
+                if(!o->locked){if(o->key!=pceCardKey) arrow(false,334,y+21,c);arrow(true,588,y+21,c);}
+            } else if(!cards) arrow(true,588,y+21,c);
         }
-        text("L/R: Category",true,15,34,383,p.muted);
+        if(!direct) text("L/R: Category",true,15,34,383,p.muted);
         const bool flatInput=sa&&visible[raTab]==2&&!raChanges&&!hasFrontendHotkeys(raOptions);
+        if(cards&&!direct) textFit(cardLabel,false,16,235,382,294,p.ink,false);
         if(controlsGroup(raGroup)||flatInput)
             textFit(raGroup==frontendHotkeysGroup?frontendHotkeysLabel:gamepadSettingsLabel,true,16,235,382,294,p.ink,false);
         text(std::to_string(raSel/4+1)+" / "+std::to_string((raRows.size()+3)/4),true,16,550,382,p.muted);
     }
     face("B","Back",18,faceWidth("B","Back"));
-    const float xw=faceWidth("X","Default");face("X","Default",320-xw/2,xw);
+    const char* middleButton=cards?"A":"X";
+    const char* middleLabel=cards?"Select":"Default";
+    const float xw=faceWidth(middleButton,middleLabel);face(middleButton,middleLabel,320-xw/2,xw);
     const float aw=faceWidth("START","Save and close");face("START","Save and close",622-aw,aw);
     be->endScreen();
 }
