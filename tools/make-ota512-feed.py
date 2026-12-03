@@ -11,7 +11,8 @@ result = []
 for r in releases:
     tag = r.get('tag_name', '')
     version = re.fullmatch(r'v0\.5\.3\.6\.(\d+)', tag)
-    if not version or int(version[1]) < 83 or r.get('draft', True):
+    integrated_beta = tag == 'v0.6.0' and r.get('prerelease') is True
+    if r.get('draft', True) or (not integrated_beta and (not version or int(version[1]) < 83)):
         continue
     assets = {a['name']: a for a in r['assets'] if a.get('state') == 'uploaded'}
     offered = []
@@ -25,9 +26,9 @@ for r in releases:
             if asset['browser_download_url'] != url or asset['size'] <= 0:
                 raise ValueError('invalid OTA asset: '+name)
             offered.append({'size': asset['size'], 'browser_download_url': url})
-    if offered:
+    if offered and (not integrated_beta or len(offered) == 4):
         result.append({'tag_name':tag,'draft':False,'prerelease':r['prerelease'],'body':r.get('body') or '', 'assets':offered})
-ordered = sorted(result, key=lambda r: int(r['tag_name'].rsplit('.', 1)[1]), reverse=True)
+ordered = sorted(result, key=lambda r: tuple(map(int, r['tag_name'][1:].split('.'))), reverse=True)
 selected = ordered[:20]
 # Keep the stable channel discoverable even after twenty newer test releases.
 stable = next((r for r in ordered if not r['prerelease']), None)
