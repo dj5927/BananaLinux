@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0",
+    "draft": false,
+    "prerelease": true,
+    "body": "공식 BananaLinux 0.6.0을 기반으로 한 RG DS·RG DS Plus 시험판입니다. Pocket Native 0.6.1 엔진은 그대로 사용하고 기존 한글 메뉴를 유지합니다.\n\nRG DS Plus 오디오 초기화와 최신 Mesa·BananaFront·BananaDS·SuperDrastic 변경을 반영했습니다. 기존 세이브와 설정을 유지하는 OTA입니다. 두 기종의 패키지 및 A/B 설치·되돌리기는 시뮬레이션으로 확인했습니다. 실기 게임 구동은 시험이 필요합니다.\n\n정식판 v0.5.3.6.83은 변경하지 않습니다.",
+    "assets": [
+      {
+        "size": 461301760,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0/banana-rgds-0.6.0.update.tar"
+      },
+      {
+        "size": 180,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 461404160,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0/banana-rgds-plus-0.6.0.update.tar"
+      },
+      {
+        "size": 190,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.5.3.6.105",
     "draft": false,
     "prerelease": true,
