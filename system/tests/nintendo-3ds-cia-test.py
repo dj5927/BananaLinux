@@ -12,16 +12,19 @@ script = Path(__file__).resolve().parents[1]/'rootfs/usr/libexec/banana/nintendo
 h = runpy.run_path(str(script))
 BASE, UPDATE, DLC, OTHER = 0x0004000000aaa100, 0x0004000e00aaa100, 0x0004008c00aaa100, 0x0004000e00aaa200
 
-def ncch(title):
+def ncch(title, index=0):
     buf = bytearray(0x400)
     buf[0x100:0x104] = b'NCCH'
     struct.pack_into('<I', buf, 0x104, len(buf)//0x200)
     struct.pack_into('<Q', buf, 0x108, title)
     struct.pack_into('<Q', buf, 0x118, title)
     buf[0x18f] = 4  # synthetic plaintext container
+    struct.pack_into('<H', buf, 0x300, index)
     return bytes(buf)
 
-def package(path, title, version, indic=(0,)):
+def package(path, title, version, indic=(0,), *, entries=None):
+    if entries is None:
+        entries = tuple(range(max(indic) + 1))
     body = 0x140
     sig = 0x10004
     ti = bytearray(body+0x164+8)
@@ -29,14 +32,14 @@ def package(path, title, version, indic=(0,)):
     struct.pack_into('>Q', ti, body+0x90, 123)
     struct.pack_into('>Q', ti, body+0x9c, title)
     struct.pack_into('>I', ti, body+0x164+4, 8)
-    td = bytearray(body+0x9c4+48*(max(indic)+1))
+    td = bytearray(body+0x9c4+48*len(entries))
     struct.pack_into('>I', td, 0, sig)
     struct.pack_into('>Q', td, body+0x4c, title)
-    struct.pack_into('>HH', td, body+0x9c, version, max(indic)+1)
+    struct.pack_into('>HH', td, body+0x9c, version, len(entries))
     contents = []
-    for i in range(max(indic)+1):
-        nc = ncch(title)
-        at = body+0x9c4+48*i
+    for slot, i in enumerate(entries):
+        nc = ncch(title, i)
+        at = body+0x9c4+48*slot
         struct.pack_into('>IHHQ', td, at, i+3, i, 0x4000 if i and title == DLC else 0, len(nc))
         td[at+16:at+48] = hashlib.sha256(nc).digest()
         if i in indic:
@@ -107,7 +110,7 @@ with tempfile.TemporaryDirectory() as d:
             f.write(bytes(4))
         events.clear()
         h['perform'](testbinary, profile, rom, [inbox], 'install', emit)
-        assert ('update','invalid',55) in events, events
+        assert ('update','native-error',55) in events, events
         assert h['installed'](good_update, UPDATE).version == 54
         current_files = {p.relative_to(profile): p.read_bytes()
                          for p in profile.rglob('*') if p.is_file() and
@@ -119,9 +122,58 @@ with tempfile.TemporaryDirectory() as d:
                               'exec qemu-aarch64 -cpu max '+binary+' "$@"\n')
         events.clear()
         h['perform'](testbinary, profile, rom, [inbox], 'install', emit)
-        assert ('update','invalid',56) in events and any(e[1]=='progress' for e in events), events
+        assert ('update','native-error',56) in events and any(e[1]=='progress' for e in events), events
         assert current_files == {p.relative_to(profile): p.read_bytes()
                                  for p in profile.rglob('*') if p.is_file() and
                                  ('content' in p.parts or p.suffix == '.tik' or p.name == 'must-stay')}
+        # In a sparse TMD the actual content indices are not the row numbers.
+        # Include an unpurchased entry and keep a later index to exercise offset calculation.
+        sparse = inbox/'sparse-addon.cia'
+        package(sparse, DLC, 12, (0, 1, 33, 511), entries=(0, 1, 17, 33, 511))
+        testbinary.write_text('#!/bin/sh\nexec qemu-aarch64 -cpu max '+binary+' "$@"\n')
+        events.clear()
+        h['perform'](testbinary, profile, rom, [inbox], 'install', emit)
+        assert ('dlc','complete',12) in events, events
+        active = h['installed'](h['title_dir'](profile, DLC)/'content', DLC, strict=True)
+        assert active == h['cia'](sparse) and active.contents.keys() == {0, 1, 33, 511}
+        assert events.index(('dlc','finalizing',0)) < events.index(('dlc','complete',12))
+        # Check bytes, not only presence or size, so misplaced payloads fail the test.
+        for index, (cid, _, _) in active.contents.items():
+            out = h['title_dir'](profile, DLC)/'content/00000000'/f'{cid:08x}.app'
+            assert hashlib.sha256(out.read_bytes()).digest() == hashlib.sha256(ncch(DLC, index)).digest()
+        def user_payload():
+            return {p.relative_to(profile): p.read_bytes()
+                    for p in profile.rglob('*') if p.is_file() and
+                    ('content' in p.parts or p.suffix == '.tik' or p.name == 'must-stay')}
+        stable = user_payload()
+        # Distinct failures: structural size invalid at scan, wrong ticket at verification,
+        # and an incomplete native output after a successful return. Never publish any of them.
+        truncated = d/'truncated.cia'
+        package(truncated, DLC, 13, (0, 1, 33, 511), entries=(0, 1, 17, 33, 511))
+        truncated.write_bytes(truncated.read_bytes()[:-64])
+        try:
+            h['cia'](truncated)
+        except h['InstallError']:
+            pass
+        else:
+            raise AssertionError('truncated CIA passed the size check')
+        package(sparse, DLC, 13, (0, 1, 33, 511), entries=(0, 1, 17, 33, 511))
+        with sparse.open('r+b') as f:
+            f.seek(0x2040+0x140+0x9c)  # valid ticket structure, wrong title
+            f.write(struct.pack('>Q', OTHER))
+        events.clear()
+        h['perform'](testbinary, profile, rom, [inbox], 'install', emit)
+        assert ('dlc','ticket-check',13) in events, events
+        assert stable == user_payload()
+        package(sparse, DLC, 13, (0, 1, 33, 511), entries=(0, 1, 17, 33, 511))
+        testbinary.write_text('#!/bin/sh\nif [ "$1" = --banana-install-cia ]; then\n'
+                              '  qemu-aarch64 -cpu max '+binary+' "$@" || exit $?\n'
+                              '  find "$3/Azahar/sdmc" -name 00000202.app -exec truncate -s 0 {} \\;\n'
+                              '  exit 0\nfi\n'
+                              'exec qemu-aarch64 -cpu max '+binary+' "$@"\n')
+        events.clear()
+        h['perform'](testbinary, profile, rom, [inbox], 'install', emit)
+        assert ('dlc','content-check',13) in events, events
+        assert stable == user_payload()
     print('PASS per-title CIA matching, wrong-region exclusion, invalid CIA handling' +
-          (', native update and DLC install, duplicate detection and failed replacement isolation' if len(sys.argv)>1 else ''))
+          (', native update and DLC install, duplicate detection and sparse DLC payloads and failure isolation' if len(sys.argv)>1 else ''))

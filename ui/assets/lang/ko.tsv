@@ -3571,6 +3571,10 @@ settings		Older than installed version	이미 더 최신 버전이 설치되어 
 settings		Cannot write installed content	설치 데이터를 저장할 수 없어요
 settings		Nintendo 3DS is already running	3DS가 실행 중이에요
 settings		Invalid or unsupported CIA	지원하지 않거나 손상된 CIA예요
+settings		CIA was rejected by Azahar	Azahar가 CIA 설치를 거부했어요
+settings		Installed CIA content does not match the package	CIA 내용과 설치된 데이터가 일치하지 않아요
+settings		CIA ticket is missing or belongs to a different title	CIA의 티켓이 없거나 타이틀 ID가 달라요
+settings		Verifying installed content	설치 내용 검증 중
 settings		Nintendo 3DS installer unavailable	3DS 설치 기능을 시작할 수 없어요
 settings		Put CIA files in roms/3ds/updata_dlc. Only files for this game are offered.	CIA를 roms/3ds/updata_dlc에 넣으세요. 이 게임에 해당하는 파일만 설치해요.
 settings		Not enough space	저장 공간이 부족해요

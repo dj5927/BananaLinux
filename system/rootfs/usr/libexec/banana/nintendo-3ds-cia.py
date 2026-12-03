@@ -156,17 +156,44 @@ def install_diagnostic(stage, rec, detail=''):
           f'contents={len(rec.contents)} stage={stage} {detail}', file=sys.stderr, flush=True)
 
 def print_native_tail(staging):
+    lines = []
     try:
         file = staging/'Azahar/log/azahar_log.txt'
         with file.open('rb') as f:
             f.seek(max(0, f.seek(0, os.SEEK_END) - 8192))
-            lines = f.read(8192).decode('utf-8', errors='replace').splitlines()
-        for line in lines[-25:]:
+            lines = f.read(8192).decode('utf-8', errors='replace').splitlines()[-25:]
+        for line in lines:
             print('  Azahar:', line.replace(str(staging), '<temporary install>'), file=sys.stderr)
     except OSError:
         pass
+    return lines
+
+def indices_summary(values):
+    values = sorted(values)
+    suffix = ',…' if len(values) > 8 else ''
+    return ','.join(f'{i:04x}' for i in values[:8]) + suffix or '-'
+
+def verify_staged(source, rec):
+    try:
+        result = installed(source, rec.title, strict=True)
+    except InstallError:
+        install_diagnostic('staged-content-verification', rec, 'no unique valid title metadata')
+        raise InstallError('content-check') from None
+    if result == rec:
+        return
+    missing = rec.contents.keys() - result.contents.keys()
+    unexpected = result.contents.keys() - rec.contents.keys()
+    different = [i for i in rec.contents.keys() & result.contents.keys()
+                 if rec.contents[i] != result.contents[i]]
+    install_diagnostic('staged-content-verification', rec,
+                       f'actual_version={result.version} actual_contents={len(result.contents)} '
+                       f'missing_indices={indices_summary(missing)} '
+                       f'unexpected_indices={indices_summary(unexpected)} '
+                       f'different_indices={indices_summary(different)}')
+    raise InstallError('content-check')
 
 def run_install(binary, candidate, rec, profile, status):
+    install_diagnostic('begin', rec)
     target = title_dir(profile, rec.title)/'content'
     old = installed(target, rec.title)
     if target.exists() and not old:
@@ -195,23 +222,25 @@ def run_install(binary, candidate, rec, profile, status):
                 watchdog.cancel()
         if rc:
             install_diagnostic('native-installer', rec, f'exit={rc}')
-            print_native_tail(staging)
-            raise InstallError('encrypted' if rc == 66 else 'invalid')
+            lines = print_native_tail(staging)
+            if rc == 66 or any('Blocked unauthorized encrypted CIA installation' in line for line in lines):
+                raise InstallError('encrypted')
+            raise InstallError('native-error')
+        status('finalizing', 0)
         source = title_dir(staging, rec.title)/'content'
         try:
-            result = installed(source, rec.title, strict=True)
-            if result.version != rec.version or result.contents != rec.contents:
-                install_diagnostic('metadata-mismatch', rec, f'actual_version={result.version} actual_contents={len(result.contents)}')
-                raise InstallError('invalid')
+            verify_staged(source, rec)
         except InstallError:
-            install_diagnostic('staged-content-verification', rec)
             print_native_tail(staging)
             raise
         tickets = list((staging/TICKETS).glob(f'{rec.title:016X}.*.tik'))
         if len(tickets) != 1 or not re.fullmatch(r'[0-9A-F]{16}\.[0-9A-F]{16}\.tik', tickets[0].name):
-            install_diagnostic('staged-ticket-verification', rec, f'found={len(tickets)}')
+            other = sorted({p.name.split('.', 1)[0] for p in (staging/TICKETS).glob('*.tik')
+                            if re.fullmatch(r'[0-9A-F]{16}\.[0-9A-F]{16}\.tik', p.name)})
+            ids = ','.join(other[:8]) or '-'
+            install_diagnostic('staged-ticket-verification', rec, f'found={len(tickets)} ticket_titles={ids}')
             print_native_tail(staging)
-            raise InstallError('invalid')
+            raise InstallError('ticket-check')
         target.parent.mkdir(parents=True, exist_ok=True)
         tikdir = checked_path(profile, TICKETS)
         tikdir.mkdir(parents=True, exist_ok=True)
@@ -286,8 +315,10 @@ def perform(binary, profile, rom, inboxes, mode, emit):
                 install_diagnostic('failed', rec, str(exc))
                 emit(label, str(exc), rec.version)
             except OSError as exc:
+                install_diagnostic('storage-error', rec, f'errno={exc.errno}')
                 emit(label, 'space' if exc.errno == errno.ENOSPC else 'storage', rec.version)
             else:
+                install_diagnostic('complete', rec)
                 emit(label, 'complete', rec.version)
 
 def main(runtime, data, mode, rom, status_file):

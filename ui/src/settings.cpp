@@ -7009,6 +7009,9 @@ namespace banana
 			: code == "encrypted" ? "Encrypted CIA is not supported" : code == "partial" ? "Would remove installed DLC"
 			: code == "older" ? "Older than installed version" : code == "storage" ? "Cannot write installed content"
 			: code == "busy" ? "Nintendo 3DS is already running" : code == "invalid" ? "Invalid or unsupported CIA"
+			: code == "native-error" ? "CIA was rejected by Azahar"
+			: code == "content-check" ? "Installed CIA content does not match the package"
+			: code == "ticket-check" ? "CIA ticket is missing or belongs to a different title"
 			: "Nintendo 3DS installer unavailable");
 	}
 
@@ -7060,15 +7063,16 @@ namespace banana
 			const auto& [state, number] = it->second;
 			const auto label = lang::tr(kind == "update" ? "Game update" : "DLC");
 			const auto reason = state == "progress" ? std::to_string(number) + "%"
+				: state == "finalizing" ? lang::tr("Verifying installed content")
 				: state == "installed" ? lang::tr("Installed") : state == "absent" ? lang::tr("No CIA found")
 				: state == "available" ? lang::tr("Ready to install") : state == "complete" ? lang::tr("Installation complete")
 				: ciaFailure(state);
 			if (!desc.empty()) desc += "   /   ";
 			desc += label + ": " + reason;
-			if (state == "progress") progress = label + " " + reason;
+			if (state == "progress" || state == "finalizing") progress = label + " " + reason;
 			if (state == "available") ++available;
 			else if (state == "complete") ++completed;
-			else if (state != "absent" && state != "installed" && state != "progress") ++failed;
+			else if (state != "absent" && state != "installed" && state != "progress" && state != "finalizing") ++failed;
 		}
 		std::string value = progress.empty() ? lang::tr(pgCiaInstall ? "Installing content" : "Checking content") : progress;
 		if (!done && desc.empty()) return false;
