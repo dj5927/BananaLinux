@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.2",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·RG DS Plus 한글 시험판입니다. 기존 roms/3DS_NATIVE 변환 게임에는 이전 0.6.5 한글 런타임을 사용하고, 공식 변환 키트는 해당 런타임으로 분리합니다. Pocket Native의 선택형 게임 폰트에 Azahar SA와 동일한 BX/UX 파일을 적용했습니다. 기본 폰트는 그대로입니다. PC엔진 CD 게임에서 X → 시스템카드로 들어가 bios/pcenginecd 폴더의 카드를 게임별로 선택할 수 있습니다. 이 메뉴 옵션은 각 게임에만 적용되고, BIOS 및 세이브 파일 원본은 변경하지 않습니다. 실기 프레임과 개별 한글패치 게임 동작은 시험이 필요합니다. 정식판 v0.5.3.6.83은 변경하지 않습니다.",
+    "assets": [
+      {
+        "size": 460810240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.2/banana-rgds-0.6.0.2.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.2/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 460912640,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.2/banana-rgds-plus-0.6.0.2.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.2/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.1",
     "draft": false,
     "prerelease": true,
