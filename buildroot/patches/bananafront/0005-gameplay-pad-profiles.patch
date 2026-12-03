@@ -1,0 +1,367 @@
+diff --git a/Makefile b/Makefile
+index 0a16153..04d4487 100644
+--- a/Makefile
++++ b/Makefile
+@@ -64,10 +64,15 @@ build/host/test_gpufloor: tests/test_gpufloor.c src/gpufloor.c src/gpufloor.h
+ build/host/test_cpugov: tests/test_cpugov.c src/cpugov.c src/cpugov.h
+ 	@mkdir -p build/host
+ 	$(HOSTCC) -O1 -g -fsanitize=address,undefined -std=gnu11 -Isrc -o $@ tests/test_cpugov.c src/cpugov.c
+-test: build/host/test_unit build/host/test_cpugov build/host/test_gpufloor build/host/bananafront build/host/testcore.so
++build/host/test_pad_profile: tests/test_pad_profile.c src/input.c src/util.c src/*.h
++	@mkdir -p $(@D)
++	$(HOSTCC) -O1 -g -fsanitize=undefined -std=gnu11 -Isrc -o $@ tests/test_pad_profile.c src/util.c -lm
++
++test: build/host/test_unit build/host/test_cpugov build/host/test_gpufloor build/host/test_pad_profile build/host/bananafront build/host/testcore.so
+ 	./build/host/test_unit
+ 	./build/host/test_cpugov
+ 	./build/host/test_gpufloor
++	./build/host/test_pad_profile
+ 	tests/core-test.sh
+ 
+ # the shared companion code: the copies in src/third_party/bcomp follow ~/banana-emu/common/companion
+diff --git a/src/core.c b/src/core.c
+index aa70ad9..cb7ae45 100644
+--- a/src/core.c
++++ b/src/core.c
+@@ -3,6 +3,8 @@
+ // unpacked when the core can't read zips itself).
+ #define _GNU_SOURCE
+ #include <dlfcn.h>
++#include <errno.h>
++#include <limits.h>
+ #include <stdarg.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -19,6 +21,38 @@ __attribute__((weak)) void bf_mmap_changed(void) {}
+ 
+ bf_core g_core;
+ 
++// Copy IDs only: some cores publish descriptors while loading content.
++// Port 1 is the only configurable port; the other pads keep stock behavior.
++static unsigned pad_types[64];
++static unsigned pad_type_count;
++
++static void controller_info(const struct retro_controller_info* info)
++{
++    pad_type_count = 0;
++    if (!info || !info[0].types) return;
++    const unsigned cap = sizeof pad_types / sizeof *pad_types;
++    for (unsigned i = 0; i < info[0].num_types && i < cap; i++)
++        pad_types[pad_type_count++] = info[0].types[i].id;
++}
++
++static unsigned selected_pad_type(void)
++{
++    const char* value = getenv("BANANA_RA_GAMEPAD_TYPE");
++    if (!value || !*value) return RETRO_DEVICE_JOYPAD;
++    // The launcher emits an unsigned decimal libretro device ID.
++    for (const char* p = value; *p; p++)
++        if (*p < '0' || *p > '9') return RETRO_DEVICE_JOYPAD;
++    char* end;
++    errno = 0;
++    const unsigned long requested = strtoul(value, &end, 10);
++    if (!errno && !*end && requested <= UINT_MAX) {
++        for (unsigned i = 0; i < pad_type_count; i++)
++            if (pad_types[i] == (unsigned)requested) return (unsigned)requested;
++    }
++    bf_log("pad profile: unavailable controller type; using default joypad");
++    return RETRO_DEVICE_JOYPAD;
++}
++
+ // paths the core asks for (set by main before load)
+ const char* bf_env_system_dir = "/data/bios";
+ const char* bf_env_save_dir = "/data/saves";
+@@ -254,7 +288,7 @@ static bool environment(unsigned cmd, void* data)
+     case RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME: return true;
+     case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL: return true;
+     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: return true;
+-    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO: return true;
++    case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO: controller_info(data); return true;
+     case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO: return true;
+     case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE: return true;
+     case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS: return true;
+@@ -326,6 +360,7 @@ static void audio_sample(int16_t l, int16_t r)
+ bool bf_core_open(const char* so)
+ {
+     memset(&g_core, 0, sizeof g_core);
++    pad_type_count = 0;
+     g_core.fmt = RETRO_PIXEL_FORMAT_0RGB1555;
+     g_core.dl = dlopen(so, RTLD_NOW | RTLD_LOCAL);
+     if (!g_core.dl) { bf_log("core: %s", dlerror()); return false; }
+@@ -411,7 +446,10 @@ bool bf_core_load_game(const char* rom)
+     gi.size = g_core.rom_size;
+     if (!g_core.load_game(&gi)) { bf_log("the core didn't load %s", rom); return false; }
+     g_core.get_system_av_info(&g_core.av);
+-    for (unsigned p = 0; p < 4; p++) g_core.set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
++    const unsigned pad_type = selected_pad_type();
++    g_core.set_controller_port_device(0, pad_type);
++    if (pad_type != RETRO_DEVICE_JOYPAD) bf_log("pad profile: controller type %u on player 1", pad_type);
++    for (unsigned p = 1; p < 4; p++) g_core.set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
+     bf_log("game: %ux%u (max %ux%u, aspect %.3f), %.3f fps, %.0f Hz sound, pixel format %d", g_core.av.geometry.base_width,
+            g_core.av.geometry.base_height, g_core.av.geometry.max_width, g_core.av.geometry.max_height,
+            g_core.av.geometry.aspect_ratio, g_core.av.timing.fps, g_core.av.timing.sample_rate, g_core.fmt);
+diff --git a/src/input.c b/src/input.c
+index 8194ced..5c6f297 100644
+--- a/src/input.c
++++ b/src/input.c
+@@ -132,6 +132,44 @@ bool bf_input_raw_take(int* code, int* value)
+ 
+ void bf_input_set_job_mask(uint32_t mask) { job_mask = mask; }
+ static bool pad_swap_ab, pad_stick_dpad;
++static bool pad_map_set, pad_analog_requested;
++static int pad_map[16];
++enum { PAD_ANALOG_LEGACY, PAD_ANALOG_OFF, PAD_ANALOG_LEFT, PAD_ANALOG_RIGHT,
++       PAD_ANALOG_LEFT_FORCED, PAD_ANALOG_RIGHT_FORCED };
++static int pad_analog_mode;
++
++void bf_input_set_profile(const char* map, const char* analog)
++{
++    pad_map_set = false;
++    if (map && *map) {
++        const char* p = map;
++        for (int i = 0; i < 16; i++) {
++            char* end;
++            errno = 0;
++            const long target = strtol(p, &end, 10);
++            if (errno || end == p || target < -1 || target > 15 ||
++                *end != (i == 15 ? '\0' : ',')) {
++                bf_log("pad profile: invalid game button map ignored");
++                break;
++            }
++            pad_map[i] = (int)target;
++            if (i == 15) pad_map_set = true;
++            else p = end + 1;
++        }
++    }
++    pad_analog_requested = false;
++    pad_analog_mode = PAD_ANALOG_LEGACY;
++    if (analog && *analog) {
++        const char* const choices[] = { "", "off", "left", "right", "left_forced", "right_forced" };
++        for (unsigned i = 1; i < sizeof choices / sizeof *choices; i++)
++            if (!strcmp(analog, choices[i])) pad_analog_mode = (int)i;
++        if (pad_analog_mode == PAD_ANALOG_LEGACY)
++            bf_log("pad profile: invalid analog-to-D-pad mode ignored");
++    }
++    if (pad_map_set || pad_analog_mode != PAD_ANALOG_LEGACY)
++        bf_log("pad profile: gameplay button remap %s, analog-to-D-pad %s",
++               pad_map_set ? "on" : "unchanged", analog && *analog ? analog : "unchanged");
++}
+ void bf_input_set_pad(bool swap_ab, bool stick_dpad) { pad_swap_ab = swap_ab; pad_stick_dpad = stick_dpad; }
+ 
+ #define BIT(a, i) (((a)[(i) / (8 * sizeof(long))] >> ((i) % (8 * sizeof(long)))) & 1)
+@@ -390,20 +428,39 @@ void bf_input_read(int fd)
+     }
+ }
+ 
+-void bf_input_poll(void)
++// Only the gameplay view is transformed. The raw event queue and F/jobs
++// still use the physical controls and are never remapped.
++static uint32_t gameplay_buttons(void)
+ {
+-    frame_dx = guest_dx; frame_dy = guest_dy;
+-    guest_dx = guest_dy = 0;
+-    // while F is held, the game sees no buttons (F + B must not also press B in the game)
+-    uint32_t b = pbuttons[0];
+-    if (pad_stick_dpad) b |= bf_stick_dpad(paxes[0][0], paxes[0][1]);
++    if (raw_mode || hotkey_down) return 0;
++    uint32_t b = pbuttons[0] & ~job_mask;
++    if ((pad_analog_mode == PAD_ANALOG_LEGACY && pad_stick_dpad) ||
++        pad_analog_mode == PAD_ANALOG_LEFT_FORCED ||
++        (pad_analog_mode == PAD_ANALOG_LEFT && !pad_analog_requested))
++        b |= bf_stick_dpad(paxes[0][0], paxes[0][1]);
++    if (pad_analog_mode == PAD_ANALOG_RIGHT_FORCED ||
++        (pad_analog_mode == PAD_ANALOG_RIGHT && !pad_analog_requested))
++        b |= bf_stick_dpad(paxes[0][2], paxes[0][3]);
+     if (pad_swap_ab) {
+         uint32_t s = b & ~(1u << RETRO_DEVICE_ID_JOYPAD_A | 1u << RETRO_DEVICE_ID_JOYPAD_B | 1u << RETRO_DEVICE_ID_JOYPAD_X | 1u << RETRO_DEVICE_ID_JOYPAD_Y);
+         for (int id = 0; id < 16; id++)
+             if (b >> id & 1) s |= 1u << bf_swap_ab(id);
+         b = s;
+     }
+-    game_buttons[0] = hotkey_down ? 0 : b & ~job_mask;
++    if (pad_map_set) {
++        uint32_t out = 0;
++        for (int id = 0; id < 16; id++)
++            if ((b >> id & 1u) && pad_map[id] >= 0) out |= 1u << pad_map[id];
++        b = out;
++    }
++    return b;
++}
++
++void bf_input_poll(void)
++{
++    frame_dx = guest_dx; frame_dy = guest_dy;
++    guest_dx = guest_dy = 0;
++    game_buttons[0] = gameplay_buttons();
+     for (int p = 1; p < NPORT; p++) game_buttons[p] = pbuttons[p];
+ }
+ 
+@@ -424,7 +481,21 @@ int16_t bf_input_state(unsigned port, unsigned device, unsigned index, unsigned
+         if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return guest_buttons[1];
+         return 0;
+     case RETRO_DEVICE_ANALOG:
+-        if (hotkey_down && port == 0) return 0;
++        if (port == 0) {
++            if (hotkey_down || raw_mode) return 0;
++            if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON && id < 16)
++                return (game_buttons[port] >> id & 1u) ? INT16_MAX : 0;
++            if (id < 2 && (index == RETRO_DEVICE_INDEX_ANALOG_LEFT ||
++                           index == RETRO_DEVICE_INDEX_ANALOG_RIGHT)) {
++                if ((index == RETRO_DEVICE_INDEX_ANALOG_LEFT && pad_analog_mode == PAD_ANALOG_LEFT_FORCED) ||
++                    (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT && pad_analog_mode == PAD_ANALOG_RIGHT_FORCED))
++                    return 0;
++                if (!pad_analog_requested) {
++                    pad_analog_requested = true;
++                    game_buttons[0] = gameplay_buttons();
++                }
++            }
++        }
+         if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT && id < 2) return paxes[port][id];
+         if (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT && id < 2) return paxes[port][2 + id];
+         return 0;
+diff --git a/src/input.h b/src/input.h
+index 94e7ef9..b3c53e4 100644
+--- a/src/input.h
++++ b/src/input.h
+@@ -21,6 +21,7 @@ void bf_input_set_job_mask(uint32_t mask);
+ // player 1's pad as Settings > Other systems > Buttons > the system has it (run-retroarch gives RetroArch the same):
+ // Swap A/B and X/Y (the game's A on the pad's B ...; the hotkeys stay on the buttons as printed), and the left stick as the d-pad
+ void bf_input_set_pad(bool swap_ab, bool stick_dpad);
++void bf_input_set_profile(const char* map, const char* analog);
+ // the menu: raw evdev key events (code, value 1 down / 0 up; the hat as BTN_DPAD_*) queued instead of played
+ void bf_input_raw(bool on);
+ bool bf_input_raw_take(int* code, int* value);
+diff --git a/src/main.c b/src/main.c
+index 0de45a5..49369ec 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -650,6 +650,7 @@ static void load_jobs(void)
+     bf_log("face layout: %s", layout ? layout : "individual");
+     const bool stick = A.system && *A.system && strcmp(A.system, "n64");
+     bf_input_set_pad(swap, stick);
++    bf_input_set_profile(getenv("BANANA_RA_GAMEPAD_MAP"), getenv("BANANA_RA_GAMEPAD_ANALOG"));
+     if (swap || stick) bf_log("pad:%s%s", swap ? " A/B and X/Y swapped" : "", stick ? " left stick as d-pad" : "");
+ }
+ 
+diff --git a/tests/test_pad_profile.c b/tests/test_pad_profile.c
+new file mode 100644
+index 0000000..a6aabec
+--- /dev/null
++++ b/tests/test_pad_profile.c
+@@ -0,0 +1,85 @@
++// Exercise real BananaFront gameplay transformation and raw evdev dispatch without a device.
++#include <assert.h>
++#include "../src/input.c"
++
++#define JB(id) RETRO_DEVICE_ID_JOYPAD_##id
++#define MASK(id) (1u << JB(id))
++static int hotkey_id = -1;
++static bool hotkey_f;
++static void note_button(int id, bool down, bool f)
++{
++    if (down) { hotkey_id = id; hotkey_f = f; }
++}
++static unsigned guest(void)
++{
++    bf_input_poll();
++    return (uint16_t)bf_input_state(0, RETRO_DEVICE_JOYPAD, 0, JB(MASK));
++}
++int main(void)
++{
++    const char* map = "8,1,2,3,5,4,7,6,0,9,10,11,12,13,-1,15";
++    assert(bf_input_state(9, RETRO_DEVICE_JOYPAD, 0, JB(MASK)) == 0);
++    bf_input_set_profile(NULL, NULL);
++    bf_input_set_pad(false, false);
++    pbuttons[0] = MASK(A) | MASK(UP) | MASK(L3);
++    assert(guest() == pbuttons[0]);
++    bf_input_set_profile(map, "off");
++    assert(guest() == (MASK(B) | MASK(DOWN)));
++    assert(bf_input_state(0, RETRO_DEVICE_JOYPAD, 0, JB(B)) == 1);
++    assert(bf_input_state(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_BUTTON, JB(B)) == INT16_MAX);
++    assert(bf_input_state(0, RETRO_DEVICE_JOYPAD, 0, JB(A)) == 0);
++    pbuttons[1] = MASK(UP);
++    (void)guest();
++    assert(bf_input_state(1, RETRO_DEVICE_JOYPAD, 0, JB(UP)) == 1);
++    bf_input_set_pad(true, false);
++    assert(guest() == (MASK(A) | MASK(DOWN))); // legacy face layout, then the RetroPad mapping
++    bf_input_set_pad(false, false);
++    bf_input_set_profile("8,1,2,3,5,4,7,6,0,9,10,11,12,13,-1,88", "off");
++    assert(guest() == pbuttons[0]); // entirely reject a malformed profile
++    bf_input_set_profile("8,1,2,3,5,4,7,6,0,9,10,11,12,13,-1,15,16", "off");
++    assert(guest() == pbuttons[0]); // no trailing values consumed
++
++    bf_input_set_profile(map, "off");
++    on_hotkey = note_button;
++    pbuttons[0] = 0;
++    key_event(BTN_MODE, 1);
++    key_event(BTN_EAST, 1);
++    assert(hotkey_id == JB(A) && hotkey_f && guest() == 0);
++    key_event(BTN_EAST, 0);
++    key_event(BTN_MODE, 0);
++
++    bf_input_raw(true);
++    key_event(BTN_EAST, 1);
++    assert(guest() == 0);
++    int code, value;
++    assert(bf_input_raw_take(&code, &value) && code == BTN_EAST && value == 1);
++    bf_input_raw(false);
++
++    const char* jobmap = "0,1,2,3,4,5,6,7,13,9,10,11,12,8,14,15";
++    bf_input_set_profile(jobmap, "off");
++    bf_input_set_job_mask(MASK(R2));
++    key_event(BTN_TR2, 1);
++    assert(hotkey_id == JB(R2) && !hotkey_f && guest() == 0);
++    key_event(BTN_TR2, 0);
++    key_event(BTN_EAST, 1);
++    assert(guest() == MASK(R2)); // another button may send R2 to game, never runs R2's shortcut
++    key_event(BTN_EAST, 0);
++    bf_input_set_job_mask(0);
++
++    paxes[0][0] = INT16_MAX; paxes[0][3] = -INT16_MAX;
++    bf_input_set_pad(false, true);
++    bf_input_set_profile(NULL, NULL);
++    assert(guest() == MASK(RIGHT));
++    bf_input_set_profile(NULL, "off");
++    assert(guest() == 0);
++    bf_input_set_profile(NULL, "right");
++    assert(guest() == MASK(UP));
++    assert(bf_input_state(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, 1) == -INT16_MAX);
++    assert(guest() == 0);
++    bf_input_set_profile(NULL, "right_forced");
++    assert(guest() == MASK(UP));
++    assert(bf_input_state(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, 1) == 0);
++    assert(bf_input_state(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, 0) == INT16_MAX);
++    assert(guest() == MASK(UP));
++    puts("BananaFront game-only button and direction remapping, jobs, F, menu, pad 2 and stick modes passed");
++}
+diff --git a/tests/testcore.c b/tests/testcore.c
+index 5c0e26d..fffbf28 100644
+--- a/tests/testcore.c
++++ b/tests/testcore.c
+@@ -41,7 +41,10 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info* i)
+     i->timing.fps = 60.0;
+     i->timing.sample_rate = 48000;
+ }
+-RETRO_API void retro_set_controller_port_device(unsigned p, unsigned d) { (void)p; (void)d; }
++RETRO_API void retro_set_controller_port_device(unsigned p, unsigned d)
++{
++    if (getenv("TESTCORE_ADVERTISE_PAD")) fprintf(stderr, "testcore: port %u type %u\n", p, d);
++}
+ RETRO_API void retro_reset(void) { frame = 0; }
+ static int maps_late;  // TESTCORE_LATE_MAPS: the map sent from the first retro_run (as mGBA does)
+ static void send_maps(void)
+@@ -75,6 +78,14 @@ RETRO_API void retro_cheat_set(unsigned i, bool e, const char* c) { (void)i; (vo
+ RETRO_API bool retro_load_game(const struct retro_game_info* g)
+ {
+     (void)g;
++    if (getenv("TESTCORE_ADVERTISE_PAD")) {
++        const struct retro_controller_description types[] = {
++            { "Digital pad", RETRO_DEVICE_JOYPAD },
++            { "Dual analogue pad", RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 0) }
++        };
++        const struct retro_controller_info pads[] = { { types, 2 }, { NULL, 0 } };
++        env(RETRO_ENVIRONMENT_SET_CONTROLLER_INFO, (void*)pads);
++    }
+     enum retro_pixel_format f = RETRO_PIXEL_FORMAT_RGB565;
+     fprintf(stderr, "testcore: pixel_format = %d\n", env(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &f));
+     bool b = false;
