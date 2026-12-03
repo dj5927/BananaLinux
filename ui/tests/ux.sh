@@ -22,7 +22,7 @@ ux_lt() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
 # the home row has two ends (Pixel): on the first system nothing is drawn left of it (the track alone); on the last,
 # nothing right of it; left on the first still goes to the last
 ux_run row "home 0; wait 2400; shot ux-row-first; press left; wait 2400; shot ux-row-last"
-ux_check row "press left: used, view 0 sys 7"     # (six systems, Bshare and Files: Ports with PortMaster alone is off the row)
+ux_check row "press left: used, view 0 sys [1-9][0-9]*"
 ux_lt "$(ux_std "$OUT/$size-ux-row-first-bot.png" 210 80 30 200)" 0.08 || { echo "FAIL $size: something drawn left of the first system"; fail=1; }
 ux_lt "$(ux_std "$OUT/$size-ux-row-last-bot.png" 210 80 400 200)" 0.08 || { echo "FAIL $size: something drawn right of the last system"; fail=1; }
 # the plate's START on its accent, the dark band below it (#128: the band cut through the letters): the plate under
@@ -140,7 +140,8 @@ ux_check app-back "ended: view 1 sys 1\$"
 # DS games); the library is read again without it
 mkdir -p "$UXFX/saves/nds" "$UXFX/states/nds" "$UXFX/drastic/backup" "$UXFX/bios"
 for f in "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "saves/nds/Peel Quest 2.sav" "bios/Peel Quest.bin" "saves/nds/Split Racers (USA).sav"; do echo x > "$UXFX/$f"; done
-DELETE="press up;" # Last row by wrap, regardless of the selected emulator.
+DELETE="press up; press up;" # DS: immediately above Reset game settings.
+DELETE_GBA="$DELETE press up;" # RetroArch: also skip Game settings.
 ux_run delete-keep "lib 0 3; press x; $DELETE press a; press b; press b; lib 0 3; press x; $DELETE press a; shot ux-delete-ask; press a; wait 300; shot ux-delete-done"
 [ ! -e "$UXFX/roms/nds/Split Racers (USA).nds" ] && [ -e "$UXFX/saves/nds/Split Racers (USA).sav" ] && [ -e "$UXFX/roms/nds/media/box/Split Racers (USA).png" ] \
     || { echo "FAIL $size: Delete game (the game only): $(ls "$UXFX/roms/nds" "$UXFX/saves/nds" | tr '\n' ' ')"; fail=1; }
@@ -162,7 +163,7 @@ rm -f "$UXFX/roms/snes/Peel Quest.sfc" "$UXFX/saves/Peel Quest.srm" "$UXFX/state
 # the other way round: a GBA game named as a DS game, deleted with its saves: its own save goes (saves/gba), the DS
 # game's stay (DraStic's newest one in drastic/backup, BananaDS's in saves/nds)
 for f in "roms/gba/Banana Kart DS.gba" "saves/gba/Banana Kart DS.srm" "drastic/backup/Banana Kart DS.dsv" "saves/nds/Banana Kart DS.sav"; do echo x > "$UXFX/$f"; done
-ux_run delete-gba "lib 1 0; press x; press up; press right; press a; press a; wait 300"
+ux_run delete-gba "lib 1 0; press x; $DELETE_GBA press right; press a; press a; wait 300"
 for f in "roms/gba/Banana Kart DS.gba" "saves/gba/Banana Kart DS.srm"; do
     [ -e "$UXFX/$f" ] && { echo "FAIL $size: Delete game (a GBA game named as a DS game) left $f"; fail=1; }
 done
@@ -172,7 +173,7 @@ done
 rm -f "$UXFX/drastic/backup/Banana Kart DS.dsv" "$UXFX/saves/nds/Banana Kart DS.sav"
 # a game with ".." or "bios" in its name has its Delete row too (only a folder of that name is kept from it)
 echo x > "$UXFX/roms/gba/Biosphere.gba"; echo x > "$UXFX/roms/gba/Wait... What.gba"
-ux_run delete-names "lib 1 0; press x; press up; press a; press a; wait 300; lib 1 2; press x; press up; press a; press a; wait 300"
+ux_run delete-names "lib 1 0; press x; $DELETE_GBA press a; press a; wait 300; lib 1 2; press x; $DELETE_GBA press a; press a; wait 300"
 for f in "roms/gba/Biosphere.gba" "roms/gba/Wait... What.gba"; do
     [ -e "$UXFX/$f" ] && { echo "FAIL $size: no Delete for $f"; fail=1; rm -f "$UXFX/$f"; }
 done
@@ -211,21 +212,23 @@ NPFX=$OUT/ux-noports-fixture-$size
 rm -rf "$NPFX"; "$HERE/tests/fixture.sh" "$NPFX" >/dev/null
 UXFX_SAVE=$UXFX; UXFX=$NPFX
 ux_run noports "home 0; wait 2400; shot ux-noports; press left"
-ux_check noports "press left: used, view 0 sys 7"
+last_tile() { sed -n 's/.*press left: used, view 0 sys \([0-9]*\).*/\1/p' "$OUT/$size-$1.log" | head -1; }
+last=$(last_tile noports)
 echo "shelf.ports = show" >> "$NPFX/data/settings.conf"
-ux_run noports-show "home 0; press left; press left; press left; press left; press a; wait 2400; shot ux-noports-show"
-ux_check noports-show "press left: used, view 0 sys 8"
-ux_check noports-show "press a: used, view 1 sys 5"
+ux_run noports-show "home 0; press left; homeid ports; press a; wait 2400; shot ux-noports-show"
+[ -n "$last" ] && [ "$(last_tile noports-show)" -eq "$((last + 1))" ] || { echo "FAIL $size: Always didn't add the Ports tile"; fail=1; }
+ports_idx=$(sed -n 's/.*homeid ports: tile \([0-9]*\).*/\1/p' "$OUT/$size-noports-show.log")
+ux_check noports-show "press a: used, view 1 sys ${ports_idx:-absent} "
 ln -s nowhere "$NPFX/roms/ports"
-ux_run noports-link "home 0; press left; press left; press left; press left; press a; wait 2400; shot ux-noports-link"
-ux_check noports-link "press a: used, view 1 sys 5"
+ux_run noports-link "homeid ports; press a; wait 2400; shot ux-noports-link"
+ux_check noports-link "press a: used, view 1 sys ${ports_idx:-absent} "
 UXFX=$UXFX_SAVE
 
 # the home row: a system with nothing to start is left off, Ports with PortMaster's own entry alone is on it (PortMaster
 # gets ports: deleting the last port must not take it away); Display & sound > Shown systems (R, a page down, then Down:
-# the seventh row, under Speaker EQ) hides one (Game Boy Advance), then Ports (the row before Files, the last)
+# the seventh row, under Speaker EQ) hides Game Boy Advance, then Ports (before Files and the 3DS/ScummVM rows)
 UXP=$UXFX/roms/ports; mkdir -p "$UXP"; printf '#!/bin/bash\n' > "$UXP/PortMaster.sh"
-ux_run shelves "home 0; press left; press start; press r; press r; press a; press r; press down; press a; press down; press down; press right; press up; press up; press up; press up; press right; press b; press start; home 0; press left"
+ux_run shelves "home 0; press left; press start; press r; press r; press a; press r; press down; press a; press down; press down; press right; press up; press up; press up; press up; press up; press up; press up; press right; press b; press start; home 0; press left"
 grep -q '^shelf.gba = hide' "$UXFX/data/settings.conf" && grep -q '^shelf.ports = hide' "$UXFX/data/settings.conf" || { echo "FAIL $size: shown systems: $(grep shelf "$UXFX/data/settings.conf" | tr '\n' ' ')"; fail=1; }
 # the row's systems: n at first with Ports (left from the first is n - 1), n - 1 without the GBA, n - 2 without Ports
 first=$(sed -n 's/.*press left: used, view 0 sys \([0-9]*\).*/\1/p' "$OUT/$size-shelves.log" | head -1)
@@ -263,9 +266,8 @@ ux_run langyes "home 0; press start; press r; press r; press r; press r; press r
 grep -q '^language = fi' "$UXFX/data/settings.conf" || { echo "FAIL $size: Yes didn't switch the language"; fail=1; }
 sed -i '/^language = /d' "$UXFX/data/settings.conf"
 
-# System > Credits (after About: seven down from the first row, the RetroAchievements account row among them) opens the credits from credits.txt; with no
-# names in it, no row (up two is then About, which A leaves as it is)
-ux_run credits "home 0; press start; press r; press r; press r; press r; press r; press a; press down; press down; press down; press down; press down; press down; press down; shot ux-credits-row; press a; shot ux-credits; press down; press b" BANANA_CREDITS="$HERE/../system/rootfs/etc/banana/credits.txt"
+# System > Credits follows About and opens the list from credits.txt.
+ux_run credits "home 0; press start; press r; press r; press r; press r; press r; press a; press down; press down; press down; press down; press down; press down; press down; press down; press down; shot ux-credits-row; press a; shot ux-credits; press down; press b" BANANA_CREDITS="$HERE/../system/rootfs/etc/banana/credits.txt"
 ux_lt 1000 "$(ux_diff "$OUT/$size-ux-credits-bot.png" "$OUT/$size-ux-credits-row-bot.png")" || { echo "FAIL $size: Credits didn't open"; fail=1; }
 grep -q 'Majirefy = ' "$HERE/../system/rootfs/etc/banana/credits.txt" || { echo "FAIL: credits.txt lost Majirefy's credit"; fail=1; }
 

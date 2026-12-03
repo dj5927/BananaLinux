@@ -6867,7 +6867,9 @@ namespace banana
 			if (emulator == "bananads") rows.insert(rows.end(), {PG_TIMING, PG_CPU});
 		}
 		if (!pgPath.empty() && effectiveDsEmulator()==2) rows.push_back(PG_RA_SETTINGS);
-		pgRows.insert(pgRows.begin(), rows.begin(), rows.end());
+		// Guide stays the first action, also when switching DS emulators rebuilds the settings rows.
+		const auto first = !pgRows.empty() && pgRows.front() == PG_GUIDE ? pgRows.begin() + 1 : pgRows.begin();
+		pgRows.insert(first, rows.begin(), rows.end());
 	}
 
 	const Settings::RpgChoice* Settings::dsChoice(PgRow row) const

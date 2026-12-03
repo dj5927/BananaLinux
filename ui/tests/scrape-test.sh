@@ -32,8 +32,11 @@ run() {
 colour() {
     [ -f "$1" ] || { echo none; return; }
     python3 -I - "$1" <<'EOF'
-import subprocess, sys
-o = subprocess.run(['magick', sys.argv[1], '-resize', '1x1!', '-depth', '8', 'rgb:-'], capture_output=True).stdout
+import shutil, subprocess, sys
+image_tool = shutil.which("magick") or shutil.which("convert")
+if image_tool is None:
+    sys.exit("ImageMagick is required (magick or convert).")
+o = subprocess.check_output([image_tool, sys.argv[1], '-resize', '1x1!', '-depth', '8', 'rgb:-'])
 print('?' if len(o) < 3 else 'rgb'[max(range(3), key=lambda i: o[i])])
 EOF
 }

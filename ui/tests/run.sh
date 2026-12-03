@@ -288,7 +288,7 @@ for size in 640x480 1024x768; do
     # touch, START; up to Name, one letter deleted, START: both in game-titles.tsv, and the game first on the shelf
     tlog=$OUT/$size-titles.log; T="$FX/data/game-titles.tsv"; rm -f "$T"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "lib 0 4; press x; press up; press up; press up; press up; shot titles-page; press a; $(key 2,0) press start; \
+        --roms "$FX/roms" --data "$FX/data" --script "lib 0 4; press x; press up; press up; press up; press up; press up; press up; press up; shot titles-page; press a; $(key 2,0) press start; \
             press up; press a; press b; press start; wait 300; shot titles-done" 2> "$tlog" || { echo "FAIL $size: banana-ui (titles) exited $?"; fail=1; }
     [ "$(cat "$T" 2>/dev/null)" = "$(printf 'nds/Yellow Planet [!].zip\tYellow Plane\ta')" ] || { echo "FAIL $size: game-titles.tsv: $(cat "$T" 2>/dev/null)"; fail=1; }
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
@@ -395,8 +395,12 @@ for size in 640x480 1024x768; do
         && [ "$(grep -c '^Filter' "$EQF")" = 1 ] && grep -q '^Filter 1: ON PK Fc 3000.00 Hz Gain -4.00 dB Q 2.0000$' "$EQF" \
         || { echo "FAIL $size: the card's profile: $(grep '^speaker_eq' "$S" | tr '\n' ' ') / $(tr '\n' ' ' < "$EQF" 2>/dev/null)"; fail=1; }
     rm -rf "$FX/data/speaker-eq" "$EQF"; sed -i '/^speaker_eq/d' "$S"
-    # a DS game's own Threaded 3D and microphone (#27): X on the first DS game, down to Threaded 3D, right (On), down to
+    # A SuperDrastic game's own Threaded 3D and microphone (#27): X on the first DS game, down to Threaded 3D, right (On), down to
     # Microphone, right (Low), A: both kept per game; then both back to "As in Settings": no lines (and no files) left
+    nds_test_emu="$FX/data/nds-per-game.conf"
+    nds_test_emu_saved="$OUT/$size-pergame-emu.saved"
+    if [ -e "$nds_test_emu" ]; then cp "$nds_test_emu" "$nds_test_emu_saved"; fi
+    printf "%s\n" "Banana Kart DS.nds = superdrastic" > "$nds_test_emu"
     plog3=$OUT/$size-pergame-opts.log; F3="$FX/data/nds-per-game-3d.conf"; FM="$FX/data/nds-per-game-mic.conf"; rm -f "$F3" "$FM"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
         --roms "$FX/roms" --data "$FX/data" --script "lib 0 0; press x; press down; press down; press down; press right; press down; press right; shot pergame-opts; press a" 2> "$plog3" \
@@ -414,10 +418,7 @@ for size in 640x480 1024x768; do
     [ "$(cat "$F3" 2>/dev/null)" = "Banana Kart DS.nds = 1" ] || { echo "FAIL $size: game options, B: $(cat "$F3" 2>&1)"; fail=1; }
     rm -f "$F3"
     # The 4x, timing and CPU choices are visible when BananaDS is selected.
-    nds_test_emu="$FX/data/nds-per-game.conf"
-    nds_test_emu_saved="$OUT/$size-pergame-emu.saved"
-    if [ -e "$nds_test_emu" ]; then cp "$nds_test_emu" "$nds_test_emu_saved"; fi
-    printf '%s\n' 'Banana Kart DS.nds = bananads' >> "$nds_test_emu"
+    printf '%s\n' 'Banana Kart DS.nds = bananads' > "$nds_test_emu"
     # 4x asked first (it runs hot): left from "As in Settings" on 3D resolution is 4x; B keeps it as it was (nothing
     # written), Use 4x (down, A) writes it; right from 4x (leaving it) asks nothing
     FR="$FX/data/nds-per-game-res.conf"; rm -f "$FR"
@@ -491,22 +492,22 @@ for size in 640x480 1024x768; do
     printf 'nds/Yellow Planet [!].zip\tCafé\t\n' > "$TT"
     run_r() { "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
         --roms "$FX/roms" --data "$FX/data" --script "$1" 2>> "$rlog" || { echo "FAIL $size: banana-ui (review) exited $?"; fail=1; }; }
-    run_r "lib 0 1; press x; press up; press up; press up; press up; press up; press a; press b; press start"
+    run_r "lib 0 1; press x; press up; press up; press up; press up; press up; press up; press up; press up; press a; press b; press start"
     [ "$(cat "$TT")" = "$(printf 'nds/Yellow Planet [!].zip\tCaf\t')" ] || { echo "FAIL $size: m7 UTF-8 delete: $(od -c "$TT" | head -2 | tr -s ' ')"; fail=1; }
     printf 'nds/Yellow Planet [!].zip\tCustom\t\n' > "$TT"
-    run_r "lib 0 1; press x; press up; press up; press up; press up; press up; press a; press b; press b; press b; press b; press b; press b; press start; press a; shot review-m4; press start"
+    run_r "lib 0 1; press x; press up; press up; press up; press up; press up; press up; press up; press up; press a; press b; press b; press b; press b; press b; press b; press start; press a; shot review-m4; press start"
     [ -s "$TT" ] && { echo "FAIL $size: m4 the scraped name typed again kept a name: $(cat "$TT")"; fail=1; }
     rm -f "$TT" "$FX/data/accounts.conf"
     run_r "home 0; press start; press r; press r; press r; press a; press up; press a; press down; press down; press a; press b; press start; press b"
     [ -e "$FX/data/accounts.conf" ] && grep -q smb_user "$FX/data/accounts.conf" && { echo "FAIL $size: m6 the name was written without the password"; fail=1; }
     rm -f "$FX/data/accounts.conf"
-    # Box art by name (#28): X on the last DS game, up to Box art (the last row but Delete game), A types (its name, as it is), START
+    # Box art by name (#28): X on the last DS game, up past Reset, Delete and Achievements to Box art, A types (its name, as it is), START
     # looks (a stand-in banana-scrape: two names), down to the second, A fetches it: banana-scrape --match with the
     # game's system, file and that name; B closes the page and the library is read again
     alog2=$OUT/$size-boxart.log; SL=$OUT/$size-fake-scrape.txt; rm -f "$SL"
     BANANA_SCRAPE="$HERE/tests/fake-scrape.sh" FAKE_SCRAPE_LOG="$SL" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
         --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
-        --script "lib 0 4; press x; press up; press up; press up; shot boxart-row; press a; press start; shot boxart-list; press down; press a; shot boxart-done; press b" 2> "$alog2" \
+        --script "lib 0 4; press x; press up; press up; press up; press up; shot boxart-row; press a; press start; shot boxart-list; press down; press a; shot boxart-done; press b" 2> "$alog2" \
         || { echo "FAIL $size: banana-ui (box art) exited $?"; fail=1; }
     [ "$(cat "$SL" 2>/dev/null)" = "nds|$FX/roms/nds/Yellow Planet [!].zip|Yellow Planet - Second Orbit (Europe)" ] || { echo "FAIL $size: --match: $(cat "$SL" 2>/dev/null)"; fail=1; }
     grep -q 'titles nds/Yellow Planet' "$alog2" || { echo "FAIL $size: closing the page didn't read the library again"; fail=1; }
@@ -514,13 +515,16 @@ for size in 640x480 1024x768; do
     rm -f "$FX/data/game-titles.tsv"
     # each screen's box art source (boxart_pick.h): the SNES game has a cyan IGDB cover beside its purple scraped one. The
     # top screen IGDB's for the SNES: cyan on the top screen, the bottom's cartridge still purple; then the bottom's:
-    # cyan on the bottom, the top back to purple. Then its game page: up four rows to "Box art, bottom screen", right
+    # cyan on the bottom, the top back to purple. Then its game page: up five rows to "Box art, bottom screen", right
     # four times to IGDB: kept in boxart-pick.tsv at once, the library read again as the page closes
     FA=$OUT/fixture-art; "$HERE/tests/fixture.sh" "$FA" >/dev/null; mkdir -p "$FA/roms/snes/media/box-igdb"
     convert -size 420x380 xc:'#00e8e8' "$FA/roms/snes/media/box-igdb/Super Smoothie World.png"
     cyan() { python3 -I - "$1" <<'PY'
-import subprocess, sys
-o = subprocess.run(['magick', sys.argv[1], '-depth', '8', 'rgb:-'], capture_output=True).stdout
+import shutil, subprocess, sys
+image_tool = shutil.which("magick") or shutil.which("convert")
+if image_tool is None:
+    sys.exit("ImageMagick is required (magick or convert).")
+o = subprocess.check_output([image_tool, sys.argv[1], '-depth', '8', 'rgb:-'])
 print(sum(1 for i in range(0, len(o) - 2, 3) if o[i] < 60 and o[i + 1] > 180 and o[i + 2] > 180))
 PY
     }
@@ -544,7 +548,7 @@ PY
     a4=$(cyan "$OUT/$size-art-carts-top.png"); b4=$(cyan "$OUT/$size-art-carts-bot.png")
     [ "$a4" -gt 300 ] && [ "$b4" -lt 50 ] || { echo "FAIL $size: box art sources, Carts: top screen IGDB: $a4 cyan on top, $b4 on the bottom"; fail=1; }
     sed -i '/^theme = carts$/d; /^boxart_top.snes/d' "$FA/data/settings.conf"
-    arts "homeid snes; press a; wait 300; press x; press up; press up; press up; press right; press right; press right; press right; shot art-gamepage; press b; wait 300; shot art-gamepage-after"
+    arts "homeid snes; press a; wait 300; press x; press up; press up; press up; press up; press up; press right; press right; press right; press right; shot art-gamepage; press b; wait 300; shot art-gamepage-after"
     [ "$(cat "$FA/data/boxart-pick.tsv" 2>/dev/null)" = "$(printf 'snes/Super Smoothie World.sfc\tsystem\tigdb')" ] || { echo "FAIL $size: game page box art: $(cat "$FA/data/boxart-pick.tsv" 2>&1)"; fail=1; }
     grep -q 'titles snes/Super Smoothie World' "$OUT/$size-boxart-src.log" || { echo "FAIL $size: the game page's box art didn't read the library again"; fail=1; }
     b3=$(cyan "$OUT/$size-art-gamepage-after-bot.png")
@@ -572,12 +576,13 @@ PY
         k=${kv%% *}
         grep -q "^$k = " "$FX/data/settings.conf" && sed -i "s/^$k = .*/$kv/" "$FX/data/settings.conf" || printf '%s\n' "$kv" >> "$FX/data/settings.conf"
     done
-    # groups: Nintendo DS, Other systems, Display & sound, Network, Sleep & power, System (five R's); System's rows
-    # from the first (Language, Time zone, Updates, Box art, First-time setup): down five to Reset system settings, A twice
-    run_reset() { "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
+    # System resets follow First-time setup and Apps in play time. Hide the optional Credits row for this fixture.
+    reset_path="home 0; press start; press r; press r; press r; press r; press r; press a;"
+    for i in $(seq 11); do reset_path="$reset_path press down;"; done
+    run_reset() { BANANA_CREDITS=/dev/null "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
         --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" --script "$1" 2>> "$rlog" ||
         { echo "FAIL $size: banana-ui (reset) exited $?"; fail=1; }; }
-    run_reset "home 0; press start; press r; press r; press r; press r; press r; press a; press up; press up; press a; press a; wait 300; shot reset-system"
+    run_reset "$reset_path press a; press a; wait 300; shot reset-system"
     grep -q '^theme = dark' "$FX/data/settings.conf" || { echo "FAIL $size: system reset didn't restore theme: $(grep '^theme' "$FX/data/settings.conf")"; fail=1; }
     grep -q '^sounds = on' "$FX/data/settings.conf" || { echo "FAIL $size: system reset didn't restore sounds"; fail=1; }
     grep -q '^ra_vsync = lcd' "$FX/data/settings.conf" || { echo "FAIL $size: an invalid ra_vsync was kept: $(grep '^ra_vsync' "$FX/data/settings.conf")"; fail=1; }
@@ -585,8 +590,8 @@ PY
     grep -q '^ra_shader = crt' "$FX/data/settings.conf" || { echo "FAIL $size: system reset wiped ra_shader"; fail=1; }
     grep -q '^ra_btn_l2.snes = load' "$FX/data/settings.conf" || { echo "FAIL $size: a system's own RetroArch button was lost: $(grep '^ra_btn_l2' "$FX/data/settings.conf" | tr '\n' ' ')"; fail=1; }
     grep -q '^ra_btn_r3.gba = bogus' "$FX/data/settings.conf" || { echo "FAIL $size: startup modified ra_btn_r3.gba"; fail=1; }
-    # down six from the first row to Reset emulator settings, A twice (theme and sounds are already back)
-    run_reset "home 0; press start; press r; press r; press r; press r; press r; press a; press up; press a; press a; wait 300; shot reset-emulator"
+    # Reset emulator settings follows the system reset.
+    run_reset "$reset_path press down; press a; press a; wait 300; shot reset-emulator"
     grep -q '^core.gba = gpsp' "$FX/data/settings.conf" || { echo "FAIL $size: emulator reset didn't restore core.gba: $(grep '^core.gba' "$FX/data/settings.conf")"; fail=1; }
     grep -q '^ra_shader = off' "$FX/data/settings.conf" || { echo "FAIL $size: emulator reset didn't restore ra_shader"; fail=1; }
     grep -q '^ra_btn_l2.snes' "$FX/data/settings.conf" && { echo "FAIL $size: emulator reset left a system's own RetroArch button"; fail=1; }
@@ -1198,16 +1203,16 @@ PY
     grep -q "^send mac-fp $FX/roms/gb/Pocket Peel.gb$" "$BRUN/args" && grep -q "^send --pin 4242 mac-fp $FX/roms/gb/Pocket Peel.gb$" "$BRUN/args" ||
         { echo "FAIL $size: bshare: the PIN wasn't asked for and sent: $(cat "$BRUN/args")"; fail=1; }
     sed -i '/^bshare_/d' "$FX/data/settings.conf"
-    # settings.conf values not in their lists are put back to the defaults at start (the lists of allowed values were
-    # read on past their ends: "accent = on" or "nds_emulator = off" could pass, the next list's values, or the menu crash)
+    # Invalid choices use safe defaults in memory (settings-test checks lookup) without rewriting a user file.
     vlog=$OUT/$size-values.log
     sed -i '/^accent = /d; /^nds_emulator = /d' "$FX/data/settings.conf"
     printf 'accent = on\nnds_emulator = off\n' >> "$FX/data/settings.conf"
+    cp "$FX/data/settings.conf" "$OUT/$size-settings.before"
     "$HERE/banana-ui" --headless "$OUT/$size-values-" --size $size --assets "$HERE/assets/rnds" \
         --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" --script "home 0" 2> "$vlog" ||
         { echo "FAIL $size: banana-ui (invalid settings) exited $?"; fail=1; }
-    grep -q '^accent = yellow$' "$FX/data/settings.conf" || { echo "FAIL $size: an invalid accent kept: $(grep '^accent' "$FX/data/settings.conf")"; fail=1; }
-    grep -q '^nds_emulator = bananads$' "$FX/data/settings.conf" || { echo "FAIL $size: an invalid DS emulator kept: $(grep '^nds_emulator' "$FX/data/settings.conf")"; fail=1; }
+    cmp -s "$OUT/$size-settings.before" "$FX/data/settings.conf" || { echo "FAIL $size: startup rewrote the existing settings file"; fail=1; }
+    sed -i '/^accent = on$/d; /^nds_emulator = off$/d' "$FX/data/settings.conf"
     grep 'bench:' "$log" | sed "s/^banana-ui: /$size /"
     # the game panel with an emulator's RetroAchievements block (the universal companion's tier 0: rich presence and the
     # achievements closest to done, from BananaFront's rcheevos through the shared memory)
