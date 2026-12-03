@@ -33,6 +33,11 @@ genimage --rootpath "$TARGET_DIR" --tmppath "$BUILD_DIR/genimage.tmp" --inputpat
 # the unlisted Rockchip loader. Keep partition offsets/IDs and all loader bytes.
 python3 "$HERE/../../../tools/image-protect-boot.py" "banana-$BOARD.img"
 python3 "$HERE/../../../tools/image-root-partuuid.py" "banana-$BOARD.img"
+RPG=banana-rpg-runtime.squashfs
+if [ -f "$TARGET_DIR/usr/share/banana/rpg/runtime.json" ]; then
+    test -f "$RPG"
+    python3 "$HERE/../../../tools/seed-rpg-full-image.py" "banana-$BOARD.img" "$RPG"
+fi
 gzip -kf9 "banana-$BOARD.img"
 # the same system as an update package (Settings > System > Update reads it from banana/updates/ on the card)
 VERSION=$(cat "$HERE/../../../VERSION")
@@ -40,7 +45,9 @@ U=banana-$BOARD-$VERSION.update
 rm -rf "$U"; mkdir "$U"
 cp Image.lz4 "$U/Image"; cp rootfs.squashfs "$U/"; for d in $DTBS; do cp "$d.dtb" "$U/"; done
 echo "$VERSION" > "$U/VERSION"; echo "$BOARD" > "$U/board"
+if [ -f "$TARGET_DIR/usr/share/banana/rpg/runtime.json" ]; then cp "$RPG" "$U/"; fi
 (cd "$U" && sha256sum Image *.dtb rootfs.squashfs > sha256sums)
+if [ -f "$U/$RPG" ]; then (cd "$U" && sha256sum "$RPG" >> sha256sums); fi
 tar -cf "$U.tar" "$U"
 rm -rf "$U"
 sha256sum "$U.tar" "banana-$BOARD.img.gz" > "SHA256SUMS-512-$BOARD.txt"

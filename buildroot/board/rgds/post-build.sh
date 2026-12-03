@@ -39,3 +39,9 @@ if [ -n "${BANANA_OFFLINE_RUNTIME_DIR:-}" ]; then
 else
     python3 "$(dirname "$0")/../../../tools/bundle-offline-runtimes.py" "$T"
 fi
+
+# Pin the previously published RPG runtime without moving any user files.
+rpg_input=${BANANA_RPG_RUNTIME_DIR:-"$BINARIES_DIR/banana-rpg-input"}
+if [ -d "$rpg_input" ]; then
+    python3 "$(dirname "$0")/../../../tools/bundle-rpg-runtime.py" "$T" "$BINARIES_DIR" "${2:-rgds}" "$rpg_input" "$V"
+fi
