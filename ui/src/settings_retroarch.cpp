@@ -54,23 +54,33 @@ std::string raGroupName(const std::string& s) {
 }
 }
 
-void Settings::openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone) {
-    raSystem=system;raGame=game;raFromGame=fromGame;raStandalone=standalone;
-    raTab=raSel=raTop=0;raGroup.clear();raRows.clear();raOptions.clear();
+void Settings::openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone,const std::string& core,bool controls) {
+    raSystem=system;raGame=game;raFromGame=fromGame;raStandalone=standalone;raCoreOverride=core;
+    raOpenControls=controls;
+    raTab=controls?2:0;raSel=raTop=0;raGroup.clear();raRows.clear();raOptions.clear();
     raError.clear();raCoreName.clear();raModified=0;raResetAsk=false;raChanges=false;
     raEdits.clear();raRemoved.clear();raResetPending=raCloseAfterSave=raSaving=false;
-    page=RASETTINGS;startRaJob("view");
+    page=RASETTINGS;
+    if(raBusy && raDiscardResult) raReopenAfterDiscard=true;
+    else startRaJob("view");
 }
 
 void Settings::startRaJob(const std::string& action,const std::string& key,const std::string& value) {
     if(raBusy) return;
     const char* helper=getenv(raStandalone=="3ds"?"BANANA_SA_3DS_SETTINGS_HELPER":
-                              raStandalone=="duck"?"BANANA_SA_DUCK_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
+                              raStandalone=="duck"?"BANANA_SA_DUCK_SETTINGS_HELPER":
+                              raStandalone=="bananads"?"BANANA_SA_BANANADS_SETTINGS_HELPER":
+                              raStandalone=="psp"?"BANANA_SA_PSP_SETTINGS_HELPER":
+                              raStandalone=="dreamcast"?"BANANA_SA_DREAMCAST_SETTINGS_HELPER":
+                              raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
     const std::string installed=raStandalone.empty()?"/usr/libexec/banana/ra-settings.py":
         "/usr/libexec/banana/sa-settings-"+raStandalone+".py";
     std::string cmd="/usr/bin/python3 "+raQuote(helper&&*helper?helper:installed)+" "+action+
         " --system "+raQuote(raSystem)+" --data "+raQuote(data);
-    if(raStandalone.empty()) cmd+=" --systems "+raQuote(systemsConf)+" --language "+raQuote(lang::current().code);
+    if(raStandalone.empty()) {
+        cmd+=" --systems "+raQuote(systemsConf)+" --language "+raQuote(lang::current().code);
+        if(!raCoreOverride.empty()) cmd+=" --core "+raQuote(raCoreOverride);
+    }
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(!key.empty()) cmd+=" --key "+raQuote(key);
     if(action=="set") cmd+=" --value "+raQuote(value);
@@ -85,6 +95,13 @@ bool Settings::pollRaJob() {
     std::string output;
     if(!raJob.take(output)) return false;
     raBusy=false;
+    if(raDiscardResult) {
+        raDiscardResult=false;
+        const bool reopen=raReopenAfterDiscard;
+        raReopenAfterDiscard=false;
+        if(reopen && page==RASETTINGS) startRaJob("view");
+        return true;
+    }
     std::string why;auto doc=parseJson(output,&why);
     if(!doc||!doc->flag("ok")) {
         raCloseAfterSave=raSaving=false;
@@ -104,6 +121,14 @@ bool Settings::pollRaJob() {
                 o.values.push_back(v->arr[0]->s);o.names.push_back(v->arr[1]->s);
             }
         if(!o.key.empty()&&!o.values.empty()) raOptions.push_back(std::move(o));
+    }
+    if(raOpenControls) {
+        if(!raStandalone.empty()) {
+            const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
+            const auto input=std::find(visible.begin(),visible.end(),2);
+            raTab=input==visible.end()?0:int(input-visible.begin());
+        } else raTab=2;
+        raOpenControls=false;
     }
     rebuildRaRows();
     if(raSaving) {
@@ -240,7 +265,7 @@ void Settings::renderRaSettings() {
     text(raFromGame?"Game settings":"Emulator defaults",true,17,170,HEAD_SECTION_Y,p.muted);
     textFit(raCoreName.empty()?raSystem:raCoreName,true,28,170,HEAD_LABEL_Y,420,p.ink,true);
     textFit(!raStandalone.empty()?"Standalone emulator":raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
-    textFit(raFromGame?pgTitle:lang::tr("Default for this platform"),true,21,50,154,540,p.ink,true);
+    textFit(raFromGame?pgTitle:lang::tr(raCoreOverride.empty()&&raStandalone.empty()?"Default for this platform":"Default for this emulator"),true,21,50,154,540,p.ink,true);
     textFit(row?row->label:lang::tr(raBusy?"Reading core options...":"No available settings"),true,24,50,199,540,p.ink,true);
     std::string help=!raError.empty()?raError:raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
         row?lang::tr(row->help):lang::tr("This frontend does not provide options in this category.");

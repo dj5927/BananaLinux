@@ -207,7 +207,13 @@ namespace banana
 		// TITLES when one of those was typed, with them in gameName / gameSort for gameKey ("" each: as scraped)
 		void openGame(const std::string& title, const std::string& romName, bool nds = true,
 			const std::string& key = "", const std::string& name = "", const std::string& sort = "", const std::string& path = "",
-			const std::string& scraped = "", const std::string& system = "");
+			const std::string& scraped = "", const std::string& system = "", bool running = false,
+			const std::string& activeEngine = "");
+		// Same per-game settings/storage as the library X menu, without file/library actions during gameplay.
+		bool openRunningGameSettings(const std::string& title,const std::string& romPath,
+			const std::string& libraryKey,const std::string& system,const std::string& activeEngine = "");
+		bool runningGameSettingsOpen() const { return mOpen && pgRunning; }
+		void closeRunningGameSettings() { if (runningGameSettingsOpen()) close(); }
 		std::string gameKey, gameName, gameSort;
 		bool achWorking() const;	// (tests) the Achievements page's list still being made, or its badges fetched
 		std::string achState() const;	// (tests) "<state> <items> <unlocked> offline|online", or "closed"
@@ -305,16 +311,17 @@ namespace banana
 		std::vector<RaOption> raOptions;
 		std::vector<RaRow> raRows;
 		std::map<std::string,std::string> raCategories;
-		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError,raStandalone;
-		bool raFromGame=false,raBusy=false,raResetAsk=false,raChanges=false;
+		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError,raStandalone,raCoreOverride;
+		bool raFromGame=false,raBusy=false,raResetAsk=false,raChanges=false,raOpenControls=false;
 		bool raSaving=false,raCloseAfterSave=false,raResetPending=false;
+		bool raDiscardResult=false,raReopenAfterDiscard=false;
 		std::map<std::string,std::string> raEdits;
 		std::set<std::string> raRemoved;
 		int raTab=0,raSel=0,raTop=0,raModified=0;
 		wifi::Job raJob;
 		bool raSettingsAvailable(const std::string& system) const;
 		std::string standaloneSettings(const std::string& system) const;
-		void openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone="");
+		void openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone="",const std::string& core="",bool controls=false);
 		void startRaJob(const std::string& action,const std::string& key="",const std::string& value="");
 		bool pollRaJob();
 		void rebuildRaRows();
@@ -406,6 +413,8 @@ namespace banana
 		bool pollGameCia();
 		std::string pgPath;	// the game's file (Box art: banana-scrape --match)
 		std::string pgScraped;	// the game's title without its own name (the page's name compares with it)
+		bool pgRunning = false;
+		std::string pgActiveEngine;
 		std::string pgSystem;	// the game's system id (the Achievements row's console)
 		std::string pgAchValue;	// the Achievements row's value: "12 / 40" from the card's cache, else "Show the list"
 		// ---- the Achievements page (settings_achievements.cpp): a game's whole list from RetroAchievements, read-only.

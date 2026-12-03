@@ -444,6 +444,7 @@ namespace banana
 	}
 	std::string Settings::standaloneSettings(const std::string& system) const {
 		if(system=="n3ds") return "3ds";
+		if(system=="psp" || system=="dreamcast" || system=="scummvm") return system;
 		if(system=="psx") {
 			const auto own=getConfValue(data+"/settings.conf","core.psx","");
 			const auto effective=own.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):own;
@@ -770,12 +771,13 @@ namespace banana
 				option("Integer scaling","Scale by whole pixels instead of fractional enlargement.","video_scale_integer",{"Off","On"},{"false","true"});
 				option("Quick resume","What quitting a game does.","savestate_auto_save",{"Off","On"},{"false","true"});
 				// Existing button settings remain the single source of truth.
-				add(sec.c_str(),"gamepad","Buttons","This system's buttons: what L2, R2, L3 and R3 do alone in its games, and A/B and X/Y swapped or not.","",raButtonsKey(sys).c_str(),{},{},Item::PAGE);
+				add(sec.c_str(),"gamepad","Buttons","Choose an installed core or standalone emulator. Changes affect games using that emulator.","",raButtonsKey(sys).c_str(),{},{},Item::PAGE);
 			}
 			{
 				const std::string sec=emulatorDefaultsSection("ScummVM");
 				page("scummvm","ScummVM");
 				add(sec.c_str(),"gamepad","Emulator","This system runs as a standalone engine, not a RetroArch core.","","scummvm.engine_info",{"ScummVM (SA)"},{""},Item::INFO);
+				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","","standalone_settings.scummvm",{},{},Item::PAGE);
 				add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",df,"scummvm.computer_panel",{"Game panel","Touch mouse","Touch keyboard"},{"menu","mouse","keyboard"});
 				auto scummOption=[&](const char* key,const char* label,const char* description) {
 					add(sec.c_str(),"gamepad",label,description,df,(std::string("scummvm.")+key).c_str(),{"ScummVM default","On","Off"},{"inherit","on","off"});
@@ -805,6 +807,8 @@ namespace banana
 				const auto sec=emulatorDefaultsSection(p.second);
 				page(p.first,p.second);
 				add(sec.c_str(),"gamepad","Emulator","Standalone emulator using the Mali Vulkan graphics stack.","",(p.first+".engine_info").c_str(),{p.first=="psp"?"EasyPSP (PPSSPP)":"EasyCast (Flycast)"},{""},Item::INFO);
+				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","",("standalone_settings."+p.first).c_str(),{},{},Item::PAGE);
+				add(sec.c_str(),"gamepad","Buttons","Choose an installed core or standalone emulator. Changes affect games using that emulator.","",("sa_buttons."+p.first).c_str(),{},{},Item::PAGE);
 				for(auto c:rpgChoices(p.first)) {
 					c.values[0]="auto";
 					add(sec.c_str(),"gamepad",c.label,c.help,df,(p.first+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
@@ -823,10 +827,12 @@ namespace banana
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
+			add(ds.c_str(),"nds","BananaDS controls","Open this emulator's default game controls. F and RetroArch shortcuts are fixed.",
+				"","button_engine.nds.bananads",{},{},Item::PAGE);
 			add(O,"gamepad","Emulators","Default settings for every installed game system and emulator.","","ra_cores",{},{},Item::PAGE);
 		}
 		// L2, R2, L3 and R3 alone in RetroArch's games (the page below; run-retroarch, bananad)
-		add(O, "gamepad", "Buttons", "Each system's buttons: what L2, R2, L3 and R3 do, and A/B and X/Y swapped.", "", "ra_buttons", {}, {}, Item::PAGE);
+		add(O, "gamepad", "Buttons", "Choose a platform and an installed emulator to set its game controls. Banana shortcuts also stay here.", "", "ra_buttons", {}, {}, Item::PAGE);
 		add(O, "gamepad", "Reset RetroArch", "Puts RetroArch's settings back to Banana's. Saves, states and your account stay. Press A twice.",
 			"", "ra_reset", { "" }, { "" }, Item::ACTION);
 		const char* W = "Network";
@@ -1003,10 +1009,24 @@ namespace banana
 		// the image's template (R2 fast-forwards in the 2D systems' games), else the game's own and as printed
 		{
 			const char* RB = "Other systems buttons";
+			const char* remapHelp = "Choose an installed core or standalone emulator. Changes affect games using that emulator.";
+			const char* engineHelp = "Open this emulator's default game controls. F and RetroArch shortcuts are fixed.";
+			auto engine = [&](const std::string& section, const std::string& system,
+			                  const std::string& id, const std::string& name) {
+				add(section.c_str(),"gamepad",name.c_str(),engineHelp,"",("button_engine."+system+"."+id).c_str(),{},{},Item::PAGE);
+			};
 			add(RB,"gamepad","Global button layout","Individual uses each emulator's mapping. Nintendo uses the printed A/B/X/Y. Xbox swaps A/B and X/Y. Forced layouts override individual face buttons. Function shortcuts stay printed.",menu,"face_layout",{"Individual","Nintendo","Xbox"},{"individual","nintendo","xbox"});
 			for (const auto& sys : RA_SYSTEMS)
-				add(RB, "gamepad", sys.label, "This system's buttons: what L2, R2, L3 and R3 do alone in its games, and A/B and X/Y swapped or not.",
-					"", raButtonsKey(sys).c_str(), {}, {}, Item::PAGE);
+				add(RB, "gamepad", sys.label, remapHelp, "", raButtonsKey(sys).c_str(), {}, {}, Item::PAGE);
+			add(RB,"gamepad","Nintendo DS",remapHelp,"","sa_buttons.nds",{},{},Item::PAGE);
+			engine("Nintendo DS emulators","nds","bananads","BananaDS");
+			add("Nintendo DS emulators","gamepad","Banana shortcuts","Settings for the dedicated Banana hotkeys, kept separate from game button mappings.","","ds_buttons",{},{},Item::PAGE);
+			add(RB,"gamepad","Nintendo 3DS",remapHelp,"","sa_buttons.n3ds",{},{},Item::PAGE);
+			engine("Nintendo 3DS buttons","n3ds","azahar_sa","Azahar SA");
+			add(RB,"gamepad","PlayStation Portable",remapHelp,"","sa_buttons.psp",{},{},Item::PAGE);
+			engine("PlayStation Portable buttons","psp","ppsspp","EasyPSP (PPSSPP)");
+			add(RB,"gamepad","Dreamcast",remapHelp,"","sa_buttons.dreamcast",{},{},Item::PAGE);
+			engine("Dreamcast buttons","dreamcast","flycast","EasyCast (Flycast)");
 			add(RB,"gamepad","MKXP","MKXP controller assignments are in Other systems > Buttons > MKXP.","","rpg_buttons.mkxp",{},{},Item::PAGE);
 			for(auto c:rpgChoices("mkxp")) {
 				if(std::string(c.key).compare(0,4,"key_")!=0) continue;
@@ -1018,6 +1038,12 @@ namespace banana
 			for (const auto& sys : RA_SYSTEMS)
 			{
 				const std::string sec = raButtonsSection(sys), id = sys.id;
+				bool hasEngine=false;
+				for (const auto& c : sys.cores) if (coreInstalled(c.first)) {
+					engine(sec,id,c.first,c.second);
+					hasEngine=true;
+				}
+				if(!hasEngine) add(sec.c_str(),"gamepad","No installed emulators","","","",{},{},Item::INFO);
 				const char* help = "Alone, in this system's games. Game's own: the game's button. Fast-forward: on, and off again (as F + R2). Save and load state: the current slot (as F + R and F + L). Menu: RetroArch's (as F + X). With F held, the button is RetroArch's hotkey.";
 				if (id == "gba")
 				{
@@ -1297,6 +1323,9 @@ namespace banana
 	void Settings::close()
 	{
 		fileHub = fileHubLocal = false;
+		if (pgRunning && raBusy) { raDiscardResult=true; raReopenAfterDiscard=false; }
+		pgRunning = false;
+		pgActiveEngine.clear();
 		mOpen = false;
 		page = LIST;
 		wizard = false;
@@ -1467,6 +1496,10 @@ namespace banana
 				{ "menu_look", "Menu look" },
 				{ "ds_buttons", "DS buttons" },
 				{ "ra_buttons", "Other systems buttons" },
+				{ "sa_buttons.n3ds", "Nintendo 3DS buttons" },
+				{ "sa_buttons.nds", "Nintendo DS emulators" },
+				{ "sa_buttons.psp", "PlayStation Portable buttons" },
+				{ "sa_buttons.dreamcast", "Dreamcast buttons" },
 				{ "rpg_buttons.mkxp", "MKXP buttons" },
 				{ "homesync", "Home server" },
 				{ "hs_systems", "Home server systems" },
@@ -1513,6 +1546,25 @@ namespace banana
 		if (it.kind == Item::PAGE)
 		{
 			if (dir <= 0) return NONE;
+			if (it.key.compare(0,14,"button_engine.")==0) {
+				const auto split=it.key.find('.',14);
+				if(split==std::string::npos) return NONE;
+				const auto system=it.key.substr(14,split-14), engine=it.key.substr(split+1);
+				if(engine=="duckstation_sa" && system=="psx") openRaSettings(system,"",false,"duck","",true);
+				else if(engine=="azahar_sa" && system=="n3ds") openRaSettings(system,"",false,"3ds","",true);
+				else if(engine=="bananads" && system=="nds") openRaSettings(system,"",false,"bananads","",true);
+				else if((engine=="ppsspp" && system=="psp") || (engine=="flycast" && system=="dreamcast"))
+					openRaSettings(system,"",false,system,"",true);
+				else openRaSettings(system,"",false,"",engine,true);
+				return MOVED;
+			}
+			if (it.key.compare(0,20,"standalone_settings.")==0) {
+				const auto system=it.key.substr(20);
+				const auto standalone=standaloneSettings(system);
+				if(standalone.empty()) return NONE;
+				openRaSettings(system,"",false,standalone);
+				return MOVED;
+			}
 			if (it.key == emulatorDefaultsKey("n3ds")) { openRaSettings("n3ds","",false,"3ds"); return MOVED; }
 			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
@@ -6656,7 +6708,7 @@ namespace banana
 		if (!pgNds) return;
 		pgRows.erase(std::remove_if(pgRows.begin(), pgRows.end(), [](PgRow row) {
 			return row == PG_EMU || row == PG_SHADER || row == PG_RES || row == PG_3D || row == PG_MIC ||
-			       row == PG_TIMING || row == PG_CPU || (row >= PG_DSCORE_RENDER && row <= PG_DSCORE_SHADER);
+			       row == PG_TIMING || row == PG_CPU || row == PG_RA_SETTINGS || (row >= PG_DSCORE_RENDER && row <= PG_DSCORE_SHADER);
 		}), pgRows.end());
 		pgDsChoices.clear();
 		pgDsValues.clear();
@@ -6717,6 +6769,7 @@ namespace banana
 			rows.push_back(PG_MIC);
 			if (emulator == "bananads") rows.insert(rows.end(), {PG_TIMING, PG_CPU});
 		}
+		if (!pgPath.empty() && effectiveDsEmulator()==2) rows.push_back(PG_RA_SETTINGS);
 		pgRows.insert(pgRows.begin(), rows.begin(), rows.end());
 	}
 
@@ -6732,10 +6785,25 @@ namespace banana
 		return nullptr;
 	}
 
+	bool Settings::openRunningGameSettings(const std::string& title,const std::string& romPath,
+		const std::string& libraryKey,const std::string& system,const std::string& activeEngine)
+	{
+		if (romPath.empty() || system.empty()) return false;
+		const auto base = std::filesystem::path(romPath).filename().string();
+		if (base.empty()) return false;
+		openGame(title,base,system=="nds",libraryKey,"","",romPath,"",system,true,activeEngine);
+		// Unsupported standalone/ports must not offer entries that cannot be saved.
+		if (pgRows.empty()) { close(); return false; }
+		return true;
+	}
+
 	void Settings::openGame(const std::string& title, const std::string& romName, bool nds, const std::string& key,
-		const std::string& name, const std::string& sort, const std::string& path, const std::string& scraped, const std::string& system)
+		const std::string& name, const std::string& sort, const std::string& path, const std::string& scraped,
+		const std::string& system, bool running, const std::string& activeEngine)
 	{
 		open();
+		pgRunning=running;
+		pgActiveEngine=running?activeEngine:"";
 		pgScraped = scraped.empty() ? (name.empty() ? title : "") : scraped;
 		pgTitle = title; pgRom = romName; pgNds = nds; pgPath = path; pgArtDone = false; artWords.clear();
 		pgSystem = system;
@@ -6758,7 +6826,7 @@ namespace banana
 		// Achievements (a game of the library): any other game's first row; a DS game's after its own rows (before Delete,
 		// below). Its value from the card's cache (the list last seen here or in the game panel), read once now, not at
 		// each frame
-		if (!path.empty())
+		if (!pgRunning && !path.empty())
 		{
 			if (!nds && system!="ports" && !rpg::isSystem(system)) pgRows.insert(pgRows.begin(), PG_ACH);
 			pgAchValue = lang::tr("Show the list");
@@ -6767,17 +6835,17 @@ namespace banana
 			else if (ach::readId(achCacheDir(), ach::romKey(path), h, id) && id && ach::readList(achCacheDir(), id, l) && !l.items.empty())
 				pgAchValue = std::to_string(l.unlocked()) + " / " + std::to_string(l.items.size());
 		}
-		if (!key.empty()) { pgRows.push_back(PG_NAME); pgRows.push_back(PG_SORT); }
-		if (!key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);
-		if (nds && !path.empty()) pgRows.push_back(PG_ACH);
-		if (system == "n3ds" && !path.empty()) {
+		if (!pgRunning && !key.empty()) { pgRows.push_back(PG_NAME); pgRows.push_back(PG_SORT); }
+		if (!pgRunning && !key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);
+		if (!pgRunning && nds && !path.empty()) pgRows.push_back(PG_ACH);
+		if (!pgRunning && system == "n3ds" && !path.empty()) {
 			pgRows.insert(pgRows.begin(), PG_3DS_CIA);
 			startGameCia(false);
 		}
 		pgDelAll = pgDelArmed = pgChanged = false;
-		if (!rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
+		if (!pgRunning && !rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
 		if (!path.empty() && (raSettingsAvailable(system) || !standaloneSettings(system).empty())) pgRows.push_back(PG_RA_SETTINGS);
-		if (!path.empty()) pgRows.push_back(PG_RESET);
+		if (!pgRunning && !path.empty()) pgRows.push_back(PG_RESET);
 		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
 		pgEmu = cur == "dscore" ? 2 : 0;
@@ -6900,7 +6968,21 @@ namespace banana
 		}
 		case Key::A: case Key::START:
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
-			if(k==Key::A && row==PG_RA_SETTINGS) { openRaSettings(pgSystem,pgPath,true,standaloneSettings(pgSystem)); return MOVED; }
+			if(k==Key::A && row==PG_RA_SETTINGS) {
+				std::string standalone=pgNds?"bananads":standaloneSettings(pgSystem), core;
+				if (pgRunning && !pgActiveEngine.empty()) {
+					if (pgSystem=="psx" && pgActiveEngine=="duckstation_sa") standalone="duck";
+					else for (const auto& p:RA_SYSTEMS) if (pgSystem==p.id) {
+						for (const auto& c:p.cores) if (pgActiveEngine==c.first && c.first!="duckstation_sa") {
+							core=c.first;
+							standalone.clear();
+							break;
+						}
+					}
+				}
+				openRaSettings(pgSystem,pgPath,true,standalone,core);
+				return MOVED;
+			}
 			if(k==Key::A && row==PG_RESET) {
 				if(!pgResetArmed) {pgResetArmed=true;return MOVED;}
 				pgResetArmed=false;startGameReset();return MOVED;
@@ -6961,7 +7043,7 @@ namespace banana
 	// a game page row's help (renderGame's top panel)
 	std::string Settings::gameHelpOf(int row)
 	{
-		if(row==PG_RA_SETTINGS && !standaloneSettings(pgSystem).empty()) return "Set this game only. Changes are saved once on exit and apply on the next launch.";
+		if(row==PG_RA_SETTINGS && (pgNds || !standaloneSettings(pgSystem).empty())) return "Set this game only. Changes are saved once on exit and apply on the next launch.";
 		if(row==PG_RA_SETTINGS) return "Set core options and frontend options for this game without opening RetroArch. Other games keep their defaults.";
 		if(row==PG_RESET) return pgResetBusy?"Resetting game settings...":!message.empty()?message:
 			pgResetArmed?"Reset this game's settings? Press A again to confirm. ROMs, saves, names, box art and emulator defaults are kept.":

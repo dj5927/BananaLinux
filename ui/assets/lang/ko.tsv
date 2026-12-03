@@ -3701,3 +3701,23 @@ settings		This game's draw command reuse setting could not be saved.	이 게임�
 settings		Standalone emulator	독립 실행형 에뮬레이터
 settings		Locked for compatibility	호환성을 위해 고정
 settings		Set this game only. Changes are saved once on exit and apply on the next launch.	이 게임에만 적용합니다. 나갈 때 한 번만 저장하며 다음 실행부터 반영됩니다.
+settings		Choose a platform and an installed emulator to set its game controls. Banana shortcuts also stay here.	게임기와 설치된 에뮬레이터를 골라 게임 조작을 설정합니다. 바나나 단축키 설정도 여기에 있습니다.
+settings		Choose an installed core or standalone emulator. Changes affect games using that emulator.	설치된 코어 또는 독립 실행 에뮬레이터를 고르세요. 해당 에뮬레이터로 실행하는 게임에 적용됩니다.
+settings		Open this emulator's default game controls. F and RetroArch shortcuts are fixed.	이 에뮬레이터의 기본 게임 조작을 엽니다. F와 레트로아크 단축키는 고정입니다.
+settings		No installed emulators	설치된 에뮬레이터 없음
+settings		Nintendo 3DS buttons	Nintendo 3DS 버튼
+settings		Default for this emulator	이 에뮬레이터의 기본값
+settings		Gamepad type	게임패드 종류
+settings		Force analog mode	아날로그 모드 강제
+settings		Analog stick to D-pad	아날로그 스틱으로 방향키 조작
+settings		Left stick (forced)	왼쪽 스틱 (강제)
+settings		Right stick (forced)	오른쪽 스틱 (강제)
+settings		Select the controller connected to port 1. Only devices reported by this core are available.	1번 포트에 연결할 패드 종류를 선택합니다. 코어에서 지원하는 종류만 표시됩니다.
+settings		Nintendo DS emulators	Nintendo DS 에뮬레이터
+settings		BananaDS controls	BananaDS 조작
+settings		Banana shortcuts	바나나 단축 동작
+settings		Settings for the dedicated Banana hotkeys, kept separate from game button mappings.	게임 버튼 배치와 별도로 바나나 단축 동작을 설정합니다.
+settings		Standalone settings	독립 실행 에뮬레이터 설정
+settings		Open this emulator's supported settings.	이 에뮬레이터에서 지원하는 설정을 엽니다.
+settings		PlayStation Portable buttons	PlayStation Portable 버튼
+settings		Dreamcast buttons	Dreamcast 버튼
