@@ -25,4 +25,15 @@ define POCKET_NATIVE_INSTALL_TARGET_CMDS
 	chmod 0755 $(TARGET_DIR)/usr/share/pocket-native/pocket-native $(TARGET_DIR)/usr/share/pocket-native/power.sh
 endef
 
+# The original release ZIP remains untouched. Korean editions supply the
+# locally rebuilt same-engine menu frontend from tools/pocket-native.
+POCKET_NATIVE_BANANA_MENU_BIN ?=
+ifneq ($(strip $(POCKET_NATIVE_BANANA_MENU_BIN)),)
+define POCKET_NATIVE_INSTALL_BANANA_MENU
+	test -x "$(POCKET_NATIVE_BANANA_MENU_BIN)"
+	sh "$(BR2_EXTERNAL_BANANA_PATH)/../tools/pocket-native/install-banana-menu.sh" "$(TARGET_DIR)" "$(POCKET_NATIVE_BANANA_MENU_BIN)"
+endef
+POCKET_NATIVE_POST_INSTALL_TARGET_HOOKS += POCKET_NATIVE_INSTALL_BANANA_MENU
+endif
+
 $(eval $(generic-package))

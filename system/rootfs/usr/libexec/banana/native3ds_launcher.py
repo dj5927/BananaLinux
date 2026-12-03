@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import struct
 import subprocess
@@ -69,12 +70,47 @@ def validate_code(path):
             raise LaunchError('Android용 컴파일 파일입니다. Linux ARM64용 폴더를 사용하세요.')
         return names
 
-def inspect(folder):
-    try: folder=Path(folder).resolve(strict=True)
-    except OSError: raise LaunchError('게임 폴더가 없습니다. SD 카드를 확인하세요.')
-    if not folder.is_dir():raise LaunchError('일반 ROM 대신 컴파일된 게임 폴더를 선택하세요.')
-    platform=next((p for p in folder.parents if p.name.casefold()=='3ds_native'),None)
-    if platform is None:raise LaunchError('컴파일된 게임 폴더를 roms/3DS_NATIVE에 넣으세요.')
+KIT_LINE = re.compile(r'(?m)^\s*exec\s+"\$\(dirname "\$0"\)/pocket-native/run\.sh"\s+"?([0-9a-fA-F]{16})"?(?=\s|$)')
+
+
+def kit_game(launcher):
+    # A kit launcher is a data record. Never source a user-provided script.
+    platform = launcher.parent
+    allowed = (platform.name.casefold() == 'pocket native'
+               and platform.parent.name.casefold() == '3ds'
+               and platform.parent.parent.name.casefold() == 'roms')
+    allowed = allowed or any(d.name.casefold() == '3ds_native' for d in platform.parents) or platform.name.casefold() == '3ds_native'
+    if not allowed or launcher.is_symlink() or launcher.stat().st_size > 65536:
+        raise LaunchError('Pocket Native 변환 키트 폴더를 확인하세요.')
+    with launcher.open(encoding='utf-8-sig') as stream:
+        records = KIT_LINE.findall(stream.read(65537))
+    if len(records) != 1:
+        raise LaunchError('Pocket Native 변환 키트의 게임 실행 파일이 아닙니다.')
+    kit = platform/'pocket-native'
+    games = kit/'games'
+    choices = [p for p in games.iterdir() if p.name.casefold() == records[0].casefold()]
+    if kit.is_symlink() or games.is_symlink() or len(choices) != 1 or choices[0].is_symlink():
+        raise LaunchError('변환된 게임 폴더가 없거나 중복됩니다.')
+    return choices[0], kit/'config'
+
+
+def inspect(path):
+    original = Path(path)
+    if original.is_symlink():
+        raise LaunchError('게임 폴더 또는 실행 파일이 올바르지 않습니다.')
+    try:
+        folder = original.resolve(strict=True)
+    except OSError:
+        raise LaunchError('게임 폴더가 없습니다. SD 카드를 확인하세요.')
+    if folder.is_file() and folder.suffix.casefold() == '.sh':
+        folder, config = kit_game(folder)
+        platform = config.parent
+    else:
+        platform = next((p for p in folder.parents if p.name.casefold() == '3ds_native'), None)
+        if platform is None:
+            raise LaunchError('변환 키트는 roms/3ds/Pocket Native, 기존 게임 폴더는 roms/3DS_NATIVE에 넣으세요.')
+    if not folder.is_dir():
+        raise LaunchError('일반 ROM 대신 컴파일된 게임 폴더를 선택하세요.')
     rom=one_file(folder,'game.3ds');code=one_file(folder,'title.so')
     if rom.stat().st_size<0x200:raise LaunchError('game.3ds가 비어 있거나 복사가 끝나지 않았습니다.')
     needed=validate_code(code)
@@ -90,8 +126,10 @@ def report_error(message):
         os.replace(name,run/'3ds-native.error')
     except OSError:pass
 
-def environment(folder,platform,rom,code,runtime):
-    data=folder/'data';config=platform/'.banana'/'config'
+def environment(folder,platform,rom,code,runtime,title=None):
+    data=folder/'data'
+    config=platform/'config' if platform.name.casefold()=='pocket-native' else platform/'.banana'/'config'
+    if data.is_symlink() or config.is_symlink():raise LaunchError('게임 저장 폴더가 올바르지 않습니다.')
     data.mkdir(exist_ok=True);config.mkdir(parents=True,exist_ok=True)
     env=os.environ.copy()
     for key in ('ZAKURO_RECOMPILED','ZAKURO_DATA','ZAKURO_KMS_SINGLE','ZAKURO_PROBE_NO_WATCH'):
@@ -100,11 +138,34 @@ def environment(folder,platform,rom,code,runtime):
                ZAKURO_RECOMPILED=str(code),ZAKURO_SHADER_MANIFEST=str(data/'shaders.txt'),
                ZAKURO_VERTEX_LIST=str(folder/'vertex'/'vertex.txt'),
                POCKET_NATIVE_TITLES=str(runtime/'titles'),POCKET_NATIVE_CONFIG=str(config),
-               POCKET_NATIVE_POWER=str(runtime/'power.sh'))
-    env.setdefault('BANANA_NATIVE_TITLE',folder.name)
+               POCKET_NATIVE_POWER=str(runtime/'power.sh'), ZAKURO_KMS_TOP=env.get('BANANA_TOP','DSI-2'))
+    if Path('/run').is_dir():
+        env.setdefault('XDG_RUNTIME_DIR','/run')
+    env.setdefault('TERM','linux')
+    env.setdefault('MESA_SHADER_CACHE_DIR','/data/cache/pocket-native/mesa')
+    env.setdefault('MESA_SHADER_CACHE_MAX_SIZE','512M')
+    env.setdefault('BANANA_NATIVE_TITLE',title or folder.name)
     drops=data/'drops.txt'
     if drops.is_file():env['ZAKURO_DROP_DRAWS']=drops.read_text(encoding='utf-8')[:65536]
     return env
+
+def protect_low_memory_precache(folder, env):
+    # Match BananaLinux v0.6.0's low-memory safeguard without overwriting
+    # a user's already set-aside precache list.
+    raw = Path('/proc/meminfo').read_text(encoding='ascii')
+    found = re.search(r'^MemTotal:\s+(\d+)', raw, flags=re.MULTILINE)
+    total = int(found[1]) if found else 0
+    source = folder/'vertex'/'precache.txt'
+    if env.get('POCKET_NATIVE_PRECACHE') or total >= 2_000_000 or not source.is_file() or source.is_symlink():
+        return None
+    dest = source.with_name('precache.txt.off')
+    if os.path.lexists(dest):
+        fd, name = tempfile.mkstemp(prefix='precache.txt.off.', dir=source.parent)
+        os.close(fd)
+        dest = Path(name)
+    source.rename(dest)
+    return f'precache set aside ({total} KiB RAM): {dest.name}'
+
 
 def main(argv):
     if len(argv)!=1:
@@ -117,16 +178,20 @@ def main(argv):
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,forward)
     try:
         folder,platform,rom,code,needed=inspect(argv[0])
-        runtime=Path(os.environ.get('BANANA_NATIVE_RUNTIME','/usr/lib/banana/3ds-native'))
+        runtime=Path(os.environ.get('BANANA_NATIVE_RUNTIME','/usr/share/pocket-native-banana-menu'))
         binary=runtime/'pocket-native'
         if not binary.is_file() or not os.access(binary,os.X_OK):
             raise LaunchError('3DS_NATIVE 실행 파일이 없습니다. 설치 패키지를 다시 적용하세요.')
-        env=environment(folder,platform,rom,code,runtime)
+        kit_title=Path(argv[0]).stem if platform.name.casefold()=='pocket-native' else None
+        env=environment(folder,platform,rom,code,runtime,kit_title)
         logpath=folder/'data'/'log.txt'
         with logpath.open('w',encoding='utf-8',buffering=1) as log:
-            log.write('3DS_NATIVE Banana b1 / Pocket Native 0.6.5\n')
+            log.write('3DS_NATIVE BananaOS 0.6.0 / Pocket Native 0.6.1 + Banana menu\n')
             log.write('game='+str(folder)+'\ndata='+env['ZAKURO_DATA']+'\nconfig='+env['POCKET_NATIVE_CONFIG']+'\n')
-            log.write('dependencies='+json.dumps(needed)+'\n');log.flush()
+            log.write('dependencies='+json.dumps(needed)+'\n')
+            safeguard=protect_low_memory_precache(folder,env)
+            if safeguard:log.write(safeguard+'\n')
+            log.flush()
             quick_restarts=0
             while not interrupted:
                 start=time.monotonic()
@@ -137,7 +202,19 @@ def main(argv):
                 quick_restarts=quick_restarts+1 if time.monotonic()-start<2 else 0
                 if quick_restarts>=3:raise LaunchError('게임 재시작이 반복됩니다. data/log.txt를 확인하세요.')
             else:status=128+interrupted[-1]
+        power=runtime/'power.sh'
+        if power.is_file() and os.access(power,os.X_OK):
+            try:
+                subprocess.run([str(power),'normal'],cwd=folder,env=env,timeout=5,
+                               check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            except (OSError,subprocess.TimeoutExpired):
+                pass
         if status and not interrupted:
+            with logpath.open('rb') as failed:
+                failed.seek(max(0,logpath.stat().st_size-65536))
+                incompatible=b'of the interface' in failed.read(65536)
+            if incompatible:
+                raise LaunchError('게임 변환 키트 버전이 다릅니다. Pocket Native 0.6.1 호환 키트로 다시 변환하세요. 기존 세이브는 그대로입니다.')
             raise LaunchError('게임을 실행하지 못했습니다. 변환 버전과 게임 폴더의 data/log.txt를 확인하세요.')
         return 128+interrupted[-1] if interrupted else 0
     except (LaunchError,OSError,ValueError) as error:

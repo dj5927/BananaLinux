@@ -84,17 +84,17 @@ check "$(keys a | grep -o 'SAVE_STATE=[0-9]*\|FAST_FORWARD=[0-9]*' | tr '\n' ' '
 # Swap A and B, Swap X and Y: two rows (#343); a card from before (nds_swap_ab alone) swaps both, as it did
 abxy() { grep -E "^controls_b\[CONTROL_INDEX_(A|B|X|Y)\]" config/drastic.cfg | sed 's/.*_INDEX_//; s/\] = /=/' | tr '\n' ' '; }
 nb() { NDS_BUTTONS_SETTINGS=$T/settings.conf sh "$L/nds-buttons" "$@"; }
-printf 'nds_swap_ab = on\nnds_swap_xy = off\n' > "$T/settings.conf"; nb drastic config/drastic.cfg >/dev/null
+printf 'face_layout = individual\nnds_swap_ab = on\nnds_swap_xy = off\n' > "$T/settings.conf"; nb drastic config/drastic.cfg >/dev/null
 check "$(nb swapab) $(nb swapxy) $(abxy)" "on off A=1024 B=1025 X=1026 Y=1027 " "A/B on, X/Y off: DraStic's A and B swapped, X and Y as printed"
-printf 'nds_swap_ab = off\nnds_swap_xy = on\n' > "$T/settings.conf"; nb drastic config/drastic.cfg >/dev/null
+printf 'face_layout = individual\nnds_swap_ab = off\nnds_swap_xy = on\n' > "$T/settings.conf"; nb drastic config/drastic.cfg >/dev/null
 check "$(nb swapab) $(nb swapxy) $(abxy)" "off on A=1025 B=1024 X=1027 Y=1026 " "A/B off, X/Y on: only X and Y swapped"
-printf 'nds_swap_ab = on\n' > "$T/settings.conf"; nb drastic config/drastic.cfg >/dev/null
+printf 'face_layout = individual\nnds_swap_ab = on\n' > "$T/settings.conf"; nb drastic config/drastic.cfg >/dev/null
 check "$(nb swapab) $(nb swapxy) $(abxy)" "on on A=1024 B=1025 X=1027 Y=1026 " "a card from before, nds_swap_ab on alone: both swapped as before"
-printf 'nds_swap_ab = on\nnds_swap_xy = on\nnds_swap_ab = off\n' > "$T/settings.conf"
+printf 'face_layout = individual\nnds_swap_ab = on\nnds_swap_xy = on\nnds_swap_ab = off\n' > "$T/settings.conf"
 check "$(nb swapab) $(nb swapxy)" "off on" "the last line counts"
 : > "$T/settings.conf"; nb drastic config/drastic.cfg >/dev/null
 check "$(nb swapab) $(nb swapxy) $(abxy)" "off off A=1025 B=1024 X=1026 Y=1027 " "no lines: as printed"
-printf 'nds_swap_ab = on\nnds_swap_xy = on\n' > "$T/settings.conf"; NDS_RESET_SETTINGS=$T/settings.conf sh "$L/nds-reset" ds-buttons
+printf 'face_layout = individual\nnds_swap_ab = on\nnds_swap_xy = on\n' > "$T/settings.conf"; NDS_RESET_SETTINGS=$T/settings.conf sh "$L/nds-reset" ds-buttons
 check "$(nb swapab) $(nb swapxy)" "off off" "Reset buttons puts both rows back to off"
 rm -f config/drastic.cfg; NDS_BUTTONS_SETTINGS=$T/settings.conf sh "$L/nds-buttons" drastic config/drastic.cfg >/dev/null
 check "$(ls config | grep -c drastic.cfg)" "0" "no drastic.cfg yet: nothing made"
@@ -104,11 +104,11 @@ echo "run-bananads, run-retroarch: Swap A and B, Swap X and Y apart (#343)"
 fn "$L/run-bananads" swap_env
 benv() { (unset BANANADS_INPUT_A BANANADS_INPUT_B BANANADS_INPUT_X BANANADS_INPUT_Y; NDS_BUTTONS_SETTINGS=$T/settings.conf swap_env; echo "a=$BANANADS_INPUT_A b=$BANANADS_INPUT_B x=$BANANADS_INPUT_X y=$BANANADS_INPUT_Y"); }
 NDS_BUTTONS=$L/nds-buttons
-printf 'nds_swap_ab = on\nnds_swap_xy = off\n' > "$T/settings.conf"
+printf 'face_layout = individual\nnds_swap_ab = on\nnds_swap_xy = off\n' > "$T/settings.conf"
 check "$(benv)" "a=b b=a x= y=" "BananaDS: A/B on, X/Y off"
-printf 'nds_swap_ab = off\nnds_swap_xy = on\n' > "$T/settings.conf"
+printf 'face_layout = individual\nnds_swap_ab = off\nnds_swap_xy = on\n' > "$T/settings.conf"
 check "$(benv)" "a= b= x=y y=x" "BananaDS: X/Y alone"
-printf 'nds_swap_ab = on\n' > "$T/settings.conf"
+printf 'face_layout = individual\nnds_swap_ab = on\n' > "$T/settings.conf"
 check "$(benv)" "a=b b=a x=y y=x" "BananaDS: a card from before swaps both"
 fn "$L/run-retroarch" swap_binds
 # (run-retroarch's setting(): the card's line, then the template's; here a made-up card)
@@ -248,7 +248,7 @@ header "$D/roms/in/sub/DSi Game [b] (USA).NDS" 3
 (cd "$D/roms/in" && zip -q -r "../DSi Game [b] (USA).zip" sub) && rm -rf "$D/roms/in/sub"
 header "$D/roms/in/DS Game (USA).nds" 0; (cd "$D/roms/in" && zip -q "../DS Game (USA).zip" "DS Game (USA).nds")
 printf x > "$D/roms/in/Ware (USA).dsi"; (cd "$D/roms/in" && zip -q "../DSiWare (USA).zip" "Ware (USA).dsi")
-nds() { sh "$D/run-nds" "$D/roms/$1" 2>/dev/null; }
+nds() { BANANA_NDS_CONFIG_DIR="$D/banana" BANANA_NDS_LAUNCHERS="$D/lib" sh "$D/run-nds" "$D/roms/$1" 2>/dev/null; }
 check "$(nds "DSi Game (USA).nds") $(nds "DS Game (USA).nds")" "bananads superdrastic" "a DSi .nds to BananaDS, a DS one as Settings say"
 check "$(nds "DSi Game [b] (USA).zip")" "bananads" "a zipped DSi-only .nds (in a folder in the zip) to BananaDS"
 check "$(nds "DSiWare (USA).zip")" "bananads" "a zipped .dsi to BananaDS"
@@ -485,8 +485,8 @@ c64_resid_fast "$O" "$M"
 check "$(cat "$O")" 'vice_resid_sampling = "fast"' "a card with no VICE options: the line written"
 printf 'vice_drive_true_emulation = "enabled"\nvice_resid_sampling = "resampling"\n' > "$O"; rm -f "$M"
 c64_resid_fast "$O" "$M"
-check "$(tr '\n' '|' < "$O")" 'vice_drive_true_emulation = "enabled"|vice_resid_sampling = "fast"|' "RetroArch's full .opt with the old default: replaced, the rest kept"
-sed -i 's/"fast"/"interpolation"/' "$O"; c64_resid_fast "$O" "$M"
+check "$(tr '\n' '|' < "$O")" 'vice_drive_true_emulation = "enabled"|vice_resid_sampling = "resampling"|' "RetroArch's existing explicit choice and remaining options are kept"
+sed -i 's/"resampling"/"interpolation"/' "$O"; c64_resid_fast "$O" "$M"
 check "$(grep resid "$O")" 'vice_resid_sampling = "interpolation"' "the user's choice afterwards kept (the marker there)"
 echo "run-bananafront: the panel at the game's rate for the C64 on the RG DS Plus only"
 fn "$L/run-bananafront" match_rate
