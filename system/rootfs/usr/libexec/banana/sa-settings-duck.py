@@ -12,6 +12,44 @@ import tempfile
 
 SCHEMA = Path("/usr/share/banana/duckstation-options.tsv")
 LIMIT = 1024 * 1024
+NATIVE = "native"
+# Physical names refer to the RG DS printed layout (SDL uses positions).
+PAD_BINDINGS = {
+    "a": ("오른쪽 A", "Circle", "A"), "b": ("아래 B", "Cross", "B"),
+    "x": ("위 X", "Triangle", "X"), "y": ("왼쪽 Y", "Square", "Y"),
+    "up": ("위", "Up", "DPadUp"), "down": ("아래", "Down", "DPadDown"),
+    "left": ("왼쪽", "Left", "DPadLeft"), "right": ("오른쪽", "Right", "DPadRight"),
+    "select": ("SELECT", "Select", "Back"), "start": ("START", "Start", "Start"),
+    "l1": ("L1", "L1", "LeftShoulder"), "r1": ("R1", "R1", "RightShoulder"),
+    "l2": ("L2", "L2", "+LeftTrigger"), "r2": ("R2", "R2", "+RightTrigger"),
+    "l3": ("L3", "L3", "LeftStick"), "r3": ("R3", "R3", "RightStick"),
+}
+PAD_KEY_PREFIX = "banana_pad_"
+PAD_NATIVE_OPTIONS = {
+    "Pad1.Type": ("패드 타입", "게임에 연결할 플레이스테이션 패드를 고릅니다.",
+                  (("DigitalController", "일반 디지털 패드"), ("AnalogController", "듀얼쇼크"))),
+    "Pad1.ForceAnalogOnReset": ("아날로그 모드 자동 시작",
+                  "듀얼쇼크 사용 시 게임 시작 또는 재시작에서 아날로그 모드를 요청합니다. 게임 호환성 설정이 우선할 수 있습니다.",
+                  (("true", "켜짐"), ("false", "꺼짐"))),
+    "Pad1.AnalogDPadInDigitalMode": ("디지털 모드에서 스틱을 방향키로",
+                  "듀얼쇼크가 디지털 모드일 때 왼쪽 스틱을 게임 방향키로 사용합니다.",
+                  (("true", "켜짐"), ("false", "꺼짐"))),
+}
+
+
+def pad_rows():
+    rows = {}
+    for key, (label, help_text, choices) in PAD_NATIVE_OPTIONS.items():
+        rows[key] = dict(key=key, label=label, help=help_text, category="input",
+                         default=NATIVE, values=[(NATIVE, "기존 값"), *choices])
+    targets = [(native, native) for _, native, _ in PAD_BINDINGS.values()]
+    for name, (label, _, _) in PAD_BINDINGS.items():
+        key = PAD_KEY_PREFIX + name
+        rows[key] = dict(key=key, label=label + " 버튼", category="input",
+                         help="게임에 전달할 버튼입니다. 바나나 메뉴와 F 핫키는 바뀌지 않습니다.",
+                         default=NATIVE, values=[(NATIVE, "기존 값"), ("none", "사용 안 함"), *targets])
+    return rows
+
 
 
 def game_profile(data, game):
@@ -49,6 +87,7 @@ def schema_rows(schema):
         }
     if not rows:
         raise ValueError("Empty DuckStation settings table")
+    rows.update(pad_rows())
     return rows
 
 
@@ -159,7 +198,9 @@ class Settings:
                 "frontend": "duckstation_sa", "name": "DuckStation SA", "core_name": "DuckStation SA",
                 "modified": len(own), "options": [
                     {**row, "base": base[k], "current": own.get(k, base[k]), "own": k in own}
-                    for k, row in self.rows.items()]}
+                    for k, row in self.rows.items()
+                    if not (k in ("Pad1.ForceAnalogOnReset", "Pad1.AnalogDPadInDigitalMode")
+                            and own.get("Pad1.Type", base["Pad1.Type"]) == "DigitalController")]}
 
     def edit(self, edits):
         if not isinstance(edits, dict) or set(edits) - {"reset", "values"}:

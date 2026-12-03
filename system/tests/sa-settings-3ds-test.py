@@ -58,13 +58,25 @@ class TestSettings(unittest.TestCase):
         view = AZ['settings'](a)
         self.assertTrue(view['ok'])
         self.assertEqual(view['frontend'], 'standalone')
-        self.assertEqual(len(view['options']), 27)
+        self.assertEqual(len(view['options']), 43)
         return {row['key']:row for row in view['options']}
 
     def launch_env(self, game, **kwargs):
         kwargs['SKULL_SA_DEFAULTS'] = str(self.global_file)
         LAUNCH['apply_stability'](kwargs, game, self.p.parent)
         return kwargs
+
+    def test_pad_mapping_is_game_scoped_and_inherits(self):
+        self.assertEqual(self.call()['pad_a']['current'], '0')
+        self.assertEqual(self.call()['pad_l3']['current'], '-1')
+        self.call(values={'pad_a':'1','pad_b':'0','pad_up':'5'})
+        game = self.call(self.game, values={'pad_a':'-1','pad_l3':'8'})
+        self.assertEqual((game['pad_a']['base'],game['pad_a']['current']),('1','-1'))
+        self.assertEqual(game['pad_l3']['current'],'8')
+        self.assertEqual(game['pad_up']['current'],'5')
+        self.assertEqual(self.call(self.same_basename)['pad_a']['current'],'1')
+        self.call(self.game, values={'pad_a':None})
+        self.assertEqual(self.call(self.game)['pad_a']['current'],'1')
 
     def test_host_memory_defaults_overrides_and_plus_lock(self):
         common = AZ['host_memory'].__globals__

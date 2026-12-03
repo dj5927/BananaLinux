@@ -50,7 +50,7 @@ class DuckSettings(unittest.TestCase):
         self.assertEqual(got["frontend"], "duckstation_sa")
         self.assertEqual(set(got["rows"]), set(duck.options(SCHEMA)))
         self.assertEqual({row["category"] for row in got["options"]},
-                         {"screen", "audio", "advanced", "system", "run"})
+                         {"screen", "audio", "advanced", "system", "run", "input"})
         self.assertEqual(got["rows"]["GPU.Renderer"]["current"], "Vulkan")
         self.assertFalse(self.cfg.exists())
 
@@ -103,6 +103,37 @@ class DuckSettings(unittest.TestCase):
         self.assertEqual(selected["GPU.Renderer"], "OpenGL")
         self.assertEqual(duck.read_values(ini, True)["Audio.OutputVolume"], "90")
         self.assertTrue((user / "memcards").is_dir())
+
+    def test_game_pad_profile_changes_only_p1_and_preserves_original_file(self):
+        self.cmd("batch", edits={"values": {"Pad1.Type":"DigitalController", "banana_pad_a":"Cross"}})
+        edited = self.cmd("batch", self.game, {"values": {"Pad1.Type":"AnalogController",
+            "Pad1.ForceAnalogOnReset":"true", "Pad1.AnalogDPadInDigitalMode":"false",
+            "banana_pad_a":"Cross", "banana_pad_b":"Circle", "banana_pad_up":"none"}})
+        self.assertEqual(edited["rows"]["Pad1.Type"]["base"], "DigitalController")
+        self.assertNotIn("Pad1.ForceAnalogOnReset", self.cmd("view", self.other)["rows"])
+        self.assertEqual(self.cmd("batch", self.game, {"values": {"Hotkeys.OpenPauseMenu":"bad"}}, ok=False)["ok"], False)
+        opts = duck.duck_settings.game_overrides(self.banana, self.game, duck.duck_settings.schema_rows(SCHEMA))
+        _, ini, cfg, schema, selected = duck.prepare(self.data, SCHEMA, game_options=opts)
+        with ini.open("a", encoding="utf-8") as f:
+            f.write("[Pad1]\nCircle = Keyboard/E\n[Pad2]\nCross = SDL-0/A\n")
+        baseline = ini.read_bytes()
+        session = self.data / "session.ini"
+        session.write_bytes(baseline)
+        self.assertTrue(duck.pad_profile_active(selected))
+        duck.write_pad_profile(session, selected)
+        result = duck.read_values(session, True)
+        self.assertEqual(result["Pad1.Type"], "AnalogController")
+        self.assertEqual(result["Pad1.ForceAnalogOnReset"], "true")
+        self.assertEqual(result["Pad1.AnalogDPadInDigitalMode"], "false")
+        self.assertEqual(result["Pad1.Cross"], "SDL-0/A")
+        self.assertEqual(result["Pad1.Circle"], "SDL-0/B")
+        self.assertIn("Circle = Keyboard/E", session.read_text())
+        self.assertNotIn("Up = SDL-0/DPadUp", session.read_text())
+        self.assertEqual(result["Pad2.Cross"], "SDL-0/A")
+        self.assertEqual(result["Hotkeys.OpenPauseMenu"], "")
+        duck.sync_native(session, cfg, schema, selected, opts)
+        self.assertEqual(ini.read_bytes(), baseline)
+        self.assertEqual(self.cmd()["rows"]["Pad1.Type"]["current"], "DigitalController")
 
     def test_rejects_non_absolute_and_aliased_profiles(self):
         self.cmd(game="relative.chd", ok=False)

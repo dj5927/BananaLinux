@@ -6,7 +6,9 @@ import sys
 from pathlib import Path
 
 firmware = Path(__file__).resolve().parents[2]
-native = Path(sys.argv[1]).read_text()
+source = Path(sys.argv[1])
+native = source.read_text()
+pad_header = source.with_name('banana-gamepad-map.h').read_text()
 helper = firmware / 'system/rootfs/usr/libexec/banana/sa-settings-3ds.py'
 fields = runpy.run_path(str(helper))['FIELDS']
 
@@ -18,7 +20,7 @@ def constants(match):
 
 def parse_names():
     rows = native.split('SettingsRows() const', 1)[1].split('void Adjust', 1)[0]
-    value_text = rows.split('return {{{', 1)[1]
+    value_text = rows.split(' rows{{{', 1)[1]
     value_text = '{{{' + value_text
     depth = 0
     for token in re.finditer(r'"(?:[^"\\]|\\.)*"|[{}]', value_text):
@@ -32,6 +34,8 @@ def parse_names():
                 break
 
 names = list(parse_names())
+pad_names = re.search(r'\bnames\{([^}]+)\}', pad_header).group(1)
+names += [label+' 버튼' for label in re.findall(r'"([^"]+)"',pad_names)]
 numbers = constants(r'\b(\w+_setting|setting_count)=(\d+)')
 def number(value):
     return int(value) if value.isdigit() else numbers[value]
@@ -39,7 +43,7 @@ def number(value):
 order = list(map(number, map(str.strip, array('setting_order').split(','))))
 boundaries = list(map(number, map(str.strip, array('group_start').split(','))))
 assert sorted(order) == list(range(len(names)))
-categories = ('screen', 'audio', 'run', 'system', 'advanced', 'core/patches')
+categories = ('screen', 'audio', 'input', 'run', 'system', 'advanced', 'core/patches')
 assert len(categories) + 1 == len(boundaries)
 actions = {'빨리 감기', '최적화 프리셋'}
 assert actions <= set(names)
@@ -53,6 +57,6 @@ ko = (firmware / 'ui/assets/lang/ko.tsv').read_text()
 def label(name):
     return re.search(rf'^settings\t\t{re.escape(name)}\t([^\n]+)', ko, re.M)[1]
 assert re.findall(r'"([^"]+)"', array('group_label')) == list(map(label, (
-    'Screen', 'Audio', 'Launch', 'System', 'Advanced', 'Game patches'
+    'Screen', 'Audio', 'Controls', 'Launch', 'System', 'Advanced', 'Game patches'
 )))
-print('Six Korean tab labels agree')
+print('Seven Korean tab labels agree')

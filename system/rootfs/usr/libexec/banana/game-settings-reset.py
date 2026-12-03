@@ -172,6 +172,7 @@ class Reset:
             prefix=os.fsencode(self.key).hex()+'.'
             self.filter_lines(self.data/'rpg-per-game.conf',lambda k:k.startswith(prefix))
         if self.system=='nds':
+            self.remove(self.data/'bananads-games'/(digest(self.game)+'.conf'))
             legacy=[self.data/('nds-per-game'+field+'.conf') for field in DS_PROFILE_FIELDS]
             # Don't scan a large card if there are no matching legacy rows.
             legacy=[p for p in legacy if any(

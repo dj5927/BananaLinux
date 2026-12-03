@@ -175,6 +175,19 @@ grep -q '^ *firmware\.nickname *= *[^ ]' $D/bananads.conf 2>/dev/null || export 
 # never run: kv-env), e.g. BANANADS_KMS_STATS=600
 . /usr/libexec/banana/kv-env
 kv_export /data/banana/bananads.env BANANADS_ MELONDS_
+# The dedicated profile has precedence over old defaults, but only for explicit
+# gameplay mappings. Read the original library path even when launching a ZIP.
+if pad_profile=$(/usr/bin/python3 /usr/libexec/banana/sa-settings-bananads.py launch --game "$1"); then
+    for binding in $pad_profile; do
+        case $binding in
+            BANANADS_INPUT_A=*|BANANADS_INPUT_B=*|BANANADS_INPUT_X=*|BANANADS_INPUT_Y=*|\
+            BANANADS_INPUT_UP=*|BANANADS_INPUT_DOWN=*|BANANADS_INPUT_LEFT=*|BANANADS_INPUT_RIGHT=*|\
+            BANANADS_INPUT_SELECT=*|BANANADS_INPUT_START=*|BANANADS_INPUT_L=*|BANANADS_INPUT_R=*|\
+            BANANADS_INPUT_L2=*|BANANADS_INPUT_R2=*|BANANADS_INPUT_L3=*|BANANADS_INPUT_R3=*)
+                export "$binding";;
+        esac
+    done
+fi
 # an explicit BANANADS_MIC_DEVICE (bananads.env, or the environment a test set) wins over bananads.conf, so the
 # enforced "mic.device = default" above does not reach it: a raw node here bypasses the plug the same way, made loud
 case ${BANANADS_MIC_DEVICE:-} in

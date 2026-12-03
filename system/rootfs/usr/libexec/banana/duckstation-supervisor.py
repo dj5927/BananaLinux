@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 SCHEMA = Path("/usr/share/banana/duckstation-options.tsv")
@@ -106,6 +107,51 @@ def import_bios(data, bios, log):
             if f.is_file(): log("BIOS candidate: "+f.name+" bytes="+str(f.stat().st_size))
         except OSError as e: log("BIOS candidate unavailable: "+f.name+" "+str(e))
 
+def pad_profile_active(selected):
+    return any(value != duck_settings.NATIVE and
+               (key in duck_settings.PAD_NATIVE_OPTIONS or
+                key.startswith(duck_settings.PAD_KEY_PREFIX))
+               for key, value in selected.items())
+
+
+def write_pad_profile(path, selected):
+    # Copy-on-launch file only. Restrict remapping to Pad1 gameplay. Each native
+    # binding is a separate INI entry; leave custom keyboard/controller chords alone.
+    remap = {}
+    for name, (_, _, physical) in duck_settings.PAD_BINDINGS.items():
+        value = selected.get(duck_settings.PAD_KEY_PREFIX + name, duck_settings.NATIVE)
+        if value != duck_settings.NATIVE:
+            remap["SDL-0/" + physical] = value
+    if remap:
+        targets = {entry[1] for entry in duck_settings.PAD_BINDINGS.values()}
+        lines = path.read_text(encoding="utf-8").splitlines()
+        output, section, insert_at = [], "", None
+        for line in lines:
+            stripped = line.strip()
+            if stripped.startswith("[") and stripped.endswith("]"):
+                if section == "Pad1":
+                    insert_at = len(output)
+                section = stripped[1:-1]
+            elif section == "Pad1" and "=" in stripped and not stripped.startswith(("#", ";")):
+                key, raw = stripped.split("=", 1)
+                if key.strip() in targets and raw.strip().strip('"') in remap:
+                    continue
+            output.append(line)
+        if section == "Pad1":
+            insert_at = len(output)
+        additions = [target + " = " + physical for physical, target in remap.items()
+                     if target != "none"]
+        if insert_at is None:
+            output += ["", "[Pad1]", *additions]
+        else:
+            output[insert_at:insert_at] = additions
+        atomic_write(path, "\n".join(output) + "\n")
+    pad_options = {key:value for key,value in selected.items()
+                   if key in duck_settings.PAD_NATIVE_OPTIONS and value != duck_settings.NATIVE}
+    if pad_options:
+        update_ini(path, pad_options)
+
+
 def prepare(data, schema=SCHEMA, log=lambda msg: None, game_options=None):
     opts = options(schema)
     user = data/"banana/duckstation"
@@ -121,7 +167,7 @@ def prepare(data, schema=SCHEMA, log=lambda msg: None, game_options=None):
               for k,(d,allowed) in opts.items()}
     selected.update({k:v for k,v in (game_options or {}).items()
                      if k in opts and v in opts[k][1]})
-    updates={k:v for k,v in selected.items() if "." in k}
+    updates={k:v for k,v in selected.items() if "." in k and k not in duck_settings.PAD_NATIVE_OPTIONS}
     updates.update({
         "Main.SettingsVersion":"3", "Main.StartFullscreen":"true",
         "Main.PauseOnMenu":"true", "Main.PauseOnFocusLoss":"false",
@@ -227,7 +273,7 @@ def sync_native(ini,cfg,opts,selected,game_options=None):
         old=duck_settings.read_conf(cfg)
         changes={}
         for k,(default,allowed) in opts.items():
-            if "." not in k or k in (game_options or {}): continue
+            if "." not in k or k in duck_settings.PAD_NATIVE_OPTIONS or k in (game_options or {}): continue
             v=native.get(k)
             if old.get(k,default) != selected[k]: continue
             if v in allowed and v != selected[k]:
@@ -241,7 +287,7 @@ def run(rom, data, engine=ENGINE, schema=SCHEMA, run_dir=Path("/run/banana")):
     logpath=logs/(hashlib.sha256(key.encode("utf-8","surrogateescape")).hexdigest()+".log")
     if logpath.exists(): os.replace(logpath,logpath.with_suffix(".previous.log"))
     (logs/"last-log-path.txt").write_text(str(logpath)+"\n")
-    stopped=False; child=None; fd=None; ready=False; lockfd=None; mali=None; quick=None
+    stopped=False; child=None; fd=None; ready=False; lockfd=None; mali=None; quick=None; pad_session=None
     markers={name:run_dir/("duck-"+name+"-"+str(os.getpid()))
              for name in ("ready","menu","quit","reset")}
     status=os.environ.get("BANANA_EASY_STATUS_FILE","")
@@ -280,6 +326,12 @@ def run(rom, data, engine=ENGINE, schema=SCHEMA, run_dir=Path("/run/banana")):
             game_options=duck_settings.game_overrides(
                 data/"banana", os.path.abspath(rom), duck_settings.schema_rows(schema))
             user,ini,cfg,opts,selected=prepare(data,schema,msg,game_options)
+            if pad_profile_active(selected):
+                pad_session=tempfile.TemporaryDirectory(prefix="duck-pad-", dir=run_dir)
+                instance=Path(pad_session.name)/"settings.ini"
+                shutil.copyfile(ini, instance)
+                write_pad_profile(instance, selected)
+                ini=instance
             env=os.environ.copy()
             env.update(HOME=str(user/"home"),XDG_CONFIG_HOME=str(user/"config"),
                        DUCKSTATION_NOGUI_PLATFORM="vty",SDL_AUDIODRIVER="alsa",
@@ -357,6 +409,7 @@ def run(rom, data, engine=ENGINE, schema=SCHEMA, run_dir=Path("/run/banana")):
                     try: sync_native(ini,cfg,opts,selected,game_options)
                     except OSError as e: msg("settings sync: "+repr(e))
             for m in markers.values(): m.unlink(missing_ok=True)
+            if pad_session is not None: pad_session.cleanup()
             if quick is not None: quick.close()
             if fd is not None: os.close(fd)
             if mali is not None: mali.close()

@@ -38,6 +38,17 @@ def numbers(start, labels):
     return tuple((str(i), name) for i, name in enumerate(labels, start))
 
 
+PAD_SOURCES = ('a','b','x','y','up','down','left','right','l1','r1',
+               'start','select','l2','r2','l3','r3')
+PAD_NAMES = ('A','B','X','Y','위','아래','왼쪽','오른쪽','L1','R1',
+             'START','SELECT','L2','R2','L3','R3')
+PAD_TARGETS = numbers(-1, ('사용 안 함', *PAD_NAMES[:8], 'L','R','START','SELECT','ZL','ZR'))
+PAD_FIELDS = tuple(
+    ('pad_'+name, label+' 버튼', 'input', str(i if i<14 else -1), PAD_TARGETS,
+     '게임에 전달할 버튼입니다. 바나나 메뉴와 F 핫키는 바뀌지 않습니다.')
+    for i, (name,label) in enumerate(zip(PAD_SOURCES,PAD_NAMES))
+)
+
 # Values correspond to Options::LoadValues in src/banana_sa/main.cpp.
 # In-session fast-forward and presets are actions, not saved options.
 FIELDS = (
@@ -52,6 +63,7 @@ FIELDS = (
      '게임이 텍스처를 읽는 방식에 적용합니다.'),
     ('show_fps', '프레임 표시', 'screen', '0', OFF_ON, '게임 화면에 프레임 수를 표시합니다.'),
     ('audio_stretch', '오디오 늘이기', 'audio', '0', OFF_ON, '속도를 유지하기 힘든 장면의 오디오 끊김을 줄입니다.'),
+    *PAD_FIELDS,
     ('skip_present', '프레임 스킵', 'run', '0', numbers(0, ('꺼짐', '1', '2')),
      '일부 프레임의 화면 출력을 생략합니다.'),
     ('dup', '중복 프레임 생략', 'run', '-1', RUNTIME_DEFAULT, '이전과 같은 프레임의 화면 출력을 생략합니다.'),

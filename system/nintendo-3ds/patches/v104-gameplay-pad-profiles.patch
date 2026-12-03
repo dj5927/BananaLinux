@@ -1,0 +1,285 @@
+diff --git a/src/banana_sa/banana-gamepad-map.h b/src/banana_sa/banana-gamepad-map.h
+new file mode 100644
+index 00000000..5cf97db4
+--- /dev/null
++++ b/src/banana_sa/banana-gamepad-map.h
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <algorithm>
++#include <array>
++#include <charconv>
++#include <linux/input.h>
++#include <string_view>
++
++struct BananaGamepadMap {
++    static constexpr std::array codes{
++        BTN_EAST,BTN_SOUTH,BTN_NORTH,BTN_WEST,BTN_DPAD_UP,BTN_DPAD_DOWN,
++        BTN_DPAD_LEFT,BTN_DPAD_RIGHT,BTN_TL,BTN_TR,BTN_START,BTN_SELECT,
++        BTN_TL2,BTN_TR2,BTN_THUMBL,BTN_THUMBR};
++    static constexpr int target_count=14, source_count=16;
++    static constexpr std::array<std::string_view,source_count> keys{
++        "pad_a","pad_b","pad_x","pad_y","pad_up","pad_down","pad_left","pad_right",
++        "pad_l1","pad_r1","pad_start","pad_select","pad_l2","pad_r2","pad_l3","pad_r3"};
++    static constexpr std::array<std::string_view,source_count> names{
++        "A","B","X","Y","위","아래","왼쪽","오른쪽","L1","R1","START","SELECT","L2","R2","L3","R3"};
++    static constexpr std::array<std::string_view,target_count> targets{
++        "A","B","X","Y","위","아래","왼쪽","오른쪽","L","R","START","SELECT","ZL","ZR"};
++    using Map=std::array<int,source_count>;
++    static constexpr Map defaults{0,1,2,3,4,5,6,7,8,9,10,11,12,13,-1,-1};
++    static void ReadOption(Map& cfg,std::string_view entry) {
++        const auto eq=entry.find('=');
++        if(eq==entry.npos)return;
++        const auto key=entry.substr(0,eq);
++        const auto it=std::find(keys.begin(),keys.end(),key);
++        if(it==keys.end())return;
++        const auto value=entry.substr(eq+1);
++        int n{};
++        const auto p=std::from_chars(value.data(),value.data()+value.size(),n);
++        if(p.ec==std::errc{}&&p.ptr==value.data()+value.size()&&n>=-1&&n<target_count)
++            cfg[it-keys.begin()]=n;
++    }
++    void Set(Map m){Reset();map=m;}
++    void Reset(){held.fill(false);counts.fill(0);}
++    template<class Sink> void Event(int code,bool down,Sink sink) {
++        const auto it=std::find(codes.begin(),codes.end(),code);
++        if(it==codes.end())return;
++        const std::size_t src=it-codes.begin();
++        if(held[src]==down)return;
++        held[src]=down;
++        const int dst=map[src];
++        if(dst<0||dst>=target_count)return;
++        if(down){if(counts[dst]++==0)sink(codes[dst],true);}
++        else if(counts[dst]&&--counts[dst]==0)sink(codes[dst],false);
++    }
++private:
++    Map map=defaults;
++    std::array<bool,source_count> held{};
++    std::array<unsigned,target_count> counts{};
++};
+diff --git a/src/banana_sa/main.cpp b/src/banana_sa/main.cpp
+index 7eac99a9..54ffecd0 100644
+--- a/src/banana_sa/main.cpp
++++ b/src/banana_sa/main.cpp
+@@ -17,6 +17,7 @@
+ #include <map>
+ #include <sstream>
+ #include "banana-pad-input.h"
++#include "banana-gamepad-map.h"
+ #include <cerrno>
+ #include <chrono>
+ #include <csignal>
+@@ -111,6 +112,7 @@ struct Options {
+     int stream_cache = -1; // -1 auto, 0 off, 1 on; allocation changes after restart.
+     bool frame_pacing = false, list_reuse = true;
+     int list_reuse_override = -1;
++    BananaGamepadMap::Map gamepad_map=BananaGamepadMap::defaults;
+     bool host_memory = HostMemorySupported();
+     static constexpr u64 reuse_safety_title = 0x0004000000188E00ULL;
+     bool reuse_safety_default = false;
+@@ -145,7 +147,8 @@ struct Options {
+     void LoadValues(std::istream& f) {
+         std::string line;
+         while (std::getline(f, line)) {
+-            if (line == "apk=1" || line == "apk=0") apk = line.back()=='1';
++            if(line.starts_with("pad_")) BananaGamepadMap::ReadOption(gamepad_map,line);
++            else if (line == "apk=1" || line == "apk=0") apk = line.back()=='1';
+             else if (line == "hardware=1" || line == "hardware=0") hardware = line.back()=='1';
+             else if (line == "jit=1" || line == "jit=0") shader_jit = line.back()=='1';
+             else if (line == "accurate=1" || line == "accurate=0") accurate = line.back()=='1';
+@@ -205,6 +208,8 @@ struct Options {
+         if(length<0 || static_cast<std::size_t>(length)>=sizeof buf) return {};
+         std::istringstream stream(buf);
+         auto result = Pairs(stream);
++        for(int i=0;i<BananaGamepadMap::source_count;++i)
++            result[std::string(BananaGamepadMap::keys[i])]=std::to_string(gamepad_map[i]);
+         result["host_memory"] = host_memory ? "1" : "0";
+         result["frame_pacing"] = frame_pacing ? "1" : "0";
+         result[reuse_safety_default ? "list_reuse_override" : "list_reuse"] = list_reuse ? "1" : "0";
+@@ -502,6 +507,7 @@ struct Front {
+     SDL_Window* win{};
+     TTF_Font* font{};
+     Options options{};
++    BananaGamepadMap gamepad;
+     std::shared_ptr<BananaKeyboard> keyboard=std::make_shared<BananaKeyboard>();
+     bool keyboard_was{};
+     bool menu{}, quit{}, dirty=true;
+@@ -571,6 +577,16 @@ struct Front {
+             close(fd);
+         }
+     }
++    void ClearGamePad(){
++        InputCommon::GetKeyboard()->ReleaseAllKeys();
++        gamepad.Reset();
++    }
++    void GamePadEvent(int code,bool down){
++        gamepad.Event(code,down,[](int mapped,bool pressed){
++            auto* k=InputCommon::GetKeyboard();
++            if(pressed)k->PressKey(mapped);else k->ReleaseKey(mapped);
++        });
++    }
+     void Toggle() {
+         if(!menu){
+             Capture();RefreshSlots();volume_level.Request();choice=0;first_setting=setting=0;OpenPage(Page::Home);
+@@ -579,18 +595,16 @@ struct Front {
+         }
+         menu=!menu;dirty=osd_dirty=true;menu_touch=false;
+         status.clear();
+-        InputCommon::GetKeyboard()->ReleaseAllKeys();
++        ClearGamePad();
+         bottom.TouchReleased();
+         stick->x=0;stick->y=0;
+     }
+     bool hotkey_held{}, chord_used{};
+     void Event(int code,bool down) {
+-        auto* k=InputCommon::GetKeyboard();
+         if(keyboard->active){
+             if(code==KEY_F||code==BTN_MODE||code==KEY_HOME){hotkey_held=down;return;}
+             if(down&&hotkey_held&&code==BTN_START){quit=true;return;}
+             if(down)keyboard->Key(code);
+-            else k->ReleaseKey(code);
+             return;
+         }
+         if(code==KEY_I||code==KEY_J||code==KEY_K||code==KEY_L) {
+@@ -605,7 +619,7 @@ struct Front {
+             else if(!down&&hotkey_held){hotkey_held=false;if(!chord_used)Toggle();}
+             return;
+         }
+-        if(!down) { k->ReleaseKey(code); return; }
++        if(!down) { GamePadEvent(code,false); return; }
+         if(hotkey_held){
+             if(code==BTN_START){chord_used=true;quit=true;return;}
+             if(code==BTN_TR){chord_used=true;ToggleFast();return;}
+@@ -620,7 +634,7 @@ struct Front {
+                 return;
+             }
+         }
+-        if(!menu) {k->PressKey(code);return;}
++        if(!menu) {GamePadEvent(code,true);return;}
+         MenuKey(code);
+     }
+     static int Key(SDL_Keycode code){
+@@ -793,16 +807,18 @@ struct Front {
+         if(next!=game_fps){game_fps=next;osd_dirty=true;}
+     }
+     int preset=0;
+-    static constexpr int setting_count=29, visible_settings=6;
+-    static constexpr int group_count=6;
++    static constexpr int setting_count=45, visible_settings=6;
++    static constexpr int group_count=7, pad_first=29;
+     static constexpr int pacing_setting=25,cpu_jit_setting=26,draw_reuse_setting=27,host_memory_setting=28;
+     // Keep persisted options in sa-settings-3ds.py order within each tab.
+     // Only the two actions (2x toggle and preset) are in-game-only.
+     static constexpr std::array<int,setting_count> setting_order{
+-        4,pacing_setting,20,21,11, 22, 13,14,6,12, 17,18,10,8,
++        4,pacing_setting,20,21,11, 22,
++        29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,
++        13,14,6,12, 17,18,10,8,
+         5,cpu_jit_setting,0,1,7,2,15,16,3,9,24,23,draw_reuse_setting,host_memory_setting, 19};
+-    static constexpr std::array<int,group_count+1> group_start{0,5,6,10,14,28,setting_count};
+-    static constexpr std::array<const char*,group_count> group_label{"화면","소리","실행","시스템","고급","게임패치"};
++    static constexpr std::array<int,group_count+1> group_start{0,5,6,22,26,30,44,setting_count};
++    static constexpr std::array<const char*,group_count> group_label{"화면","소리","조작","실행","시스템","고급","게임패치"};
+     static int SettingIndex(int id){
+         return static_cast<int>(std::find(setting_order.begin(),setting_order.end(),id)-setting_order.begin());
+     }
+@@ -829,7 +845,7 @@ struct Front {
+     std::array<std::pair<std::string,std::string>,setting_count> SettingsRows() const {
+         const auto on=[](bool v){return v?"켜짐":"꺼짐";};
+         const auto runtime=[&](int v){return v<0?"런타임 기본값":on(v!=0);};
+-        return {{{"APK 빠른 셰이더",on(options.apk)},{"하드웨어 셰이더",on(options.hardware)},
++        std::array<std::pair<std::string,std::string>,setting_count> rows{{{"APK 빠른 셰이더",on(options.apk)},{"하드웨어 셰이더",on(options.hardware)},
+                  {"정확한 셰이더 곱셈",on(options.accurate)},
+                  {"입체 우안 렌더 생략",std::string(on(options.right_skip))+(options.forced.right_skip?" (고정)":"")},
+                  {"내부 해상도",Options::LowRam()?"1배 (저메모리)":std::string(options.ScaleKey())+"배"},
+@@ -856,6 +872,12 @@ struct Front {
+                  {"ARM CPU JIT",on(options.cpu_jit)},
+                  {"그리기 명령 재사용",on(options.list_reuse)},
+                  {"메모리 최적화",Options::HostMemorySupported()?on(options.host_memory):"지원 안 함"}}};
++        for(int i=0;i<BananaGamepadMap::source_count;++i){
++            const int dest=options.gamepad_map[i];
++            rows[pad_first+i]={std::string(BananaGamepadMap::names[i])+" 버튼",
++                dest<0?"사용 안 함":std::string(BananaGamepadMap::targets[dest])};
++        }
++        return rows;
+     }
+     void Adjust(int i,int step,bool activate) {
+         if((i==3&&options.forced.right_skip)||(i==8&&options.forced.new_3ds)){
+@@ -868,6 +890,16 @@ struct Front {
+             status="RG DS 3GB에서만 지원";dirty=true;return;
+         }
+         auto& o=options;const auto before=o;
++        if(i>=pad_first&&i<setting_count){
++            int& target=o.gamepad_map[i-pad_first];
++            const int count=BananaGamepadMap::target_count+1;
++            target=(target+1+count+step)%count-1;
++            if(o.Save(&before)){
++                ClearGamePad();gamepad.Set(o.gamepad_map);
++                status="설정 저장됨 · 게임 조작에 바로 적용";
++            }else{o=before;status="설정 저장 실패";}
++            dirty=true;return;
++        }
+         switch(i){
+         case 0:o.apk=!o.apk;break;
+         case 1:o.hardware=!o.hardware;break;
+@@ -1132,15 +1164,16 @@ struct Front {
+             }
+             footer(page==Page::Save?"슬롯을 골라 저장":"슬롯을 골라 불러오기");
+         }else if(page==Page::Settings){
+-            a.Label(24,10,592,40,"빠른 설정",white,false,true);
++            a.Label(24,10,592,40,"게임별 설정",white,false,true);
+             MenuVolumeRow(a,53,42);
+             auto entries=SettingsRows();
+             const int group=Group(setting);
+             for(int g=0;g<group_count;++g){
+-                const int x=24+g*97;
+-                a.PanelBox(x,98,94,38,g==group?yellow:panel,g==group?0xffe77d:edge,g==group);
+-                a.Label(x+2,99,90,36,group_label[g],g==group?black:white,true);
+-                hit(x,98,94,38,400+g);
++                constexpr int tab=(592-3*(group_count-1))/group_count;
++                const int x=24+g*(tab+3);
++                a.PanelBox(x,98,tab,38,g==group?yellow:panel,g==group?0xffe77d:edge,g==group);
++                a.Label(x+2,99,tab-4,36,group_label[g],g==group?black:white,true);
++                hit(x,98,tab,38,400+g);
+             }
+             EnsureSettingVisible();
+             for(int i=first_setting;i<group_start[group+1]&&i<first_setting+visible_settings;++i){
+@@ -1247,7 +1280,7 @@ struct Front {
+         if(keyboard_was!=keyboard->active){
+             keyboard_was=keyboard->active;dirty=osd_dirty=true;
+             if(keyboard_was){
+-                InputCommon::GetKeyboard()->ReleaseAllKeys();
++                ClearGamePad();
+                 bottom.TouchReleased();stick->x=0;stick->y=0;
+             }else if(drm&&!menu){drm->Resume(0);drm->Resume(1);}
+         }
+@@ -1415,6 +1448,7 @@ int main(int argc,char** argv){
+             Settings::values.current_input_profile.udp_input_address="127.0.0.1";
+             Network::Init();
+             InputCommon::Init();
++            f.gamepad.Set(f.options.gamepad_map);
+             for(unsigned i=0;i<padmap.size();i++)
+                 if(padmap[i])Settings::values.current_input_profile.buttons[i]=InputCommon::GenerateKeyboardParam(padmap[i]);
+             Settings::values.current_input_profile.touch_device="engine:emu_window";
+@@ -1668,6 +1702,12 @@ int main(int argc,char** argv){
+                         f.Adjust(Front::host_memory_setting,1,true);
+                         Options shared;shared.path=f.options.path;shared.Load();
+                         if(Options::HostMemorySupported() && shared.host_memory!=f.options.host_memory)rc=86;
++                        f.Adjust(Front::pad_first,1,true);
++                        shared.Load();
++                        if(shared.gamepad_map[0]!=1||f.options.gamepad_map[0]!=1)rc=86;
++                        f.GroupSelect(2);
++                        if(Front::Group(f.setting)!=2||!f.Draw())rc=86;
++                        screenshot("banana-controls");
+                         if(shared.frame_pacing!=f.options.frame_pacing||shared.cpu_jit!=f.options.cpu_jit||
+                            shared.list_reuse!=f.options.list_reuse)rc=86;
+                         std::ifstream preserved(shared.path,std::ios::binary);
+@@ -1681,7 +1721,7 @@ int main(int argc,char** argv){
+                         Options compat;compat.path=f.options.path;compat.Load();
+                         if(compat.list_reuse_override!=1)rc=86;
+                         f.options=normal_options;
+-                        if(!rc)std::fputs("SKULL UI QA: 6 shared tabs, launcher options, compatibility override and profile preservation passed\n",stderr);
++                        if(!rc)std::fputs("SKULL UI QA: 7 shared tabs, pad remapping, launcher options, compatibility override and profile preservation passed\n",stderr);
+                         if(!rc)std::fputs("SKULL R12 QA: fifth tab, touch, per-game patch and extra options roundtrip passed\n",stderr);
+                         if(!rc)std::fputs("SKULL R5 QA: locale menu and profile roundtrip passed\n",stderr);
+                         f.Event(BTN_SOUTH,true);f.choice=5;f.Event(BTN_EAST,true);
