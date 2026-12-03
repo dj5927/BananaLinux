@@ -33,3 +33,32 @@ F: 한국어 메뉴 · B: 뒤로/게임 복귀 · F+Start: 종료 · L2: 상하 
 Pocket Native의 MIT 코드와 관련 고지를 유지하며 공식 로고 대신 자체 텍스트 표식을 사용합니다. ROM·BIOS·3DS 시스템 자료는 이 배포물에 포함하지 않습니다.
 
 빌드 안내: 공식 Pocket Native v0.6.5 (39b1661c) 소스에 pocket-native-banana-b1.patch를 적용하고 menu-assets.tar.gz를 해당 소스 루트에 풀면 됩니다. Rust 1.95.0과 aarch64-unknown-linux-gnu 표준 라이브러리, BananaOS ARM64 GNU SDK를 사용하여 build-runtime.sh 소스경로 크로스gcc 출력경로를 실행합니다. 재배포 런타임 번들과 소스 번들은 릴리스 자산에 함께 있습니다. Buildroot 패키지는 해시가 고정된 해당 런타임 번들을 설치합니다. 폰트 재생성은 requirements-font.txt 설치 후 bake-menu-font.py 폰트ttf 출력폴더로 실행할 수 있습니다.
+
+### 기존 한글 런타임의 BX/UX 게임 글꼴
+
+기존 `roms/3DS_NATIVE` 게임 폴더는 0.6.5 한글 런타임을 사용합니다. 공식 배포 키트의
+실행 파일은 0.6.1 경로를 유지합니다. 기존 게임 폴더의 세이브·설정·캐시는 이동하거나
+초기화하지 않습니다.
+
+0.6.5의 **게임 글꼴 → 한글 글꼴**에서 타이틀에 유효한 `sysdata/patch_font.bin`이
+있으면 이전처럼 이를 우선 사용합니다. 그 외에는 현재 3DS SA BX/UX 모드와 같은
+글꼴 리소스를 사용합니다. **기본 글꼴**과 메뉴 자체 글꼴은 이 변경의 영향을 받지 않습니다.
+
+재현하려면 공개 v56의 Pocket Native 대응 소스 아카이브를 새 작업 폴더에 풀고,
+기존 3DS SA r19 배포 런타임을 입력으로 지정합니다. 설정·메뉴·엔진 소스는 건드리지
+않고 선택형 글꼴 자산 하나만 교체합니다.
+
+```sh
+python3 system/native3ds/prepare-bx-shared-font.py "$SA_R19_TAR" --source "$LEGACY_SOURCE"
+system/native3ds/build-runtime.sh "$LEGACY_SOURCE" "$ARM64_GCC" "$OUTPUT"
+python3 system/native3ds/prepare-bx-shared-font.py "$SA_R19_TAR" \
+  --check-binary "$OUTPUT/usr/lib/banana/3ds-native/pocket-native"
+```
+
+SA 아카이브의 `fonts/bx.bin` (SHA-256
+`e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e`)은
+CFNT 래퍼/섹션/포인터 검사를 통과한 원본 바이트 그대로 포함됩니다.
+
+이 실행 파일 경로를 Buildroot의 `BANANA_NATIVE3DS_BX_BIN`으로 넘깁니다. 이미지 빌드는
+정확한 BX/UX 자산이 없거나 다른 실행 파일이면 중단하며, 기존 프로필·전원 스크립트·고지
+파일은 v56 아카이브에서 그대로 설치합니다.
