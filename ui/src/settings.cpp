@@ -5,6 +5,7 @@
 #include "shelf_order.h"
 #include "swanstation_menu.h"
 #include "rpg_projects.h"
+#include "boxart_pick.h"
 #include "settings_draw.h"
 #include "settings_curl.h"
 #include "recorder.h"
@@ -689,6 +690,10 @@ namespace banana
 			items.back().hints = { "Achievements and tiles to save, load, open the menu, fast-forward and quit (by touch on the bottom screen).", "The other screen stays dark." };
 			add(SS, "gamepad", "Port game panel", "Show play time and controls on the bottom screen. Turn off for ports with incompatible graphics libraries. F shortcuts work in both modes.",
 				menu, "ports_panel", { "Game panel", "Off" }, { "panel", "off" });
+			// (#75: a light menu, and a panel beside the game that doesn't light the room)
+			add(SS, "picture", "Game panel theme", "The game panel's colours.",
+				menu, "retroarch_panel_theme", { "As the menu", "Dark" }, { "theme", "dark" });
+			items.back().hints = { "The menu's theme.", "Dark whatever the menu's theme is: less light beside the game." };
 			add(SS, "picture", "Game panel when idle", "What the game panel does when you leave it alone.",
 				menu, "bottom_idle_mode", { "Dims", "Turns off", "Stays on" }, { "dim", "off", "on" });
 			items.back().hints = { "It dims. A touch or a button lights it again.", "It turns off. A touch or a button lights it again.", "It stays on." };
@@ -724,6 +729,16 @@ namespace banana
 			add(PS, "picture", "Integer scaling", "Whether the picture is a whole multiple of the game's size.",
 				"/data/retroarch/retroarch.cfg", "video_scale_integer", { "Off", "On" }, { "false", "true" });
 			items.back().hints = { "The picture as large as the screen takes.", "Sharp pixels at a whole multiple, black around it." };
+			// (#314: Gambatte's own core options, in its file as RetroArch's Core Options writes them and BananaFront reads
+			// them - which has no menu for them. The file's keys and values: gambatte-libretro's libretro_core_options.h.
+			// A value from RetroArch's menu that isn't a choice here (custom, always) is shown as it is and kept, load())
+			const char* GO = "/data/retroarch/config/Gambatte/Gambatte.opt";
+			add(PS, "picture", "Game Boy colours", "The colours Game Boy games are drawn in, in the Gambatte emulator.",
+				GO, "gambatte_gb_colorization", { "Grey", "Green", "Game Boy Color's", "Super Game Boy's", "Auto" }, { "disabled", "internal", "GBC", "SGB", "auto" });
+			items.back().hints = { "Four shades of grey.", "The first Game Boy's green screen (or the Internal Palette chosen in RetroArch's Core Options).", "The colours a Game Boy Color gives the game.", "The colours a Super Game Boy gives the game.", "The most colourful of the game's own palettes." };
+			add(PS, "picture", "GBC colour correction", "Whether Game Boy Color games get the colours of its screen, in the Gambatte emulator.",
+				GO, "gambatte_gbc_color_correction", { "On", "Off" }, { "GBC only", "disabled" });
+			items.back().hints = { "Softer colours, as a Game Boy Color's screen showed them.", "The game's own colours: brighter and stronger." };
 		}
 		// A opens a dedicated default settings page. No ROM needs to be running.
 		{
@@ -899,8 +914,16 @@ namespace banana
         add(S, "gear", "Restore settings from SD", "Restores the latest verified settings backup after restarting. Backed-up files replace current settings; games and saves stay.", "", "userdata_restore", {}, {}, Item::PAGE);
 		add(S, "gear", "Format SD card", "Boot from eMMC, then insert one SD. Erases ALL SD partitions and creates game folders.", "", "sd_format", {}, {}, Item::PAGE);
 		add(S, "gear", "Install to eMMC", "Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32, exFAT or NTFS data SD.", "", "emmc_install", {}, {}, Item::PAGE);
+		// (#348: the Store, Activity, Banana Player, PortMaster's own entry... left out of the play time: playtime.h)
+		add(S, "gear", "Apps in play time", "Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.",
+			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
+		items.back().hints = { "Apps count as play time, as games do.", "Only games count. Time already counted stays." };
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
 		add(S, "picture", "Box art", "Covers, title screens, genres and years for your games: fetching them, and where they come from.", "", "sys_boxart", {}, {}, Item::PAGE);
+		// the account the first-time setup asks for, here too (#56: skipped there, logging in meant the whole setup again):
+		// A types its name, then its password, and the site says at once whether they work (startRaCheck)
+		add(S, "gear", "RetroAchievements account", "Your retroachievements.org account, for achievements in every emulator. Type its name, then its password: the login is checked at once.",
+			"", "ra_account", {}, {}, Item::PAGE);
 		// the Updates page (System > Updates)
 		{
 			const char* UP = "Updates";
@@ -919,8 +942,21 @@ namespace banana
 			add(BA, "picture", "Box art", "Covers, title screens, genres and years for your games, from libretro. Wi-Fi needed.",
 				"", "scrape", {}, {}, Item::PAGE);
 			add(BA, "picture", "Box art from", "Where covers come from.",
-				menu, "boxart_source", { "libretro", "libretro + Twilight", "Twilight first" }, { "libretro", "both", "twilight" });
-			items.back().hints = { "libretro's collections.", "libretro, then TwilightBoxart for the covers it lacks.", "TwilightBoxart first, where it has them." };
+				menu, "boxart_source", { "libretro", "libretro + Twilight", "Twilight first", "IGDB first" }, { "libretro", "both", "twilight", "igdb" });
+			items.back().hints = { "libretro's collections.", "libretro, then TwilightBoxart for the covers it lacks.", "TwilightBoxart first, where it has them.",
+				"IGDB first, then libretro. Needs the IGDB login below." };
+			// each screen's cover: the one Box art from picked, or one source's for every game (a system's own and a
+			// game's own over it: the pages below, the game's page). The scrape fetches what they name
+			add(BA, "picture", "Top screen", "The cover the top screen shows. Run Box art again after changing it.",
+				menu, "boxart_top", { "As fetched", "libretro", "TwilightBoxart", "IGDB" }, { "auto", "libretro", "twilight", "igdb" });
+			items.back().hints = { "The cover Box art from picked.", "libretro's cover.", "TwilightBoxart's cover.", "IGDB's cover. Needs the IGDB login below." };
+			add(BA, "picture", "Bottom screen", "The cover on the bottom screen's cartridges. Run Box art again after changing it.",
+				menu, "boxart_bottom", { "As fetched", "libretro", "TwilightBoxart", "IGDB" }, { "auto", "libretro", "twilight", "igdb" });
+			items.back().hints = { "The cover Box art from picked, or the game's icon, as DS cartridges says.", "libretro's cover.", "TwilightBoxart's cover.", "IGDB's cover. Needs the IGDB login below." };
+			add(BA, "picture", "Top screen per system", "A system's own cover for the top screen, over the one above.", "", "boxart_top_sys", {}, {}, Item::PAGE);
+			add(BA, "picture", "Bottom screen per system", "A system's own cover for the bottom screen, over the one above.", "", "boxart_bottom_sys", {}, {}, Item::PAGE);
+			add(BA, "picture", "IGDB login", "IGDB's covers, genres and years need a free Twitch developer app: its Client ID and Client Secret, from dev.twitch.tv/console/apps.",
+				"", "igdb_account", {}, {}, Item::PAGE);
 		}
 		if (access("/run/banana/sd2/slot", F_OK) == 0) {
             const bool internal = diskType(readLine("/run/banana/disk")) == "MMC";
@@ -998,15 +1034,21 @@ namespace banana
 			const std::vector<std::string> values = { "swap", "ff", "blow", "save", "load", "menu", "a", "b", "x", "y", "l", "r", "start", "select", "none" };
 			const char* help = "In a DS game, in both emulators. Swap screens: as F + SELECT. Fast-forward: on, and off again. Blow on the mic: the game hears a blow while it is held, the microphone on or off. Save and load state: as F + R and F + L. F + a button and HOME keep their own (the Hotkeys page).";
 			buttonRows(DB, "nds", help, menu, "nds_btn_", "", names, values);
-			add(DB, "nds", "Swap A/B and X/Y", "Swaps the face buttons in both DS emulators, for hands used to the other layout.",
+			// (one row for both pairs before #343; players asked for A and B swapped with X and Y as printed. A card
+			// from before has nds_swap_xy made from nds_swap_ab at the start: normalizeSettings)
+			add(DB, "nds", "Swap A and B", "Swaps A and B in both DS emulators, for hands used to the other layout.",
 				menu, "nds_swap_ab", { "Off", "On" }, { "off", "on" });
-			items.back().hints = { "The buttons as printed.", "A presses B, B presses A, X presses Y, Y presses X." };
+			items.back().hints = { "A and B as printed.", "A presses B, B presses A." };
+			add(DB, "nds", "Swap X and Y", "Swaps X and Y in both DS emulators, for hands used to the other layout.",
+				menu, "nds_swap_xy", { "Off", "On" }, { "off", "on" });
+			items.back().hints = { "X and Y as printed.", "X presses Y, Y presses X." };
 			add(DB, "nds", "Reset buttons", "Puts L2, R2, L3 and R3 back to Banana's, A, B, X and Y as printed. Press A twice.",
 				"", "nds-reset-ds-buttons", { "" }, { "" }, Item::ACTION);
 		}
 		// the other systems' buttons (Other systems > Buttons): a page for each system, its L2, R2, L3 and R3's jobs and
-		// Swap A/B and X/Y in banana/settings.conf (ra_btn_l2.<system>... ra_swap_ab.<system>; run-retroarch). No line:
-		// the image's template (R2 fast-forwards in the 2D systems' games), else the game's own and as printed
+		// Swap A and B, Swap X and Y in banana/settings.conf (ra_btn_l2.<system>... ra_swap_ab.<system>, ra_swap_xy.<system>;
+		// run-retroarch). No line: the image's template (R2 fast-forwards in the 2D systems' games), else the game's own
+		// and as printed
 		{
 			const char* RB = "Other systems buttons";
 			const char* remapHelp = "Choose an installed core or standalone emulator. Changes affect games using that emulator.";
@@ -1060,8 +1102,11 @@ namespace banana
 				}
 				else
 					buttonRows(sec.c_str(), "gamepad", help, menu, "ra_btn_", "." + id, names, values);
-				add(sec.c_str(), "gamepad", "Swap A/B and X/Y", "On: A and B swap places, and X and Y, in this system's games and in RetroArch's own menu while one runs: for hands used to the other layout. F + a button stays as printed.",
+				// (two rows since #343, ra_swap_xy.<system> made from ra_swap_ab.<system> on a card from before)
+				add(sec.c_str(), "gamepad", "Swap A and B", "On: A and B swap places in this system's games and in RetroArch's own menu while one runs: for hands used to the other layout. F + a button stays as printed.",
 					menu, ("ra_swap_ab." + id).c_str(), { "Off", "On" }, { "off", "on" });
+				add(sec.c_str(), "gamepad", "Swap X and Y", "On: X and Y swap places in this system's games and in RetroArch's own menu while one runs: for hands used to the other layout. F + a button stays as printed.",
+					menu, ("ra_swap_xy." + id).c_str(), { "Off", "On" }, { "off", "on" });
 			}
 		}
 		const char* PW = "Power";
@@ -1115,10 +1160,10 @@ namespace banana
 			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Menu look", "Text on accent" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
-			{ "System", { "Updates", "Language", "Time zone", "Box art", "Hotkeys", "Gamepad test", "Current system", "About", "Credits", "First-time setup", "Reset system settings", "Reset emulator settings", "Back up settings to SD", "Restore settings from SD" } },
+			{ "System", { "Updates", "Language", "Time zone", "Box art", "RetroAchievements account", "Hotkeys", "Gamepad test", "Current system", "About", "Credits", "First-time setup", "Apps in play time", "Reset system settings", "Reset emulator settings", "Back up settings to SD", "Restore settings from SD" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
-			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling" } },
+			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling", "Game Boy colours", "GBC colour correction" } },
 			{ "Menu look", { "Clock", "Battery", "DS cartridges", "Motion", "Boot animation" } },
 		};
 		auto place = [&](const std::string& section, const std::string& name)
@@ -1334,6 +1379,7 @@ namespace banana
 		if (achLoader) achLoader->stop();	// (the Achievements page's threads end after what they are doing)
 		achLoader.reset();
 		achTex.clear();
+		rd.reset();	// (the reader's lines)
 	}
 
 	// the sd2 script again, under bananad's lock (Files: a roms folder made on the second card, offered to the library).
@@ -1431,6 +1477,13 @@ namespace banana
 			}
 			setConfValue(it.file, it.key, "\"" + v + "\"");	// RetroArch quotes its values
 		}
+		else if (it.file.size() > 4 && it.file.compare(it.file.size() - 4, 4, ".opt") == 0)
+		{
+			// a RetroArch core's options (config/<core>/<core>.opt, quoted as RetroArch writes them): its folder is made
+			// at the core's first game, or now
+			if (system(("mkdir -p '" + it.file.substr(0, it.file.rfind('/')) + "'").c_str()) != 0) {}
+			setConfValue(it.file, it.key, "\"" + v + "\"");
+		}
 		else if (it.file.find("drastic.cfg") != std::string::npos)
 		{
 			// DraStic's own settings live with DraStic on the data partition, made on its first run: make them now
@@ -1493,6 +1546,8 @@ namespace banana
 				{ "net_share", "File sharing", "share" },
 				{ "sys_updates", "Updates" },
 				{ "sys_boxart", "Box art" },
+				{ "boxart_top_sys", "Top screen per system" },
+				{ "boxart_bottom_sys", "Bottom screen per system" },
 				{ "menu_look", "Menu look" },
 				{ "ds_buttons", "DS buttons" },
 				{ "ra_buttons", "Other systems buttons" },
@@ -1581,7 +1636,9 @@ namespace banana
 			if (it.key == "speaker_eq_page") { openEq(); return MOVED; }
 			if (it.key == "share_account") { startEntry(ENTRY_SMB_USER, "File sharing", "Name", LIST, shareUser()); return MOVED; }
 			if (it.key == "ssh_password") { sshNewPassword.clear(); startEntry(ENTRY_SSH_PASS, "SSH password", "New password", LIST); return MOVED; }
+			if (it.key == "igdb_account") { startEntry(ENTRY_IGDB_ID, "IGDB login", "Twitch app's Client ID", LIST, account("igdb_client_id")); return MOVED; }
 			if (it.key == "ds_name") { startEntry(ENTRY_DS_NAME, "The DS's name", "10 characters at most", LIST, dsName()); return MOVED; }
+			if (it.key == "ra_account") { startEntry(ENTRY_RA_USER, "RetroAchievements", "Account name", LIST, account("ra_user")); return MOVED; }
 			if (it.key == "bt_devices") { openBluetooth(); return MOVED; }
 			if (const Subpage* s = subpageFrom(it.key)) {
 				pageReturns.push_back({s->section,it.section,it.key});
@@ -1739,6 +1796,7 @@ namespace banana
 		save(it);
 		if (it.key == "language") return LANGUAGE;	// (saved above; the menu starts again in it)
 		if (it.key.compare(0, 6, "shelf.") == 0) return SHELVES;	// (the home row read again)
+		if (it.key.compare(0, 10, "boxart_top") == 0 || it.key.compare(0, 13, "boxart_bottom") == 0) return SHELVES;	// (the covers again)
 		if (it.key == "theme")
 		{
 			setVariant(it.values[at]);
@@ -1835,6 +1893,7 @@ namespace banana
 		if (page == CREDITS) return pressCredits(k);
 		if (page == PICKGAMES) return pressPickGames(k);
 		if (page == FILES) return pressFiles(k);
+		if (page == TEXT) return pressText(k);
 		if (langAsk >= 0) return pressLangAsk(k);
 		if (page == BSHARE) return pressBshare(k);
 		if (page == SERVERS) return pressServers(k);
@@ -1963,6 +2022,22 @@ namespace banana
 			items.push_back(it);
 			load(items.back());
 		}
+		// Box art's per-system pages: a row a system the scrape fetches covers for (banana-scrape's list), each screen
+		static const std::set<std::string> ART = { "nds", "gba", "gbc", "gb", "nes", "snes", "megadrive", "c64", "zxspectrum", "psx", "n64" };
+		items.erase(std::remove_if(items.begin(), items.end(), [](const Item& it) { return it.section == "Top screen per system" || it.section == "Bottom screen per system"; }), items.end());
+		for (int bottom = 0; bottom < 2; bottom++)
+			for (auto& sy : shelfSystems)
+			{
+				if (!ART.count(sy.first)) continue;
+				Item it;
+				it.section = bottom ? "Bottom screen per system" : "Top screen per system"; it.icon = "picture"; it.label = sy.second;
+				it.file = data + "/settings.conf"; it.key = std::string(bottom ? "boxart_bottom." : "boxart_top.") + sy.first;
+				it.help = bottom ? "The cover on this system's cartridges on the bottom screen. A game's own page can pick another. Run Box art again after changing it."
+					: "The cover the top screen shows for this system's games. A game's own page can pick another. Run Box art again after changing it.";
+				it.names = { "As for all games", "As fetched", "libretro", "TwilightBoxart", "IGDB" }; it.values = { "all", "auto", "libretro", "twilight", "igdb" };
+				items.push_back(it);
+				load(items.back());
+			}
 	}
 	static constexpr int ORDER_ROWS = 6, ORDER_Y = 63, ORDER_PITCH = 55, ORDER_H = 49;
 
@@ -2198,6 +2273,7 @@ namespace banana
 		if (page == CREDITS) { if (downY >= 418 && downY <= 466 && downX < 320) return pressCredits(Key::B); return NONE; }
 		if (page == PICKGAMES) { if (downY >= 418 && downY <= 466 && downX < 320) return pressPickGames(Key::B); return NONE; }
 		if (page == FILES) return touchFiles(cx, cy);
+		if (page == TEXT) return touchText(cx, cy);
 		if (langAsk >= 0 && page == LIST)
 		{
 			// the two buttons (askButtons): No, Yes
@@ -3071,6 +3147,12 @@ namespace banana
 		static const char* const PG[] = { "Emulator", "Shader", "Threaded 3D", "Microphone", "Name", "Sort title", "Box art", "Delete" };
 		for (int r = PG_EMU; r <= PG_DELETE; r++) one(std::string("Game page > ") + PG[r], gameHelpOf(r));
 		one("Game page > Achievements", gameHelpOf(PG_ACH));
+		pgGuide = "/data/roms/nds/" + std::string(pgRom.substr(0, pgRom.rfind('.'))) + ".txt";
+		one("Game page > Guide", gameHelpOf(PG_GUIDE));
+		pgGuide.clear();
+		one("Game page > Box art, top screen", gameHelpOf(PG_ART_TOP));
+		one("Game page > Box art, bottom screen", gameHelpOf(PG_ART_BOTTOM));
+		one("Game page > Emulator (Game Boy Advance, GBA DS on the card)", gameHelpOf(PG_GBA));
 		pgRom = rom;
 		return n;
 	}
@@ -3104,6 +3186,7 @@ namespace banana
 		if (page == CREDITS) { renderCredits(); return; }
 		if (page == PICKGAMES) { renderPickGames(); return; }
 		if (page == FILES) { renderFiles(); return; }
+		if (page == TEXT) { renderText(); return; }
 		if (langAsk >= 0) { renderLangAsk(); return; }
 		if (page == BSHARE) { renderBshare(); return; }
 		if (page == SERVERS) { renderServers(); return; }
@@ -3214,7 +3297,9 @@ namespace banana
 			else if (it.kind == Item::PAGE && (it.key == "update" || it.key == "sys_updates")) v = updatesWaiting(updatesDir, runDir, version);	// (and on its page's row)
 			else if (it.kind == Item::PAGE && it.key == "share_account") v = fit(shareUser(), true, 19, 300);
 			else if (it.kind == Item::PAGE && it.key == "ssh_password") v = access((data + "/ssh/password.hash").c_str(), F_OK) == 0 ? "Password set" : "Not set";
+			else if (it.kind == Item::PAGE && it.key == "igdb_account") v = account("igdb_client_id").empty() || account("igdb_client_secret").empty() ? "Not set" : "Set";
 			else if (it.kind == Item::PAGE && it.key == "ds_name") { v = dsName().empty() ? "Not set" : dsName(); nameValue = v != "Not set"; }
+			else if (it.kind == Item::PAGE && it.key == "ra_account") { AsNamed named(*this, !account("ra_user").empty()); v = account("ra_user").empty() ? "Not set" : fit(account("ra_user"), true, 19, 300); nameValue = !account("ra_user").empty(); }
 			else if (it.kind == Item::PAGE && (it.key == "scrape" || it.key == "sys_boxart")) v = scrapeShort();
 			else if (it.kind == Item::PAGE && (it.key == "homesync" || it.key == "hs_server")) v = hsStep ? "Pairing" : homeServer().empty() ? "Not paired" : fit(homeServer(), true, 19, 300);
 			else if (it.kind == Item::PAGE && it.key == "hs_sync") v = syncShort();
@@ -4998,7 +5083,7 @@ namespace banana
 		case Key::START:
 			if (busy) return NONE;
 			page = LIST; mOpen = false;
-			return pgArtDone ? TITLES : CLOSED;	// (a cover fetched: the library again)
+			return pgArtDone || pgArtPicked ? TITLES : CLOSED;	// (a cover fetched: the library again)
 		default: return NONE;
 		}
 	}
@@ -6329,6 +6414,15 @@ namespace banana
 	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads" };
 	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS" };
 	static constexpr int GAME_EMU_COUNT = sizeof(GAME_EMUS) / sizeof(*GAME_EMUS);
+	// a Game Boy Advance game's own emulator (banana/gba-per-game.conf, read by banana-ui as it starts the game: gbarun.h,
+	// #322): the list's line, Banana's own (RetroArch, the game panel and its companions), or GBA DS (kyannon/gba-ds)
+	static const char* GBA_EMUS[] = { "", "banana", "gbads" };
+	static const char* GBA_EMU_NAMES[] = { "", "BananaOS's (game panel)", "GBA DS" };
+	// GBA DS on the card (the Store's, or unzipped into roms/ports by hand): the row is there only then
+	static bool gbadsOnCard()
+	{
+		return access("/data/store/apps/gbads/launch.sh", F_OK) == 0 || access("/data/roms/ports/gba-ds/launch.sh", F_OK) == 0;
+	}
 
 	// a game's own choice in banana/<file> ("<rom file name> = <value>" a line, the name as on the card without its
 	// folder; the last line for a game counts): nds-per-game.conf its emulator (run-nds), nds-per-game-shader.conf its
@@ -6392,6 +6486,9 @@ namespace banana
 	static const char* const GAME_TIMING_NAMES[] = { "", "Accurate", "Fast", "Fast, DSi CPU" };
 	// a DS game's own BananaDS DS CPU speed (core.arm9_mhz; nds-per-game-cpu.conf, run-bananads): over Settings' and its timing's
 	static const char* const GAME_CPU_VALUES[] = { "", "67", "133", "266", "533", "1066", "2133" };
+	// a game's own cover for a screen (Box art, top / bottom screen: boxart_pick.h), "As for <system>" first
+	static const char* const GAME_ART_VALUES[] = { "system", "auto", "libretro", "twilight", "igdb" };
+	static const char* const GAME_ART_NAMES[] = { "", "As fetched", "libretro", "TwilightBoxart", "IGDB" };
 	static const char* const GAME_CPU_NAMES[] = { "", "67 MHz (DS)", "133 MHz (DSi)", "266 MHz", "533 MHz", "1066 MHz", "2133 MHz" };
 	// (a level, which each launcher turns into its emulator's own threshold: BananaDS low 0.15, medium 0.05, high 0.02
 	// as Settings' Microphone; SuperDrastic low 0.3, medium 0.15, high 0.03, its own scale)
@@ -6853,9 +6950,45 @@ namespace banana
 			else if (ach::readId(achCacheDir(), ach::romKey(path), h, id) && id && ach::readList(achCacheDir(), id, l) && !l.items.empty())
 				pgAchValue = std::to_string(l.unlocked()) + " / " + std::to_string(l.items.size());
 		}
+		// the game's guide (#203): a walkthrough or a manual beside the game, as <the game's file name>.txt or .md
+		// (Peel Quest.nds, Peel Quest.txt), first when there is one: what the page is opened for then
+		pgGuide.clear();
+		if (!pgRunning && !path.empty() && path.find('/') != std::string::npos)
+		{
+			std::string dir = path.substr(0, path.rfind('/')), base = baseOf(path.substr(path.rfind('/') + 1));
+			struct stat st;
+			for (const char* ext : { ".txt", ".md" })
+				if (pgGuide.empty() && stat((dir + "/" + base + ext).c_str(), &st) == 0 && S_ISREG(st.st_mode)) pgGuide = dir + "/" + base + ext;
+		}
+		if (!pgGuide.empty()) pgRows.insert(pgRows.begin(), PG_GUIDE);
 		if (!pgRunning && !key.empty()) { pgRows.push_back(PG_NAME); pgRows.push_back(PG_SORT); }
-		if (!pgRunning && !key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);
+		pgArtTop = pgArtBottom = 0;
+		pgArtPicked = false;
+		if (!pgRunning && !key.empty() && !path.empty() && !rpg::isSystem(system))
+		{
+			// each screen's cover for this game (its line in banana/boxart-pick.tsv), and what its system's would be
+			boxart::Prefs bp;
+			bp.load({ data + "/settings.conf" }, data + "/boxart-pick.tsv");
+			const std::string sys = key.substr(0, key.find('/'));
+			for (int i = 1; i < 5; i++)
+			{
+				if (bp.gameChoice(key, false) == GAME_ART_VALUES[i]) pgArtTop = i;
+				if (bp.gameChoice(key, true) == GAME_ART_VALUES[i]) pgArtBottom = i;
+			}
+			auto name = [](const std::string& v) { for (int i = 1; i < 5; i++) if (v == GAME_ART_VALUES[i]) return std::string(GAME_ART_NAMES[i]); return std::string(GAME_ART_NAMES[1]); };
+			auto of = [&](bool bottom) { std::string v = bp.systemChoice(sys, bottom); return name(v.empty() ? bp.allChoice(bottom) : v); };
+			pgArtTopOf = of(false); pgArtBottomOf = of(true);
+			pgRows.push_back(PG_ART_TOP); pgRows.push_back(PG_ART_BOTTOM);
+		}
+		if (!pgRunning && !key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);	// (after the screens' rows: "find it by name")
 		if (!pgRunning && nds && !path.empty()) pgRows.push_back(PG_ACH);
+		pgGba = 0;
+		if (!pgRunning && system == "gba" && gbadsOnCard())
+		{
+			pgRows.insert(pgRows.begin(), PG_GBA);
+			const std::string g = gbaEmulator(romName);
+			for (int i = 1; i < 3; i++) if (g == GBA_EMUS[i]) pgGba = i;
+		}
 		if (!pgRunning && system == "n3ds" && !path.empty()) {
 			pgRows.insert(pgRows.begin(), PG_3DS_CIA);
 			startGameCia(false);
@@ -6954,6 +7087,13 @@ namespace banana
 				} else pgSaveError = "This game's emulator could not be saved.";
 				return MOVED;
 			}
+			else if (row == PG_GBA)
+			{
+				pgGba = (pgGba + d + 3) % 3;
+				pgChanged = true;
+				setPerGame("gba-per-game.conf", pgRom, GBA_EMUS[pgGba]);	// (kept at once, as the DS rows)
+				return MOVED;
+			}
 			else if (row == PG_3D) pg3d = (pg3d + d + 3) % 3;
 			else if (row == PG_RES)
 			{
@@ -6973,6 +7113,16 @@ namespace banana
 			else if (row == PG_TIMING) pgTiming = (pgTiming + d + 4) % 4;
 			else if (row == PG_CPU) pgCpu = (pgCpu + d + 7) % 7;
 			else if (row == PG_DELETE) { pgDelAll = !pgDelAll; pgDelArmed = false; }
+			else if (row == PG_ART_TOP || row == PG_ART_BOTTOM)
+			{
+				int& at = row == PG_ART_TOP ? pgArtTop : pgArtBottom;
+				at = (at + d + 5) % 5;
+				// kept at once, as the other rows; the library is read again when the page closes
+				if (!boxart::setGame(data + "/boxart-pick.tsv", gameKey, GAME_ART_VALUES[pgArtTop], GAME_ART_VALUES[pgArtBottom]))
+					message = "The card couldn't be written.";
+				pgArtPicked = true;
+				return MOVED;
+			}
 			else if (row == PG_SHADER)
 			{
 				int ns = (int)pgShaderValues.size();
@@ -7027,6 +7177,13 @@ namespace banana
 			}
 			if (k == Key::START && row == PG_DELETE) return NONE;	// (START is Done, never a delete)
 			if (k == Key::A && row == PG_ACH) { openAch(); return MOVED; }
+			if (k == Key::A && row == PG_GUIDE)
+			{
+				// (one that isn't text after all, or gone since: why, on this page)
+				std::string why = openText(pgGuide, GAME);
+				if (!why.empty()) message = why;
+				return MOVED;
+			}
 			if (k == Key::A && (row == PG_NAME || row == PG_SORT))
 			{
 				bool nm = row == PG_NAME;
@@ -7035,8 +7192,8 @@ namespace banana
 				return MOVED;
 			}
 			close();
-			return pgArtDone ? TITLES : CHANGED;	// (a new cover: the library again)
-		case Key::B: if (pgDelArmed) { pgDelArmed = false; return MOVED; } close(); return pgArtDone ? TITLES : pgChanged ? CHANGED : CLOSED;
+			return pgArtDone || pgArtPicked ? TITLES : CHANGED;	// (a new cover: the library again)
+		case Key::B: if (pgDelArmed) { pgDelArmed = false; return MOVED; } close(); return pgArtDone || pgArtPicked ? TITLES : pgChanged ? CHANGED : CLOSED;
 		default: return NONE;
 		}
 	}
@@ -7051,7 +7208,7 @@ namespace banana
 			if (downY < ry || downY > ry + 56) continue;
 			if (r != pgRow) { pgResetArmed=false;pgRow = r; return MOVED; }
 			if (pgRows[r] == PG_RESET) return pressGame(Key::A);
-			if (pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_3DS_CIA || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements: its page)
+			if (pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_3DS_CIA || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements: its page)
 			return pressGame(downX < 320 ? Key::LEFT : Key::RIGHT);	// the value's left or right half steps it
 		}
 		return NONE;
@@ -7071,7 +7228,11 @@ namespace banana
 		if (const auto* c = dsChoice((PgRow)row)) return c->help;
 		if (const auto* c = rpgChoice((PgRow)row)) return c->help;
 		const bool plus = board_() == "rgds-plus";
-		return row == PG_EMU
+		return row == PG_GBA
+				? "GBA DS: kyannon's emulator, its map or HUD on the bottom screen for the games it supports. BananaOS's: RetroArch "
+				  "on one screen and the game panel on the other, with the Pokémon and game companions. As the list: the Game Boy "
+				  "Advance list's own way; with GBA DS switched on there, a game a companion is for still gets BananaOS's."
+				: row == PG_EMU
 				? pgDsiOnly ? "This DSi game requires BananaDS." : "Set the emulator for this game only. Other games follow Settings > Nintendo DS > Emulator."
 				: row == PG_SHADER ? (plus ? joinTr(GAME_SHADER_HELP, PLUS_SHADER_NOTE) : std::string(GAME_SHADER_HELP))
 				: row == PG_3D ? "SuperDrastic (DraStic) only. On draws the DS's 3D beside the game, the faster way; Off draws it in step with "
@@ -7095,9 +7256,15 @@ namespace banana
 				: row == PG_DELETE ? (!message.empty() ? message : std::string("Removes this game's file from the card: ") + pgRom + ". Left and right choose whether its saves, save "
 				  "states and box art go too, or stay (they come back if you copy the game again). Nothing else is touched: no other "
 				  "game, no BIOS. A asks first; A again deletes.")
+				: row == PG_GUIDE ? (!message.empty() ? message : "A text file beside the game with its name: " + pgGuide.substr(pgGuide.rfind('/') + 1) +
+				  ". A reads it on both panels: L and R turn its pages, B comes back here, and it opens where you left it while the menu runs.")
 				: row == PG_ACH ? lang::tr("Every achievement of this game on RetroAchievements: which are unlocked (when, and softcore or hardcore) and which "
 				  "are still locked, with their points and what each asks for. A shows the list. It is read from the site with the account in "
 				  "Settings > System > First-time setup, and kept on the card for when there is no connection.")
+				: row == PG_ART_TOP || row == PG_ART_BOTTOM ? (!message.empty() ? message : std::string(row == PG_ART_TOP
+					? "Which cover the top screen shows for this game: the one Box art fetched, or libretro's, TwilightBoxart's or IGDB's. "
+					: "Which cover this game's cartridge shows on the bottom screen: the one Box art fetched, or libretro's, TwilightBoxart's or IGDB's. ")
+					+ "System follows Settings > System > Box art (the system's own, else all games'). Run Box art again to fetch a cover it doesn't have yet.")
 				: !message.empty() ? message
 				: "For a game the box art scrape got wrong or didn't find (a translation, a hack, another name): A types its name as "
 				  "libretro's collection has it, then you pick the right one from what it finds. Wi-Fi needed.";
@@ -7206,6 +7373,7 @@ namespace banana
 		if (gsh.empty()) gsh = getConfValue(data + "/superdrastic.conf", "DSFLIP_SHADER", "none");
 		std::string gshName = gsh;
 		for (size_t i = 1; i < pgShaderValues.size(); i++) if (pgShaderValues[i] == gsh) gshName = pgShaderNames[i];
+		const std::string gbaValue = pgGba ? std::string(GBA_EMU_NAMES[pgGba]) : std::string("As the list");
 		const std::string emuValue = pgDsiOnly ? "BananaDS (required)" : pgEmu ? std::string(GAME_EMU_NAMES[pgEmu]) : std::string("As in Settings (") + GAME_EMU_NAMES[globalEmu] + ")";
 		const std::string shValue = pgShader ? pgShaderNames[pgShader] : "As in Settings: " + gshName;	// (names have brackets of their own)
 		// Settings' Threaded 3D (DraStic's drastic.cfg) and the microphone of the emulator this game runs in
@@ -7231,10 +7399,12 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) { if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : r == PG_EMU ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
-			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : "Box art"; };
-		auto value = [&](PgRow r) { if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return r == PG_RA_SETTINGS ? std::string("Open") : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
-			: r == PG_3DS_CIA ? pgCiaStatus : r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_ACH ? pgAchValue
+		auto label = [&](PgRow r) { if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide" : r == PG_ART_TOP ? "Box art, top screen" : r == PG_ART_BOTTOM ? "Box art, bottom screen" : "Box art"; };
+		auto artValue = [&](int at, const std::string& of) { return at ? lang::tr(GAME_ART_NAMES[at]) : lang::tr("System") + ": " + lang::tr(of); };
+		auto value = [&](PgRow r) { if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return r == PG_RA_SETTINGS ? std::string("Open") : r == PG_GBA ? gbaValue : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
+			: r == PG_3DS_CIA ? pgCiaStatus : r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_ACH ? pgAchValue : r == PG_GUIDE ? pgGuide.substr(pgGuide.rfind('/') + 1)
+			: r == PG_ART_TOP ? artValue(pgArtTop, pgArtTopOf) : r == PG_ART_BOTTOM ? artValue(pgArtBottom, pgArtBottomOf)
 			: r == PG_DELETE ? std::string(pgDelArmed ? (pgDelAll ? "A again: the game, saves and art" : "A again: the game (saves kept)") : pgDelAll ? "With its saves, states and art" : "Keep its saves and art")
 			: std::string(pgArtDone ? "Fetched" : "Find it by name"); };
 
@@ -7242,7 +7412,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text((row==PG_RESET || rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS) ? label(row) : row == PG_EMU ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : "This game's box art",
+		text((row==PG_RESET || rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS) ? label(row) : (row == PG_EMU || row == PG_GBA) ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);
@@ -7260,10 +7430,13 @@ namespace banana
 			float y = 82 + (r - pgTop) * 64;
 			box(on ? "pick" : "slot", on, 18, y, 604, 56);
 			Color c = on ? p.onPick : p.muted;
-			if (dsChoice(pgRows[r])) textFit(label(pgRows[r]), true, 20, 38, y + 16, 240, c, on, false);
-			else text(label(pgRows[r]), true, 20, 38, y + 16, c);
-			bool typed = pgRows[r] == PG_RESET || pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || (pgRows[r] == PG_DELETE && pgDelArmed);
-			std::string v = fit(value(pgRows[r]), true, 19, dsChoice(pgRows[r]) ? 270 : typed ? 400 : 380);
+			float lw;
+			if (dsChoice(pgRows[r])) lw = textFit(label(pgRows[r]), true, 20, 38, y + 16, 240, c, on, false);
+			else lw = text(label(pgRows[r]), true, 20, 38, y + 16, c);
+			bool typed = pgRows[r] == PG_RESET || pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE || (pgRows[r] == PG_DELETE && pgDelArmed);
+			// (the value no wider than the room the label leaves: a long one, "System: TwilightBoxart", ran into a long label)
+			const float room = (typed ? 586.0f : 556.0f - std::round(13 / 2.0f + 1) - 2) - (38 + lw + 16);
+			std::string v = fit(value(pgRows[r]), true, 19, std::max(60.0f, std::min(dsChoice(pgRows[r]) ? 270.0f : typed ? 400.0f : 380.0f, room)));
 			float vw = text(v, true, 19, 0, 0, p.ink, false, 0, true);
 			if (typed) { text(v, true, 19, 586 - vw, y + 17, c); continue; }
 			arrow(true, 576, y + 21, c);
@@ -7272,7 +7445,7 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
+		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : row == PG_RA_SETTINGS ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_GUIDE ? "Read" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
 		float aw = faceWidth("A", act);
 		face("A", act, 622 - aw, aw);
 		be->endScreen();
@@ -7390,6 +7563,19 @@ namespace banana
 			return CHANGED;
 		case ENTRY_SS_PASS:
 			setConfValue(data + "/accounts.conf", "ss_password", pw, "=");
+			pw.clear();
+			page = entryBack;
+			message.clear();
+			return CHANGED;
+		case ENTRY_IGDB_ID:
+			// (empty: the login taken away, both lines)
+			setConfValue(data + "/accounts.conf", "igdb_client_id", pw, "=");
+			if (pw.empty()) { setConfValue(data + "/accounts.conf", "igdb_client_secret", "", "="); page = entryBack; message.clear(); return CHANGED; }
+			startEntry(ENTRY_IGDB_SECRET, "IGDB login", "Twitch app's Client Secret", entryBack, "");
+			return CHANGED;
+		case ENTRY_IGDB_SECRET:
+			setConfValue(data + "/accounts.conf", "igdb_client_secret", pw, "=");
+			unlink((data + "/cache/igdb-token").c_str());	// (the old login's token: asked for again)
 			pw.clear();
 			page = entryBack;
 			message.clear();

@@ -364,6 +364,9 @@ namespace banana
 	{
 		gQuitConfirm=gQuitF=false; gQuitDown=-1; gQuitHeld.clear();
 		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch;
+		// Settings > Other systems > Second screen > Game panel theme > Dark (#75): the panel in the dark palette under a
+		// light theme, for this game; gameClose puts the theme back before the menu is drawn again
+		if (light && getConfValue(data + "/settings.conf", "retroarch_panel_theme", "theme") == "dark") { setVariant("dark"); gPanelDark = true; }
 		gFlash = gDown = -1; gSeen = -1; awardsSeen = 0; wake = false;
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear();
@@ -625,6 +628,7 @@ namespace banana
 		gStateName.clear();
 		gBadges.clear();
 		gbaRelease();
+		if (gPanelDark) { gPanelDark = false; setVariant(getConfValue(data + "/settings.conf", "theme", "dark")); }
 	}
 
 	void Settings::portCover(const std::string& path)

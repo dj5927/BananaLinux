@@ -38,8 +38,11 @@ namespace banana
 		const char* const FRONTEND[] = { "auto", "bananafront", "retroarch", nullptr };
 		const char* const NDS[] = { "superdrastic", "bananads", nullptr };
 		const char* const PANEL[] = { "panel", "off", nullptr };
+		const char* const PANEL_THEME[] = { "theme", "dark", nullptr };
 		const char* const IDLE[] = { "dim", "off", "on", nullptr };
-		const char* const BOXART[] = { "libretro", "both", "twilight", nullptr };
+		const char* const BOXART[] = { "libretro", "both", "twilight", "igdb", nullptr };
+		// a screen's box art (boxart_pick.h): the scrape's pick or one source's; a system's own also "all" (as all games')
+		const char* const BOXART_SCREEN[] = { "auto", "libretro", "twilight", "igdb", "all", nullptr };
 		const char* const HOMESYNC_AUTO[] = { "off", "quit", "both", nullptr };
 		const char* const CARD_SD2[] = { "card", "sd2", nullptr };
 		const char* const LATENCY[] = { "32", "64", "128", nullptr };
@@ -91,7 +94,10 @@ namespace banana
 			{ "ra_btn_l3", "game", ENUM, RA_BTN, 0, 0, true, true },
 			{ "ra_btn_r3", "game", ENUM, RA_BTN, 0, 0, true, true },
 			{ "ra_btn_back", "companion", ENUM, RA_BTN_BACK, 0, 0, true, true },	// (the Game Boy Advance's row alone: banana-ui's)
+			// Swap A and B, Swap X and Y: one row for both before #343 (ra_swap_ab), two now; a card from before has
+			// ra_swap_xy.<system> made from its ra_swap_ab.<system> at the start (normalizeSettings)
 			{ "ra_swap_ab", "off", ENUM, ON_OFF, 0, 0, true, true },
+			{ "ra_swap_xy", "off", ENUM, ON_OFF, 0, 0, true, true },
 			{ "face_layout", "nintendo", ENUM, FACE_LAYOUT, 0, 0, true },
 			{ "nds_emulator", "bananads", ENUM, NDS, 0, 0, true },
 			{ "nds_btn_l2", "swap", ENUM, NDS_BTN, 0, 0, true },
@@ -99,15 +105,20 @@ namespace banana
 			{ "nds_btn_l3", "blow", ENUM, NDS_BTN, 0, 0, true },
 			{ "nds_btn_r3", "none", ENUM, NDS_BTN, 0, 0, true },
 			{ "nds_swap_ab", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "nds_swap_xy", "off", ENUM, ON_OFF, 0, 0, true },	// (#343: a card from before, nds_swap_ab's)
 			{ "share", "off", ENUM, ON_OFF, 0, 0 },
 			{ "share_login", "password", ENUM, LOGIN, 0, 0 },
 			{ "ssh", "off", ENUM, ON_OFF, 0, 0 },
 			{ "timezone", "UTC0", TIMEZONE, nullptr, 0, 0 },
 			{ "retroarch_panel", "panel", ENUM, PANEL, 0, 0 },
 			{ "ports_panel", "panel", ENUM, PANEL, 0, 0 },
+			{ "retroarch_panel_theme", "theme", ENUM, PANEL_THEME, 0, 0 },
 			{ "pokemon_companion", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "game_companion", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "boxart_source", "libretro", ENUM, BOXART, 0, 0 },
+			{ "boxart_top", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
+			{ "boxart_bottom", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
+			{ "playtime_apps", "on", ENUM, ON_OFF, 0, 0 },	// (#348: off, the apps' time left out of playstats.tsv)
 			{ "update_prerelease", "on", ENUM, ON_OFF, 0, 0 },
 			{ "update_daily", "off", ENUM, ON_OFF, 0, 0 },
 			{ "homesync_roms", "on", ENUM, ON_OFF, 0, 0 },
@@ -294,6 +305,12 @@ namespace banana
 		for (const auto& kv : card)
 			if (validKey(kv.first, kv.second) || (kv.first.rfind("core.", 0) == 0 && kv.second.empty()))
 				r[kv.first] = kv.second;
+		// #343: preserve legacy paired buttons without rewriting the user's settings file.
+		for (const auto& [key, value] : card)
+		{
+			std::string xy = key == "nds_swap_ab" ? "nds_swap_xy" : key.rfind("ra_swap_ab.", 0) == 0 ? "ra_swap_xy" + key.substr(10) : "";
+			if (!xy.empty() && !card.count(xy) && validKey(xy, value)) r[xy] = value;
+		}
 		return r;
 	}
 

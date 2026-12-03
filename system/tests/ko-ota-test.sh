@@ -64,3 +64,8 @@ if sh "$update" download > "$tmp/bad-hash" 2>&1; then
 fi
 grep -q "SHA-256 doesn't match" "$tmp/bad-hash"
 echo 'ko-ota-test: manual fresh check, daily throttle, CRLF and checksum rejection passed'
+
+# New upstream-base numbering must still be newer on the *Korean* 512 MiB feed.
+export BANANA_VERSION=0.5.3.6.105
+release 0.6.0
+sh "$update" check | grep -Fx 'latest=0.6.0'

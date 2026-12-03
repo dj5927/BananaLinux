@@ -3545,7 +3545,7 @@ settings		Touch keyboard	터치 키보드
 settings		ScummVM default	ScummVM 기본값
 settings		Aspect ratio correction	화면 비율 보정
 settings		Correct the aspect ratio of the original game.	원본 게임의 화면 비율을 보정합니다.
-settings		Texture filtering	화면 필터링
+# Shadowed duplicate (first entry wins): settings		Texture filtering	화면 필터링
 settings		Smooth the image when it is enlarged.	확대된 화면을 부드럽게 표시합니다.
 settings		Subtitles	자막
 settings		Show subtitles in games that support them.	지원되는 게임에서 자막을 표시합니다.
@@ -3727,3 +3727,118 @@ settings		Choose the frontend action when L2, R2, L3 or R3 is pressed alone. F c
 settings		Set the controller type, analog behavior and buttons sent to the game, not frontend shortcuts.	게임에 전달되는 패드 종류, 아날로그 동작, 버튼 배치를 설정합니다. 프론트엔드 단축키는 바뀌지 않습니다.
 bananads		Game settings	게임별 설정
 bananads		Changes apply the next time a game starts.	변경 사항은 게임을 다시 실행하면 적용됩니다.
+# BananaOS 0.6.0 new UI strings
+bananads		None (smooth)	없음 (부드럽게)
+settings		A and B as printed.	A와 B를 표기대로 사용합니다.
+settings		A helper for DS Pokémon games on the touch screen. Early version, BananaDS only.	터치 화면에 DS 포켓몬 도우미를 표시합니다. 초기 버전으로 BananaDS 전용입니다.
+settings		A new version from GitHub or the card. It starts on the next restart.	GitHub나 카드에서 새 버전을 설치합니다. 재시작하면 적용됩니다.
+settings		A presses B, B presses A.	A는 B로, B는 A로 입력됩니다.
+settings		A shell on the handheld from a computer, over Wi-Fi.	Wi-Fi를 통해 컴퓨터에서 기기의 명령줄에 접속합니다.
+settings		After 10 seconds without use.	조작이 없으면 10초 후.
+settings		After 30 seconds without use.	조작이 없으면 30초 후.
+settings		After a minute without use.	조작이 없으면 1분 후.
+settings		Apps count as play time, as games do.	게임처럼 앱 사용 시간도 기록합니다.
+settings		Apps in play time	앱 사용 시간 기록
+settings		Battle, party, team score, what to catch here, a guide, the map, the Pokédex and a journey log. Needs the Pokémon companion on.	배틀, 파티, 팀 평가, 출현 포켓몬, 공략, 지도, 도감 및 여행 기록을 표시합니다. 포켓몬 도우미를 켜야 합니다.
+settings		Counted	기록
+settings		Covers, title screens, genres and years from libretro. Needs Wi-Fi.	libretro에서 표지, 타이틀 화면, 장르, 출시 연도를 가져옵니다. Wi-Fi가 필요합니다.
+settings		Covers, title screens, genres and years: fetch them and pick their source.	표지, 타이틀 화면, 장르와 출시 연도를 가져오고 자료 출처를 고릅니다.
+settings		For a Nuzlocke-style run, as on the DS companion.	DS 도우미와 같이 너즐록 방식의 플레이를 지원합니다.
+settings		Game page > Achievements	게임 페이지 > 도전과제
+settings		Gets the server's games and syncs saves both ways. Your own files stay.	서버에서 게임을 가져오고 세이브를 양방향으로 동기화합니다. 기존 파일은 유지합니다.
+settings		Green when on, red when the battery is low, amber while charging.	켜져 있을 때 초록색, 배터리가 부족할 때 빨간색, 충전 중에는 주황색입니다.
+settings		How bright the bottom screen is. F + volume changes both screens, in games too.	아래 화면 밝기를 조절합니다. 게임 중에도 F와 볼륨 버튼으로 두 화면의 밝기를 바꿀 수 있습니다.
+settings		How bright the top screen is. F + volume changes both screens, in games too.	위 화면 밝기를 조절합니다. 게임 중에도 F와 볼륨 버튼으로 두 화면의 밝기를 바꿀 수 있습니다.
+settings		Info about other GBA games on the second screen. Inspired by PokeDaisy.	보조 화면에 다른 GBA 게임의 정보를 표시합니다. PokeDaisy에서 착안했습니다.
+settings		It keeps your first encounter in each area and the Pokémon you lost (Here and Log pages). Needs Detailed Pokémon pages on.	각 지역의 첫 만남과 잃은 포켓몬을 기록합니다(이 지역 및 기록 페이지). 포켓몬 상세 페이지를 켜야 합니다.
+settings		L2, R2, L3 and R3 back to Banana's, A, B, X and Y as printed. Press A twice.	L2, R2, L3, R3을 BananaOS 기본값으로 되돌리고, A, B, X, Y는 표기대로 사용합니다. A를 두 번 누르세요.
+settings		Motion, the battery and clock, the boot animation and the DS cartridges.	애니메이션, 배터리와 시계, 부팅 애니메이션 및 DS 카트리지 표시를 설정합니다.
+settings		Networks nearby. A on one joins it.	주변 네트워크입니다. 네트워크를 고른 뒤 A를 누르면 연결합니다.
+settings		Not counted	기록 안 함
+settings		On: A and B swap places in this system's games and in RetroArch's own menu while one runs: for hands used to the other layout. F + a button stays as printed.	켜면 이 게임기의 게임과 RetroArch 메뉴에 A/B 반전이 적용됩니다. F 조합은 표기된 버튼을 그대로 사용합니다.
+settings		On: X and Y swap places in this system's games and in RetroArch's own menu while one runs: for hands used to the other layout. F + a button stays as printed.	켜면 이 게임기의 게임과 RetroArch 메뉴에 X/Y 반전이 적용됩니다. F 조합은 표기된 버튼을 그대로 사용합니다.
+settings		On: ssh root@<address>.	켜기: ssh root@<address>로 접속합니다.
+settings		Only games count. Time already counted stays.	게임 시간만 기록합니다. 이미 기록한 시간은 유지합니다.
+settings		Outlines around 3D models, as in Zelda, Kirby and Pokémon battles.	젤다, 커비, 포켓몬의 배틀 등에서 3D 모델 윤곽선을 그립니다.
+settings		Restarts into the version from before the last update. Press A twice.	마지막 업데이트 이전 버전으로 재시작합니다. A를 두 번 누르세요.
+settings		Restores BananaDS's settings. Saves, states and game clocks stay. Press A twice.	BananaDS 설정을 초기화합니다. 세이브, 상태 저장과 게임 시계는 유지합니다. A를 두 번 누르세요.
+settings		Restores DraStic's settings. Saves, states and cheats stay. Press A twice.	DraStic 설정을 초기화합니다. 세이브, 상태 저장과 치트는 유지합니다. A를 두 번 누르세요.
+settings		Restores RetroArch's settings. Saves, states and your account stay. Press A twice.	RetroArch 설정을 초기화합니다. 세이브, 상태 저장과 계정은 유지합니다. A를 두 번 누르세요.
+settings		Restores every emulator setting. Games and saves stay. Press A twice.	모든 에뮬레이터 설정을 초기화합니다. 게임과 세이브는 유지합니다. A를 두 번 누르세요.
+settings		Restores menu, display, sound, power and network settings. Games and saves stay. Press A twice.	메뉴, 화면, 소리, 전원 및 네트워크 설정을 초기화합니다. 게임과 세이브는 유지합니다. A를 두 번 누르세요.
+settings		Shader, screen border, VSync and audio latency for RetroArch games.	RetroArch 게임의 셰이더, 화면 테두리, 수직 동기화와 오디오 지연을 설정합니다.
+settings		Share the card on your network: on or off, login, password and SSH.	네트워크의 카드 공유, 접속 정보, 비밀번호와 SSH를 설정합니다.
+settings		Sleeps like the power button does. Your game pauses. Press A twice.	전원 버튼을 누른 것처럼 절전 모드로 들어갑니다. 게임은 일시정지합니다. A를 두 번 누르세요.
+settings		Swap A and B	A/B 버튼 바꾸기
+settings		Swap X and Y	X/Y 버튼 바꾸기
+settings		Swaps A and B in both DS emulators, for hands used to the other layout.	두 DS 에뮬레이터에서 A와 B의 입력을 바꿉니다.
+settings		Swaps X and Y in both DS emulators, for hands used to the other layout.	두 DS 에뮬레이터에서 X와 Y의 입력을 바꿉니다.
+settings		Swaps the face buttons in both DS emulators.	두 DS 에뮬레이터에서 정면 버튼의 입력을 바꿉니다.
+settings		The DS companion's pages for the GBA Pokémon games: Ruby, Sapphire, Emerald, FireRed, LeafGreen and the ROM hacks Glazed, Gaia, Heart & Soul, Lazarus, Seaglass and SoulGold.	GBA 포켓몬 게임에서 DS 도우미와 같은 페이지를 표시합니다. 루비, 사파이어, 에메랄드, 파이어레드, 리프그린과 개조판 Glazed, Gaia, Heart & Soul, Lazarus, Seaglass, SoulGold를 지원합니다.
+settings		The DS's language. Games with several languages start in it.	DS 언어를 설정합니다. 여러 언어를 지원하는 게임은 선택한 언어로 시작합니다.
+settings		The people behind this version of BananaOS.	이 BananaOS 버전을 만든 사람들입니다.
+settings		The simpler party and battle views.	간단한 파티·배틀 화면을 표시합니다.
+settings		The speakers or headphones. The volume keys change it anywhere.	스피커 또는 헤드폰 볼륨을 조절합니다. 어디서든 볼륨 버튼으로 바꿀 수 있습니다.
+settings		Tools for tracking down problems, such as a recording of what the handheld does.	기기의 동작 기록 등 문제를 진단하는 도구입니다.
+settings		VSync	수직 동기화
+settings		What DS games call you. Up to 10 characters.	DS 게임에서 사용할 이름입니다. 최대 10자입니다.
+settings		What the DS cartridges on the bottom screen show.	아래 화면의 DS 카트리지에 표시할 항목을 고릅니다.
+settings		Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.	스토어, 활동, Banana Player, PortMaster 등 앱 사용 시간을 메뉴와 활동 기록에 포함할지 고릅니다. 게임과 포트는 항상 기록합니다.
+settings		Which emulator plays DS games. X on a game picks one for that game only.	DS 게임에 사용할 에뮬레이터를 고릅니다. 게임에서 X를 누르면 해당 게임만 따로 지정할 수 있습니다.
+settings		Which systems sync here. Skipped systems stay as they are.	여기서 동기화할 게임기를 고릅니다. 제외된 게임기는 그대로 유지합니다.
+settings		X and Y as printed.	X와 Y를 표기대로 사용합니다.
+settings		X presses Y, Y presses X.	X는 Y로, Y는 X로 입력됩니다.
+settings		Your party and battles on the second screen, in the English GBA Pokémon games. Inspired by PokeDaisy.	영문 GBA 포켓몬 게임에서 보조 화면에 파티와 배틀을 표시합니다. PokeDaisy에서 착안했습니다.
+settings		Your party, and in a battle the foe and how each move does against it. Needs Second screen on.	파티와 배틀 상대, 기술별 효과를 보여 줍니다. 보조 화면을 켜야 합니다.
+settings		Game panel theme	게임 패널 테마
+settings		The game panel's colours.	게임 패널의 색 테마를 고릅니다.
+settings		As the menu	메뉴와 동일
+settings		The menu's theme.	메뉴 테마를 따릅니다.
+settings		Dark whatever the menu's theme is: less light beside the game.	메뉴 테마와 관계없이 어두운 테마를 사용합니다.
+settings		Game Boy colours	게임보이 색상
+settings		The colours Game Boy games are drawn in, in the Gambatte emulator.	Gambatte에서 게임보이 게임을 표시할 색상을 고릅니다.
+settings		Grey	회색조
+settings		Game Boy Color's	게임보이 컬러
+settings		Super Game Boy's	슈퍼 게임보이
+settings		Four shades of grey.	네 단계의 회색으로 표시합니다.
+settings		The first Game Boy's green screen (or the Internal Palette chosen in RetroArch's Core Options).	초대 게임보이의 녹색 화면을 사용합니다. RetroArch 코어 옵션의 내부 팔레트로 바꿀 수 있습니다.
+settings		The colours a Game Boy Color gives the game.	게임보이 컬러에서 사용하는 팔레트입니다.
+settings		The colours a Super Game Boy gives the game.	슈퍼 게임보이에서 사용하는 팔레트입니다.
+settings		The most colourful of the game's own palettes.	게임에 포함된 팔레트 중 색상이 가장 풍부한 것을 사용합니다.
+settings		GBC colour correction	GBC 색 보정
+settings		Whether Game Boy Color games get the colours of its screen, in the Gambatte emulator.	Gambatte에서 게임보이 컬러 화면의 색감을 재현할지 고릅니다.
+settings		Softer colours, as a Game Boy Color's screen showed them.	실제 게임보이 컬러 화면처럼 부드러운 색감을 사용합니다.
+settings		The game's own colours: brighter and stronger.	보정 없이 게임의 원래 색을 밝고 진하게 표시합니다.
+settings		RetroAchievements account	RetroAchievements 계정
+settings		Your retroachievements.org account, for achievements in every emulator. Type its name, then its password: the login is checked at once.	에뮬레이터 도전과제에 사용할 retroachievements.org 계정을 등록합니다. 계정 이름과 비밀번호를 입력하면 바로 확인합니다.
+settings		IGDB first	IGDB 우선
+settings		IGDB first, then libretro. Needs the IGDB login below.	IGDB를 먼저 사용하고, 없는 표지는 libretro에서 가져옵니다. 아래에서 IGDB 로그인을 설정하세요.
+settings		The cover the top screen shows. Run Box art again after changing it.	위 화면에 표시할 표지입니다. 변경 후 표지를 다시 가져오세요.
+settings		The cover on the bottom screen's cartridges. Run Box art again after changing it.	아래 화면 카트리지에 표시할 표지입니다. 변경 후 표지를 다시 가져오세요.
+settings		As fetched	가져온 표지
+settings		TwilightBoxart	TwilightBoxart
+settings		IGDB	IGDB
+settings		The cover Box art from picked.	표지 출처 설정에서 선택한 표지를 사용합니다.
+settings		libretro's cover.	libretro 표지를 사용합니다.
+settings		TwilightBoxart's cover.	TwilightBoxart 표지를 사용합니다.
+settings		IGDB's cover. Needs the IGDB login below.	IGDB 표지를 사용합니다. 아래에서 IGDB 로그인을 설정하세요.
+settings		The cover Box art from picked, or the game's icon, as DS cartridges says.	표지 출처 설정의 표지 또는 DS 카트리지 설정에 따른 게임 아이콘을 사용합니다.
+settings		Top screen per system	게임기별 위 화면
+settings		Bottom screen per system	게임기별 아래 화면
+settings		A system's own cover for the top screen, over the one above.	선택한 게임기의 위 화면 표지 출처를 별도로 지정합니다.
+settings		A system's own cover for the bottom screen, over the one above.	선택한 게임기의 아래 화면 표지 출처를 별도로 지정합니다.
+settings		IGDB login	IGDB 로그인
+settings		IGDB's covers, genres and years need a free Twitch developer app: its Client ID and Client Secret, from dev.twitch.tv/console/apps.	IGDB의 표지, 장르와 출시 연도를 가져오려면 dev.twitch.tv/console/apps에서 발급한 무료 개발자 앱의 Client ID와 Client Secret이 필요합니다.
+settings		Twitch app's Client ID	Twitch 앱 Client ID
+settings		Twitch app's Client Secret	Twitch 앱 Client Secret
+settings		Set	설정됨
+settings		Box art, top screen	위 화면 표지
+settings		Box art, bottom screen	아래 화면 표지
+settings		This game's guide	이 게임의 공략
+settings		This game's top screen cover	이 게임의 위 화면 표지
+settings		This game's bottom screen cover	이 게임의 아래 화면 표지
+settings		Read	읽기
+settings		This file is empty.	빈 파일입니다.
+settings		As the list	게임 목록 설정대로
+settings		BananaOS's (game panel)	BananaOS 게임 패널
+settings		The card couldn't be written.	카드에 기록하지 못했습니다.

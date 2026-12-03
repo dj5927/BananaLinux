@@ -20,6 +20,18 @@ for mode in individual nintendo xbox; do
       xbox) case "$SDL_GAMECONTROLLERCONFIG" in *a:b0,b:b1,x:b3,y:b2,*) ;; *) exit 1;; esac ;;
     esac
 done
+# Upstream split toggles: an old profile inherits AB for XY, explicit XY stays independent,
+# and the Korean edition's global layout still overrides per-pair settings.
+printf 'face_layout = individual\nnds_swap_ab = on\n' > "$BANANA_FACE_SETTINGS"
+test "$(NDS_BUTTONS_SETTINGS="$BANANA_FACE_SETTINGS" sh "$L/nds-buttons" swapxy)" = on
+printf 'nds_swap_xy = off\n' >> "$BANANA_FACE_SETTINGS"
+test "$(NDS_BUTTONS_SETTINGS="$BANANA_FACE_SETTINGS" sh "$L/nds-buttons" swapab)" = on
+test "$(NDS_BUTTONS_SETTINGS="$BANANA_FACE_SETTINGS" sh "$L/nds-buttons" swapxy)" = off
+printf 'face_layout = xbox\n' >> "$BANANA_FACE_SETTINGS"
+test "$(NDS_BUTTONS_SETTINGS="$BANANA_FACE_SETTINGS" sh "$L/nds-buttons" swapxy)" = on
+printf 'face_layout = nintendo\n' >> "$BANANA_FACE_SETTINGS"
+test "$(NDS_BUTTONS_SETTINGS="$BANANA_FACE_SETTINGS" sh "$L/nds-buttons" swapxy)" = off
+echo 'PASS independent DS A/B and X/Y plus legacy fallback'
 export BANANA_RPG_DATA="$t/data" BANANA_RPG_RUNTIME="$t/runtime" SDL_VIDEODRIVER=dummy
 mkdir -p "$t/data/banana" "$t/game" "$t/runtime/mkxp"
 touch "$t/game/Game.ini"

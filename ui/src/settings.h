@@ -167,6 +167,9 @@ namespace banana
 		// (tests: what the GBA Pokémon companion's panel shows: "game" (the tiles), "pages:<page>", "" without one; the
 		// game companion's: "game" or "gc:<page>")
 		std::string gamePanelView() const;
+		// a Game Boy Advance game's own emulator (the game page; banana/gba-per-game.conf, "<ROM file name> = banana|gbads",
+		// no line: as the list; gbarun.h)
+		std::string gbaEmulator(const std::string& romName) { return perGame("gba-per-game.conf", romName); }
 		// a button pressed while the game runs (its evdev code; the game has it too): F shows the menu (its tiles, where
 		// F's combos are printed), a button whose job is Companion (Settings > Other systems > Buttons > Game Boy
 		// Advance: Back's, by default) switches between the menu and the companion. True: the panel changed
@@ -305,7 +308,7 @@ namespace banana
 		std::string about, wifiInfo, ip;
 
 		// the Wi-Fi pages: the networks around, and the keyboard for a password (settings-wifi.cpp)
-		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD, SHELF_ORDER, RASETTINGS } page = LIST;
+		enum Page { LIST, NETWORKS, KEYBOARD, UPDATES, SETUP, GAME, ARTPICK, COLORS, BLUETOOTH, THEMES, CREDITS, PICKGAMES, FILES, BSHARE, SERVERS, SPEAKEREQ, ACHIEVEMENTS, GAMEPAD, SHELF_ORDER, RASETTINGS, TEXT } page = LIST;
 		struct RaOption { std::string key,label,help,category,base,current; std::vector<std::string> values,names; bool own=false,locked=false; };
 		struct RaRow { int option; std::string id,label,help; };
 		std::vector<RaOption> raOptions;
@@ -386,9 +389,9 @@ namespace banana
 		std::string pgTitle, pgRom;
 		int pgRow = 0, pgTop = 0, pgEmu = 0, pgShader = 0, pg3d = 0, pgMic = 0, pgRes = 0, pgTiming = 0, pgCpu = 0;	// (pg3d, pgMic, pgRes, pgTiming, pgCpu: 0 as in Settings)
 		bool pgNds = true, pgDsiOnly = false;
-		enum PgRow { PG_EMU, PG_SHADER, PG_3D, PG_MIC, PG_NAME, PG_SORT, PG_ART, PG_DELETE, PG_RES, PG_TIMING, PG_CPU, PG_ACH, PG_RPG_RGSS, PG_RPG_SCALE, PG_RPG_FONT1, PG_RPG_FONT2, PG_RPG_FONT1_SIZE, PG_RPG_FONT2_SIZE, PG_RPG_MIDI, PG_RPG_ENCODING, PG_RPG_MKXP_FONT, PG_RPG_FONT_HINT, PG_RPG_FONT_SCALE, PG_RPG_RENDER, PG_RPG_FILENAME_ENCODING, PG_RPG_RUBY, PG_RPG_PATCHES, PG_RPG_FONT_EFFECTS, PG_RPG_KEY_A, PG_RPG_KEY_B, PG_RPG_KEY_C, PG_RPG_KEY_X, PG_RPG_KEY_Y, PG_RPG_KEY_Z, PG_RPG_KEY_L, PG_RPG_KEY_R, PG_DSCORE_RENDER, PG_DSCORE_RES, PG_DSCORE_RGA, PG_DSCORE_FILTER, PG_DSCORE_EFFECT, PG_DSCORE_INTEGER, PG_DSCORE_BEZEL, PG_DSCORE_ADAPTIVE, PG_DSCORE_AA, PG_DSCORE_FPS, PG_DSCORE_FRAMESKIP, PG_DSCORE_VOLUME, PG_DSCORE_MIC, PG_DSCORE_SHADER, PG_3DS_CIA };
-		static constexpr PgRow PG_RA_SETTINGS=static_cast<PgRow>(int(PG_3DS_CIA)+1);
-		static constexpr PgRow PG_RESET=static_cast<PgRow>(int(PG_3DS_CIA)+2);
+		enum PgRow { PG_EMU, PG_SHADER, PG_3D, PG_MIC, PG_NAME, PG_SORT, PG_ART, PG_DELETE, PG_RES, PG_TIMING, PG_CPU, PG_ACH, PG_RPG_RGSS, PG_RPG_SCALE, PG_RPG_FONT1, PG_RPG_FONT2, PG_RPG_FONT1_SIZE, PG_RPG_FONT2_SIZE, PG_RPG_MIDI, PG_RPG_ENCODING, PG_RPG_MKXP_FONT, PG_RPG_FONT_HINT, PG_RPG_FONT_SCALE, PG_RPG_RENDER, PG_RPG_FILENAME_ENCODING, PG_RPG_RUBY, PG_RPG_PATCHES, PG_RPG_FONT_EFFECTS, PG_RPG_KEY_A, PG_RPG_KEY_B, PG_RPG_KEY_C, PG_RPG_KEY_X, PG_RPG_KEY_Y, PG_RPG_KEY_Z, PG_RPG_KEY_L, PG_RPG_KEY_R, PG_DSCORE_RENDER, PG_DSCORE_RES, PG_DSCORE_RGA, PG_DSCORE_FILTER, PG_DSCORE_EFFECT, PG_DSCORE_INTEGER, PG_DSCORE_BEZEL, PG_DSCORE_ADAPTIVE, PG_DSCORE_AA, PG_DSCORE_FPS, PG_DSCORE_FRAMESKIP, PG_DSCORE_VOLUME, PG_DSCORE_MIC, PG_DSCORE_SHADER, PG_3DS_CIA, PG_GUIDE, PG_ART_TOP, PG_ART_BOTTOM, PG_GBA };
+		static constexpr PgRow PG_RA_SETTINGS=static_cast<PgRow>(int(PG_GBA)+1);
+		static constexpr PgRow PG_RESET=static_cast<PgRow>(int(PG_GBA)+2);
 		bool pgResetArmed=false,pgResetBusy=false;
 		wifi::Job pgResetJob;
 		void startGameReset();
@@ -406,6 +409,7 @@ namespace banana
 		const RpgChoice* rpgChoice(PgRow row) const;
 		const RpgChoice* dsChoice(PgRow row) const;
 		std::map<PgRow,int> pgRpg;
+		int pgGba = 0;	// a Game Boy Advance game's own emulator (PG_GBA, with GBA DS on the card): 0 as the list, GBA_EMUS
 		bool pgDelAll = false, pgDelArmed = false;	// Delete game: its saves, states and art too; A pressed once
 		wifi::Job pgCiaJob;
 		std::string pgCiaFile, pgCiaStatus, pgCiaHelp;
@@ -418,6 +422,8 @@ namespace banana
 		std::string pgActiveEngine;
 		std::string pgSystem;	// the game's system id (the Achievements row's console)
 		std::string pgAchValue;	// the Achievements row's value: "12 / 40" from the card's cache, else "Show the list"
+		// the game's guide (#203): a text file beside it with its name (<name>.txt or .md), read in the reader; "" none
+		std::string pgGuide;
 		// ---- the Achievements page (settings_achievements.cpp): a game's whole list from RetroAchievements, read-only.
 		// The loader (achievements.h) does the hashing and the network on its threads; the page draws its snapshots
 		std::shared_ptr<ach::Loader> achLoader;
@@ -440,7 +446,10 @@ namespace banana
 		static std::string achStateText(ach::Loader::State st);
 		static std::string achPoints(unsigned n);
 		void achPlaceholder(const SPal& p, bool unlocked, float x, float y, float size);	// a badge not there (yet)
-		bool pgArtDone = false;	// a cover fetched on the page: the library read again when it closes
+		bool pgArtDone = false;
+		bool pgArtPicked = false;	// a screen's cover changed on the page: the library read again when it closes
+		int pgArtTop = 0, pgArtBottom = 0;	// the game's own cover for each screen: GAME_ART_VALUES (0 as for its system)
+		std::string pgArtTopOf, pgArtBottomOf;	// what "As for <system>" means now (its system's or all games')	// a cover fetched on the page: the library read again when it closes
 		std::vector<PgRow> pgRows;
 		std::vector<std::string> pgShaderNames, pgShaderValues;
 		std::string gameEmulator(const std::string& rom);
@@ -452,7 +461,7 @@ namespace banana
 		void renderGame();
 		// the keyboard types a text for a purpose: a Wi-Fi password, or an account's name or password
 		// (banana/accounts.conf: RetroAchievements for DraStic and RetroArch, ScreenScraper for the scraper to come)
-		enum Entry { ENTRY_WIFI, ENTRY_RA_USER, ENTRY_RA_PASS, ENTRY_SS_USER, ENTRY_SS_PASS, ENTRY_SMB_USER, ENTRY_SMB_PASS, ENTRY_SSH_PASS, ENTRY_SSH_CONFIRM, ENTRY_GAME_NAME, ENTRY_GAME_SORT, ENTRY_ART_SEARCH, ENTRY_DS_NAME, ENTRY_SEARCH, ENTRY_HS_ADDR, ENTRY_HS_CODE, ENTRY_BETA_PASS, ENTRY_FOLDER, ENTRY_RENAME, ENTRY_BSHARE_PIN, ENTRY_BSHARE_MYPIN, ENTRY_SERVER } entry = ENTRY_WIFI;
+		enum Entry { ENTRY_WIFI, ENTRY_RA_USER, ENTRY_RA_PASS, ENTRY_SS_USER, ENTRY_SS_PASS, ENTRY_IGDB_ID, ENTRY_IGDB_SECRET, ENTRY_SMB_USER, ENTRY_SMB_PASS, ENTRY_SSH_PASS, ENTRY_SSH_CONFIRM, ENTRY_GAME_NAME, ENTRY_GAME_SORT, ENTRY_ART_SEARCH, ENTRY_DS_NAME, ENTRY_SEARCH, ENTRY_HS_ADDR, ENTRY_HS_CODE, ENTRY_BETA_PASS, ENTRY_FOLDER, ENTRY_RENAME, ENTRY_BSHARE_PIN, ENTRY_BSHARE_MYPIN, ENTRY_SERVER } entry = ENTRY_WIFI;
 		std::string sshNewPassword;
 		std::string entryTitle, entrySub;
 		std::string entryHelp;		// what the keyboard is for, when the purpose says it itself (Files' names, Bshare's PINs)
@@ -909,6 +918,7 @@ namespace banana
 		void gameStatesScan();
 		void gameStatesFrame(const SPal& p);
 		bool gTouch = true;
+		bool gPanelDark = false;	// the game panel is dark under a light theme (retroarch_panel_theme): gameClose puts the theme back
 		// the panel's on-screen keyboard (a computer's game: the C64's LOAD"*",8,1 with a finger on the bottom screen).
 		// vkbd is the emulator's own keyboard (vkbd.h), made before the game started and gone after it; the Keys tile
 		// opens the pages, a tap types the key into the game
@@ -1063,6 +1073,20 @@ namespace banana
 		std::vector<Chip> keyboardChips();
 		std::vector<Chip> shelfOrderChips() const;
 		std::vector<Chip> achChips(int n);	// the Achievements page's buttons: Back, and L / R Page for a list longer than the panel
+		// the reader (settings_text.cpp, #173, #203): a text file on both panels, read-only, opened by Files and by a game's
+		// page (its guide); B goes back to textBack. openText: "" when it opened, else why not (a file that isn't text).
+		// The place in each file is kept for the session in Files' own store of where each folder was (readAt)
+		struct Reader;
+		std::shared_ptr<Reader> rd;
+		Page textBack = FILES;
+		std::string openText(const std::string& path, Page back);
+		Result pressText(Key k);
+		Result textTo(int line);
+		Result touchText(float cx, float cy);
+		void renderText();
+		std::vector<Chip> textChips();
+		int readAt(const std::string& path);
+		void keepReadAt(const std::string& path, int line);
 		static constexpr int ROWS = 5;
 		static constexpr float SETUP_Y = 82, SETUP_PITCH = 66, SETUP_H = 58;	// the setup's choices on the bottom panel
 	};
