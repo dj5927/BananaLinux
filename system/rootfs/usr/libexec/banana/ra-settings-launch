@@ -5,6 +5,7 @@ ra_profile_prepare() {
     BANANA_RA_PROFILE_ACTIVE=0
     BANANA_RA_PROFILE_CONFIG=
     BANANA_RA_PROFILE_APPEND=
+    unset BANANA_RA_PROFILE_BIOS
     unset BANANA_RA_GAMEPAD_MAP BANANA_RA_GAMEPAD_TYPE BANANA_RA_GAMEPAD_ANALOG
     [ -f /usr/libexec/banana/ra-settings.py ] || return 0
     rp_env=$(/usr/bin/python3 /usr/libexec/banana/ra-settings.py prepare \

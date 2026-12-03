@@ -377,4 +377,12 @@ The system list uses the standard BananaOS lower-screen RetroArch panel. Game fo
 | Neo Geo Pocket | `ngp` | Beetle NeoPop | `.ngp` |
 | Neo Geo Pocket Color | `ngpc` | Beetle NeoPop | `.ngc`, `.ngpc`, `.npc` |
 
+For a PC Engine CD game that needs a patched System Card, copy the uncompressed card to
+`/data/bios/pcenginecd/` (or the same `bios/pcenginecd/` folder on the second SD card).
+From the game's X menu, open **System Card** and choose the card for that game.
+The same setting is under **Game settings → Launch → System Card**. File names can differ from
+`syscard3.pce`; BananaOS uses the expected filename only for the running game.
+**Automatic** keeps the usual BIOS and core settings. The global
+`/data/bios/syscard3.pce` and any selected card files are never overwritten.
+
 For multi-file CD images, copy the cue sheet and all tracks together, then launch the cue sheet. The MSX set seeds only the free C-BIOS machines and media databases, without replacing your existing files.

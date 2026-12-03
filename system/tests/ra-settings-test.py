@@ -56,7 +56,7 @@ class NativeSettingsTest(unittest.TestCase):
         self.data=self.root/'data/banana';self.data.mkdir(parents=True)
         self.ra=self.root/'data/retroarch';self.ra.mkdir()
         self.cores=self.root/'usr/lib/libretro';self.cores.mkdir(parents=True)
-        for name in ['snes9x','gambatte','mgba','swanstation']:
+        for name in ['snes9x','gambatte','mgba','swanstation','mednafen_pce_fast']:
             shutil.copyfile(self.lib,self.cores/(name+'_libretro.so'))
         self.env=patch.dict(os.environ,{'BANANA_RA_ROOT':str(self.root),'BANANA_RA_CORE_DIRS':str(self.cores)})
         self.env.start()
@@ -100,6 +100,87 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(self.option(self.settings(self.game,core='mgba').view(),'job.ra_btn_l2')['current'],'game')
         self.assertEqual(self.option(self.settings(self.game).view(),'core.test_filter')['current'],'on')
         self.assertEqual(self.option(self.settings(self.game,system='gb').view(),'core.test_filter')['current'],'off')
+
+    def pce_bios(self):
+        bios=self.root/'data/bios'
+        cards=bios/'pcenginecd';cards.mkdir(parents=True)
+        name="악마성 패치 v3 - user's card"
+        (cards/name).write_bytes(b'custom raw system card')
+        (bios/'syscard3.pce').write_bytes(b'untouched shared BIOS')
+        (bios/'another-bios.pce').write_bytes(b'other shared BIOS')
+        return bios,cards,name
+
+    def test_pce_card_lists_arbitrary_names_and_second_sd_without_links(self):
+        bios,cards,name=self.pce_bios()
+        other=self.root/'run/sd2/bios/pcenginecd';other.mkdir(parents=True)
+        (other/name).write_bytes(b'distinct card on SD')
+        (cards/'Bad link.pce').symlink_to(bios/'syscard3.pce')
+        (cards/'subdirectory').mkdir()
+        (cards/'archive.zip').write_bytes(b'not raw')
+        (cards/'Empty.rom').touch()
+        (cards/'oversized').write_bytes(b'X'*(M.PCE_CARD_LIMIT+1))
+        s=self.settings('/data/roms/pcenginecd/game.cue',system='pcenginecd')
+        opt=self.option(s.view(),M.PCE_CARD)
+        self.assertEqual(opt['label'],'시스템카드')
+        self.assertEqual(opt['category'],'run')
+        self.assertEqual(opt['default'],M.PCE_CARD_AUTO)
+        self.assertEqual([label for _,label in opt['values']],
+                         ['자동 (기존 BIOS)',name,name+' (SD / pcenginecd)'])
+        self.assertNotEqual(opt['values'][1][0],opt['values'][2][0])
+        for disabled in (
+            self.settings(system='pcenginecd'),
+            self.settings(self.game,system='pcengine'),
+            self.settings(self.game,system='pcenginecd',core='gambatte'),
+        ):
+            self.assertFalse(any(o['key']==M.PCE_CARD for o in disabled.view()['options']))
+        with self.assertRaisesRegex(ValueError,'Invalid option value'):
+            s.edit(M.PCE_CARD,'../../another-bios.pce')
+
+    def test_pce_card_uses_launch_local_alias_and_preserves_other_overrides(self):
+        bios,cards,name=self.pce_bios()
+        cfg=self.ra/'config/TestCore';cfg.mkdir(parents=True)
+        prior=cfg/'TestCore.opt'
+        prior.write_text('pce_fast_cdbios = "Games Express"\nother_option = "leave me"\n')
+        s=self.settings('/data/roms/pcenginecd/game.cue',system='pcenginecd')
+        token=self.option(s.view(),M.PCE_CARD)['values'][1][0]
+        s.edit(changes={M.PCE_CARD:token,'core.test_filter':'on'})
+        for backend in ('retroarch','bananafront'):
+            result=s.prepare(self.root/'run/banana',backend)
+            stage=Path(result['stage'])
+            launch_bios=stage/'pce-cd-bios'
+            self.assertEqual((launch_bios/'syscard3.pce').read_bytes(),(cards/name).read_bytes())
+            self.assertFalse((launch_bios/'syscard3.pce').is_symlink())
+            self.assertEqual((launch_bios/'another-bios.pce').read_bytes(),b'other shared BIOS')
+            self.assertEqual(M.read_cfg(stage/'frontend.cfg')['system_directory'],str(launch_bios))
+            options=M.read_cfg(stage/'config/TestCore/game.opt')
+            self.assertEqual(options,{'pce_fast_cdbios':'System Card 3',
+                                      'other_option':'leave me','test_filter':'on'})
+            self.assertEqual('BANANA_RA_PROFILE_BIOS=' in (stage/'env').read_text(),backend=='bananafront')
+            self.assertNotIn(M.PCE_CARD,(stage/'frontend.cfg').read_text())
+        self.assertEqual((bios/'syscard3.pce').read_bytes(),b'untouched shared BIOS')
+        self.assertEqual(M.read_cfg(prior)['pce_fast_cdbios'],'Games Express')
+
+    def test_pce_card_default_missing_and_reset_do_not_affect_another_rom(self):
+        _,cards,name=self.pce_bios()
+        a=self.settings('/data/roms/pcenginecd/groupA/game.cue',system='pcenginecd')
+        b=self.settings('/data/roms/pcenginecd/groupB/game.cue',system='pcenginecd')
+        token=self.option(a.view(),M.PCE_CARD)['values'][1][0]
+        a.edit(M.PCE_CARD,token)
+        run=self.root/'run/banana'
+        self.assertFalse(b.prepare(run,'bananafront')['active'])
+        self.assertTrue(a.prepare(run,'retroarch')['active'])
+        (cards/name).unlink()
+        current=self.option(a.view(),M.PCE_CARD)
+        self.assertEqual(current['current'],M.PCE_CARD_AUTO)
+        self.assertFalse(a.prepare(run,'retroarch')['active'])
+        a.edit(M.PCE_CARD,M.PCE_CARD_AUTO)
+        self.assertNotIn(M.PCE_CARD,M.load_json(a.scope)['values'])
+        (cards/name).write_bytes(b'restored')
+        a.edit(M.PCE_CARD,token)
+        b.edit(M.PCE_CARD,token)
+        a.edit(reset=True)
+        self.assertNotIn(M.PCE_CARD,M.load_json(a.scope)['values'])
+        self.assertEqual(M.load_json(b.scope)['values'][M.PCE_CARD],token)
 
     def test_vulkan_core_does_not_offer_glsl_presets(self):
         s=self.settings(system='psx',core='swanstation')

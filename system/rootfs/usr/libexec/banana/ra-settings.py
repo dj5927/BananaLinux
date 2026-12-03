@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,10 @@ DEFAULTS = {'gba':'gpsp','gb':'gambatte','gbc':'gambatte','nes':'banananes',
 BF_SYSTEMS = set('gb gbc gba megadrive pico-8 nes snes fbneo dos pcengine pcenginecd wonderswan wonderswancolor msx ngp ngpc'.split())
 SAFE = re.compile(r'^[A-Za-z0-9_.:+-]+$')
 ROOT = Path(os.environ.get('BANANA_RA_ROOT','/'))
+PCE_CARD = 'pcecd.system_card'
+PCE_CORE_BIOS = 'pce_fast_cdbios'
+PCE_CARD_AUTO = 'auto'
+PCE_CARD_LIMIT = 2*1024*1024
 LEGACY={'ra.ra_shader':'ra_shader','ra.ra_border':'ra_border','ra.audio_latency':'ra_audio_latency','ra.video_vsync':'ra_vsync'}
 
 def system_path(p):
@@ -475,6 +480,62 @@ class Settings:
              'help':'Map this RetroPad input to a core button. Hardware hotkeys remain unchanged.','origin':'remap'})
         return rows
 
+    def pce_card_supported(self):
+        return bool(self.game and self.system=='pcenginecd' and self.core_id=='mednafen_pce_fast')
+
+    def pce_cards(self):
+        """Return ordinary, raw card files from the designated folders, not arbitrary paths."""
+        if not self.pce_card_supported(): return {}
+        bios=self.data.parent/'bios'
+        sd=system_path('/run/sd2/bios')
+        folders=(bios/'pcenginecd',bios/'pcecd',sd/'pcenginecd',sd/'pcecd')
+        records={}
+        for index,folder in enumerate(folders):
+            try:
+                if folder.is_symlink() or folder.parent.is_symlink(): continue
+                candidates=sorted(folder.iterdir(),key=lambda p:(p.name.casefold(),p.name))
+            except OSError: continue
+            for path in candidates:
+                if (path.name.startswith('.') or path.suffix.lower() in ('.zip','.7z','.gz','.xz','.rar')
+                    or any(ord(c)<32 or 0xd800<=ord(c)<=0xdfff for c in path.name)):
+                    continue
+                try: st=path.lstat()
+                except OSError: continue
+                if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= PCE_CARD_LIMIT: continue
+                # Store an identifier, never an editable file path, in the game profile.
+                token='card:'+digest(str(index)+'/'+path.name)
+                label=path.name if index==0 else path.name+' ('+('SD / ' if index>=2 else '')+folder.name+')'
+                records[token]=(path,label)
+        return records
+
+    def pce_card_stage(self, stage, card, original, backend):
+        """Snapshot the selected card under the core's stock filename for this launch only."""
+        try:
+            directory=os.open(card.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+            try:
+                fd=os.open(card.name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
+                with os.fdopen(fd,'rb') as f:
+                    st=os.fstat(f.fileno())
+                    if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= PCE_CARD_LIMIT: return None
+                    contents=f.read(PCE_CARD_LIMIT+1)
+                    if len(contents)!=st.st_size: return None
+            finally: os.close(directory)
+        except OSError:
+            # A removable card can disappear between reading the choice and launch.
+            return None
+        bios=stage/'pce-cd-bios';bios.mkdir()
+        shared=self.data.parent/'bios'
+        configured=original.get('ra.system_directory')
+        if backend=='retroarch' and configured and Path(configured).is_absolute():
+            shared=Path(configured)
+            if not shared.is_relative_to(ROOT): shared=system_path(shared)
+        try: siblings=list(shared.iterdir())
+        except OSError: siblings=[]
+        for path in siblings:
+            if path.name!='syscard3.pce': (bios/path.name).symlink_to(path)
+        (bios/'syscard3.pce').write_bytes(contents)
+        return bios
+
     def frontend_options(self):
         def o(key,label,category,base,values,help):
             return {'key':'ra.'+key,'label':label,'category':category,'default':base,
@@ -494,6 +555,15 @@ class Settings:
          o('audio_latency','Audio latency','audio',inherit('audio_latency','ra_audio_latency','64'),[(v,v+' ms') for v in ['32','64','128']],'Lower values reduce delay but may cause crackling.'),
          o('savestate_auto_save','Save state on exit','run',inherit('savestate_auto_save','savestate_auto_save','false'),yn,'Save an automatic state when this game exits.'),
          o('savestate_auto_load','Load state on start','run',inherit('savestate_auto_load','savestate_auto_save','false'),yn,'Resume from the automatic state on the next start.')]
+        if self.pce_card_supported():
+            ko=self.args.language=='ko'
+            cards=self.pce_cards()
+            common.insert(0,{'key':PCE_CARD,'label':'시스템카드' if ko else 'System Card',
+                'category':'run','default':PCE_CARD_AUTO,'origin':'frontend',
+                'values':[[PCE_CARD_AUTO,'자동 (기존 BIOS)' if ko else 'Automatic (existing BIOS)']]
+                         +[[k,label] for k,(_,label) in cards.items()],
+                'help': ('bios/pcenginecd 폴더의 시스템카드를 이 게임에만 사용합니다.'
+                         if ko else 'Use a System Card from bios/pcenginecd for this game only.')})
         image=read_cfg(system_path('/etc/banana/settings.conf'))
         for button in ['l2','r2','l3','r3']:
             key='ra_btn_'+button
@@ -554,6 +624,11 @@ class Settings:
             if self.frontend=='bananafront' and k in ('ra.audio_latency','ra.video_scale_integer','ra.savestate_auto_save','ra.savestate_auto_load') and k not in defaults:
                 base=d['default']
             current=own.get(k,base)
+            if k==PCE_CARD:
+                base=PCE_CARD_AUTO
+                current=own.get(k,PCE_CARD_AUTO)
+                # If the file is removed, show the effective default; do not expose the hash.
+                if current not in [x[0] for x in d['values']]: current=PCE_CARD_AUTO
             if k.startswith('ra.'):
                 for val in [x[0] for x in d['values']]:
                     try:
@@ -591,7 +666,7 @@ class Settings:
                     v={'true':'on','false':'off'}.get(value,value) if field=='ra_vsync' else value
                     patch_cfg(self.data/'emulator-defaults.conf',{self.system+'.'+field:v})
                     d['values'].pop(key,None)
-                elif value is None:
+                elif value is None or (key==PCE_CARD and value==PCE_CARD_AUTO):
                     d['values'].pop(key,None)
                     if key=='map.'+PAD_STICK:
                         d['values'].pop('ra.'+PAD_STICK,None)
@@ -620,7 +695,10 @@ class Settings:
                 profile.setdefault('map.'+PAD_STICK,legacy_stick)
             for k,v in profile.items():
                 if k in allowed and v in [x[0] for x in allowed[k]['values']]: values[k]=v
-        if not values: return {'ok':True,'active':False}
+        # The selected card can only come from this ROM's own settings.
+        values.pop(PCE_CARD,None)
+        chosen=self.pce_cards().get(own.get(PCE_CARD))
+        if not values and chosen is None: return {'ok':True,'active':False}
         run=Path(run);run.mkdir(parents=True,exist_ok=True)
         stage=Path(tempfile.mkdtemp(prefix='ra-profile-',dir=run))
         config=stage/'config';config.mkdir()
@@ -636,11 +714,14 @@ class Settings:
         original=self.original(True)
         core={k[5:]:v for k,v in original.items() if k.startswith('core.')}
         core.update({k[5:]:v for k,v in values.items() if k.startswith('core.')})
+        bios=self.pce_card_stage(stage,chosen[0],original,backend) if chosen else None
+        if bios: core[PCE_CORE_BIOS]='System Card 3'
         stem=Path(self.game).stem if self.game else self.name
         write_cfg(cdir/(stem+'.opt'),core)
         write_cfg(cdir/(self.name+'.opt'),core)
         # Both frontends use this native per-core/game .opt directory.
         front={k[3:]:v for k,v in values.items() if k.startswith('ra.') and k not in ('ra.ra_shader','ra.ra_border')}
+        if bios: front['system_directory']=str(bios)
         if 'ra.ra_shader' in values:
             shader={'sharp':'interpolation/sharp-bilinear-simple','lcd':'handheld/zfast-lcd','crt':'crt/zfast-crt'}.get(values['ra.ra_shader'])
             front['video_shader_enable']='true' if shader else 'false'
@@ -682,6 +763,7 @@ class Settings:
         # A shell-sourceable file contains only quoted paths and our validated values.
         shell={'BANANA_RA_PROFILE_ACTIVE':'1','BANANA_RA_PROFILE_CONFIG':str(config),
          'BANANA_RA_PROFILE_APPEND':str(stage/'frontend.cfg')}
+        if bios and backend=='bananafront': shell['BANANA_RA_PROFILE_BIOS']=str(bios)
         if backend=='bananafront':
             if any(k.startswith('input_player1_btn_') for k in maps):
                 shell['BANANA_RA_GAMEPAD_MAP']=','.join(

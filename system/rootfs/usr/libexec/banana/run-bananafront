@@ -47,6 +47,7 @@ mkdir -p /data/saves /data/states /data/screenshots
 # the saves in the one folder the Home server syncs (saves-flat: a card's core folders migrated once per boot)
 [ -x /usr/libexec/banana/saves-flat ] && /usr/libexec/banana/saves-flat
 set -- --system "${BANANA_SYSTEM:-}" --config "${BANANA_RA_PROFILE_CONFIG:-/data/retroarch/config}" "$CORE" "$ROM"
+[ -z "${BANANA_RA_PROFILE_BIOS:-}" ] || set -- --bios "$BANANA_RA_PROFILE_BIOS" "$@"
 # the Game Boy Advance's one save folder for every GBA core (run-retroarch's /data/saves/gba): the same files, and a
 # game with no save there yet gets the newest one from a core's folder, as there
 # (as run-retroarch's)
