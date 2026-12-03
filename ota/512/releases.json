@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.5",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·RG DS Plus 한글 시험판입니다. MKXP 포켓몬 리본, 인피니티, 어나더 레드, 타워, 우라늄의 시작 단계 호환 문제를 수정했습니다. 게임 스크립트 파일과 세이브는 바꾸지 않습니다. 우라늄에서 Windows 전용 추가 스탯 오버레이 대신 기존 전투 애니메이션을 사용합니다. 인피니티의 온라인 플레이는 검증하지 않았습니다. 정식판 v0.5.3.6.83은 그대로입니다.",
+    "assets": [
+      {
+        "size": 469043200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.5/banana-rgds-0.6.0.5.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.5/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 469135360,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.5/banana-rgds-plus-0.6.0.5.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.5/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.4",
     "draft": false,
     "prerelease": true,
