@@ -134,6 +134,7 @@ echo 'PASS forced Nintendo/Xbox A/B and X/Y override and individual fallback'
 cat >> "$r/usr/bin/bananafront" <<'EOF'
 printf '%s\n' "$BANANAFRONT_DATA" > /data/bf-data
 printf '%s\n' "${ra_btn_r2:-}" > /data/bf-r2
+printf '%s\n' "${BANANA_RA_GAMEPAD_MAP:-}" > /data/bf-map
 EOF
 chroot "$r" /usr/bin/python3 - <<'PY'
 import importlib.util,types,json
@@ -154,7 +155,7 @@ Path('/data/native-expected.json').write_text(json.dumps({'name':g.name,'key':ke
 other=settings('gba','gpsp','/data/roms/gba/other.gba')
 assert next(o for o in other.view()['options'] if o['key']==key)['current']==a
 bf=settings('gbc','gambatte','/data/roms/gbc/test.gbc')
-for k,v in [('ra.audio_latency','64'),('ra.video_scale_integer','false'),('ra.savestate_auto_save','false'),('ra.savestate_auto_load','true'),('ra.ra_shader','sharp'),('job.ra_btn_r2','save')]:
+for k,v in [('ra.audio_latency','64'),('ra.video_scale_integer','false'),('ra.savestate_auto_save','false'),('ra.savestate_auto_load','true'),('ra.ra_shader','sharp'),('job.ra_btn_r2','save'),('map.input_player1_btn_a','0'),('map.input_player1_btn_b','8'),('map.input_player1_btn_up','7')]:
  bf.edit(k,v)
 # Snapshot native files after legacy migrations; profile editing must not change them.
 import hashlib
@@ -195,6 +196,7 @@ assert '/run/banana/ra-profile-' in a[a.index('--config')+1],a
 d=Path(Path('/data/bf-data').read_text().strip())
 assert m.read_cfg(d/'picture.conf')['scale.gbc']=='fit'
 assert Path('/data/bf-r2').read_text().strip()=='save'
+assert Path('/data/bf-map').read_text().strip()=='8,1,2,3,7,5,6,7,0,9,10,11,12,13,14,15'
 print('PASS native BananaFront profile: scoped .opt, independent save/load, audio, shader, scale and button action')
 PY
 # Wake from timed sleep must resume even when ordinary auto-load is disabled.

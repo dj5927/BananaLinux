@@ -20,6 +20,14 @@ import sys
 import tempfile
 
 VERSION = 1
+METADATA_SCHEMA = 2
+PAD_BUTTONS = ('b','y','select','start','up','down','left','right','a','x','l','r','l2','r2','l3','r3')
+PAD_DEVICE = 'input_libretro_device_p1'
+PAD_STICK = 'input_player1_analog_dpad_mode'
+STICK_ENV = {'0':'off','1':'left','2':'right','3':'left_forced','4':'right_forced'}
+STICK_CHOICES = [('stock','Default'),('0','Off'),('1','Left stick'),('2','Right stick'),
+                 ('3','Left stick (forced)'),('4','Right stick (forced)')]
+FORCE_ANALOG_OPTIONS = {'swanstation_Controller1_ForceAnalog'}
 DEFAULTS = {'gba':'gpsp','gb':'gambatte','gbc':'gambatte','nes':'banananes',
  'snes':'snes9x','megadrive':'picodrive','dos':'dosbox_pure','c64':'vice_x64sc',
  'pcengine':'mednafen_pce_fast','pcenginecd':'mednafen_pce_fast',
@@ -154,6 +162,10 @@ class OptionsV2(C.Structure): _fields_=[('categories',C.POINTER(Category)),('def
 class IntlV1(C.Structure): _fields_=[('us',C.POINTER(V1)),('local',C.POINTER(V1))]
 class IntlV2(C.Structure): _fields_=[('us',C.POINTER(OptionsV2)),('local',C.POINTER(OptionsV2))]
 class Variable(C.Structure): _fields_=[('key',C.c_char_p),('value',C.c_char_p)]
+class ControllerDescription(C.Structure):
+    _fields_=[('desc',C.c_char_p),('id',C.c_uint)]
+class ControllerInfo(C.Structure):
+    _fields_=[('types',C.POINTER(ControllerDescription)),('num_types',C.c_uint)]
 class SystemInfo(C.Structure):
     _fields_=[('name',C.c_char_p),('version',C.c_char_p),('extensions',C.c_char_p),('fullpath',C.c_bool),('block_extract',C.c_bool)]
 class GameInfo(C.Structure): _fields_=[('path',C.c_char_p),('data',C.c_void_p),('size',C.c_size_t),('meta',C.c_char_p)]
@@ -165,7 +177,7 @@ def probe(core, output, language, game=''):
     resource.setrlimit(resource.RLIMIT_CPU,(4,4))
     resource.setrlimit(resource.RLIMIT_FSIZE,(8*1024*1024,8*1024*1024))
     resource.setrlimit(resource.RLIMIT_CORE,(0,0))
-    options={}; categories={}; pointers=[]
+    options={}; categories={}; pointers=[]; controllers={}
     def copy_defs(defs,local=None,v2=False):
         if not defs: return
         loc={}
@@ -235,7 +247,17 @@ def probe(core, output, language, game=''):
             if cmd in (9,30,31):
                 b=os.fsencode(str(output.parent));pointers.append(b)
                 C.cast(data,C.POINTER(C.c_char_p))[0]=b;return True
-            if cmd in (1,8,10,11,12,18,21,32,34,35,36,37,44,55,69,70): return True
+            if cmd==35:
+                if not data: return False
+                first=C.cast(data,C.POINTER(ControllerInfo))[0]
+                if first.types and 0 < first.num_types <= 128:
+                    for i in range(first.num_types):
+                        t=first.types[i]
+                        name=text(t.desc)
+                        if name and 0 < t.id <= 65535:
+                            controllers[str(t.id)]=name[:96]
+                return True
+            if cmd in (1,8,10,11,12,18,21,32,34,36,37,44,55,69,70): return True
             if cmd==51: return True
         except Exception: return False
         return False
@@ -279,7 +301,7 @@ def probe(core, output, language, game=''):
             lib.retro_load_game(C.byref(gi))
     if name=='FinalBurn Neo' and not game:
         options={k:v for k,v in options.items() if not k.startswith(('fbneo-dipswitch-','fbneo-cheat-','fbneo-ips-','fbneo-romdata-'))}
-    result={'name':text(info.name),'version':text(info.version),'categories':categories,'options':list(options.values())}
+    result={'name':text(info.name),'version':text(info.version),'categories':categories,'options':list(options.values()),'controllers':list(map(list,controllers.items())),'schema':METADATA_SCHEMA}
     if not result['name'] or '/' in result['name'] or result['name'] in ('.','..'):
         raise ValueError('Invalid core library name')
     atomic_json(output,result)
@@ -333,7 +355,7 @@ class Settings:
         game_key=self.game if self.core_id in ('fceumm','banananes','fbneo') else ''
         cache=self.data/'cache'/'ra-options'/(digest(str(self.core)+':'+str(st.st_mtime_ns)+':'+str(st.st_size)+':'+self.args.language+':'+game_key)+'.json')
         known=load_json(cache)
-        if known.get('name') and isinstance(known.get('options'),list): return known
+        if known.get('schema')==METADATA_SCHEMA and known.get('name') and isinstance(known.get('options'),list): return known
         cache.parent.mkdir(parents=True,exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='probe-',dir=cache.parent) as folder:
             out=Path(folder)/'options.json'
@@ -402,6 +424,9 @@ class Settings:
             if v=='inherit': continue
             if field=='ra_vsync': v={'on':'true','off':'false'}.get(v,v)
             if v in [x[0] for x in o['values']]: values[key]=v
+        old_stick=self.emu.get(self.system+'.'+PAD_STICK)
+        if old_stick in STICK_ENV:
+            values['ra.'+PAD_STICK]=old_stick
         return values
 
     def managed_platform_values(self):
@@ -412,6 +437,43 @@ class Settings:
                 tracked.update(k for k in d.get('frontend',[]) if isinstance(k,str))
             except (ValueError,OSError,TypeError): continue
         return {k:v for k,v in self.platform_values().items() if k in tracked}
+
+    def remap_defaults(self):
+        remap={}
+        if self.frontend=='retroarch':
+            for stem in [self.name,Path(self.game).parent.name if self.game else '',Path(self.game).stem if self.game else '']:
+                if stem: remap.update(read_cfg(self.config/'remaps'/self.name/(stem+'.rmp')))
+        return remap
+
+    def gamepad_options(self):
+        remap=self.remap_defaults()
+        buttons=[(str(i),n.upper()) for i,n in enumerate(PAD_BUTTONS)]
+        rows=[]
+        types=list(self.meta.get('controllers',[]))
+        if self.frontend=='bananafront':
+            # The BananaFront gameplay input path handles Joypad and Analog,
+            # not emulated mice, lightguns, keyboards or touch devices here.
+            types=[(v,n) for v,n in types if int(v)&255 in (1,5)]
+        if len(types)>1 or types and types[0][0]!='1':
+            types=list(dict(types).items())
+            if not any(v=='1' for v,_ in types):
+                types.insert(0,('1','RetroPad'))
+            base_device=remap.get(PAD_DEVICE,self.original(False).get('ra.'+PAD_DEVICE,'1'))
+            rows.append({'key':'map.'+PAD_DEVICE,'label':'Gamepad type','category':'input',
+                         'default':base_device if self.frontend=='retroarch' and base_device in dict(types) else '1',
+                         'values':types,'help':'Select the controller connected to port 1. Only devices reported by this core are available.','origin':'remap'})
+        if self.system != 'n64':  # Preserve native analog controls and N64 core options.
+            base_stick=remap.get(PAD_STICK,'stock')
+            rows.append({'key':'map.'+PAD_STICK,'label':'Analog stick to D-pad','category':'input',
+                         'default':base_stick if base_stick in STICK_ENV else 'stock',
+                         'values':STICK_CHOICES,'help':'Use a stick as the direction buttons. This is separate from forcing a DualShock into analog mode.','origin':'remap'})
+        for ident,name in enumerate(PAD_BUTTONS):
+            key='input_player1_btn_'+name
+            base=remap.get(key,str(ident))
+            rows.append({'key':'map.'+key,'label':name.upper()+' button','category':'input',
+             'default':base if base in dict(buttons) or base=='-1' else str(ident),'values':buttons+[('-1','Disabled')],
+             'help':'Map this RetroPad input to a core button. Hardware hotkeys remain unchanged.','origin':'remap'})
+        return rows
 
     def frontend_options(self):
         def o(key,label,category,base,values,help):
@@ -436,10 +498,10 @@ class Settings:
         for button in ['l2','r2','l3','r3']:
             key='ra_btn_'+button
             common.append({'key':'job.'+key,'label':button.upper()+' action','category':'input',
-             'default':image.get(key+'.'+self.system,'game'),
+             'default':self.global_cfg.get(key+'.'+self.system,image.get(key+'.'+self.system,'game')),
              'values':[[v,n] for v,n in [('game','Game button'),('ff','Fast-forward'),('save','Save state'),('load','Load state'),('menu','Menu'),('pause','Pause'),('screenshot','Screenshot'),('none','Disabled')]],
              'help':'Choose this button action without changing F hotkeys.','origin':'frontend'})
-        if self.frontend=='bananafront': return common
+        if self.frontend=='bananafront': return common + self.gamepad_options()
         common += [
          o('video_smooth','Bilinear filtering','screen',base.get('ra.video_smooth','false'),yn,'Smooth fractional enlargement. Off keeps pixels crisp.'),
          o('aspect_ratio_index','Aspect ratio','screen',base.get('ra.aspect_ratio_index','22'),[('22','Core provided'),('0','4:3'),('1','16:9'),('21','Square pixels'),('24','Full screen')],'Choose the game picture shape.'),
@@ -449,24 +511,16 @@ class Settings:
          o('audio_resampler_quality','Resampler quality','audio',base.get('ra.audio_resampler_quality','2'),[('0','Lowest'),('1','Lower'),('2','Normal'),('3','Higher'),('4','Highest')],'Audio resampling quality; higher values require more CPU.'),
          o('fastforward_ratio','Fast-forward limit','run',base.get('ra.fastforward_ratio','0.000000'),[('0','Unlimited'),('2','2x'),('3','3x'),('4','4x')],'Maximum speed while fast-forward is active.'),
          o('fps_show','Show FPS','run',base.get('ra.fps_show','false'),yn,'Show the emulator frame rate.'),
-         o('input_player1_analog_dpad_mode','Analog to D-pad','input',base.get('ra.input_player1_analog_dpad_mode','0'),[('0','Off'),('1','Left stick'),('2','Right stick')],'Use a stick as the digital directional pad.'),
          o('input_turbo_period','Turbo period','input',base.get('ra.input_turbo_period','6'),[(str(v),str(v)+' frames') for v in [2,4,6,8,12]],'Repeat interval for a turbo-enabled button.')]
-        # RetroPad remapping uses libretro button IDs, not hardware joystick indexes.
-        buttons=[('b',0),('y',1),('select',2),('start',3),('up',4),('down',5),('left',6),('right',7),('a',8),('x',9),('l',10),('r',11),('l2',12),('r2',13),('l3',14),('r3',15)]
-        remap={}
-        for stem in [self.name,Path(self.game).parent.name if self.game else '',Path(self.game).stem if self.game else '']:
-            if stem: remap.update(read_cfg(self.config/'remaps'/self.name/(stem+'.rmp')))
-        for name,ident in buttons:
-            key='input_player1_btn_'+name
-            common.append({'key':'map.'+key,'label':name.upper()+' button','category':'input',
-             'default':remap.get(key,str(ident)),'values':[(str(i),n.upper()) for n,i in buttons]+[('-1','Disabled')],
-             'help':'Map this RetroPad input to a core button. Hardware hotkeys remain unchanged.','origin':'remap'})
-        return common
+        return common + self.gamepad_options()
 
     def options(self):
         out=self.frontend_options()
         for d in self.meta['options']:
             v=dict(d);v['key']='core.'+d['key'];v['category']='core/'+(d['category'] or self.guess_category(d))
+            if d['key'] in FORCE_ANALOG_OPTIONS:
+                v.update(category='input',label='Force analog mode',
+                         help='Start the supported analog controller in analog mode. Does not change the direction buttons or F hotkeys.')
             v['origin']='core';out.append(v)
         return out
 
@@ -487,7 +541,11 @@ class Settings:
         own=self.profile(self.scope).get('values',{})
         platform=self.platform_values()
         if self.game: defaults={**self.managed_platform_values(),**defaults}
-        else: own={**platform,**own}
+        else: own={**{k:v for k,v in platform.items() if not k.startswith('job.')},**own}
+        for values in (defaults,own):
+            legacy_stick=values.get('ra.'+PAD_STICK)
+            if legacy_stick in STICK_ENV:
+                values.setdefault('map.'+PAD_STICK,legacy_stick)
         rows=[]
         for d in self.options():
             v=dict(d); k=d['key']
@@ -527,20 +585,19 @@ class Settings:
                 d['frontend']=[]
                 if not self.game:
                     patch_cfg(self.data/'emulator-defaults.conf',{self.system+'.'+LEGACY.get(o['key'],o['key'][3:]):None for o in self.frontend_options() if o['key'].startswith('ra.')})
-                    patch_cfg(self.data/'settings.conf',{o['key'][4:]+'.'+self.system:None for o in self.frontend_options() if o['key'].startswith('job.')})
             for key,value in changes.items():
-                if not self.game and key.startswith('job.'):
-                    patch_cfg(self.data/'settings.conf',{key[4:]+'.'+self.system:value})
-                    d['values'].pop(key,None)
-                elif not self.game and key.startswith('ra.'):
+                if not self.game and key.startswith('ra.'):
                     field=LEGACY.get(key,key[3:])
                     v={'true':'on','false':'off'}.get(value,value) if field=='ra_vsync' else value
                     patch_cfg(self.data/'emulator-defaults.conf',{self.system+'.'+field:v})
                     d['values'].pop(key,None)
-                elif value is None: d['values'].pop(key,None)
+                elif value is None:
+                    d['values'].pop(key,None)
+                    if key=='map.'+PAD_STICK:
+                        d['values'].pop('ra.'+PAD_STICK,None)
                 else:
                     d['values'][key]=value
-                if not self.game and key.startswith(('ra.','job.')):
+                if not self.game and key.startswith('ra.'):
                     managed=set(d.get('frontend',[]))
                     if value is None: managed.discard(key)
                     else: managed.add(key)
@@ -557,6 +614,10 @@ class Settings:
         allowed={o['key']:o for o in self.options()}
         values={}
         for profile in [defaults,own]:
+            profile=dict(profile)
+            legacy_stick=profile.get('ra.'+PAD_STICK)
+            if legacy_stick in STICK_ENV:
+                profile.setdefault('map.'+PAD_STICK,legacy_stick)
             for k,v in profile.items():
                 if k in allowed and v in [x[0] for x in allowed[k]['values']]: values[k]=v
         if not values: return {'ok':True,'active':False}
@@ -601,7 +662,7 @@ class Settings:
             native['savestate_auto_load']='true'
             front['savestate_auto_load']='true'
         write_cfg(cdir/(stem+'.cfg'),native)
-        maps={k[4:]:v for k,v in values.items() if k.startswith('map.')}
+        maps={k[4:]:v for k,v in values.items() if k.startswith('map.') and v!='stock'}
         remaps=config/'remaps';remaps.mkdir()
         existing=self.config/'remaps'
         if existing.exists():
@@ -621,6 +682,14 @@ class Settings:
         # A shell-sourceable file contains only quoted paths and our validated values.
         shell={'BANANA_RA_PROFILE_ACTIVE':'1','BANANA_RA_PROFILE_CONFIG':str(config),
          'BANANA_RA_PROFILE_APPEND':str(stage/'frontend.cfg')}
+        if backend=='bananafront':
+            if any(k.startswith('input_player1_btn_') for k in maps):
+                shell['BANANA_RA_GAMEPAD_MAP']=','.join(
+                    maps.get('input_player1_btn_'+name,str(ident)) for ident,name in enumerate(PAD_BUTTONS))
+            if PAD_DEVICE in maps:
+                shell['BANANA_RA_GAMEPAD_TYPE']=maps[PAD_DEVICE]
+            if PAD_STICK in maps:
+                shell['BANANA_RA_GAMEPAD_ANALOG']=STICK_ENV[maps[PAD_STICK]]
         if backend=='bananafront' and 'ra.video_scale_integer' in values:
             data=stage/'bananafront';data.mkdir()
             src=self.data.parent/'bananafront'

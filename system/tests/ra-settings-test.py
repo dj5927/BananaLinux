@@ -23,12 +23,17 @@ struct option {const char *key,*desc,*desc_cat,*info,*info_cat,*category;struct 
 struct category {const char *key,*desc,*info;};
 struct options {struct category *cats;struct option *defs;};
 struct sys {const char *name,*version,*exts;bool full,block;};
+struct ctrl {const char *desc;unsigned id;};
+struct ports {const struct ctrl *types;unsigned count;};
+static const struct ctrl types[]={{"Gamepad",1},{"DualShock",261}};
+static const struct ports pads[]={{types,2},{0,0}};
 static struct category cats[]={{"video","Video",""},{0}};
 static struct option defs[]={
  {"test_filter","Filter",0,"Image filter",0,"video",{{"off","Off"},{"on","On"}},"off"},
  {"test_cpu","CPU clock",0,"Emulated clock",0,0,{{"100","100%"},{"200","200%"}},"100"},
+ {"swanstation_Controller1_ForceAnalog","Controller 1 Force Analog Mode",0,"Analog",0,0,{{"false","Off"},{"true","On"}},"false"},
  {0}};
-void retro_set_environment(env_t cb) { struct options x={cats,defs};unsigned v=0;cb(52,&v);if(v>=2)cb(67,&x);}
+void retro_set_environment(env_t cb) { struct options x={cats,defs};unsigned v=0;cb(52,&v);if(v>=2)cb(67,&x);cb(35,(void*)pads);}
 void retro_get_system_info(struct sys *s) {*s=(struct sys){"TestCore","1.0","test",false,false};}
 void retro_init(void) {}
 void retro_deinit(void) {}
@@ -90,7 +95,9 @@ class NativeSettingsTest(unittest.TestCase):
         s=self.settings()
         s.edit(changes={'ra.audio_latency':'32','job.ra_btn_l2':'save','core.test_filter':'on'})
         self.assertEqual(M.read_cfg(self.data/'emulator-defaults.conf')['snes.ra_audio_latency'],'32')
-        self.assertEqual(M.read_cfg(self.data/'settings.conf')['ra_btn_l2.snes'],'save')
+        self.assertNotIn('ra_btn_l2.snes',M.read_cfg(self.data/'settings.conf'))
+        self.assertEqual(self.option(self.settings(self.game).view(),'job.ra_btn_l2')['current'],'save')
+        self.assertEqual(self.option(self.settings(self.game,core='mgba').view(),'job.ra_btn_l2')['current'],'game')
         self.assertEqual(self.option(self.settings(self.game).view(),'core.test_filter')['current'],'on')
         self.assertEqual(self.option(self.settings(self.game,system='gb').view(),'core.test_filter')['current'],'off')
 
@@ -164,7 +171,7 @@ class NativeSettingsTest(unittest.TestCase):
         s=self.settings(self.game)
         keys={o['key'] for o in s.view()['options']}
         self.assertNotIn('ra.video_vsync',keys)
-        self.assertNotIn('map.input_player1_btn_b',keys)
+        self.assertIn('map.input_player1_btn_b',keys)
         s.edit('ra.video_scale_integer','true')
         bf=self.root/'data/bananafront';bf.mkdir();(bf/'picture.conf').write_text('scale.snes = "stretch"\nscale.gb = "fit"\n')
         original=(bf/'picture.conf').read_bytes()
@@ -172,6 +179,38 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(M.read_cfg(stage/'bananafront/picture.conf')['scale.snes'],'integer')
         self.assertEqual(M.read_cfg(stage/'bananafront/picture.conf')['scale.gb'],'fit')
         self.assertEqual((bf/'picture.conf').read_bytes(),original)
+
+    def test_bananafront_gamepad_profile_and_fallback(self):
+        (self.data/'settings.conf').write_text('ra_frontend = bananafront\nra_btn_l2.snes = screenshot\n')
+        game=self.settings(self.game)
+        self.assertEqual(self.option(game.view(),'map.input_libretro_device_p1')['values'],[('1','Gamepad'),('261','DualShock')])
+        self.assertEqual(self.option(game.view(),'core.swanstation_Controller1_ForceAnalog')['category'],'input')
+        self.assertEqual(self.option(game.view(),'job.ra_btn_l2')['current'],'screenshot')
+        default=self.settings()
+        default.edit(changes={'map.input_player1_btn_b':'8','map.input_player1_btn_up':'7','map.input_libretro_device_p1':'261',
+                              'job.ra_btn_l2':'save','map.input_player1_analog_dpad_mode':'3'})
+        game.edit(changes={'map.input_player1_btn_a':'0','map.input_player1_btn_l3':'-1'})
+        stage=Path(game.prepare(self.root/'run/banana','bananafront')['stage'])
+        env=M.read_cfg(stage/'env')
+        pairs=list(map(int,env['BANANA_RA_GAMEPAD_MAP'].split(',')))
+        self.assertEqual((pairs[0],pairs[4],pairs[8],pairs[14]),(8,7,0,-1))
+        self.assertEqual(env['BANANA_RA_GAMEPAD_TYPE'],'261')
+        self.assertEqual(env['BANANA_RA_GAMEPAD_ANALOG'],'left_forced')
+        self.assertEqual(env['BANANA_RA_RA_BTN_L2'],'save')
+        ra=Path(game.prepare(self.root/'run/banana','retroarch')['stage'])
+        remap=M.read_cfg(ra/'config/remaps/TestCore/same.rmp')
+        self.assertEqual(remap['input_libretro_device_p1'],'261')
+        self.assertEqual(remap['input_player1_analog_dpad_mode'],'3')
+        self.assertEqual(remap['input_player1_btn_b'],'8')
+        on_other=self.settings(self.game,core='mgba')
+        self.assertEqual(self.option(on_other.view(),'map.input_player1_btn_b')['current'],'0')
+        self.assertEqual(self.option(on_other.view(),'job.ra_btn_l2')['current'],'screenshot')
+        for k in ['ra.input_enable_hotkey_btn','ra.input_menu_toggle_btn','map.input_player1_btn_f']:
+            with self.assertRaises(ValueError): game.edit(k,'1')
+        with self.assertRaises(ValueError): game.edit('map.input_libretro_device_p1','265')
+        game.edit(reset=True)
+        self.assertEqual(self.option(game.view(),'map.input_player1_btn_a')['current'],'8')
+        self.assertEqual(self.option(game.view(),'map.input_player1_btn_b')['current'],'8')
 
     def test_failed_replace_does_not_truncate_profile(self):
         s=self.settings(self.game);s.edit('core.test_filter','on');before=s.scope.read_bytes()

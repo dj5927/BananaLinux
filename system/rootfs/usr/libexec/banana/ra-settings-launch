@@ -5,6 +5,7 @@ ra_profile_prepare() {
     BANANA_RA_PROFILE_ACTIVE=0
     BANANA_RA_PROFILE_CONFIG=
     BANANA_RA_PROFILE_APPEND=
+    unset BANANA_RA_GAMEPAD_MAP BANANA_RA_GAMEPAD_TYPE BANANA_RA_GAMEPAD_ANALOG
     [ -f /usr/libexec/banana/ra-settings.py ] || return 0
     rp_env=$(/usr/bin/python3 /usr/libexec/banana/ra-settings.py prepare \
         --system "${BANANA_SYSTEM:-}" --core "$2" --game "$3" --frontend "$1" --shell) || {
@@ -15,6 +16,7 @@ ra_profile_prepare() {
     case "$rp_env" in /run/banana/ra-profile-*/env) ;; *) return 1 ;; esac
     [ -f "$rp_env" ] && [ ! -L "$rp_env" ] || return 1
     . "$rp_env"
+    export BANANA_RA_GAMEPAD_MAP BANANA_RA_GAMEPAD_TYPE BANANA_RA_GAMEPAD_ANALOG
     [ -z "${BANANA_RA_RA_BTN_L2:-}" ] || export ra_btn_l2="$BANANA_RA_RA_BTN_L2"
     [ -z "${BANANA_RA_RA_BTN_R2:-}" ] || export ra_btn_r2="$BANANA_RA_RA_BTN_R2"
     [ -z "${BANANA_RA_RA_BTN_L3:-}" ] || export ra_btn_l3="$BANANA_RA_RA_BTN_L3"
