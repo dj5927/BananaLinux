@@ -58,13 +58,32 @@ class TestSettings(unittest.TestCase):
         view = AZ['settings'](a)
         self.assertTrue(view['ok'])
         self.assertEqual(view['frontend'], 'standalone')
-        self.assertEqual(len(view['options']), 26)
+        self.assertEqual(len(view['options']), 27)
         return {row['key']:row for row in view['options']}
 
     def launch_env(self, game, **kwargs):
         kwargs['SKULL_SA_DEFAULTS'] = str(self.global_file)
         LAUNCH['apply_stability'](kwargs, game, self.p.parent)
         return kwargs
+
+    def test_host_memory_defaults_overrides_and_plus_lock(self):
+        common = AZ['host_memory'].__globals__
+        runner = LAUNCH['apply_stability'].__globals__['_sa_options']['host_memory'].__globals__
+        with patch.dict(common, {'host_memory_supported': lambda: True}), patch.dict(runner, {'host_memory_supported': lambda: True}):
+            self.assertEqual(self.call()['host_memory']['current'], '1')
+            self.assertEqual(self.launch_env(self.game)['SKULL_SA_EXPERIMENT_HOST_MMU'], '1')
+            self.call(values={'host_memory':'0'})
+            self.assertEqual(self.launch_env(self.game)['SKULL_SA_EXPERIMENT_HOST_MMU'], '0')
+            self.call(self.game, values={'host_memory':'1'})
+            self.assertEqual(self.launch_env(self.game)['SKULL_SA_EXPERIMENT_HOST_MMU'], '1')
+            self.assertEqual(self.launch_env(self.same_basename)['SKULL_SA_EXPERIMENT_HOST_MMU'], '0')
+            self.assertEqual(self.launch_env(self.game, SKULL_SA_LOW_RAM='1')['SKULL_SA_EXPERIMENT_HOST_MMU'], '0')
+            self.call(self.game, values={'host_memory':None})
+            self.assertEqual(self.launch_env(self.game)['SKULL_SA_EXPERIMENT_HOST_MMU'], '0')
+        with patch.dict(common, {'host_memory_supported': lambda: False}), patch.dict(runner, {'host_memory_supported': lambda: False}):
+            self.assertTrue(self.call(self.game, values={'host_memory':'1'})['host_memory']['locked'])
+            self.assertEqual(self.call()['host_memory']['current'], '0')
+            self.assertEqual(self.launch_env(self.game, SKULL_SA_EXPERIMENT_HOST_MMU='1')['SKULL_SA_EXPERIMENT_HOST_MMU'], '0')
 
     def test_fractional_scale_and_pacing_inheritance(self):
         self.assertEqual(self.launch_env(self.game)['SKULL_SA_FRAME_PACING'], '0')

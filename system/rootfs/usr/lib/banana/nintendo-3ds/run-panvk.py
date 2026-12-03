@@ -165,9 +165,12 @@ def apply_stability(env, rom, data):
                 result[label] = overrides
         return result
     h = rom_profile(rom)
+    env['SKULL_SA_EXPERIMENT_HOST_MMU'] = '0'
     try:
         data_defaults = data.parents[2]/'banana/emulator-defaults.conf' if len(data.parents) > 2 else Path('/data/banana/emulator-defaults.conf')
         defaults = Path(env.get('SKULL_SA_DEFAULTS', str(data_defaults)))
+        if env.get('SKULL_SA_LOW_RAM') != '1':
+            env['SKULL_SA_EXPERIMENT_HOST_MMU'] = _sa_options['host_memory'](rom, data, defaults)
         env['SKULL_SA_FRAME_PACING'] = _sa_options['frame_pacing'](rom, data, defaults)
         configured_reuse, reuse_safety_default = _sa_options['draw_reuse'](rom, data, defaults)
         if configured_reuse is not None:

@@ -81,6 +81,8 @@ FIELDS = (
     ('custom_textures', '커스텀 텍스처', 'advanced', '0', OFF_ON, '설치된 커스텀 텍스처를 사용합니다. 저메모리 기기에는 적용하지 않습니다.'),
     ('list_reuse', '그리기 명령 재사용', 'advanced', '1', OFF_ON,
      '같은 그리기 명령을 다시 사용합니다. 호환성 설정이 우선 적용됩니다.'),
+    ('host_memory', '메모리 최적화', 'advanced', '1', OFF_ON,
+     'RG DS 3GB에서 사용합니다. ARM CPU JIT가 켜져 있어야 하며 다음 실행부터 반영됩니다.'),
     ('fe_ghosting', '파엠 잔상 제거', 'core/patches', '0', OFF_ON, '파이어 엠블렘 타이틀용 잔상 제거 패치입니다.'),
 )
 CHOICES = {row[0]: dict(row[4]) for row in FIELDS}
@@ -182,6 +184,22 @@ def game_options(path, profile, game):
     return own
 
 
+def host_memory_supported():
+    try:
+        with open('/proc/meminfo', encoding='ascii') as f:
+            total = next(int(line.split()[1]) for line in f if line.startswith('MemTotal:'))
+        return total >= 2048 * 1024 and os.sysconf('SC_PAGE_SIZE') == 4096
+    except (OSError, ValueError, IndexError, StopIteration):
+        return False
+
+
+def host_memory(rom, profile, defaults):
+    if not host_memory_supported():
+        return '0'
+    own = options_at(profile/'profiles'/(rom_profile(rom)+'.conf'))
+    return own.get('host_memory', options_at(defaults, 'n3ds.').get('host_memory', '1'))
+
+
 def frame_pacing(rom, profile, defaults):
     own = game_options(profile/'profiles'/(rom_profile(rom)+'.conf'), profile, rom)
     return own.get('frame_pacing', options_at(defaults, 'n3ds.').get('frame_pacing', '0'))
@@ -231,7 +249,9 @@ def settings(args):
     scope = profile/'profiles'/(rom_profile(args.game)+'.conf') if args.game else default_path
     prefix = '' if args.game else 'n3ds.'
     title = rom_title(args.game) if args.game else None
-    locked = TITLE_LOCKS.get(title, {})
+    locked = dict(TITLE_LOCKS.get(title, {}))
+    if not host_memory_supported():
+        locked['host_memory'] = '0'
     compatibility_default = title == REUSE_OFF_TITLE
     if args.command == 'batch':
         batch = json.loads(args.edits)
@@ -264,6 +284,8 @@ def settings(args):
     rows = []
     for key, label, category, default, choices, help_text in FIELDS:
         base = defaults.get(key, default) if args.game else default
+        if key == 'host_memory' and key in locked:
+            default = base = '0'
         applied_key = key
         if compatibility_default and key == 'list_reuse':
             default = base = '0'
