@@ -1,26 +1,43 @@
+From c7f711067d1e94a7ead4089abce57fb2c7fe4e77 Mon Sep 17 00:00:00 2001
+From: BananaOS <integration@localhost>
+Date: Thu, 3 Dec 2026 21:26:52 +0900
+Subject: [PATCH] 0005-gameplay-pad-profiles
+
+---
+ Makefile                 |  6 ++-
+ src/core.c               | 42 +++++++++++++++++++-
+ src/input.c              | 83 ++++++++++++++++++++++++++++++++++++---
+ src/input.h              |  1 +
+ src/main.c               |  1 +
+ tests/test_pad_profile.c | 85 ++++++++++++++++++++++++++++++++++++++++
+ tests/testcore.c         | 13 +++++-
+ 7 files changed, 221 insertions(+), 10 deletions(-)
+ create mode 100644 tests/test_pad_profile.c
+
 diff --git a/Makefile b/Makefile
-index 0a16153..04d4487 100644
+index 6440cb7..584b05d 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -64,10 +64,15 @@ build/host/test_gpufloor: tests/test_gpufloor.c src/gpufloor.c src/gpufloor.h
+@@ -82,12 +82,16 @@ build/host/vkbd_tap: tests/vkbd_tap.c
  build/host/test_cpugov: tests/test_cpugov.c src/cpugov.c src/cpugov.h
  	@mkdir -p build/host
  	$(HOSTCC) -O1 -g -fsanitize=address,undefined -std=gnu11 -Isrc -o $@ tests/test_cpugov.c src/cpugov.c
--test: build/host/test_unit build/host/test_cpugov build/host/test_gpufloor build/host/bananafront build/host/testcore.so
+-test: build/host/test_unit build/host/test_cpugov build/host/test_gpufloor build/host/test_menu_cjk build/host/bananafront build/host/testcore.so build/host/vkbd_tap build/host/test_input
 +build/host/test_pad_profile: tests/test_pad_profile.c src/input.c src/util.c src/*.h
 +	@mkdir -p $(@D)
 +	$(HOSTCC) -O1 -g -fsanitize=undefined -std=gnu11 -Isrc -o $@ tests/test_pad_profile.c src/util.c -lm
-+
-+test: build/host/test_unit build/host/test_cpugov build/host/test_gpufloor build/host/test_pad_profile build/host/bananafront build/host/testcore.so
++test: build/host/test_unit build/host/test_cpugov build/host/test_gpufloor build/host/test_pad_profile build/host/test_menu_cjk build/host/bananafront build/host/testcore.so build/host/vkbd_tap build/host/test_input
  	./build/host/test_unit
+ 	./build/host/test_input
  	./build/host/test_cpugov
  	./build/host/test_gpufloor
+ 	ASAN_OPTIONS=detect_leaks=0 BANANA_RNDS_FONTS=$(BANANA_RNDS_FONTS) ./build/host/test_menu_cjk; r=$$?; [ $$r = 0 ] || [ $$r = 77 ]
 +	./build/host/test_pad_profile
  	tests/core-test.sh
+ 	tests/keyboard-test.sh; r=$$?; [ $$r = 0 ] || [ $$r = 77 ]
  
- # the shared companion code: the copies in src/third_party/bcomp follow ~/banana-emu/common/companion
 diff --git a/src/core.c b/src/core.c
-index aa70ad9..cb7ae45 100644
+index c8fc6e0..4fd0c1b 100644
 --- a/src/core.c
 +++ b/src/core.c
 @@ -3,6 +3,8 @@
@@ -80,7 +97,7 @@ index aa70ad9..cb7ae45 100644
      case RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO: return true;
      case RETRO_ENVIRONMENT_SET_CONTENT_INFO_OVERRIDE: return true;
      case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS: return true;
-@@ -326,6 +360,7 @@ static void audio_sample(int16_t l, int16_t r)
+@@ -329,6 +363,7 @@ static void audio_sample(int16_t l, int16_t r)
  bool bf_core_open(const char* so)
  {
      memset(&g_core, 0, sizeof g_core);
@@ -88,7 +105,7 @@ index aa70ad9..cb7ae45 100644
      g_core.fmt = RETRO_PIXEL_FORMAT_0RGB1555;
      g_core.dl = dlopen(so, RTLD_NOW | RTLD_LOCAL);
      if (!g_core.dl) { bf_log("core: %s", dlerror()); return false; }
-@@ -411,7 +446,10 @@ bool bf_core_load_game(const char* rom)
+@@ -414,7 +449,10 @@ bool bf_core_load_game(const char* rom)
      gi.size = g_core.rom_size;
      if (!g_core.load_game(&gi)) { bf_log("the core didn't load %s", rom); return false; }
      g_core.get_system_av_info(&g_core.av);
@@ -101,13 +118,13 @@ index aa70ad9..cb7ae45 100644
             g_core.av.geometry.base_height, g_core.av.geometry.max_width, g_core.av.geometry.max_height,
             g_core.av.geometry.aspect_ratio, g_core.av.timing.fps, g_core.av.timing.sample_rate, g_core.fmt);
 diff --git a/src/input.c b/src/input.c
-index 8194ced..5c6f297 100644
+index fcee565..16fa1aa 100644
 --- a/src/input.c
 +++ b/src/input.c
-@@ -132,6 +132,44 @@ bool bf_input_raw_take(int* code, int* value)
+@@ -86,6 +86,44 @@ bool bf_input_raw_take(int* code, int* value)
  
  void bf_input_set_job_mask(uint32_t mask) { job_mask = mask; }
- static bool pad_swap_ab, pad_stick_dpad;
+ static bool pad_swap_ab, pad_swap_xy, pad_stick_dpad;
 +static bool pad_map_set, pad_analog_requested;
 +static int pad_map[16];
 +enum { PAD_ANALOG_LEGACY, PAD_ANALOG_OFF, PAD_ANALOG_LEFT, PAD_ANALOG_RIGHT,
@@ -146,23 +163,17 @@ index 8194ced..5c6f297 100644
 +        bf_log("pad profile: gameplay button remap %s, analog-to-D-pad %s",
 +               pad_map_set ? "on" : "unchanged", analog && *analog ? analog : "unchanged");
 +}
- void bf_input_set_pad(bool swap_ab, bool stick_dpad) { pad_swap_ab = swap_ab; pad_stick_dpad = stick_dpad; }
+ void bf_input_set_pad(bool swap_ab, bool swap_xy, bool stick_dpad) { pad_swap_ab = swap_ab; pad_swap_xy = swap_xy; pad_stick_dpad = stick_dpad; }
  
  #define BIT(a, i) (((a)[(i) / (8 * sizeof(long))] >> ((i) % (8 * sizeof(long)))) & 1)
-@@ -390,20 +428,39 @@ void bf_input_read(int fd)
+@@ -483,15 +521,34 @@ void bf_input_read(int fd)
      }
  }
  
--void bf_input_poll(void)
 +// Only the gameplay view is transformed. The raw event queue and F/jobs
 +// still use the physical controls and are never remapped.
 +static uint32_t gameplay_buttons(void)
- {
--    frame_dx = guest_dx; frame_dy = guest_dy;
--    guest_dx = guest_dy = 0;
--    // while F is held, the game sees no buttons (F + B must not also press B in the game)
--    uint32_t b = pbuttons[0];
--    if (pad_stick_dpad) b |= bf_stick_dpad(paxes[0][0], paxes[0][1]);
++{
 +    if (raw_mode || hotkey_down) return 0;
 +    uint32_t b = pbuttons[0] & ~job_mask;
 +    if ((pad_analog_mode == PAD_ANALOG_LEGACY && pad_stick_dpad) ||
@@ -172,13 +183,7 @@ index 8194ced..5c6f297 100644
 +    if (pad_analog_mode == PAD_ANALOG_RIGHT_FORCED ||
 +        (pad_analog_mode == PAD_ANALOG_RIGHT && !pad_analog_requested))
 +        b |= bf_stick_dpad(paxes[0][2], paxes[0][3]);
-     if (pad_swap_ab) {
-         uint32_t s = b & ~(1u << RETRO_DEVICE_ID_JOYPAD_A | 1u << RETRO_DEVICE_ID_JOYPAD_B | 1u << RETRO_DEVICE_ID_JOYPAD_X | 1u << RETRO_DEVICE_ID_JOYPAD_Y);
-         for (int id = 0; id < 16; id++)
-             if (b >> id & 1) s |= 1u << bf_swap_ab(id);
-         b = s;
-     }
--    game_buttons[0] = hotkey_down ? 0 : b & ~job_mask;
++    b = bf_swap_pad(b, pad_swap_ab, pad_swap_xy);
 +    if (pad_map_set) {
 +        uint32_t out = 0;
 +        for (int id = 0; id < 16; id++)
@@ -188,15 +193,20 @@ index 8194ced..5c6f297 100644
 +    return b;
 +}
 +
-+void bf_input_poll(void)
-+{
-+    frame_dx = guest_dx; frame_dy = guest_dy;
-+    guest_dx = guest_dy = 0;
+ void bf_input_poll(void)
+ {
+     frame_dx = guest_dx; frame_dy = guest_dy;
+     guest_dx = guest_dy = 0;
+-    // while F is held, the game sees no buttons (F + B must not also press B in the game)
+-    uint32_t b = pbuttons[0];
+-    if (pad_stick_dpad) b |= bf_stick_dpad(paxes[0][0], paxes[0][1]);
+-    b = bf_swap_pad(b, pad_swap_ab, pad_swap_xy);
+-    game_buttons[0] = hotkey_down ? 0 : b & ~job_mask;
 +    game_buttons[0] = gameplay_buttons();
      for (int p = 1; p < NPORT; p++) game_buttons[p] = pbuttons[p];
  }
  
-@@ -424,7 +481,21 @@ int16_t bf_input_state(unsigned port, unsigned device, unsigned index, unsigned
+@@ -510,7 +567,21 @@ int16_t bf_input_state(unsigned port, unsigned device, unsigned index, unsigned
          if (id == RETRO_DEVICE_ID_MOUSE_RIGHT) return guest_buttons[1];
          return 0;
      case RETRO_DEVICE_ANALOG:
@@ -220,32 +230,32 @@ index 8194ced..5c6f297 100644
          if (index == RETRO_DEVICE_INDEX_ANALOG_RIGHT && id < 2) return paxes[port][2 + id];
          return 0;
 diff --git a/src/input.h b/src/input.h
-index 94e7ef9..b3c53e4 100644
+index 6da349f..cb396b0 100644
 --- a/src/input.h
 +++ b/src/input.h
-@@ -21,6 +21,7 @@ void bf_input_set_job_mask(uint32_t mask);
+@@ -23,6 +23,7 @@ void bf_input_set_job_mask(uint32_t mask);
  // player 1's pad as Settings > Other systems > Buttons > the system has it (run-retroarch gives RetroArch the same):
- // Swap A/B and X/Y (the game's A on the pad's B ...; the hotkeys stay on the buttons as printed), and the left stick as the d-pad
- void bf_input_set_pad(bool swap_ab, bool stick_dpad);
+ // Swap A and B, Swap X and Y (the game's A on the pad's B ...; the hotkeys stay on the buttons as printed), and the left stick as the d-pad
+ void bf_input_set_pad(bool swap_ab, bool swap_xy, bool stick_dpad);
 +void bf_input_set_profile(const char* map, const char* analog);
  // the menu: raw evdev key events (code, value 1 down / 0 up; the hat as BTN_DPAD_*) queued instead of played
  void bf_input_raw(bool on);
  bool bf_input_raw_take(int* code, int* value);
 diff --git a/src/main.c b/src/main.c
-index 0de45a5..49369ec 100644
+index 6a9d4cb..ca1dab2 100644
 --- a/src/main.c
 +++ b/src/main.c
-@@ -650,6 +650,7 @@ static void load_jobs(void)
+@@ -652,6 +652,7 @@ static void load_jobs(void)
      bf_log("face layout: %s", layout ? layout : "individual");
      const bool stick = A.system && *A.system && strcmp(A.system, "n64");
-     bf_input_set_pad(swap, stick);
+     bf_input_set_pad(ab, xy, stick);
 +    bf_input_set_profile(getenv("BANANA_RA_GAMEPAD_MAP"), getenv("BANANA_RA_GAMEPAD_ANALOG"));
-     if (swap || stick) bf_log("pad:%s%s", swap ? " A/B and X/Y swapped" : "", stick ? " left stick as d-pad" : "");
+     if (ab || xy || stick) bf_log("pad:%s%s%s", ab ? " A/B swapped" : "", xy ? " X/Y swapped" : "", stick ? " left stick as d-pad" : "");
  }
  
 diff --git a/tests/test_pad_profile.c b/tests/test_pad_profile.c
 new file mode 100644
-index 0000000..a6aabec
+index 0000000..4cef6be
 --- /dev/null
 +++ b/tests/test_pad_profile.c
 @@ -0,0 +1,85 @@
@@ -271,7 +281,7 @@ index 0000000..a6aabec
 +    const char* map = "8,1,2,3,5,4,7,6,0,9,10,11,12,13,-1,15";
 +    assert(bf_input_state(9, RETRO_DEVICE_JOYPAD, 0, JB(MASK)) == 0);
 +    bf_input_set_profile(NULL, NULL);
-+    bf_input_set_pad(false, false);
++    bf_input_set_pad(false, false, false);
 +    pbuttons[0] = MASK(A) | MASK(UP) | MASK(L3);
 +    assert(guest() == pbuttons[0]);
 +    bf_input_set_profile(map, "off");
@@ -282,9 +292,9 @@ index 0000000..a6aabec
 +    pbuttons[1] = MASK(UP);
 +    (void)guest();
 +    assert(bf_input_state(1, RETRO_DEVICE_JOYPAD, 0, JB(UP)) == 1);
-+    bf_input_set_pad(true, false);
++    bf_input_set_pad(true, true, false);
 +    assert(guest() == (MASK(A) | MASK(DOWN))); // legacy face layout, then the RetroPad mapping
-+    bf_input_set_pad(false, false);
++    bf_input_set_pad(false, false, false);
 +    bf_input_set_profile("8,1,2,3,5,4,7,6,0,9,10,11,12,13,-1,88", "off");
 +    assert(guest() == pbuttons[0]); // entirely reject a malformed profile
 +    bf_input_set_profile("8,1,2,3,5,4,7,6,0,9,10,11,12,13,-1,15,16", "off");
@@ -318,7 +328,7 @@ index 0000000..a6aabec
 +    bf_input_set_job_mask(0);
 +
 +    paxes[0][0] = INT16_MAX; paxes[0][3] = -INT16_MAX;
-+    bf_input_set_pad(false, true);
++    bf_input_set_pad(false, false, true);
 +    bf_input_set_profile(NULL, NULL);
 +    assert(guest() == MASK(RIGHT));
 +    bf_input_set_profile(NULL, "off");
@@ -335,7 +345,7 @@ index 0000000..a6aabec
 +    puts("BananaFront game-only button and direction remapping, jobs, F, menu, pad 2 and stick modes passed");
 +}
 diff --git a/tests/testcore.c b/tests/testcore.c
-index 5c0e26d..fffbf28 100644
+index f5188f2..7181882 100644
 --- a/tests/testcore.c
 +++ b/tests/testcore.c
 @@ -41,7 +41,10 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info* i)
@@ -350,7 +360,7 @@ index 5c0e26d..fffbf28 100644
  RETRO_API void retro_reset(void) { frame = 0; }
  static int maps_late;  // TESTCORE_LATE_MAPS: the map sent from the first retro_run (as mGBA does)
  static void send_maps(void)
-@@ -75,6 +78,14 @@ RETRO_API void retro_cheat_set(unsigned i, bool e, const char* c) { (void)i; (vo
+@@ -98,6 +101,14 @@ RETRO_API void retro_cheat_set(unsigned i, bool e, const char* c) { (void)i; (vo
  RETRO_API bool retro_load_game(const struct retro_game_info* g)
  {
      (void)g;

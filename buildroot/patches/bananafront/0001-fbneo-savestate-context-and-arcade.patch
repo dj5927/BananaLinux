@@ -1,9 +1,18 @@
-From: BananaOS Korean contributors
-Subject: [PATCH] Handle FBNeo capability probe and arcade console mapping
+From e61c9872d20c61f67404986fb80c92a49a098075 Mon Sep 17 00:00:00 2001
+From: BananaOS <integration@localhost>
+Date: Thu, 3 Dec 2026 21:26:52 +0900
+Subject: [PATCH] 0001-fbneo-savestate-context-and-arcade
 
+---
+ src/core.c | 5 ++++-
+ src/ra.c   | 3 ++-
+ 2 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/src/core.c b/src/core.c
+index 8e25fbd..c8fc6e0 100644
 --- a/src/core.c
 +++ b/src/core.c
-@@ -282,7 +282,10 @@
+@@ -283,7 +283,10 @@ static bool environment(unsigned cmd, void* data)
          return bf_hw_render_request(data);
      case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER: return false;
      case RETRO_ENVIRONMENT_GET_JIT_CAPABLE: *(bool*)data = true; return true;
@@ -15,9 +24,11 @@ Subject: [PATCH] Handle FBNeo capability probe and arcade console mapping
      case RETRO_ENVIRONMENT_SET_MINIMUM_AUDIO_LATENCY: return true;
      case RETRO_ENVIRONMENT_SET_FASTFORWARDING_OVERRIDE: return false;
      case RETRO_ENVIRONMENT_GET_RUMBLE_INTERFACE: return false;
+diff --git a/src/ra.c b/src/ra.c
+index 9c6d612..53e7300 100644
 --- a/src/ra.c
 +++ b/src/ra.c
-@@ -612,7 +612,8 @@
+@@ -612,7 +612,8 @@ uint32_t ra_console_of(const char* s)
          { "nes", RC_CONSOLE_NINTENDO }, { "snes", RC_CONSOLE_SUPER_NINTENDO }, { "megadrive", RC_CONSOLE_MEGA_DRIVE },
          { "sms", RC_CONSOLE_MASTER_SYSTEM }, { "gamegear", RC_CONSOLE_GAME_GEAR }, { "psx", RC_CONSOLE_PLAYSTATION },
          { "n64", RC_CONSOLE_NINTENDO_64 }, { "pcengine", RC_CONSOLE_PC_ENGINE }, { "ngp", RC_CONSOLE_NEOGEO_POCKET },

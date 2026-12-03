@@ -1,109 +1,34 @@
-diff --git a/src/core.c b/src/core.c
-index bcb85c8..aa70ad9 100644
---- a/src/core.c
-+++ b/src/core.c
-@@ -12,6 +12,7 @@
- #include <unistd.h>
- 
- #include "bf.h"
-+#include "input.h"
- #include "unzip.h"
- 
- __attribute__((weak)) void bf_mmap_changed(void) {}
-@@ -293,7 +294,9 @@ static bool environment(unsigned cmd, void* data)
-     case RETRO_ENVIRONMENT_GET_LED_INTERFACE: return false;
-     case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER: return bf_direct_framebuffer(data);
-     case RETRO_ENVIRONMENT_GET_GAME_INFO_EXT: return false;
--    case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK: return true;
-+    case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
-+        bf_input_set_keyboard(data ? ((const struct retro_keyboard_callback*)data)->callback : NULL);
-+        return true;
-     case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK: return false;
-     case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK: return false;
-     case RETRO_ENVIRONMENT_GET_THROTTLE_STATE: {
-@@ -420,6 +423,7 @@ void bf_core_close(void)
-     if (!g_core.dl) return;
-     g_core.unload_game();
-     g_core.deinit();
-+    bf_input_set_keyboard(NULL);
-     // (no dlclose: some cores' static destructors run after their deinit and expect the library still mapped)
-     free(g_core.rom_data);
-     free(g_core.mmap);
+From 7a934c8c813ecd2191033f678fede3139fca2037 Mon Sep 17 00:00:00 2001
+From: BananaOS <integration@localhost>
+Date: Thu, 3 Dec 2026 21:26:52 +0900
+Subject: [PATCH] 0004-pass-lower-panel-pc-input-through
+
+---
+ src/input.c | 53 +++++++++++++++++++++++++++++++++++++++++++++++++----
+ src/input.h |  2 ++
+ 2 files changed, 51 insertions(+), 4 deletions(-)
+
 diff --git a/src/input.c b/src/input.c
-index 6847a24..8194ced 100644
+index c6db953..fcee565 100644
 --- a/src/input.c
 +++ b/src/input.c
 @@ -20,6 +20,7 @@
  #define MAXDEV 16
  typedef struct {
      int fd;
-+    bool guest_keyboard, guest_mouse;
++    bool guest_mouse;
      char name[128];
      struct input_absinfo ax[ABS_CNT > 0x40 ? 0x40 : ABS_CNT];
      bool has_abs[0x40];
-@@ -40,6 +41,71 @@ static bf_input_hotkey_fn on_hotkey;
+@@ -42,6 +43,17 @@ static bf_input_hotkey_fn on_hotkey;
  static uint32_t job_mask;
  // the menu's mode: every key (and the hat as d-pad keys) queued raw instead of going to the game and the hotkeys
  static bool raw_mode;
 +// Banana's bottom panel creates these two devices before it starts the core.
 +// Treat them as PC peripherals, never as pad/menu keys (F1 belongs to DOS).
-+static bool guest_keys[RETROK_LAST], guest_buttons[2];
++static bool guest_buttons[2];
 +static int guest_dx, guest_dy;
 +static int16_t frame_dx, frame_dy;
-+static retro_keyboard_event_t guest_callback;
-+void bf_input_set_keyboard(retro_keyboard_event_t callback) { guest_callback = callback; }
-+
-+static unsigned guest_keycode(unsigned code)
-+{
-+    static const unsigned map[KEY_MAX + 1] = {
-+        [KEY_ESC]=RETROK_ESCAPE, [KEY_ENTER]=RETROK_RETURN, [KEY_BACKSPACE]=RETROK_BACKSPACE,
-+        [KEY_TAB]=RETROK_TAB, [KEY_SPACE]=RETROK_SPACE, [KEY_CAPSLOCK]=RETROK_CAPSLOCK,
-+        [KEY_LEFTSHIFT]=RETROK_LSHIFT, [KEY_LEFTCTRL]=RETROK_LCTRL,
-+        [KEY_LEFTALT]=RETROK_LALT, [KEY_RIGHTALT]=RETROK_RALT,
-+        [KEY_HOME]=RETROK_HOME, [KEY_END]=RETROK_END, [KEY_INSERT]=RETROK_INSERT, [KEY_DELETE]=RETROK_DELETE,
-+        [KEY_UP]=RETROK_UP, [KEY_DOWN]=RETROK_DOWN, [KEY_LEFT]=RETROK_LEFT, [KEY_RIGHT]=RETROK_RIGHT,
-+        [KEY_PAGEUP]=RETROK_PAGEUP, [KEY_PAGEDOWN]=RETROK_PAGEDOWN,
-+        [KEY_F1]=RETROK_F1, [KEY_F2]=RETROK_F2, [KEY_F3]=RETROK_F3, [KEY_F4]=RETROK_F4,
-+        [KEY_F5]=RETROK_F5, [KEY_F6]=RETROK_F6, [KEY_F7]=RETROK_F7, [KEY_F8]=RETROK_F8,
-+        [KEY_F9]=RETROK_F9, [KEY_F10]=RETROK_F10, [KEY_F11]=RETROK_F11, [KEY_F12]=RETROK_F12,
-+        [KEY_0]=RETROK_0, [KEY_1]=RETROK_1, [KEY_2]=RETROK_2, [KEY_3]=RETROK_3, [KEY_4]=RETROK_4,
-+        [KEY_5]=RETROK_5, [KEY_6]=RETROK_6, [KEY_7]=RETROK_7, [KEY_8]=RETROK_8, [KEY_9]=RETROK_9,
-+        [KEY_A]=RETROK_a, [KEY_B]=RETROK_b, [KEY_C]=RETROK_c, [KEY_D]=RETROK_d, [KEY_E]=RETROK_e,
-+        [KEY_F]=RETROK_f, [KEY_G]=RETROK_g, [KEY_H]=RETROK_h, [KEY_I]=RETROK_i, [KEY_J]=RETROK_j,
-+        [KEY_K]=RETROK_k, [KEY_L]=RETROK_l, [KEY_M]=RETROK_m, [KEY_N]=RETROK_n, [KEY_O]=RETROK_o,
-+        [KEY_P]=RETROK_p, [KEY_Q]=RETROK_q, [KEY_R]=RETROK_r, [KEY_S]=RETROK_s, [KEY_T]=RETROK_t,
-+        [KEY_U]=RETROK_u, [KEY_V]=RETROK_v, [KEY_W]=RETROK_w, [KEY_X]=RETROK_x, [KEY_Y]=RETROK_y, [KEY_Z]=RETROK_z,
-+        [KEY_MINUS]=RETROK_MINUS, [KEY_EQUAL]=RETROK_EQUALS, [KEY_LEFTBRACE]=RETROK_LEFTBRACKET,
-+        [KEY_RIGHTBRACE]=RETROK_RIGHTBRACKET, [KEY_SEMICOLON]=RETROK_SEMICOLON,
-+        [KEY_APOSTROPHE]=RETROK_QUOTE, [KEY_GRAVE]=RETROK_BACKQUOTE, [KEY_BACKSLASH]=RETROK_BACKSLASH,
-+        [KEY_COMMA]=RETROK_COMMA, [KEY_DOT]=RETROK_PERIOD, [KEY_SLASH]=RETROK_SLASH
-+    };
-+    return code <= KEY_MAX ? map[code] : RETROK_UNKNOWN;
-+}
-+
-+static void guest_key_event(unsigned key, int value)
-+{
-+    if (!key || key >= RETROK_LAST || value < 0 || value > 2) return;
-+    const bool down = value != 0;
-+    if (guest_keys[key] == down && value != 2) return;
-+    guest_keys[key] = down;
-+    if (!guest_callback) return;
-+    uint16_t mods = (guest_keys[RETROK_LSHIFT] ? RETROKMOD_SHIFT : 0)
-+                  | (guest_keys[RETROK_LCTRL]  ? RETROKMOD_CTRL  : 0)
-+                  | ((guest_keys[RETROK_LALT] || guest_keys[RETROK_RALT]) ? RETROKMOD_ALT : 0);
-+    uint32_t ch = 0;
-+    if (down && key >= 32 && key <= 126) {
-+        ch = key;
-+        if (mods & RETROKMOD_SHIFT) {
-+            const char plain[] = "1234567890-=[];'`\\,./";
-+            const char shift[] = "!@#$%^&*()_+{}:\"~|<>?";
-+            const char* c = strchr(plain, (int)key);
-+            if (c) ch = (unsigned char)shift[c - plain];
-+            else if (key >= 'a' && key <= 'z') ch = key - 'a' + 'A';
-+        }
-+    }
-+    guest_callback(down, key, ch, mods);
-+}
 +
 +static int rel_accumulate(int previous, int value)
 +{
@@ -113,25 +38,40 @@ index 6847a24..8194ced 100644
  static struct { int code, value; } rawq[64];
  static int raw_head, raw_n;
  static void raw_push(int code, int value)
-@@ -106,18 +172,26 @@ static void open_dev(const char* path)
+@@ -53,6 +65,10 @@ static void raw_push(int code, int value)
+ static void kb_release_all(void);
+ void bf_input_raw(bool on)
+ {
++    if (on) {
++        guest_buttons[0] = guest_buttons[1] = false;
++        guest_dx = guest_dy = frame_dx = frame_dy = 0;
++    }
+     if (on) kb_release_all();  // (a key held as the menu opened: its release goes to the menu, the game kept it down)
+     raw_mode = on;
+     raw_n = 0;
+@@ -228,23 +244,30 @@ static void add_dev(int fd, const char* name, const unsigned long* keys, const u
+ {
+     // a touchscreen is the panel's (banana-ui reads the game panel's own); a pad or keyboard has these
      const bool touch = BIT(abs, ABS_MT_POSITION_X) || BIT(keys, BTN_TOUCH);
-     const bool pad = BIT(keys, BTN_SOUTH) || BIT(keys, BTN_DPAD_UP) || BIT(abs, ABS_HAT0X) || BIT(keys, KEY_UP) ||
-                      BIT(keys, KEY_VOLUMEUP);
--    if (touch || !pad) { close(fd); return; }
-+    char name[128] = {0};
-+    ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+-    const bool keyboard = BIT(keys, KEY_A) && BIT(keys, KEY_Z) && BIT(keys, KEY_SPACE) && BIT(keys, KEY_ENTER);
 +    const char* system = getenv("BANANA_SYSTEM");
 +    const bool dos = system && !strcmp(system, "dos");
 +    const bool msx = system && !strcmp(system, "msx");
-+    const bool keyboard = (dos || msx) && !strcmp(name, "Banana on-screen keyboard") && BIT(keys, KEY_A);
++    // The fork's PC keyboard works even when its uinput bitmap is sparse.
++    const bool virtual_pc = (dos || msx) && !strcmp(name, BF_ONSCREEN_KEYBOARD) && BIT(keys, KEY_A);
++    const bool keyboard = virtual_pc || (BIT(keys, KEY_A) && BIT(keys, KEY_Z) && BIT(keys, KEY_SPACE) && BIT(keys, KEY_ENTER));
 +    const bool mouse = dos && !strcmp(name, "Banana touch mouse") && BIT(keys, BTN_LEFT);
-+    if (touch || (!pad && !mouse && !keyboard)) { close(fd); return; }
+     const bool pad = BIT(keys, BTN_SOUTH) || BIT(keys, BTN_DPAD_UP) || BIT(abs, ABS_HAT0X) || BIT(keys, KEY_UP) ||
+                      BIT(keys, KEY_VOLUMEUP) || keyboard;
+-    if (touch || !pad || ndevs >= MAXDEV) { close(fd); return; }
++    if (touch || (!pad && !mouse) || ndevs >= MAXDEV) { close(fd); return; }
      dev_t_* d = &devs[ndevs++];
      memset(d, 0, sizeof *d);
      d->fd = fd;
--    ioctl(fd, EVIOCGNAME(sizeof d->name), d->name);
-+    memcpy(d->name, name, sizeof name);
-+    d->guest_keyboard = keyboard; d->guest_mouse = mouse;
+     snprintf(d->name, sizeof d->name, "%s", name);
+     d->keyboard = keyboard;
+     d->onscreen = keyboard && !strcmp(d->name, BF_ONSCREEN_KEYBOARD);
++    d->guest_mouse = mouse;
      // players: the built-in pad first; another pad (USB, Bluetooth) the next free player; keyboards, the volume keys:
      // player 1
      const bool joypad = BIT(keys, BTN_SOUTH) || BIT(keys, BTN_DPAD_UP) || BIT(abs, ABS_HAT0X);
@@ -140,18 +80,14 @@ index 6847a24..8194ced 100644
 +    if (joypad && !keyboard && !mouse && !strstr(d->name, "retrogame")) {
          bool used[NPORT] = { false };
 -        for (int i = 0; i < ndevs - 1; i++) used[devs[i].port] = true;
-+        for (int i = 0; i < ndevs - 1; i++) if (!devs[i].guest_keyboard && !devs[i].guest_mouse) used[devs[i].port] = true;
++        for (int i = 0; i < ndevs - 1; i++) if (!devs[i].keyboard && !devs[i].guest_mouse) used[devs[i].port] = true;
          bool builtin = false;
          for (int i = 0; i < ndevs - 1; i++) if (strstr(devs[i].name, "retrogame")) builtin = true;
          // (with no built-in pad found yet, e.g. on a PC, the first pad is player 1)
-@@ -264,6 +338,19 @@ void bf_input_read(int fd)
+@@ -413,6 +436,15 @@ void bf_input_read(int fd)
          while ((r = read(fd, ev, sizeof ev)) > 0) {
              for (size_t k = 0; k < (size_t)r / sizeof *ev; k++) {
                  const struct input_event* e = &ev[k];
-+                if (d->guest_keyboard) {
-+                    if (e->type == EV_KEY && (!raw_mode || !e->value)) guest_key_event(guest_keycode(e->code), e->value);
-+                    continue;
-+                }
 +                if (d->guest_mouse) {
 +                    if (e->type == EV_KEY && (e->code == BTN_LEFT || e->code == BTN_RIGHT))
 +                        guest_buttons[e->code == BTN_RIGHT] = e->value != 0 && !raw_mode;
@@ -161,23 +97,21 @@ index 6847a24..8194ced 100644
 +                    }
 +                    continue;
 +                }
-                 if (e->type == EV_KEY) key_event(e->code, e->value);
+                 if (e->type == EV_KEY) key_event(d, e->code, e->value);
                  else if (e->type == EV_ABS && e->code < 0x40 && d->has_abs[e->code]) {
                      if (raw_mode && (e->code == ABS_HAT0X || e->code == ABS_HAT0Y)) {
-@@ -290,6 +377,12 @@ void bf_input_read(int fd)
+@@ -439,6 +471,10 @@ void bf_input_read(int fd)
              }
          }
          if (r < 0 && errno == ENODEV) {  // unplugged
-+            if (d->guest_keyboard)
-+                for (unsigned key = 1; key < RETROK_LAST; key++) guest_key_event(key, 0);
 +            if (d->guest_mouse) {
 +                guest_buttons[0] = guest_buttons[1] = false;
 +                guest_dx = guest_dy = 0;
 +            }
              close(fd);
+             if (d->keyboard) kb_release_all();  // (no key left held down in the game)
              devs[i] = devs[--ndevs];
-         }
-@@ -299,6 +392,8 @@ void bf_input_read(int fd)
+@@ -449,6 +485,8 @@ void bf_input_read(int fd)
  
  void bf_input_poll(void)
  {
@@ -186,12 +120,10 @@ index 6847a24..8194ced 100644
      // while F is held, the game sees no buttons (F + B must not also press B in the game)
      uint32_t b = pbuttons[0];
      if (pad_stick_dpad) b |= bf_stick_dpad(paxes[0][0], paxes[0][1]);
-@@ -319,6 +414,15 @@ int16_t bf_input_state(unsigned port, unsigned device, unsigned index, unsigned
+@@ -464,6 +502,13 @@ int16_t bf_input_state(unsigned port, unsigned device, unsigned index, unsigned
      case RETRO_DEVICE_JOYPAD:
          if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)game_buttons[port];
          return id < 16 ? (game_buttons[port] >> id) & 1 : 0;
-+    case RETRO_DEVICE_KEYBOARD:
-+        return port == 0 && id < RETROK_LAST && guest_keys[id];
 +    case RETRO_DEVICE_MOUSE:
 +        if (port != 0) return 0;
 +        if (id == RETRO_DEVICE_ID_MOUSE_X) return frame_dx;
@@ -203,7 +135,7 @@ index 6847a24..8194ced 100644
          if (hotkey_down && port == 0) return 0;
          if (index == RETRO_DEVICE_INDEX_ANALOG_LEFT && id < 2) return paxes[port][id];
 diff --git a/src/input.h b/src/input.h
-index a462936..94e7ef9 100644
+index b0b1e15..6da349f 100644
 --- a/src/input.h
 +++ b/src/input.h
 @@ -2,6 +2,7 @@
@@ -212,9 +144,9 @@ index a462936..94e7ef9 100644
  #include <stdint.h>
 +#include "libretro.h"
  
- // a hotkey: F + a button (its RETRO_DEVICE_ID_JOYPAD_* id), F + a volume key, or F alone (pressed and let go)
- enum { BF_HK_ALONE = 100, BF_HK_VOLUP, BF_HK_VOLDOWN };
-@@ -10,6 +11,7 @@ enum { BF_HK_ALONE = 100, BF_HK_VOLUP, BF_HK_VOLDOWN };
+ #include "libretro.h"
+ 
+@@ -12,6 +13,7 @@ enum { BF_HK_ALONE = 100, BF_HK_VOLUP, BF_HK_VOLDOWN };
  typedef void (*bf_input_hotkey_fn)(int id, bool down, bool f);
  
  void bf_input_open(bf_input_hotkey_fn fn);

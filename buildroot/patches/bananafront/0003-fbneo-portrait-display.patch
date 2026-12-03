@@ -1,3 +1,18 @@
+From f2a258a40ef1fd30657a2e3ba763436e408f1403 Mon Sep 17 00:00:00 2001
+From: BananaOS <integration@localhost>
+Date: Thu, 3 Dec 2026 21:26:52 +0900
+Subject: [PATCH] 0003-fbneo-portrait-display
+
+---
+ src/arcade_picture.h | 115 +++++++++++++++++++++++++++++++++++++
+ src/kms.c            | 133 ++++++++++++++++++++++++++++++++++++++++---
+ src/main.c           |  66 +++++++++++++++++++--
+ src/menu_host.c      |  21 ++++++-
+ src/video.h          |   3 +
+ src/video_null.c     |   3 +
+ 6 files changed, 324 insertions(+), 17 deletions(-)
+ create mode 100644 src/arcade_picture.h
+
 diff --git a/src/arcade_picture.h b/src/arcade_picture.h
 new file mode 100644
 index 0000000..7664a55
@@ -120,7 +135,7 @@ index 0000000..7664a55
 +    }
 +}
 diff --git a/src/kms.c b/src/kms.c
-index 187ac6a..c016dd8 100644
+index 666cef5..45f2c84 100644
 --- a/src/kms.c
 +++ b/src/kms.c
 @@ -25,6 +25,7 @@
@@ -137,9 +152,9 @@ index 187ac6a..c016dd8 100644
      bool leased;
 +    bool arcade_fit;
      uint32_t conn, crtc, plane, mode_blob;
-     drmModeModeInfo mode;
-     bool need_modeset;
-@@ -83,6 +85,20 @@ static struct {
+     drmModeModeInfo mode0;  // (the panel's own mode, put back at the end when bf_video_match_rate changed it)
+     uint32_t mode0_blob;
+@@ -85,6 +87,20 @@ static struct {
  } K = { .fd = -1, .shown = -1, .pending = -1, .drawing = -1, .canvas_shown = -1, .out_shown = -1, .out_pending = -1,
          .ov_pub = -1, .ov_scan = -1, .ov_prev = -1 };
  
@@ -160,7 +175,7 @@ index 187ac6a..c016dd8 100644
  static uint32_t prop(uint32_t obj, uint32_t type, const char* name)
  {
      uint32_t id = 0;
-@@ -147,11 +163,11 @@ void bf_video_fixed_rect(int x, int y, int w, int h) { fixed[0] = x; fixed[1] =
+@@ -149,11 +165,11 @@ void bf_video_fixed_rect(int x, int y, int w, int h) { fixed[0] = x; fixed[1] =
  // where the picture goes on the panel
  static void dest_rect(unsigned sw, unsigned sh, int* x, int* y, int* w, int* h)
  {
@@ -175,7 +190,7 @@ index 187ac6a..c016dd8 100644
          int k = (int)(W / sw) < (int)(H / sh) ? (int)(W / sw) : (int)(H / sh);
          if (k < 1) k = 1;
          *w = sw * k;
-@@ -284,6 +300,38 @@ static bool pick_panel(const bf_video_opts* o)
+@@ -286,6 +302,38 @@ static bool pick_panel(const bf_video_opts* o)
      return true;
  }
  
@@ -214,7 +229,7 @@ index 187ac6a..c016dd8 100644
  bool bf_video_open(const bf_video_opts* o)
  {
      K.scale = o->scale;
-@@ -320,6 +368,7 @@ bool bf_video_open(const bf_video_opts* o)
+@@ -322,6 +370,7 @@ bool bf_video_open(const bf_video_opts* o)
      uint32_t rot = prop(K.plane, P, "rotation");
      if (rot && propval(K.plane, P, "rotation") != DRM_MODE_ROTATE_0)
          drmModeObjectSetProperty(K.fd, K.plane, P, rot, DRM_MODE_ROTATE_0);
@@ -222,7 +237,7 @@ index 187ac6a..c016dd8 100644
      return true;
  }
  
-@@ -333,7 +382,7 @@ static uint32_t drm_fmt(int core_fmt)
+@@ -335,7 +384,7 @@ static uint32_t drm_fmt(int core_fmt)
  // the shader (Settings > Other systems > Shader): GL comes up here, once; false: none (the plane scales as without)
  bool bf_video_shader(const char* name)
  {
@@ -231,7 +246,7 @@ index 187ac6a..c016dd8 100644
      shader_fast = 0;  // (its fast twins are DS-specific)
      // (the shader's environment: the image's folder unless the launcher named one)
      if (!getenv("DSFLIP_SHADER_DIR")) setenv("DSFLIP_SHADER_DIR", "/usr/lib/superdrastic/shaders", 0);
-@@ -355,7 +404,7 @@ static bool ensure_bufs(unsigned w, unsigned h, int core_fmt)
+@@ -357,7 +406,7 @@ static bool ensure_bufs(unsigned w, unsigned h, int core_fmt)
      static int plane_env = -1;
      if (plane_env < 0) plane_env = getenv("BANANAFRONT_PLANE_SCALE") && atoi(getenv("BANANAFRONT_PLANE_SCALE"));
      // (core-sized buffers for the shader's input, or the plane's scaler when asked for; else panel-sized, CPU-scaled)
@@ -240,7 +255,7 @@ index 187ac6a..c016dd8 100644
      if (K.b[0].fb && K.b[0].fmt == f &&
          ((K.hw && want_hw && K.b[0].w >= w && K.b[0].h >= h) || (!K.hw && !want_hw && K.core_fmt == core_fmt)))
          return true;
-@@ -519,6 +568,43 @@ static void cpu_scale(buf_t* b)
+@@ -521,6 +570,43 @@ static void cpu_scale(buf_t* b)
      }
  }
  
@@ -284,7 +299,7 @@ index 187ac6a..c016dd8 100644
  static void add_plane_out(drmModeAtomicReq* r, const buf_t* b)
  {
      int x, y, w, h;
-@@ -543,7 +629,11 @@ bool bf_video_commit(bool dupe)
+@@ -545,7 +631,11 @@ bool bf_video_commit(bool dupe)
      if (K.fd < 0 || K.pending >= 0) return false;
      int k = dupe ? K.shown : K.drawing;
      if (k < 0) return false;
@@ -297,7 +312,7 @@ index 187ac6a..c016dd8 100644
      if (implicit_sync < 0) implicit_sync = getenv("BANANAFRONT_SHADER_SYNC") && !strcmp(getenv("BANANAFRONT_SHADER_SYNC"), "implicit");
      drmModeAtomicReq* r = drmModeAtomicAlloc();
      int fence = -1;
-@@ -572,25 +662,48 @@ bool bf_video_commit(bool dupe)
+@@ -574,25 +664,48 @@ bool bf_video_commit(bool dupe)
      } else
          add_plane(r, &K.b[k], K.src_w, K.src_h);
      add_overlay(r);
@@ -348,7 +363,7 @@ index 187ac6a..c016dd8 100644
      K.shown = K.pending;
      K.pending = -1;
      if (K.out_pending >= 0) { K.out_shown = K.out_pending; K.out_pending = -1; }
-@@ -599,7 +712,7 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, void* dat
+@@ -601,7 +714,7 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, void* dat
  
  void bf_video_events(void)
  {
@@ -357,7 +372,7 @@ index 187ac6a..c016dd8 100644
      drmHandleEvent(K.fd, &ev);
  }
  
-@@ -771,6 +884,8 @@ void bf_video_close(void)
+@@ -829,6 +942,8 @@ void bf_video_close(void)
      for (int i = 0; i < NBUF; i++) freebuf(&K.b[i]);
      for (int i = 0; i < 2; i++) freebuf(&K.canvas[i]);
      for (int i = 0; i < NBUF; i++) freebuf(&K.out[i]);
@@ -367,7 +382,7 @@ index 187ac6a..c016dd8 100644
      free(K.cpu_src);
      close(K.fd);
 diff --git a/src/main.c b/src/main.c
-index 3855718..0de45a5 100644
+index b3692aa..6a9d4cb 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -49,6 +49,8 @@
@@ -461,7 +476,7 @@ index 3855718..0de45a5 100644
          // 16-bit core picture into the shader's 32-bit input
          const bool p565 = g_core.fmt == RETRO_PIXEL_FORMAT_RGB565;
          for (unsigned y = 0; y < h; y++) {
-@@ -679,6 +731,7 @@ int main(int argc, char** argv)
+@@ -681,6 +733,7 @@ int main(int argc, char** argv)
      sigaction(SIGUSR1, &sa, NULL);
      signal(SIGPIPE, SIG_IGN);
  
@@ -469,7 +484,7 @@ index 3855718..0de45a5 100644
      if (!bf_core_open(A.core)) return 1;
      bf_paths_init(&g_paths, A.rom, g_core.sys.library_name, A.saves, A.states, A.shots, A.bios, A.save_dir);
      bf_env_system_dir = g_paths.system_dir;
-@@ -701,7 +754,10 @@ int main(int argc, char** argv)
+@@ -703,7 +756,10 @@ int main(int argc, char** argv)
          bf_log("picture size: %s (%s%s)", N[A.scale], s >= 0 ? "Quick settings, " : "the launcher's",
                 s >= 0 ? (A.system && *A.system ? A.system : "no system") : "");
      }
@@ -480,7 +495,7 @@ index 3855718..0de45a5 100644
 +        .scale = A.scale, .arcade_dual = use_dual };
      if (!bf_video_open(&vo)) { sram_save(true); bf_core_close(); return 1; }
      if (A.shader && *A.shader) bf_video_shader(A.shader);
-     const double refresh = bf_video_refresh();
+     // a 50 Hz game: the panel at its rate (BANANAFRONT_MATCH_RATE=1, the launcher's per-system setting), one frame per
 diff --git a/src/menu_host.c b/src/menu_host.c
 index f2e8fcc..9563132 100644
 --- a/src/menu_host.c
@@ -532,7 +547,7 @@ index f2e8fcc..9563132 100644
          bf_video_set_scale((enum bf_scale)(v % 3));
          const char* sys = bf_system();
 diff --git a/src/video.h b/src/video.h
-index 7e2fc81..1f1f65f 100644
+index 748bfb3..0667d52 100644
 --- a/src/video.h
 +++ b/src/video.h
 @@ -10,9 +10,12 @@ typedef struct {
@@ -549,10 +564,10 @@ index 7e2fc81..1f1f65f 100644
  // (pitch in bytes); NULL on error. aspect: the picture's display aspect (w/h when 0)
  void* bf_video_begin(unsigned w, unsigned h, int fmt, float aspect, int* pitch);
 diff --git a/src/video_null.c b/src/video_null.c
-index 25a272b..b607c14 100644
+index c4d936f..8da9776 100644
 --- a/src/video_null.c
 +++ b/src/video_null.c
-@@ -117,3 +117,6 @@ const char* bf_video_shader_name(void) { return ""; }
+@@ -118,3 +118,6 @@ const char* bf_video_shader_name(void) { return ""; }
  static enum bf_scale sc;
  void bf_video_set_scale(enum bf_scale s) { sc = s; }
  enum bf_scale bf_video_get_scale(void) { return sc; }

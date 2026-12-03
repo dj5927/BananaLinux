@@ -1,0 +1,58 @@
+From a797237fb6a67301b07f26c89ebd34319ef4345c Mon Sep 17 00:00:00 2001
+From: root <root@Win10-01.localdomain>
+Date: Thu, 3 Dec 2026 21:36:04 +0900
+Subject: [PATCH] 0008-adapt-gamepad-test-to-keyboard-device-api
+
+---
+ tests/test_pad_profile.c | 19 ++++++++++---------
+ 1 file changed, 10 insertions(+), 9 deletions(-)
+
+diff --git a/tests/test_pad_profile.c b/tests/test_pad_profile.c
+index 4cef6be..ea02cfd 100644
+--- a/tests/test_pad_profile.c
++++ b/tests/test_pad_profile.c
+@@ -17,6 +17,7 @@ static unsigned guest(void)
+ }
+ int main(void)
+ {
++    const dev_t_* device = &(dev_t_){0};
+     const char* map = "8,1,2,3,5,4,7,6,0,9,10,11,12,13,-1,15";
+     assert(bf_input_state(9, RETRO_DEVICE_JOYPAD, 0, JB(MASK)) == 0);
+     bf_input_set_profile(NULL, NULL);
+@@ -42,14 +43,14 @@ int main(void)
+     bf_input_set_profile(map, "off");
+     on_hotkey = note_button;
+     pbuttons[0] = 0;
+-    key_event(BTN_MODE, 1);
+-    key_event(BTN_EAST, 1);
++    key_event(device, BTN_MODE, 1);
++    key_event(device, BTN_EAST, 1);
+     assert(hotkey_id == JB(A) && hotkey_f && guest() == 0);
+-    key_event(BTN_EAST, 0);
+-    key_event(BTN_MODE, 0);
++    key_event(device, BTN_EAST, 0);
++    key_event(device, BTN_MODE, 0);
+ 
+     bf_input_raw(true);
+-    key_event(BTN_EAST, 1);
++    key_event(device, BTN_EAST, 1);
+     assert(guest() == 0);
+     int code, value;
+     assert(bf_input_raw_take(&code, &value) && code == BTN_EAST && value == 1);
+@@ -58,12 +59,12 @@ int main(void)
+     const char* jobmap = "0,1,2,3,4,5,6,7,13,9,10,11,12,8,14,15";
+     bf_input_set_profile(jobmap, "off");
+     bf_input_set_job_mask(MASK(R2));
+-    key_event(BTN_TR2, 1);
++    key_event(device, BTN_TR2, 1);
+     assert(hotkey_id == JB(R2) && !hotkey_f && guest() == 0);
+-    key_event(BTN_TR2, 0);
+-    key_event(BTN_EAST, 1);
++    key_event(device, BTN_TR2, 0);
++    key_event(device, BTN_EAST, 1);
+     assert(guest() == MASK(R2)); // another button may send R2 to game, never runs R2's shortcut
+-    key_event(BTN_EAST, 0);
++    key_event(device, BTN_EAST, 0);
+     bf_input_set_job_mask(0);
+ 
+     paxes[0][0] = INT16_MAX; paxes[0][3] = -INT16_MAX;

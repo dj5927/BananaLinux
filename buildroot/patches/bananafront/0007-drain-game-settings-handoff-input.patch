@@ -1,8 +1,20 @@
+From ecc293253b474956db78f11f5b260f57838c69a3 Mon Sep 17 00:00:00 2001
+From: BananaOS <integration@localhost>
+Date: Thu, 3 Dec 2026 21:26:52 +0900
+Subject: [PATCH] 0007-drain-game-settings-handoff-input
+
+---
+ src/menu.c                        |  4 +--
+ src/menu_host.c                   | 39 ++++++++++++++++++-----
+ tests/test_game_settings_bridge.c | 52 +++++++++++++++++++++++++++++++
+ 3 files changed, 86 insertions(+), 9 deletions(-)
+ create mode 100644 tests/test_game_settings_bridge.c
+
 diff --git a/src/menu.c b/src/menu.c
-index 5dc8465..8d27a4a 100644
+index 238459b..af97a82 100644
 --- a/src/menu.c
 +++ b/src/menu.c
-@@ -1157,6 +1157,7 @@ static void do_load(int n) {
+@@ -1170,6 +1170,7 @@ static void do_load(int n) {
      play(SND_SELECT); close_menu();
  }
  static void back(void);
@@ -10,7 +22,7 @@ index 5dc8465..8d27a4a 100644
  static void activate(void) {
      switch (scr) {
      case SC_MAIN:
-@@ -1181,7 +1182,7 @@ static void activate(void) {
+@@ -1194,7 +1195,7 @@ static void activate(void) {
      case SC_LOAD: if (SL[sel_slot].used) do_load(sel_slot); else play(SND_BACK); break;
      case SC_SET:
          if (rows[sel_set] == ROW_MIC) { scr = SC_MIC; play(SND_SELECT); dirty_bot = 1; }
@@ -19,7 +31,7 @@ index 5dc8465..8d27a4a 100644
          else if (rows[sel_set] == ROW_CHEAT) { scr = SC_CHEAT; sel_cheat = top_cheat = 0; play(SND_SELECT); dirty_bot = 1; }
          else play(SND_SELECT);
          break;
-@@ -1306,7 +1307,6 @@ static void tap(int px, int py) {               /* a touch-down on the bottom pa
+@@ -1319,7 +1320,6 @@ static void tap(int px, int py) {               /* a touch-down on the bottom pa
  }
  
  /* ---------- input: the host's events (the pad, the bottom touchscreen) ---------- */

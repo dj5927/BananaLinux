@@ -1,3 +1,16 @@
+From ac0b28166b527f83c2dc8d118b853248d11bfd8a Mon Sep 17 00:00:00 2001
+From: BananaOS <integration@localhost>
+Date: Thu, 3 Dec 2026 21:26:52 +0900
+Subject: [PATCH] 0006-open-shared-game-settings
+
+---
+ src/frontend.h  |  3 +++
+ src/main.c      | 26 ++++++++++++++++++++++++++
+ src/menu.c      | 12 ++++++++----
+ src/menu.h      |  1 +
+ src/menu_host.c | 29 +++++++++++++++++++++++++++++
+ 5 files changed, 67 insertions(+), 4 deletions(-)
+
 diff --git a/src/frontend.h b/src/frontend.h
 index c715d41..085fc43 100644
 --- a/src/frontend.h
@@ -13,7 +26,7 @@ index c715d41..085fc43 100644
  bool bf_state_save(int slot);                       // main.c: RetroArch's slots; -1 the automatic one, -2 the menu's undo
  bool bf_state_load(int slot);
 diff --git a/src/main.c b/src/main.c
-index 49369ec..7109c02 100644
+index ca1dab2..b5b0833 100644
 --- a/src/main.c
 +++ b/src/main.c
 @@ -30,6 +30,7 @@
@@ -64,10 +77,10 @@ index 49369ec..7109c02 100644
      else if (!strcmp(w, "GRAB_PANEL")) frontend_panel_grab();
      else if (!strcmp(w, "RESET")) { g_core.reset(); ra_reset(); }
 diff --git a/src/menu.c b/src/menu.c
-index f463caa..5dc8465 100644
+index 28ade5a..238459b 100644
 --- a/src/menu.c
 +++ b/src/menu.c
-@@ -548,7 +548,7 @@ static int pw[2], ph[2];
+@@ -563,7 +563,7 @@ static int pw[2], ph[2];
  static int single;                              /* BananaFront: no top panel, the controls alone */
  
  /* rows of Quick settings that exist on this setup */
@@ -76,7 +89,7 @@ index f463caa..5dc8465 100644
  static int rows[8], nrows;
  #define CHEAT_ROWS 7                            /* the Cheats page's rows on screen at once */
  static int sel_cheat, top_cheat;
-@@ -557,7 +557,8 @@ static void make_rows(void) {
+@@ -572,7 +572,8 @@ static void make_rows(void) {
      if (H.mic_meter) rows[nrows++] = ROW_MIC;   /* BananaFront: only with a microphone */
      if (H.cheat_count) rows[nrows++] = ROW_CHEAT;
      int n = H.opt_count ? H.opt_count(H.ctx) : 0;
@@ -86,7 +99,7 @@ index f463caa..5dc8465 100644
  }
  
  static int fonts_ready(void) {   /* the menu's and the pop-ups' fonts, loaded once */
-@@ -955,7 +956,7 @@ static void draw_bottom(void) {
+@@ -968,7 +969,7 @@ static void draw_bottom(void) {
              const char *const *ic = id == ROW_MIC ? IC_MIC : IC_SLIDERS;
              int k = S(2) < 2 ? 2 : S(2);
              bitmap(c, ic, 12, gx0 + S(16), y + (rh - 12 * k) / 2, k, sel ? C_ONSEL : C_LIGHT);
@@ -95,7 +108,7 @@ index f463caa..5dc8465 100644
              text(c, &F_MED, lab, gx0 + S(56), y + (rh - S(20)) / 2.0f - S(1), S(20), sel ? C_ONSEL : C_LIGHT, 0, 0);
              char v[32] = "";
              if (id == ROW_MIC) snprintf(v, sizeof v, "Test / blow");
-@@ -964,6 +965,7 @@ static void draw_bottom(void) {
+@@ -977,6 +978,7 @@ static void draw_bottom(void) {
                  for (int i = 0; i < n; i++) on += H.cheat_get(H.ctx, i) != 0;
                  if (n) snprintf(v, sizeof v, "%d of %d on", on, n); else snprintf(v, sizeof v, "None found");
              }
@@ -103,7 +116,7 @@ index f463caa..5dc8465 100644
              else { snprintf(v, sizeof v, "< %s >", lang_tr(H.opt_value_name(H.ctx, id - ROW_OPT, H.opt_get(H.ctx, id - ROW_OPT)))); lang_keep(v); }
              text(c, &F_MED, v, gx1 - S(18), y + (rh - S(20)) / 2.0f - S(1), S(20), sel ? C_ONSEL : C_CYAN, 0, 2);
              y += rh + gap;
-@@ -974,6 +976,7 @@ static void draw_bottom(void) {
+@@ -987,6 +989,7 @@ static void draw_bottom(void) {
          case ROW_BRI: help = "Left / right to change, both screens"; break;
          case ROW_MIC: help = "A live meter of the mic, and a blow for games that ask for one"; break;
          case ROW_CHEAT: help = "Action Replay codes for this game: A to see them"; break;
@@ -111,7 +124,7 @@ index f463caa..5dc8465 100644
          default: help = "Left / right to change: it applies at once, and stays for the next game"; break;
          }
          text(c, &F_REG, help, gx0 + S(4), y + S(6), S(16), C_GREY, gx1 - gx0, 0);
-@@ -1178,6 +1181,7 @@ static void activate(void) {
+@@ -1191,6 +1194,7 @@ static void activate(void) {
      case SC_LOAD: if (SL[sel_slot].used) do_load(sel_slot); else play(SND_BACK); break;
      case SC_SET:
          if (rows[sel_set] == ROW_MIC) { scr = SC_MIC; play(SND_SELECT); dirty_bot = 1; }
@@ -119,7 +132,7 @@ index f463caa..5dc8465 100644
          else if (rows[sel_set] == ROW_CHEAT) { scr = SC_CHEAT; sel_cheat = top_cheat = 0; play(SND_SELECT); dirty_bot = 1; }
          else play(SND_SELECT);
          break;
-@@ -1291,7 +1295,7 @@ static void tap(int px, int py) {               /* a touch-down on the bottom pa
+@@ -1304,7 +1308,7 @@ static void tap(int px, int py) {               /* a touch-down on the bottom pa
                  if (id == ROW_VOL) { vol = v; want(vol, -1); } else bri_set(v);
                  play(SND_MOVE); dirty_bot = 1;
              } else if (id == ROW_MIC) activate();
