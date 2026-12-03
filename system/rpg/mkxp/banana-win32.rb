@@ -4,6 +4,24 @@
 # Never change the KMS mode or inject host keyboard events.
 module BananaWin32
   @logged = {}
+  # Legacy Essentials probes for an installed Windows RTP through MiniRegistry.
+  # BananaOS has no Windows registry; report absence so the game's normal
+  # default and MKXP's mounted RTP handling still decide where to read assets.
+  # Intercept only the three observed read-only functions, not the whole DLL.
+  PORTABLE_GIF_API = ['giftopngfiles', 'giftopngfilesinmemory', 'copydatastring', 'freedatastring']
+  PORTABLE_REGISTRY_API = %w(regopenkeyexa regqueryvalueexa regclosekey).freeze
+  ROOT_KEYS = [0x80000000,0x80000001,0x80000002,0x80000003,0x80000004,0x80000005,0x80000006,0x80000007,0x80000050,0x80000060].freeze
+  REGISTRY_NOT_FOUND = 2
+  REGISTRY_INVALID_HANDLE = 6
+
+  def self.portable_registry(fn, args)
+    key = args[0]
+    return REGISTRY_INVALID_HANDLE unless key.is_a?(Integer) && ROOT_KEYS.include?(key & 0xffffffff)
+    # There are no subkey handles to close. A predefined key can be closed
+    # as a no-op, as the host has no actual registry resources.
+    return 0 if fn == 'regclosekey'
+    REGISTRY_NOT_FOUND
+  end
   def self.note(dll, fn)
     key = dll + ':' + fn
     return if @logged[key]
@@ -69,6 +87,10 @@ module BananaWin32
   def self.invoke(dll, fn, a)
     f=fn.downcase
     case dll
+    when 'gif'
+      return BananaMkxpGif.invoke(f, a)
+    when 'advapi32'
+      return portable_registry(f,a) if PORTABLE_REGISTRY_API.include?(f)
     when 'user32'
       case f
       when 'getsystemmetrics'
@@ -146,8 +168,13 @@ if defined?(Win32API)
       alias_method :banana_native_call,:call
       def initialize(dll,fn,*args)
         name=dll.to_s.tr('\\','/').split('/')[-1].to_s.downcase.sub(/\.dll$/,'')
-        if ['user32','kernel32','gdi32','winmm'].include?(name)
-          @banana_dll=name; @banana_fn=fn.to_s
+        function=fn.to_s
+        if name=='gif' && BananaWin32::PORTABLE_GIF_API.include?(function.downcase)
+          require File.join(File.dirname(__FILE__), 'banana-gif')
+          @banana_dll=name; @banana_fn=function
+        elsif ['user32','kernel32','gdi32','winmm'].include?(name) ||
+           (name=='advapi32' && BananaWin32::PORTABLE_REGISTRY_API.include?(function.downcase))
+          @banana_dll=name; @banana_fn=function
         else
           banana_native_initialize(dll,fn,*args)
         end

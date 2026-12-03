@@ -44,6 +44,21 @@ fi
 # Use the local prior OTA for offline builds; otherwise cache the hash-pinned OTA.
 sh "$(dirname "$0")/../../../tools/bundle-duckstation-runtime.sh" "$T" "${2:-rgds}" "$BINARIES_DIR/duckstation-base"
 
+# Ship the Ruby compatibility files with the supervisor, independently of the engine archive.
+for f in banana-win32.rb banana-script-compat.rb banana-gif.rb; do
+    install -D -m 644 "$(dirname "$0")/../../../system/rpg/mkxp/$f" "$T/usr/share/banana/mkxp-compat/$f"
+done
+
+mkxp_host=${HOST_DIR:-$(dirname "$BINARIES_DIR")/host}
+if [ -x "$mkxp_host/bin/aarch64-linux-gcc" ]; then
+    "$mkxp_host/bin/aarch64-linux-gcc" -std=c99 -Os -Wall -Wextra -Werror -Wl,--as-needed \
+        -o "$T/usr/libexec/banana/banana-mkxp-gif" "$(dirname "$0")/../../../system/rpg/mkxp/banana-mkxp-gif.c" \
+        -lSDL2_image -lSDL2
+else
+    echo "Missing Buildroot ARM64 compiler for banana-mkxp-gif" >&2
+    exit 1
+fi
+
 # Pin the previously published RPG runtime without moving any user files.
 rpg_input=${BANANA_RPG_RUNTIME_DIR:-"$BINARIES_DIR/banana-rpg-input"}
 if [ -d "$rpg_input" ]; then

@@ -4,8 +4,109 @@
 # Kawariki-patches/patches.rb (5af2721). No third-party port scripts copied.
 # Compatible with Ruby 1.8 through 3.x; never remove whole game scripts.
 module BananaScriptCompat
+  # A Windows RGSS Winsock shim and the CableClub native socket adapter cannot
+  # share the same Ruby constants. Match both sides before scoping the shim to
+  # Windows: the plugin's existing MKXP branch still loads real Ruby sockets.
+  def self.cable_club_native_index(scripts)
+    scripts.each_with_index do |section,index|
+      next unless section.is_a?(Array) && section[1] == 'CableClub' && section[3].is_a?(String)
+      src=section[3]
+      begin
+        if src =~ /^[ \t]*if[ \t]+\$MKXP[ \t]*\r?\n[ \t]*require[ \t]+['"]socket['"][ \t]*\r?\n[ \t]*require[ \t]+['"]io\/wait['"]/ &&
+           src =~ /\bTCPSocket\.open[ \t]*\(/
+          return index
+        end
+      rescue StandardError
+        # A corrupt section should not block other compatibility rules.
+      end
+    end
+    nil
+  end
+  def self.windows_sockets_section?(name, src)
+    name == 'Sockets' && !src.include?("unless defined?($MKXP) && $MKXP\n") && src.include?('Win32API') && src =~ /\b(?:ws2_32|wsock32)(?:\.dll)?\b/i &&
+      src =~ /^[ \t]*class[ \t]+Socket[ \t]*\r?$/ &&
+      src =~ /^[ \t]*class[ \t]+TCPSocket[ \t]*<[ \t]*Socket[ \t]*\r?$/ &&
+      src =~ /^[ \t]*class[ \t]+SocketError[ \t]*<[ \t]*StandardError[ \t]*\r?$/ &&
+      src !~ /^(?:__END__|[ \t]*(?:BEGIN|END)[ \t]*\{)/
+  end
+  def self.windows_only_script(src)
+    # Preserve an original shebang/magic comment (Ruby checks line one or two).
+    head = src[/\A(?:[ \t]*\#[^\n]*\n)*/]
+    head + "unless defined?($MKXP) && $MKXP\n" + src[head.length..-1] + "\nend\n"
+  end
+  # Embedded Ruby may know the encoding without registering the constants
+  # exposed by the standalone interpreter. Only fill the alias that stock
+  # Ruby has; don't substitute a String or change process-wide defaults.
+  def self.ensure_utf8_encoding_constant
+    return unless defined?(::Encoding) && ::Encoding.respond_to?(:find)
+    return if defined?(::Encoding::UTF_8)
+    utf8 = ::Encoding.find('UTF-8')
+    ::Encoding.const_set(:UTF_8, utf8)
+    puts '[MKXP compat] Restored Ruby Encoding::UTF_8 alias'
+  rescue ArgumentError => e
+    warn("[MKXP compat] Ruby UTF-8 encoding unavailable: #{e.message}")
+  end
+
+  # Reborn 19.5's bootstrap opens the original class in OrgBattle, then
+  # makes it a DataObject in DataObjects. Ruby cannot change a superclass after
+  # the first declaration. Give both files that same class from the start;
+  # preserve their order, implementations and serialized class names.
+  def self.prepare_reborn_battle_data
+    return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
+    return if Object.const_defined?(:DataObject) || Object.const_defined?(:BTPokemon)
+    return unless $RGSS_SCRIPTS.any? { |section|
+      section.is_a?(Array) && section[3].is_a?(String) &&
+        section[3].include?('Scripts/Reborn/Bootstrap.rb') &&
+        section[3].include?('Scripts/ScriptLoader.rb')
+    }
+    boot = reborn_read('Scripts/Reborn/Bootstrap.rb', 128 * 1024)
+    org = reborn_read('Scripts/OrgBattle.rb', 512 * 1024)
+    data = reborn_read('Scripts/DataObjects.rb', 512 * 1024)
+    return unless boot && org && data
+    org_pos = boot.index(/^[ \t]*['"]OrgBattle['"][ \t]*,/)
+    data_pos = boot.index(/^[ \t]*['"]DataObjects['"][ \t]*,/)
+    return unless org_pos && data_pos && org_pos < data_pos
+    return unless org =~ /^class BTPokemon[ \t]*\r?$/ &&
+                  data =~ /^class DataObject[ \t]*\r?$/ &&
+                  data =~ /^class BTPokemon < DataObject[ \t]*\r?$/ &&
+                  data =~ /^class BTTrainerData < DataObject[ \t]*\r?$/
+    base = Class.new
+    Object.const_set(:DataObject, base)
+    Object.const_set(:BTPokemon, Class.new(base))
+    puts '[MKXP compat] Matched Reborn battle data class order'
+  rescue SystemCallError, ArgumentError => e
+    warn("[MKXP compat] Reborn initializer skipped: #{e.class}: #{e.message}")
+  end
+
+  def self.reborn_read(path, limit)
+    return unless File.file?(path) && File.size(path) <= limit
+    File.open(path, 'rb') { |f| f.read(limit + 1) }
+  end
+
+
+  # That specific v21.1 plugin declares the same existing data box twice:
+  # once with BitmapWrapper, once with Sprite. Keep the original Sprite
+  # class and both method bodies; don't change any downloaded game files.
+  def self.npb_battle_ui_source(source, filename)
+    return source unless filename == "[NPB's Battle UI v21.1] Script.rb"
+    return source unless defined?(::Battle::Scene::PokemonDataBox) && defined?(::Sprite)
+    klass = ::Battle::Scene::PokemonDataBox
+    return source unless klass.is_a?(Class) && klass.superclass.equal?(::Sprite)
+    wrapper = /^(class Battle::Scene::PokemonDataBox[ \t]+<[ \t]+)BitmapWrapper([ \t]*\r?)$/
+    sprite = /^class Battle::Scene::PokemonDataBox[ \t]+<[ \t]+Sprite[ \t]*\r?$/
+    return source unless source.scan(wrapper).length == 1 && source.scan(sprite).length == 1
+    return source unless source.index(wrapper) < source.index(sprite)
+    puts '[MKXP compat] Reopened NPB battle data box with its existing Sprite superclass'
+    source.sub(wrapper, '\\1Sprite\\2')
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
+    cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
+    has_legacy_uranium_bag=$RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[1] == 'PScreen_Bag' && old[3].is_a?(String) &&
+        old[3] =~ /^class Window_PokemonBag < Window_DrawableCommand[ \t]*\r?$/
+    end
     total=0
     $RGSS_SCRIPTS.each_with_index do |section,index|
       next unless section.is_a?(Array) && section[3].is_a?(String)
@@ -13,6 +114,40 @@ module BananaScriptCompat
         src=section[3]
         patched=src.dup
         rules=[]
+        if cable_club_native && index < cable_club_native && windows_sockets_section?(section[1],src)
+          patched=windows_only_script(patched)
+          rules << 'CableClub use native MKXP socket'
+        end
+        if section[1] == 'PluginManager' && src.include?('module PluginManager') && src.include?('def self.runPlugins')
+          hook = /^([ \t]*)eval\(code, TOPLEVEL_BINDING, fname\)(?=[ \t]*(?:#|\r?$))/
+          if src.scan(hook).length == 1
+            n=patched.sub!(hook, '\1eval(BananaScriptCompat.npb_battle_ui_source(code, fname), TOPLEVEL_BINDING, fname)')
+            rules << 'NPB battle data box guard' if n
+          end
+        end
+        # This optional overlay reads native RGSS bitmap pointers through KleinBitmap.dll.
+        # Preserve the normal stat animation instead of running an incompatible Windows plugin.
+        if section[1] == 'Klein Stat Animation' && src.include?('Stat Down/Up Animation V1 by KleinStudio') &&
+           src.include?('alias klein_oldcommonanim pbCommonAnimation') &&
+           src =~ /defined\?\(klein_bitmap_version\)[ \t]*&&[ \t]*\r?\n[ \t]*klein_bitmap_version>=1/
+          klein = /^([ \t]*)if defined\?\(KLEIN_BFUNCS_WORKING\)[ \t]*&&/
+          n=patched.sub!(klein, '\1if !(defined?($MKXP) && $MKXP) && defined?(KLEIN_BFUNCS_WORKING) &&')
+          rules << 'Klein Windows-only animation guard' if n
+        end
+        # BW_Bag is the game's replacement bag, not an extension of the
+        # stock view. Switch at its definition, leaving its methods/base intact.
+        if has_legacy_uranium_bag && section[1] == 'BW_Bag' &&
+           src.include?('class Window_DrawableCommandBag < SpriteWindow_SelectableEx') &&
+           src.include?('class PokemonBag_Scene')
+          bag = /^class Window_PokemonBag < Window_DrawableCommandBag[ \t]*\r?$/
+          if src.scan(bag).length == 1
+            n=patched.sub!(bag) do |header|
+              "if defined?(Window_PokemonBag) && Window_PokemonBag.superclass.equal?(Window_DrawableCommand)\n" +
+                "  Object.send(:remove_const, :Window_PokemonBag)\nend\n" + header
+            end
+            rules << 'BW_Bag replaces original bag view' if n
+          end
+        end
         if src.include?('mog_anti_lag')
           n=patched.gsub!(/^([ \t]*)self\.visible = @character\.can_update(?=[ \t]*(?:#|$))/, '\\1self.visible = !!@character.can_update')
           rules << 'MOG visible boolean' if n
@@ -58,5 +193,9 @@ module BananaScriptCompat
     puts '[MKXP compat] Lightweight font effects enabled'
   end
 end
-BananaScriptCompat.patch_scripts unless ENV['BANANA_MKXP_SCRIPT_PATCHES']=='off'
+BananaScriptCompat.ensure_utf8_encoding_constant
+unless ENV['BANANA_MKXP_SCRIPT_PATCHES']=='off'
+  BananaScriptCompat.prepare_reborn_battle_data
+  BananaScriptCompat.patch_scripts
+end
 BananaScriptCompat.light_fonts if ENV['BANANA_MKXP_FONT_EFFECTS']=='lightweight'

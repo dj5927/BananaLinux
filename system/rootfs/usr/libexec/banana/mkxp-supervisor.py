@@ -14,7 +14,8 @@ import time
 import zlib
 
 MODES = ("ruby18", "ruby19", "ruby31", "ruby32")
-REV = 5
+REV = 6
+SYSTEM_COMPAT = Path("/usr/share/banana/mkxp-compat")
 MAX_ARCHIVE = 32 * 1024 * 1024
 MAX_SOURCE = 32 * 1024 * 1024
 STOP_SIGNALS = tuple(getattr(signal,n) for n in ("SIGTERM","SIGINT","SIGHUP") if hasattr(signal,n))
@@ -323,8 +324,13 @@ def runtime_env(base, folder, mode):
     env["MKXP_PORTABLE_RUBY_LOADPATH"]=":".join(str(p) for p in paths if p.is_dir())
     env["BANANA_RPG_RESOURCE_PRELOAD"]=str(root/"banana-filenames.rb" if mode=="ruby32" else folder/"banana-filenames.rb")
     env["BANANA_MKXP_ACTIVE_RUNTIME"]=mode
-    env["BANANA_MKXP_WIN32_PRELOAD"]=str(root/"banana-win32.rb")
-    env["BANANA_MKXP_COMPAT_PRELOAD"]=str(root/"banana-script-compat.rb")
+    # Engine and writable state remain independent of the firmware's paired
+    # Ruby compatibility updates. Old images/runtimes still work as before.
+    compat = SYSTEM_COMPAT
+    if not all((compat / name).is_file() for name in ("banana-win32.rb", "banana-script-compat.rb", "banana-gif.rb")):
+        compat = root
+    env["BANANA_MKXP_WIN32_PRELOAD"]=str(compat/"banana-win32.rb")
+    env["BANANA_MKXP_COMPAT_PRELOAD"]=str(compat/"banana-script-compat.rb")
     game=Path(base["BANANA_SA_ENTRY"]).parent.name.casefold()
     env["BANANA_MKXP_SENIA"]="1" if ("eternal senia" in game or "\uc774\ud130\ub110 \uc138\ub2c8\uc544" in game) else "0"
     return env
@@ -475,6 +481,11 @@ def main():
         env["BANANA_MKXP_SUPERVISED"]="1"
         ready=Path(marker_dir.name)/("%d.ready"%i)
         restart=Path(marker_dir.name)/("%d.restart"%i)
+        # GIF conversion expects a per-process writable temp directory. Keep
+        # staging/output paths off the game directory and remove them with the attempt.
+        scratch = Path(marker_dir.name) / ("%d.tmp" % i)
+        scratch.mkdir(mode=0o700)
+        env["TEMP"] = env["TMPDIR"] = str(scratch)
         env["BANANA_MKXP_READY_FILE"]=str(ready)
         env["BANANA_MKXP_RESTART_FILE"]=str(restart)
         monitor_ready=Path(env["BANANA_RPG_RESOURCE_PRELOAD"]).is_file()
