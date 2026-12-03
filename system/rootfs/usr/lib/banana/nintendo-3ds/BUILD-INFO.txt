@@ -1,4 +1,4 @@
-BananaOS 0.5.3.6.103
-Azahar SA 3a43cd8c2264df9008d9c22a1e700f5c0e94cbae
+BananaOS 0.5.3.6.104
+Azahar SA dd3a95a83da57febe91a8af487d7a4a21bd76eca
 Legacy CST identity retained
-SHA256 d681ad973681dac4377090aa403f6588cad589ce5d1e48639d29406fb7442c6e
+SHA256 1d6f34ef4675f7644e1ecf94ffcc72a45cbddd9c3a9d1cb4addf7cb0b1592bbe

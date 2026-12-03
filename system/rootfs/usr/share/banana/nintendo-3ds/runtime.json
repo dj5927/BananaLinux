@@ -1,7 +1,7 @@
 {
-  "size": 18559908,
-  "sha256": "32274d01f3d99fc462a3ab6b036da4dcf685ab442f3f6d2145cc7e989a12f4c0",
-  "ota_version": "0.5.3.6.103",
-  "url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.103/banana-nintendo-3ds-r19.tar.gz",
-  "asset_version": "0.5.3.6.103"
+  "size": 18562215,
+  "sha256": "1007c00b0eec1486412840acfb7ace9427546130fe978c5cd469d38e6494c5a4",
+  "ota_version": "0.5.3.6.104",
+  "url": "https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.104/banana-nintendo-3ds-r19.tar.gz",
+  "asset_version": "0.5.3.6.104"
 }
