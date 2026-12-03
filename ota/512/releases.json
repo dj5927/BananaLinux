@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.4",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·RG DS Plus 한글 시험판입니다. 바나나 인게임 패널의 ‘빠르게’ 버튼은 BananaFront 및 레트로아크의 실제 배속이 켜져 있는 동안 노란색으로 유지되고, 배속을 끄면 원래 색으로 돌아옵니다. 터치와 핫키에 모두 반응합니다. 기존 0.6.0.3 PS1·아날로그 보정 변경은 유지하며 0.6.0.3에서 완료된 보정 초기화를 다시 하지 않습니다. N64 BananaFront는 이 시험판 변경에 포함되지 않습니다. 정식판 v0.5.3.6.83은 그대로입니다.",
+    "assets": [
+      {
+        "size": 469022720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.4/banana-rgds-0.6.0.4.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.4/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 469125120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.4/banana-rgds-plus-0.6.0.4.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.4/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.3",
     "draft": false,
     "prerelease": true,
