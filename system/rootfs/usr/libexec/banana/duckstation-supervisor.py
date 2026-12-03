@@ -114,13 +114,17 @@ def pad_profile_active(selected):
                for key, value in selected.items())
 
 
-def write_pad_profile(path, selected):
+def write_pad_profile(path, selected, layout="nintendo"):
     # Copy-on-launch file only. Restrict remapping to Pad1 gameplay. Each native
     # binding is a separate INI entry; leave custom keyboard/controller chords alone.
     remap = {}
     for name, (_, _, physical) in duck_settings.PAD_BINDINGS.items():
         value = selected.get(duck_settings.PAD_KEY_PREFIX + name, duck_settings.NATIVE)
         if value != duck_settings.NATIVE:
+            # The four printed face positions are fixed, but run-duckstation
+            # deliberately swaps their SDL identities in the Xbox layout.
+            if layout == "xbox":
+                physical = {"A":"B", "B":"A", "X":"Y", "Y":"X"}.get(physical,physical)
             remap["SDL-0/" + physical] = value
     if remap:
         targets = {entry[1] for entry in duck_settings.PAD_BINDINGS.values()}
@@ -330,7 +334,7 @@ def run(rom, data, engine=ENGINE, schema=SCHEMA, run_dir=Path("/run/banana")):
                 pad_session=tempfile.TemporaryDirectory(prefix="duck-pad-", dir=run_dir)
                 instance=Path(pad_session.name)/"settings.ini"
                 shutil.copyfile(ini, instance)
-                write_pad_profile(instance, selected)
+                write_pad_profile(instance, selected, os.environ.get("BANANA_DUCK_PAD_LAYOUT","nintendo"))
                 ini=instance
             env=os.environ.copy()
             env.update(HOME=str(user/"home"),XDG_CONFIG_HOME=str(user/"config"),

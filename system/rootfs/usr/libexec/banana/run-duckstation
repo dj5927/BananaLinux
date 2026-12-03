@@ -7,6 +7,7 @@ export BANANA_SYSTEM=psx
 layout=$(face_layout)
 [ "$layout" = individual ] && layout=nintendo
 face_sdl_mapping "$layout"
+export BANANA_DUCK_PAD_LAYOUT="$layout"
 /usr/bin/banana-perf performance
 . /usr/libexec/banana/one-panel
 if [ -z "${BANANA_DRM_LEASE_FD:-}" ]; then one_panel_dark top; fi

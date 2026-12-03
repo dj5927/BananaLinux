@@ -133,6 +133,12 @@ class DuckSettings(unittest.TestCase):
         self.assertEqual(result["Hotkeys.OpenPauseMenu"], "")
         duck.sync_native(session, cfg, schema, selected, opts)
         self.assertEqual(ini.read_bytes(), baseline)
+        xbox = self.data / "xbox.ini"
+        xbox.write_bytes(baseline)
+        duck.write_pad_profile(xbox, selected, "xbox")
+        physical = duck.read_values(xbox, True)
+        self.assertEqual(physical["Pad1.Cross"], "SDL-0/B")
+        self.assertEqual(physical["Pad1.Circle"], "SDL-0/A")
         self.assertEqual(self.cmd()["rows"]["Pad1.Type"]["current"], "DigitalController")
 
     def test_rejects_non_absolute_and_aliased_profiles(self):
