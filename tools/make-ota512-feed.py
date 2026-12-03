@@ -27,5 +27,11 @@ for r in releases:
             offered.append({'size': asset['size'], 'browser_download_url': url})
     if offered:
         result.append({'tag_name':tag,'draft':False,'prerelease':r['prerelease'],'body':r.get('body') or '', 'assets':offered})
-json.dump(sorted(result,key=lambda r:int(r['tag_name'].rsplit('.',1)[1]),reverse=True)[:20],sys.stdout,ensure_ascii=False,indent=2)
+ordered = sorted(result, key=lambda r: int(r['tag_name'].rsplit('.', 1)[1]), reverse=True)
+selected = ordered[:20]
+# Keep the stable channel discoverable even after twenty newer test releases.
+stable = next((r for r in ordered if not r['prerelease']), None)
+if stable is not None and stable not in selected:
+    selected[-1] = stable
+json.dump(selected, sys.stdout, ensure_ascii=False, indent=2)
 print()
