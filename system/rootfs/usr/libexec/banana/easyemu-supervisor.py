@@ -438,6 +438,7 @@ def run(system, rom, data, key, log, logf):
     quitfile = Path("/run/banana/easyemu-quit-" + str(os.getpid()))
     pausefile = os.environ.get("BANANA_SA_PAUSE_FILE")
     quick = None
+    pad_stage = None
     def command(*args, required=True):
         try:
             result = subprocess.run(args, stdout=logf, stderr=subprocess.STDOUT, timeout=15)
@@ -530,11 +531,37 @@ def run(system, rom, data, key, log, logf):
             except OSError as e: log(e)
         restarts = 0
         buf = b""
+        from sa_controller_profiles import launch_options, stage_easy_pad
+        launch_count = 0
         while not stopping:
             menu.unlink(missing_ok=True); quitfile.unlink(missing_ok=True)
             quick.reset()
+            if launch_count:
+                # RESET uses the same launcher process, but settings may have
+                # changed in BananaOS while the child was paused.
+                opts = settings(data, system, key)
+                env, args, cwd = configure(runtime, user, system, opts, bool(lease))
+                env.update(BANANA_SA_MENU_FILE=str(menu), BANANA_SA_QUIT_FILE=str(quitfile))
+                env.update(quick.env())
+            launch_count += 1
+            # Re-read the scoped gameplay-only bindings on RESET.
+            # A temporary native config view preserves shared saves and control files.
+            if pad_stage is not None:
+                pad_stage.cleanup()
+                pad_stage = None
+            child_env = env.copy()
+            mapping, extra_args = launch_options(data / "banana", system, key)
+            if mapping:
+                try:
+                    pad_stage = tempfile.TemporaryDirectory(prefix="easyemu-gamepad-", dir="/run/banana")
+                    child_env["XDG_CONFIG_HOME"] = str(stage_easy_pad(user,system,mapping,Path(pad_stage.name),ini_set))
+                except (OSError, ValueError, configparser.Error) as error:
+                    log("gamepad profile skipped: " + str(error))
+                    if pad_stage is not None:
+                        pad_stage.cleanup()
+                        pad_stage = None
             offset = os.fstat(logf.fileno()).st_size
-            child = subprocess.Popen(args + [rom], cwd=cwd, env=env, stdout=logf,
+            child = subprocess.Popen(args + extra_args + [rom], cwd=cwd, env=child_env, stdout=logf,
                                      stderr=subprocess.STDOUT, start_new_session=True, pass_fds=passfds)
             log("started pid=" + str(child.pid))
             progress("running", "")
@@ -595,6 +622,7 @@ def run(system, rom, data, key, log, logf):
     finally:
         cleanup()
         if quick is not None: quick.close()
+        if pad_stage is not None: pad_stage.cleanup()
         if fd is not None: os.close(fd)
         if loaded_mali:
             for _ in range(10):

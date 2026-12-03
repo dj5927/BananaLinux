@@ -47,7 +47,13 @@ run_once() {
     # Re-read scoped settings on any restart. This never changes the engine's
     # own persistent preferences and avoids patching game-specific state live.
     for opt in aspect filtering subtitles; do
-        value=$(BANANA_SYSTEM=scummvm BANANA_DEFAULTS_FILE="${BANANA_DEFAULTS_FILE:-$data/banana/emulator-defaults.conf}" emu_override "$opt")
+        helper="$(dirname "$0")/sa-settings-scummvm.py"
+        value=
+        if [ -f "$helper" ] && [ -z "${BANANA_DEFAULTS_FILE:-}" ]; then
+            value=$(/usr/bin/python3 "$helper" get --system scummvm --data "$data/banana"                 --game "$entry" --profile-key "${BANANA_GAME_KEY:-}" --key "$opt") || value=
+        else
+            value=$(BANANA_SYSTEM=scummvm BANANA_DEFAULTS_FILE="${BANANA_DEFAULTS_FILE:-$data/banana/emulator-defaults.conf}" emu_override "$opt")
+        fi
         case "$opt" in aspect) flag=aspect-ratio ;; *) flag=$opt ;; esac
         case "$value" in on) set -- "$@" "--$flag" ;; off) set -- "$@" "--no-$flag" ;; esac
     done

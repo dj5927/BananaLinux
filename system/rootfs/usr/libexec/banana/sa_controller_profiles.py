@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Share the native PSP, Dreamcast and ScummVM settings between BananaOS menus."""
+import argparse
+import configparser
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import tempfile
+
+
+SYSTEM_NAMES = {"psp": "EasyPSP (PPSSPP)", "dreamcast": "EasyCast (Flycast)", "scummvm": "ScummVM (SA)"}
+AUTO = ("auto", "Auto")
+ON_OFF = (AUTO, ("on", "On"), ("off", "Off"))
+PANEL = (AUTO, ("on", "Game panel"), ("off", "Off"))
+PSP_KEYS = {
+    "b": 190, "y": 188, "select": 196, "start": 197,
+    "up": 19, "down": 20, "left": 21, "right": 22,
+    "a": 189, "x": 191, "l": 193, "r": 192,
+    "l2": 4034, "r2": 4036, "l3": 106, "r3": 107,
+}
+PSP_ACTIONS = {
+    "Circle": "Circle", "Cross": "Cross", "Square": "Square", "Triangle": "Triangle",
+    "Up": "Up", "Down": "Down", "Left": "Left", "Right": "Right",
+    "Start": "Start", "Select": "Select", "L": "L", "R": "R",
+    "An.Up": "Analog up", "An.Down": "Analog down", "An.Left": "Analog left", "An.Right": "Analog right",
+}
+# Native Flycast mappings consume SDL_JOYBUTTON raw button numbers for the
+# built-in RG DS controller, not SDL_GameController logical button IDs.
+DC_KEYS = {
+    "a": 1, "b": 0, "x": 2, "y": 3, "l": 4, "r": 5, "l2": 6, "r2": 7,
+    "select": 8, "start": 9, "l3": 11, "r3": 12,
+    "up": 13, "down": 14, "left": 15, "right": 16,
+}
+DC_ACTIONS = {
+    "btn_a": "A", "btn_b": "B", "btn_x": "X", "btn_y": "Y",
+    "btn_start": "Start", "btn_dpad1_up": "Up", "btn_dpad1_down": "Down",
+    "btn_dpad1_left": "Left", "btn_dpad1_right": "Right",
+    "btn_trigger_left": "Left trigger", "btn_trigger_right": "Right trigger",
+    "axis_up": "Analog up", "axis_down": "Analog down", "axis_left": "Analog left", "axis_right": "Analog right",
+}
+PAD_HELP = "Change this gameplay button only. Banana menu and F shortcuts do not change. Applies next launch."
+NEXT_HELP = "Changes apply the next time this game is started."
+
+
+def rows_for(system):
+    if system == "scummvm":
+        return [
+            ("computer_panel", "Bottom screen at startup", "screen", "menu",
+             (("menu", "Game panel"), ("mouse", "Touch mouse"), ("keyboard", "Touch keyboard")), NEXT_HELP),
+            ("aspect", "Aspect ratio", "screen", "auto", ON_OFF, NEXT_HELP),
+            ("filtering", "Texture filtering", "screen", "auto", ON_OFF, NEXT_HELP),
+            ("subtitles", "Subtitles", "run", "auto", ON_OFF, NEXT_HELP),
+        ]
+    rows = [
+        ("panel", "Second screen", "screen", "auto", PANEL, NEXT_HELP),
+        ("resolution", "Internal resolution", "screen", "auto", (AUTO, ("1", "1x"), ("2", "2x"), ("3", "3x")), NEXT_HELP),
+        ("frameskip", "Frame skipping", "run", "auto", (AUTO, ("0", "Off"), ("1", "1"), ("2", "2")), NEXT_HELP),
+        ("vsync", "VSync", "screen", "auto", ON_OFF, NEXT_HELP),
+        ("filter", "Texture filtering", "screen", "auto", (AUTO, ("nearest", "Nearest"), ("linear", "Linear")), NEXT_HELP),
+    ]
+    if system == "psp":
+        rows.append(("sound", "Game audio", "audio", "auto", ON_OFF, NEXT_HELP))
+    else:
+        rows += [
+            ("fps", "Show FPS", "screen", "auto", ON_OFF, NEXT_HELP),
+            ("pad_type", "Gamepad type", "input", "native",
+             (("native", "Native mapping"), ("0", "Dreamcast controller"),
+              ("4", "Arcade stick"), ("8", "Twin stick")), NEXT_HELP),
+            ("fast_loading", "GD-ROM Fast Loading", "advanced", "auto",
+             (AUTO, ("off", "Off"), ("on", "On")), "Off is safest; some games may fail when enabled."),
+        ]
+    buttons, actions = (PSP_KEYS, PSP_ACTIONS) if system == "psp" else (DC_KEYS, DC_ACTIONS)
+    values = (("native", "Native mapping"), *actions.items(), ("disabled", "Disabled"))
+    for button in buttons:
+        rows.append(("pad_" + button, button.upper() + " button", "input", "native", values, PAD_HELP))
+    return rows
+
+
+def read_conf(path):
+    try:
+        lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines(keepends=True)
+    except FileNotFoundError:
+        lines = []
+    values = {}
+    for line in lines:
+        if "=" in line and not line.lstrip().startswith(("#", ";")):
+            k, v = line.split("=", 1)
+            values[k.strip()] = v.strip()
+    return lines, values
+
+
+def atomic(path, lines, changes):
+    result = []
+    for line in lines:
+        key = line.split("=", 1)[0].strip()
+        if "=" not in line or key not in changes or line.lstrip().startswith(("#", ";")):
+            result.append(line)
+    if result and not result[-1].endswith("\n"):
+        result[-1] += "\n"
+    result.extend(f"{k} = {v}\n" for k, v in changes.items() if v is not None)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", prefix=".sa-controllers-", dir=path.parent, delete=False) as out:
+        tmp = Path(out.name)
+        try:
+            if path.is_file():
+                os.fchmod(out.fileno(), path.stat().st_mode & 0o777)
+            out.writelines(result)
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def game_key(system, game, provided=""):
+    if provided:
+        if not provided.startswith(system + "/") or "\n" in provided or "\r" in provided:
+            raise ValueError("Invalid game profile key")
+        return provided
+    path = Path(game)
+    parts = path.parts
+    if system in parts:
+        idx = len(parts) - 1 - list(reversed(parts)).index(system)
+        if idx + 1 < len(parts):
+            return "/".join(parts[idx:])
+    return system + "/" + path.name
+
+
+def game_prefix(key):
+    return key.encode("utf-8", "surrogateescape").hex() + "."
+
+
+def scopes(data, system, key):
+    base = data / "emulator-defaults.conf"
+    if not key:
+        return base, system + ".", base, system + "."
+    return data / "rpg-per-game.conf", game_prefix(key), base, system + "."
+
+
+def decide(value, fallback, choices):
+    value = value if value in choices else {"inherit": "auto", "": "auto"}.get(value)
+    return value if value in choices else fallback
+
+
+def view(data, system, key=""):
+    ownpath, prefix, defaultpath, defaultprefix = scopes(data, system, key)
+    _, own = read_conf(ownpath)
+    _, platform = read_conf(defaultpath)
+    options = []
+    for k, label, category, default, choices, help_text in rows_for(system):
+        allowed = dict(choices)
+        base = decide(platform.get(defaultprefix+k), default, allowed) if key else default
+        current = decide(own.get(prefix+k), base, allowed)
+        options.append(dict(key=k, label=label, category=category, default=default, base=base,
+                            current=current, own=prefix+k in own, locked=False, values=list(choices), help=help_text))
+    return {"ok": True, "system": system, "core": system, "name": SYSTEM_NAMES[system], "frontend": "standalone",
+            "scope": str(ownpath), "categories": {}, "options": options, "modified": sum(x["own"] for x in options)}
+
+
+def batch(data, system, key, edits):
+    if not isinstance(edits, dict) or set(edits)-{"values", "reset"}:
+        raise ValueError("Invalid settings batch")
+    values, reset = edits.get("values", {}), edits.get("reset", False)
+    if not isinstance(values, dict) or not isinstance(reset, bool):
+        raise ValueError("Invalid settings batch")
+    allowed = {k: dict(choices) for k, _, _, _, choices, _ in rows_for(system)}
+    for k, v in values.items():
+        if k not in allowed or v is not None and (not isinstance(v, str) or v not in allowed[k]):
+            raise ValueError("Unsupported option or value")
+    edits = {k: None for k in allowed} if reset else {}
+    edits.update(values)
+    if edits:
+        data.mkdir(parents=True, exist_ok=True)
+        path, prefix, _, _ = scopes(data, system, key)
+        with (data / ".sa-controllers.lock").open("ab") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            lines, _ = read_conf(path)
+            atomic(path, lines, {prefix+k:v for k,v in edits.items()})
+    return view(data, system, key)
+
+
+def resolved(data, system, key):
+    return {row["key"]: row["current"] for row in view(data, system, key)["options"]}
+
+
+def launch_options(data, system, key):
+    values = resolved(data, system, key)
+    mapping = {k[4:]:v for k,v in values.items() if k.startswith("pad_") and k != "pad_type" and v != "native"}
+    extra = []
+    if system == "dreamcast" and values["pad_type"] in ("0", "4", "8"):
+        # Verified transient option in Flycast; never saved to the native emu.cfg.
+        extra = ["-config", "input:device1=" + values["pad_type"]]
+    return mapping, extra
+
+
+def psp_mapping(path, mapping, ini_set, only_existing=False):
+    cfg = configparser.ConfigParser(interpolation=None, strict=False)
+    cfg.optionxform = str
+    cfg.read(path, encoding="utf-8-sig")
+    if only_existing and not cfg.has_section("ControlMapping"):
+        return
+    translated = {f"10-{PSP_KEYS[k]}": v for k,v in mapping.items() if k in PSP_KEYS and (v in PSP_ACTIONS or v == "disabled")}
+    if not translated:
+        return
+    edits = {}
+    for action in PSP_ACTIONS:
+        previous = [v.strip() for v in cfg.get("ControlMapping", action, fallback="").split(",") if v.strip()]
+        # A PPSSPP binding can be a chord. When its customized physical button
+        # occurs on a game input, remove that game binding, not any hotkey.
+        kept = [v for v in previous if not set(v.split(":")) & translated.keys()]
+        kept.extend(source for source, target in translated.items() if target == action and source not in kept)
+        if kept != previous:
+            edits[action] = ",".join(kept)
+    if edits:
+        ini_set(path, {"ControlMapping": edits})
+
+
+def dc_mapping(path, mapping):
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    section_rx = re.compile(r"^\s*\[([^\]]+)\]\s*(?:[;#].*)?$")
+    plain = re.compile(r"^\s*bind(\d+)\s*=\s*(\d+):([^;#\s]+)(.*)$")
+    dig = next((i for i, line in enumerate(lines) if line.strip() == "[digital]"), None)
+    if dig is None:
+        return
+    end = next((i for i in range(dig+1,len(lines)) if section_rx.match(lines[i])),len(lines))
+    overrides = {DC_KEYS[k]:v for k,v in mapping.items() if k in DC_KEYS and (v in DC_ACTIONS or v == "disabled")}
+    claims, retained, comments = set(), [], []
+    for line in lines[dig+1:end]:
+        match = plain.match(line)
+        if not match:
+            # Preserve unknown native syntax; don't rewrite a potentially
+            # different mapping format when it contains an unrecognized bind.
+            if re.match(r"\s*bind\d+\s*=", line):
+                return
+            comments.append(line)
+            continue
+        source, target = int(match[2]), match[3]
+        if target not in DC_ACTIONS:
+            claims.add(source)
+        retained.append((source,target,match[4]))
+    for source in claims:
+        overrides.pop(source,None)  # a native shortcut always wins over gameplay
+    adjusted = [(source,target,comment) for source,target,comment in retained if source not in overrides or target not in DC_ACTIONS]
+    adjusted.extend((source,target,"") for source,target in overrides.items() if target != "disabled")
+    if adjusted != retained:
+        lines[dig+1:end] = [f"bind{i} = {source}:{target}{comment}" for i,(source,target,comment) in enumerate(adjusted)] + comments
+        path.write_text("\n".join(lines)+"\n", encoding="utf-8")
+
+
+def shadow(source, target, copied, excluded=()):
+    target.mkdir(parents=True, exist_ok=True)
+    for child in source.iterdir():
+        if child.name in excluded:
+            continue
+        dst = target / child.name
+        if child.is_file() and copied(child):
+            shutil.copyfile(child, dst)
+        else:
+            dst.symlink_to(child.absolute(), target_is_directory=child.is_dir())
+
+
+def stage_easy_pad(user, system, mapping, session, ini_set):
+    """Use temporary controller files, never the player's native originals."""
+    config = user / "config"
+    target = session / "config"
+    if system == "psp":
+        persistent = config / "ppsspp/PSP"
+        # These paths may be absent on a clean installation; create them on
+        # the original storage before constructing the overlay, not under /run.
+        for name in ("SAVEDATA", "PPSSPP_STATE", "SCREENSHOT", "Cheats", "TEXTURES", "GAME"):
+            (persistent/name).mkdir(parents=True, exist_ok=True)
+        shadow(config, target, lambda p: False, ("ppsspp",))
+        shadow(config/"ppsspp", target/"ppsspp", lambda p: False, ("PSP",))
+        shadow(persistent, target/"ppsspp/PSP", lambda p: False, ("SYSTEM",))
+        ctrl = target/"ppsspp/PSP/SYSTEM"
+        shadow(persistent/"SYSTEM", ctrl, lambda p: p.name == "controls.ini" or p.name.endswith("_ppsspp.ini"))
+        psp_mapping(ctrl/"controls.ini", mapping, ini_set)
+        for p in ctrl.glob("*_ppsspp.ini"):
+            psp_mapping(p, mapping, ini_set, only_existing=True)
+    else:
+        flycast = config/"flycast"
+        shadow(config, target, lambda p: False, ("flycast",))
+        out = target/"flycast"
+        shadow(flycast, out, lambda p: False, ("mappings",))
+        native = flycast/"mappings"
+        shadow(native, out/"mappings", lambda p: p.match("SDL_retrogame_joypad*.cfg"))
+        for p in (out/"mappings").glob("SDL_retrogame_joypad*.cfg"):
+            dc_mapping(p,mapping)
+    return target
+
+
+def main(system):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices=("view", "batch", "get"))
+    parser.add_argument("--system", default=system)
+    parser.add_argument("--data", default="/data/banana")
+    parser.add_argument("--game", default="")
+    parser.add_argument("--profile-key", default="")
+    parser.add_argument("--key", default="")
+    parser.add_argument("--edits", default="{}")
+    parser.add_argument("--output", default="")
+    parser.add_argument("--language", default="ko")
+    args = parser.parse_args()
+    try:
+        if args.system != system:
+            raise ValueError("Incorrect emulator platform")
+        data = Path(args.data)
+        key = game_key(system,args.game,args.profile_key) if args.game or args.profile_key else ""
+        if args.command == "get":
+            value = resolved(data,system,key).get(args.key)
+            if value is not None:
+                print(value)
+                return 0
+            return 1
+        result = batch(data,system,key,json.loads(args.edits)) if args.command == "batch" else view(data,system,key)
+    except (OSError, ValueError) as exc:
+        result = {"ok": False, "error": str(exc)}
+    payload = json.dumps(result,ensure_ascii=False)
+    if args.output:
+        Path(args.output).write_text(payload,encoding="utf-8")
+    else:
+        print(payload)
+    return 0 if result["ok"] else 1
