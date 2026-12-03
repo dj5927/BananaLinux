@@ -153,9 +153,9 @@ bool Settings::pollRaJob() {
     if(raSaving) {
         raSaving=false;raEdits.clear();raRemoved.clear();raResetPending=false;
         if(raCloseAfterSave) {
-            raCloseAfterSave=false;page=raFromGame?GAME:LIST;
+            raCloseAfterSave=false;
             if(raFromGame) pgChanged=true;
-            else for(auto& item:items) load(item);
+            finishRaSettings();
         }
     }
     return true;
@@ -225,8 +225,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
             for(const auto& e:raRemoved) {if(!first)edits+=',';first=false;edits+=raJsonQuote(e)+":null";}
             edits+="}}";raCloseAfterSave=true;startRaJob("batch","",edits);return MOVED;
         }
-        page=raFromGame?GAME:LIST;
-        if(!raFromGame) for(auto& item:items) load(item);
+        finishRaSettings();
         return MOVED;
     }
     if(k==Key::L||k==Key::R) {
@@ -406,6 +405,27 @@ bool Settings::retroarchSettingsCheck(const std::function<void(const std::string
     if(!check(!raResetAsk,"reset can be cancelled")) return false;
     pressRaSettings(Key::START);
     if(!check(page==LIST,"Done restores emulator defaults")) return false;
+    // The native Quick Settings activation selects the exact same X editor
+    // without asking for another A on the overview. Leaving it returns to the
+    // pause menu, including after an asynchronous save.
+    if(!check(openRunningGameSettings("Native core settings test",game,"snes/same.sfc","snes","snes9x",true)
+        && page==RASETTINGS && settle() && raCoreOverride=="snes9x",
+        "running native Game settings opens the exact editor with one action"))return false;
+    pressRaSettings(Key::B);
+    if(!check(!runningGameSettingsOpen(),"running direct editor closes without a second overview"))return false;
+    if(!check(openRunningGameSettings("Native core settings test",game,"snes/same.sfc","snes","snes9x",true)
+        && page==RASETTINGS && settle(),"running direct editor opens again"))return false;
+    const auto scale=std::find_if(raRows.begin(),raRows.end(),[](const auto& row){return row.id=="ra.video_scale_integer";});
+    if(!check(scale!=raRows.end(),"running direct editor exposes original X options"))return false;
+    raSel=int(scale-raRows.begin());pressRaSettings(Key::RIGHT);
+    if(!check(!raEdits.empty(),"running direct editor queues profile edit"))return false;
+    pressRaSettings(Key::START);
+    if(!check(settle()&&!runningGameSettingsOpen(),"running direct editor closes only after saving"))return false;
+    openRaSettings("snes",game,true);settle();
+    if(!check(raModified==1,"X editor reads the running editor's saved profile"))return false;
+    raSel=int(std::find_if(raRows.begin(),raRows.end(),[](const auto& row){return row.id=="ra.video_scale_integer";})-raRows.begin());
+    if(!check(raSel<int(raRows.size()),"saved running edit can be reset"))return false;
+    pressRaSettings(Key::X);pressRaSettings(Key::START);if(!settle())return false;
     openRaSettings("snes",game,true);settle();
     if(!check(raModified==0,"final batch unset persisted inheritance"))return false;
     for(int i=0;i<4;++i)pressRaSettings(Key::R);

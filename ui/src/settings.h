@@ -211,7 +211,7 @@ namespace banana
 			const std::string& activeEngine = "");
 		// Same per-game settings/storage as the library X menu, without file/library actions during gameplay.
 		bool openRunningGameSettings(const std::string& title,const std::string& romPath,
-			const std::string& libraryKey,const std::string& system,const std::string& activeEngine = "");
+			const std::string& libraryKey,const std::string& system,const std::string& activeEngine = "",bool direct = false);
 		bool runningGameSettingsOpen() const { return mOpen && pgRunning; }
 		void closeRunningGameSettings() { if (runningGameSettingsOpen()) close(); }
 		std::string gameKey, gameName, gameSort;
@@ -326,6 +326,7 @@ namespace banana
 		bool pollRaJob();
 		void rebuildRaRows();
 		Result pressRaSettings(Key k);
+		void finishRaSettings();
 		Result touchRaSettings(float x,float y);
 		void renderRaSettings();
 		// Shown systems > manual order. Edits remain staged until START.
@@ -413,7 +414,7 @@ namespace banana
 		bool pollGameCia();
 		std::string pgPath;	// the game's file (Box art: banana-scrape --match)
 		std::string pgScraped;	// the game's title without its own name (the page's name compares with it)
-		bool pgRunning = false;
+		bool pgRunning = false, pgRunningDirect = false;
 		std::string pgActiveEngine;
 		std::string pgSystem;	// the game's system id (the Achievements row's console)
 		std::string pgAchValue;	// the Achievements row's value: "12 / 40" from the card's cache, else "Show the list"

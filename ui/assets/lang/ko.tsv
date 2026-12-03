@@ -3725,3 +3725,5 @@ settings		Frontend hotkeys	프론트엔드 핫키
 settings		Gamepad settings	게임패드 설정
 settings		Choose the frontend action when L2, R2, L3 or R3 is pressed alone. F combinations stay fixed.	L2, R2, L3, R3을 단독으로 눌렀을 때의 동작을 정합니다. F 조합은 그대로 유지됩니다.
 settings		Set the controller type, analog behavior and buttons sent to the game, not frontend shortcuts.	게임에 전달되는 패드 종류, 아날로그 동작, 버튼 배치를 설정합니다. 프론트엔드 단축키는 바뀌지 않습니다.
+bananads		Game settings	게임별 설정
+bananads		Changes apply the next time a game starts.	변경 사항은 게임을 다시 실행하면 적용됩니다.

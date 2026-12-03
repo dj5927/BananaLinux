@@ -1,0 +1,174 @@
+diff --git a/src/menu.c b/src/menu.c
+index 5dc8465..8d27a4a 100644
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -1157,6 +1157,7 @@ static void do_load(int n) {
+     play(SND_SELECT); close_menu();
+ }
+ static void back(void);
++static int held_dir, rep_dx, rep_dy; static long long rep_next;
+ static void activate(void) {
+     switch (scr) {
+     case SC_MAIN:
+@@ -1181,7 +1182,7 @@ static void activate(void) {
+     case SC_LOAD: if (SL[sel_slot].used) do_load(sel_slot); else play(SND_BACK); break;
+     case SC_SET:
+         if (rows[sel_set] == ROW_MIC) { scr = SC_MIC; play(SND_SELECT); dirty_bot = 1; }
+-        else if (rows[sel_set] == ROW_GAME_SETTINGS && H.game_settings) { play(SND_SELECT); H.game_settings(H.ctx); }
++        else if (rows[sel_set] == ROW_GAME_SETTINGS && H.game_settings) { held_dir = 0; play(SND_SELECT); H.game_settings(H.ctx); }
+         else if (rows[sel_set] == ROW_CHEAT) { scr = SC_CHEAT; sel_cheat = top_cheat = 0; play(SND_SELECT); dirty_bot = 1; }
+         else play(SND_SELECT);
+         break;
+@@ -1306,7 +1307,6 @@ static void tap(int px, int py) {               /* a touch-down on the bottom pa
+ }
+ 
+ /* ---------- input: the host's events (the pad, the bottom touchscreen) ---------- */
+-static int held_dir, rep_dx, rep_dy; static long long rep_next;
+ static void dir_press(int dx, int dy) { nav(dx, dy); held_dir = 1; rep_dx = dx; rep_dy = dy; rep_next = now_ms() + 380; }
+ static void handle(const bmenu_ev *e) {
+     if (e->kind == BM_EV_TOUCH) { if (scr != SC_BUSY) { boost(400); tap(e->x, e->y); } return; }
+diff --git a/src/menu_host.c b/src/menu_host.c
+index 612b1f5..bacaced 100644
+--- a/src/menu_host.c
++++ b/src/menu_host.c
+@@ -22,12 +22,36 @@
+ static bool menu_open, close_req;
+ static int game_settings_state; /* 0 idle, 1 waiting for ack, 2 the other panel owns input */
+ static double game_settings_until;
++static unsigned game_settings_held;
++static int map_key(int code);
++
++/* The host UI reads the same pad while its editor is up. Do not deliver a
++ * button still held on return to the native pause menu (notably Back). */
++static void game_settings_drain(void)
++{
++    int code, value;
++    while (bf_input_raw_take(&code, &value)) {
++        const int k = map_key(code);
++        if (k < 0) continue;
++        const unsigned bit = 1u << k;
++        if (value) game_settings_held |= bit;
++        else game_settings_held &= ~bit;
++    }
++}
++
++static bool game_settings_filter(int key, int value)
++{
++    const unsigned bit = 1u << key;
++    if (!(game_settings_held & bit)) return false;
++    if (!value) game_settings_held &= ~bit;
++    return true;
++}
+ static void game_settings(void* ctx)
+ {
+     (void)ctx;
+     if (!game_settings_state && bf_game_settings_available()) {
+         game_settings_state = 1;
+-        game_settings_until = bf_now_ms() + 1500;
++        game_settings_until = bf_now_ms() + 3000;
+         bf_game_settings_reply();
+     }
+ }
+@@ -36,8 +60,7 @@ void bf_game_settings_ack(bool open)
+     if (!game_settings_state) return;
+     if (open) game_settings_state = 2;
+     else {
+-        int code, value;
+-        while (bf_input_raw_take(&code, &value)) {}
++        game_settings_drain();
+         game_settings_state = 0;
+     }
+ }
+@@ -97,12 +120,12 @@ static int poll_ev(void* ctx, bmenu_ev* ev)
+     if (game_settings_state && !bf_game_settings_available()) bf_game_settings_ack(false);
+     if (game_settings_state == 1 && t >= game_settings_until) bf_game_settings_ack(false);
+     if (game_settings_state) {
+-        while (bf_input_raw_take(&code, &value)) {}
++        game_settings_drain();
+         return 0;
+     }
+     while (bf_input_raw_take(&code, &value)) {
+         const int k = map_key(code);
+-        if (k < 0) continue;
++        if (k < 0 || game_settings_filter(k, value)) continue;
+         *ev = (bmenu_ev){ .kind = BM_EV_KEY, .key = k, .down = value != 0 };
+         return 1;
+     }
+@@ -248,8 +271,9 @@ static bool inited, open_req;
+ // reader or the input reader, which the menu's own loop calls again); asked while open: it closes
+ void bf_menu_open(void)
+ {
+-    if (menu_open) close_req = true;
+-    else open_req = true;
++    if (menu_open) {
++        if (!game_settings_state) close_req = true;
++    } else open_req = true;
+ }
+ 
+ bool bf_menu_run_pending(void)
+@@ -293,6 +317,7 @@ bool bf_menu_run_pending(void)
+     bf_audio_pause(true);
+     const int ok = bmenu_run(0);
+     bf_game_settings_ack(false);
++    game_settings_held = 0;
+     bf_audio_pause(false);
+     bf_input_raw(false);
+     bf_video_canvas_done();
+diff --git a/tests/test_game_settings_bridge.c b/tests/test_game_settings_bridge.c
+new file mode 100644
+index 0000000..343233d
+--- /dev/null
++++ b/tests/test_game_settings_bridge.c
+@@ -0,0 +1,52 @@
++#include <assert.h>
++#include "../src/menu_host.c"
++
++static size_t head, tail;
++static struct { int c, v; } keys[8];
++bool bf_input_raw_take(int *code, int *value)
++{
++    if (head == tail) return false;
++    *code = keys[head].c;
++    *value = keys[head++].v;
++    return true;
++}
++static void raw(int c, int v)
++{
++    assert(tail < sizeof keys / sizeof keys[0]);
++    keys[tail].c = c;
++    keys[tail++].v = v;
++}
++int main(void)
++{
++    game_settings_state = 1; // request sent from native quick settings
++    bf_game_settings_ack(true);
++    assert(game_settings_state == 2);
++    raw(BTN_SOUTH, 1); // B closes the other panel's editor
++    raw(BTN_SOUTH, 2);
++    bf_game_settings_ack(false);
++    assert(game_settings_state == 0 && head == tail);
++    assert(game_settings_filter(BM_B, 2)); // held B must not exit the quick menu
++    assert(game_settings_filter(BM_B, 0));
++    assert(!game_settings_filter(BM_B, 1)); // next deliberate press still works
++    assert(!game_settings_filter(BM_A, 1));
++    game_settings_state = 2;
++    raw(BTN_EAST, 1);
++    raw(BTN_EAST, 0);
++    game_settings_drain();
++    bf_game_settings_ack(false);
++    assert(!game_settings_filter(BM_A, 1)); // a completed tap is not stuck
++    // Opening by touch or after A was released never depends on a future A-up.
++    game_settings_state = 1;
++    bf_game_settings_ack(true);
++    bf_game_settings_ack(false);
++    assert(game_settings_state == 0 && !game_settings_filter(BM_A, 1));
++    // F/Menu toggles cannot resume the game under the external modal.
++    menu_open = true;
++    game_settings_state = 2;
++    bf_menu_open();
++    assert(!close_req);
++    bf_game_settings_ack(false);
++    bf_menu_open();
++    assert(close_req);
++    return 0;
++}

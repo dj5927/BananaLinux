@@ -1243,7 +1243,7 @@ namespace banana
 			gSwanRow=std::clamp(gSwanRow+(key==Key::L?-5:5),0,count-1);
 		if(gSwanOptions && (key==Key::LEFT || key==Key::RIGHT || key==Key::A)) {
             if(gSwanRow==int(opts.size())) {
-                if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,gSysId=="psx"?"swanstation":"");
+                if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,gSysId=="psx"?"swanstation":"",true);
                 return G_NONE;
             }
 			const auto& c=opts[gSwanRow];
@@ -1487,7 +1487,7 @@ namespace banana
 			if(key==Key::LEFT || key==Key::RIGHT || key==Key::A) {
                 if(gSaRow==int(gSaChoices.size())) {
                     if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,
-                        gSysId=="duckstation"?"psx":gSysId,gSysId=="duckstation"?"duckstation_sa":"");
+                        gSysId=="duckstation"?"psx":gSysId,gSysId=="duckstation"?"duckstation_sa":"",true);
                     return G_NONE;
                 }
 				const auto& c=gSaChoices[gSaRow];int& v=gSaValues[gSaRow];
@@ -1746,7 +1746,7 @@ namespace banana
 		if (key == Key::DOWN) gRpgRow=(gRpgRow+1)%count;
 		if (key == Key::LEFT || key == Key::RIGHT || key == Key::A) {
             if(gRpgRow==int(pgRpgChoices.size())) {
-                if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId);
+                if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"",true);
                 return;
             }
 			const auto& c=pgRpgChoices[gRpgRow];

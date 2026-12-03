@@ -1324,7 +1324,7 @@ namespace banana
 	{
 		fileHub = fileHubLocal = false;
 		if (pgRunning && raBusy) { raDiscardResult=true; raReopenAfterDiscard=false; }
-		pgRunning = false;
+		pgRunning = pgRunningDirect = false;
 		pgActiveEngine.clear();
 		mOpen = false;
 		page = LIST;
@@ -6786,7 +6786,7 @@ namespace banana
 	}
 
 	bool Settings::openRunningGameSettings(const std::string& title,const std::string& romPath,
-		const std::string& libraryKey,const std::string& system,const std::string& activeEngine)
+		const std::string& libraryKey,const std::string& system,const std::string& activeEngine,bool direct)
 	{
 		if (romPath.empty() || system.empty()) return false;
 		const auto base = std::filesystem::path(romPath).filename().string();
@@ -6794,7 +6794,24 @@ namespace banana
 		openGame(title,base,system=="nds",libraryKey,"","",romPath,"",system,true,activeEngine);
 		// Unsupported standalone/ports must not offer entries that cannot be saved.
 		if (pgRows.empty()) { close(); return false; }
+		if (direct) {
+			const auto entry=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
+			if (entry!=pgRows.end()) {
+				pgRow=int(entry-pgRows.begin());
+				pgRunningDirect=true;
+				pressGame(Key::A);
+				// Platforms with no shared editor still keep their original overview.
+				if (page!=RASETTINGS) pgRunningDirect=false;
+			}
+		}
 		return true;
+	}
+
+	void Settings::finishRaSettings()
+	{
+		if (pgRunningDirect) { close(); return; }
+		page=raFromGame?GAME:LIST;
+		if (!raFromGame) for (auto& item:items) load(item);
 	}
 
 	void Settings::openGame(const std::string& title, const std::string& romName, bool nds, const std::string& key,
@@ -6803,6 +6820,7 @@ namespace banana
 	{
 		open();
 		pgRunning=running;
+		pgRunningDirect=false;
 		pgActiveEngine=running?activeEngine:"";
 		pgScraped = scraped.empty() ? (name.empty() ? title : "") : scraped;
 		pgTitle = title; pgRom = romName; pgNds = nds; pgPath = path; pgArtDone = false; artWords.clear();

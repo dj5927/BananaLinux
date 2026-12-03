@@ -2905,7 +2905,7 @@ int main(int argc, char** argv)
 		bool scummHotkey=false;
 		SwanMenuPause swanPause;
 		std::string swanReply;
-		bool bfSettingsOpen=false;
+		bool bfSettingsOpen=false, bfSettingsAcceptInput=false;
 		auto swanSend=[&](const char* c) {
 			return pipeWrite(cmdFd,c,strlen(c));
 		};
@@ -3018,7 +3018,7 @@ int main(int argc, char** argv)
 				std::lock_guard<std::mutex> l(worker.uiLock);
                 const bool editing=settingsView.runningGameSettingsOpen();
                 if(bfSettingsOpen && !editing && swanSend("BANANA_GAME_SETTINGS_CLOSE\n")) {
-                    bfSettingsOpen=false;
+                    bfSettingsOpen=bfSettingsAcceptInput=false;
                     want=true;
                 }
 syncRpgPause();
@@ -3061,6 +3061,9 @@ syncRpgPause();
                         Damage submission[2]={be.takeDamage(0),be.takeDamage(1)};
                         submission[gameScreen]=Damage{};
                         disp.present(pixels,submission);
+                        // Discard queued activation events until Banana's editor
+                        // is visible on its own panel; do not press A here again.
+                        bfSettingsAcceptInput=true;
                         want=false;
                     } else {
                         settingsView.gameRender();
@@ -3174,11 +3177,17 @@ syncRpgPause();
                                 if(!core.empty() && core.size()<=63 &&
                                     core.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")==std::string::npos) {
                                     std::lock_guard<std::mutex> l(worker.uiLock);
-                                    if(!settingsView.runningGameSettingsOpen() &&
-                                       settingsView.openRunningGameSettings(title,gameRomPath,projectKey,gameSysId,core)) {
+                                    if(!bfSettingsOpen && !settingsView.runningGameSettingsOpen()) {
+                                        // Take the paused menu's input before touching settings files.
                                         bfSettingsOpen=swanSend("BANANA_GAME_SETTINGS_ACK\n");
-                                        if(!bfSettingsOpen) settingsView.closeRunningGameSettings();
-                                        else { want=true; bottomIdle.activity(nowMs()); }
+                                        bfSettingsAcceptInput=false;
+                                        if(bfSettingsOpen &&
+                                           settingsView.openRunningGameSettings(title,gameRomPath,projectKey,gameSysId,core,true)) {
+                                            want=true;
+                                            bottomIdle.activity(nowMs());
+                                        }
+                                        // A rejected editor is closed on the next loop, using
+                                        // the same retriable CLOSE as a normal Back/Save.
                                     }
                                     if(!bfSettingsOpen) swanSend("BANANA_GAME_SETTINGS_CLOSE\n");
                                 }
@@ -3207,7 +3216,8 @@ syncRpgPause();
 							std::lock_guard<std::mutex> l(worker.uiLock);
                             if(settingsView.runningGameSettingsOpen()) {
                                 // F remains reserved and cannot become a remappable game input.
-                                if(ev.key!=Key::MENU) settingsView.press(ev.key);
+                                if(ev.key!=Key::MENU && (!bfSettingsOpen || bfSettingsAcceptInput))
+                                    settingsView.press(ev.key);
                                 bottomIdle.activity(nowMs());want=true;
                                 return;
                             }
@@ -3257,7 +3267,8 @@ syncRpgPause();
 							return;
 						}
                         if(paint && settingsView.runningGameSettingsOpen()) {
-                            if(ev.screen==panelScreen && (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
+                            if((!bfSettingsOpen || bfSettingsAcceptInput) && ev.screen==panelScreen &&
+                                (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
                                 std::lock_guard<std::mutex> l(worker.uiLock);
                                 settingsView.touch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN);
                                 bottomIdle.activity(nowMs());want=true;
