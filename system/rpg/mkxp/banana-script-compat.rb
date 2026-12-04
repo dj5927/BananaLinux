@@ -122,11 +122,11 @@ module BananaScriptCompat
   end
 
   def self.reborn_loaded_script_source(source, filename)
-    if filename == 'Scripts/Interpreter.rb'
+    if source.include?('def pbExecuteScript(script)') && source.include?('def command_355')
       call = /(^[ \t]*def pbExecuteScript\(script\)[ \t]*\r?\n[ \t]*result = )eval\(script\)(?=[ \t]*\r?\n[ \t]*return result[ \t]*\r?$)/
       return source unless source.scan(call).length == 1 && source.include?('def command_355')
       source.sub(call, '\1eval(BananaScriptCompat.reborn_ticket_event_source(script))')
-    elsif filename == 'Scripts/Reborn/RebornScripts.rb'
+    elsif source.include?('def pbTicketViewport') && source.include?('def pbTicketText(textno)') && source.include?('def pbTicketClear')
       # Map 753 also opens and closes a viewport without ever adding text.
       call = /(^[ \t]*def pbTicketClear[ \t]*\r?\n[ \t]*)@sprites\.clear(?=\r?\n[ \t]*@viewport\.dispose\r?\n[ \t]*end\b)/
       return source unless source.scan(call).length == 1 && source.include?('def pbTicketViewport') &&
@@ -171,21 +171,19 @@ module BananaScriptCompat
   # inherited method on Player; preserve the receiver, arguments and result.
   # Other plugins and other calls to the charm system keep Ruby visibility.
   def self.tower_link_charm_source(source, filename)
-    nested = filename == "[Charms Compilation] 07 - DrDoom76's Charms/Link_Charm.rb"
-    flattened = filename == '[Charms Compilation] Link_Charm.rb'
-    return source unless nested || flattened
-    # These releases embed the same callback under either the full plugin
-    # path or its basename. Match each event and its first condition, not
-    # arbitrary uses of the private method elsewhere in the plugin.
+    # Detect both callbacks by their event and condition, not their filename.
     map_enter = /^(EventHandlers\.add\(:on_enter_map, :clear_link_charm,[ \t]*\r?\n[ \t]*proc \{ \|_old_map_id\|[ \t]*\r?\n[ \t]*if )(\$player)\.activeCharm\?\((?=:LINKCHARM\))/
     wild = /^(EventHandlers\.add\(:on_wild_pokemon_created, :link_charm_perfect_iv,[ \t]*\r?\n[ \t]*proc \{ \|pkmn\|[ \t]*\r?\n[ \t]*if )(\$player)\.activeCharm\?\((?=:LINKCHARM\))/
     map_count = source.scan(map_enter).length
     wild_count = source.scan(wild).length
-    if map_count == 1 && (wild_count == 1 || (flattened && wild_count == 0))
-      puts '[MKXP compat] Tower Link Charm map and encounter callbacks retain the Player receiver'
+    if map_count == 1 && wild_count <= 1
+      puts '[MKXP compat] Link Charm map and encounter callbacks retain the Player receiver'
       return source.sub(map_enter, '\1\2.__send__(:activeCharm?, ').sub(wild, '\1\2.__send__(:activeCharm?, ')
     end
-    return source if map_count > 0 || nested
+    return source if map_count > 0 || wild_count > 0
+    # Keep the old map-changed compatibility narrow until its full callback
+    # shape has been validated independently.
+    return source unless filename == '[Charms Compilation] Link_Charm.rb'
     return source unless source.include?("on_map_changed") && source =~ /LINK_?CHARM/i
     patch = /(\$player)\.activeCharm\?[ \t]*\([ \t]*(?=:LINK_?CHARM\b)/i
     return source unless source.scan(patch).size == 1
@@ -197,12 +195,11 @@ module BananaScriptCompat
   # Keep the game receiver and block; invoke the private method implicitly
   # rather than changing its visibility globally.
   def self.delta_speed_commands_source(source, filename)
-    return source unless filename == '[Delta Speed Up] _Main_Script.rb'
     return source unless source.include?('def pbMessage(message, commands = nil') &&
                          source.include?('pbMessageDisplay(msgwindow, message, true,')
     call = /^( *next )Kernel\.pbShowCommands(?=\(msgwndw, commands, cmdIfCancel, defaultCmd, &block\)[ \t]*\r?$)/
     return source unless source.scan(call).length == 1
-    puts '[MKXP compat] Delta Speed Up calls the game choice window on its original receiver'
+    puts '[MKXP compat] Choice window retains the original private method receiver'
     source.sub(call, '\1pbShowCommands')
   end
 

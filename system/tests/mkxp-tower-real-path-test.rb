@@ -33,8 +33,8 @@ rescue NoMethodError => e
  raise unless e.name==:activeCharm?
 end
 flat = '[Charms Compilation] Link_Charm.rb'
-raise 'other file modified' unless BananaScriptCompat.plugin_source(code,'wrong.rb')==code
-[name, flat].each do |filename|
+raise 'unrelated charm callback changed' unless BananaScriptCompat.plugin_source(code.sub(':clear_link_charm',':other_event').sub(':link_charm_perfect_iv',':other_wild_event'),'Other.rb').include?('$player.activeCharm?')
+[name, flat, "OtherPack/MapEvents.rb"].each do |filename|
   $player = TowerTestPlayer.new
   fixed=BananaScriptCompat.plugin_source(code, filename)
   eval(fixed)

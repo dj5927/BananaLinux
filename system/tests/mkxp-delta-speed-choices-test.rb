@@ -19,7 +19,7 @@ def pbMessage(message, commands = nil, cmdIfCancel = 0, skin = nil, defaultCmd =
 end
 SCRIPT
 name = '[Delta Speed Up] _Main_Script.rb'
-raise 'unrelated plugins changed' unless BananaScriptCompat.plugin_source(source,'Another.rb') == source
+raise 'renamed plugin not handled' unless BananaScriptCompat.plugin_source(source,'Another.rb') != source
 raise 'unrelated signature changed' unless BananaScriptCompat.plugin_source(source.sub('msgwndw, commands','msgwndw, choices'),name).include?('Kernel.pbShowCommands')
 ctx.instance_eval(source)
 begin

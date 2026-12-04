@@ -68,5 +68,7 @@ raise unless $drawn.length==7 && $drawn.first=='SET' && $viewports.last.disposed
 raise if Kernel.respond_to?(:pbTicketViewport)
 unchanged=['x.Kernel.pbTicketViewport', 'puts "Kernel.pbTicketViewport"', 'Kernel.pbTicketText(8)', 'other_call']
 unchanged.each { |s| raise unless core.reborn_ticket_event_source(s)==s }
-raise unless core.reborn_loaded_script_source(interpreter,'Scripts/Other/Interpreter.rb')==interpreter
+raise unless core.reborn_loaded_script_source(interpreter,'Scripts/Other/Interpreter.rb')==patched
+unknown=interpreter.sub('def command_355','def command_other')
+raise unless core.reborn_loaded_script_source(unknown,'Scripts/Interpreter.rb')==unknown
 puts 'PASS: actual Reborn Map051/753 ticket scripts and original rendering methods'

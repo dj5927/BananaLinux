@@ -385,6 +385,15 @@ def installed(root):
 
 def runtime_env(base, folder, mode):
     env=base.copy()
+    # Windows RGSS projects commonly build save paths from these variables.
+    # Only map missing variables, using the same persistent per-game folder
+    # already set by run-rpg. Do not migrate saves or redirect absolute paths.
+    state = base.get("BANANA_RPG_CONFIG")
+    if state and Path(state).is_absolute() and (
+            base.get("HOME") == base.get("XDG_DATA_HOME") == state):
+        for name in ("APPDATA", "LOCALAPPDATA", "USERPROFILE"):
+            if not env.get(name):
+                env[name] = state
     env.pop("RUBYOPT",None); env.pop("RUBYLIB",None)
     root=Path(base["BANANA_RPG_RUNTIME"])/"mkxp"
     env["LD_LIBRARY_PATH"]=":".join(str(p) for p in (folder/"lib",root/"lib",root.parent/"common/lib"))
@@ -566,7 +575,7 @@ def main():
         # staging/output paths off the game directory and remove them with the attempt.
         scratch = Path(marker_dir.name) / ("%d.tmp" % i)
         scratch.mkdir(mode=0o700)
-        env["TEMP"] = env["TMPDIR"] = str(scratch)
+        env["TEMP"] = env["TMP"] = env["TMPDIR"] = str(scratch)
         env["BANANA_MKXP_READY_FILE"]=str(ready)
         env["BANANA_MKXP_RESTART_FILE"]=str(restart)
         monitor_ready=Path(env["BANANA_RPG_RESOURCE_PRELOAD"]).is_file()
