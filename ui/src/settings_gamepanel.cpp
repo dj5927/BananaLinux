@@ -11,6 +11,7 @@
 #include "recorder.h"
 #include "lang.h"
 #include "vkbd.h"
+#include "pc98_touch.h"
 #include "json.h"
 #include "gba/host.h"
 #include "nds/pages.h"
@@ -369,6 +370,7 @@ namespace banana
 		if (light && getConfValue(data + "/settings.conf", "retroarch_panel_theme", "theme") == "dark") { setVariant("dark"); gPanelDark = true; }
 		gFlash = gDown = -1; gSeen = -1; awardsSeen = 0; wake = false;
 		gLibretroFast = false;
+		gPc98Open = false; gPc98Down = -1;
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear();
 		gSwanMenu=gSwanOptions=gSwanF=false;
@@ -662,6 +664,7 @@ namespace banana
 		if (swanMenuActive() && gSysId=="scummvm")
 			return !gSwanOptions ? "banana-menu" : gSysId=="scummvm" ? "quick" : gSwanTab?"quick:audio":"quick:display";
 		if (gKeysOpen && vmouse) return "keyboard";
+		if (gPc98Open) return "pc98-controls";
 		if (gMouseOpen) return "mouse";
 		if (vmouse && !gAchOpen) return "controls";
 		if (gAchOpen) return "achievements";
@@ -732,6 +735,15 @@ namespace banana
 
 	void Settings::gameTouchMove(float x, float y)
 	{
+		if (gPc98Open) {
+			if (!vmouse || !gMouseDrag || gQuitConfirm) return;
+			const int cx = pc98::axis(x / s, pc98::padX, pc98::padWidth, pc98::travelX);
+			const int cy = pc98::axis(y / s, pc98::padY, pc98::padHeight, pc98::travelY);
+			const int dx = cx - int(gMouseX), dy = cy - int(gMouseY);
+			if (!gMouseMoved && std::abs(dx) + std::abs(dy) < 8) return;
+			if (dx || dy) { vmouse->move(dx, dy); gMouseX = cx; gMouseY = cy; gMouseMoved = true; }
+			return;
+		}
 		if (!gMouseOpen) { gbaPanel.touchMove((int)x, (int)y, now); return; }
 		if (!vmouse || !gMouseDrag || gKeysOpen) return;
 		x /= s; y /= s;
@@ -825,6 +837,7 @@ namespace banana
 		float lx = x / s, ly = y / s;
 		if(gQuitConfirm) return gameQuitTouch(lx,ly,down);
 		if(swanMenuActive()) return swanMenuTouch(lx,ly,down);
+		if (gPc98Open) return pc98PanelTouch(lx, ly, down);
 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation") return rpgPanelTouch(lx,ly,down);
 		if (gMouseOpen && !gKeysOpen && vmouse)
 		{
@@ -977,6 +990,7 @@ namespace banana
 		gFlashUntil = now + 220;
 		if (hit < 0 || hit != was) { gFlash = -1; return G_NONE; }
 		static const GameAction acts[6] = { G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_NONE };
+		if (hit == 5 && gSysId == "pc98" && vmouse && vkbd) { gPc98Open = true; return G_NONE; }
 		if (hit == 6) { gMouseOpen = true; return G_NONE; }
 		if (hit == 5)	// the panel's keyboard
 		{
@@ -1010,10 +1024,75 @@ namespace banana
 		for (int i = 0; i < 7; ++i) {
 			if (i == 3 && gSysId == "scummvm") continue;
 			if (i == 5 && !(vkbd && gTouch)) continue;
-			if (i == 6 && !(vmouse && gTouch)) continue;
+			if (i == 6 && (!(vmouse && gTouch) || (gSysId=="pc98" && vkbd))) continue;
 			ids[count++] = i;
 		}
 		return count;
+	}
+
+	void Settings::pc98PanelFrame(const SPal& p)
+	{
+		const bool ko = lang::current().code == "ko";
+		for (int i = 0; i < pc98::count; ++i) {
+			const auto& k = pc98::keys[i];
+			const bool on = (k.key == -1 && gKeyShift) || gPc98Down == i ||
+				(k.key == pc98::Left && gMouseButton == 0) || (k.key == pc98::Right && gMouseButton == 1) ||
+				(k.key == pc98::Speed && gLibretroFast);
+			const char* label = ko && k.ko ? k.ko : k.label;
+			box(on ? "pick" : "slot", on, k.x, k.y, k.w, k.h);
+			const Color fg = on ? p.onPick : p.ink;
+			const float pt = k.h > 60 ? 28 : 18;
+			const float w = text(label, true, pt, 0, 0, fg, false, 0, true);
+			const float h = M ? M->ascent(pt) + M->descent(pt) : pt;
+			text(label, true, pt, k.x + (k.w - w) / 2, k.y + (k.h - h) / 2, fg);
+		}
+		box("slot", false, pc98::padX, pc98::padY, pc98::padWidth+1, pc98::padHeight+1);
+		const auto label = ko ? "트랙패드" : "Trackpad";
+		const float w = text(label, true, 26, 0, 0, p.muted, false, 0, true);
+		text(label, true, 26, pc98::padX + (pc98::padWidth - w) / 2, pc98::padY + pc98::padHeight / 2 - 18, p.muted);
+	}
+
+	Settings::GameAction Settings::pc98PanelTouch(float x, float y, bool down)
+	{
+		const int hit = pc98::hit(x, y);
+		if (down) {
+			gPc98Down = hit;
+			gMouseDrag = pc98::inPad(x, y);
+			gMouseMoved = false;
+			if (gMouseDrag) {
+				gMouseX = pc98::axis(x, pc98::padX, pc98::padWidth, pc98::travelX);
+				gMouseY = pc98::axis(y, pc98::padY, pc98::padHeight, pc98::travelY);
+			} else if (hit >= 0) {
+				const auto& k = pc98::keys[hit];
+				if (k.key == pc98::Left || k.key == pc98::Right) {
+					if (gMouseTapUntil > 0) { vmouse->button(0, false); gMouseTapUntil = 0; }
+					gMouseButton = k.key == pc98::Left ? 0 : 1;
+					vmouse->button(gMouseButton, true);
+				} else if (k.key > 0 || k.key == -1) {
+					if (k.key == -1) gKeyShift ^= 1;
+					else {
+						if (vkbd->ready()) vkbd->tap(k.key, gKeyShift && k.key != KEY_LEFTSHIFT);
+						gKeyShift = 0;
+					}
+				}
+			}
+			return G_NONE;
+		}
+		if (gMouseButton >= 0) { vmouse->button(gMouseButton, false); gMouseButton = -1; }
+		if (gMouseDrag && !gMouseMoved && pc98::inPad(x, y)) {
+			vmouse->button(0, true); gMouseTapUntil = now + 60;
+		}
+		gMouseDrag = false;
+		const int was = gPc98Down;
+		gPc98Down = -1;
+		if (hit < 0 || hit != was) return G_NONE;
+		switch (pc98::keys[hit].key) {
+			case pc98::Menu: gPc98Open = false; break;
+			case pc98::Save: return G_SAVE;
+			case pc98::Load: return G_LOAD;
+			case pc98::Speed: return G_FFWD;
+		}
+		return G_NONE;
 	}
 
 	void Settings::gameMouseFrame(const SPal& p)
@@ -2003,6 +2082,7 @@ namespace banana
 		}
 		gamePanelBegin(gScreen);
 		box("screen", false, 0, 0, 640, 480);
+		if (gPc98Open) { pc98PanelFrame(p); gamePanelEnd(); return; }
 		if (gKeysOpen) { gameKeysFrame(p); gamePanelEnd(); return; }
 		if (gMouseOpen && vmouse) { gameMouseFrame(p); gamePanelEnd(); return; }	// (the panel is the keyboard while it is open)
 		if (gAchOpen) { gameAchFrame(p); gamePanelEnd(); return; }	// (and the achievements list while it is)
@@ -2159,7 +2239,7 @@ namespace banana
 					GTILES[i].icon[r][c] == '#') be->fill(ix + c * k, iy + r * k, (float)k, (float)k, fg);
 			// (the document's own translation for this panel: its "Fast" is fast-forward, the settings' is speed)
 			std::string lb = i == 6 ? (lang::current().code == "ko" ? "마우스" : "Mouse") :
-				(i == 5 && gSysId=="scummvm" ? (lang::current().code=="ko"?"키보드":"Keyboard") :
+				(i == 5 && gSysId=="pc98" && vmouse ? (lang::current().code=="ko"?"조작판":"Controls") : i == 5 && gSysId=="scummvm" ? (lang::current().code=="ko"?"키보드":"Keyboard") :
 					lang::tr("Second screen (RetroArch games)", GTILES[i].label));
 			float point = 19;
 			float lw = text(lb, true, point, 0, 0, fg, false, 0, true);

@@ -1,0 +1,17 @@
+--- a/src/input.c
++++ b/src/input.c
+@@ -284,11 +284,12 @@
+     const bool touch = BIT(abs, ABS_MT_POSITION_X) || BIT(keys, BTN_TOUCH);
+     const char* system = getenv("BANANA_SYSTEM");
+     const bool dos = system && !strcmp(system, "dos");
++    const bool pc98 = system && !strcmp(system, "pc98");
+     const bool msx = system && !strcmp(system, "msx");
+     // The fork's PC keyboard works even when its uinput bitmap is sparse.
+-    const bool virtual_pc = (dos || msx) && !strcmp(name, BF_ONSCREEN_KEYBOARD) && BIT(keys, KEY_A);
++    const bool virtual_pc = (dos || msx || pc98) && !strcmp(name, BF_ONSCREEN_KEYBOARD) && BIT(keys, KEY_A);
+     const bool keyboard = virtual_pc || (BIT(keys, KEY_A) && BIT(keys, KEY_Z) && BIT(keys, KEY_SPACE) && BIT(keys, KEY_ENTER));
+-    const bool mouse = dos && !strcmp(name, "Banana touch mouse") && BIT(keys, BTN_LEFT);
++    const bool mouse = (dos || pc98) && !strcmp(name, "Banana touch mouse") && BIT(keys, BTN_LEFT);
+     const bool pad = BIT(keys, BTN_SOUTH) || BIT(keys, BTN_DPAD_UP) || BIT(abs, ABS_HAT0X) || BIT(keys, KEY_UP) ||
+                      BIT(keys, KEY_VOLUMEUP) || keyboard;
+     if (touch || (!pad && !mouse) || ndevs >= MAXDEV) { close(fd); return; }

@@ -1396,8 +1396,8 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			static VirtualKeyboard testKeyboard;
 			static VirtualMouse testMouse;
 			settings.gameSystem(id);
-			settings.gameKeyboard(id == "dos" || id == "scummvm" ? &testKeyboard : nullptr);
-			settings.gameMouse(id == "dos" || id == "scummvm" ? &testMouse : nullptr);
+			settings.gameKeyboard(id == "dos" || id == "scummvm" || id == "pc98" ? &testKeyboard : nullptr);
+			settings.gameMouse(id == "dos" || id == "scummvm" || id == "pc98" ? &testMouse : nullptr);
 			settings.swanNative(op == "classicpanel" && id == "scummvm");
 			settings.gameOpen(id == "dos" ? "DOS Test" : id == "scummvm" ? "ScummVM Test" : "PC Engine Test", id, 1, true);
 			settings.gameComputerPanel(mode);
@@ -3082,6 +3082,7 @@ int main(int argc, char** argv)
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
 			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
 			settingsView.gameOpen(title, sysName, panelScreen, input.hasTouch(panelScreen));
+			if (gameSysId=="pc98" && keysOn && mouseOn) settingsView.gameComputerPanel("pc98");
 			if (gameSysId=="dos" || gameSysId=="scummvm") {
                 std::string view=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(projectKey)+".computer_panel","");
                 if(view.empty() || view=="inherit")
@@ -3556,14 +3557,14 @@ syncRpgPause();
 			(fbneoFrontend=="bananafront" || (fbneoFrontend!="retroarch" &&
 			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
 			fbneoLayout=="2";
-		bool panel = !fbneoDual && ((ra && (nativeRpg || sd.id == "dos" || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
+		bool panel = !fbneoDual && ((ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
 		const char* OUT = "/run/banana/retroarch.out";	// RetroArch's stdout, for the Pokémon companion
 		if (panel)
 		{
 			// the panel RetroArch is set to use (Settings > Other systems > Screen: video_monitor_index 2 the top, 1 the
 			// bottom)
-			gameScreen = nativeRpg || nativePort || nativeEasy || nativeScumm || sd.id == "dos" ? 0 : (emulatorDefault("video_monitor_index",getConfValue("/data/retroarch/retroarch.cfg", "video_monitor_index", "2")) == "1" ? 1 : 0);
+			gameScreen = nativeRpg || nativePort || nativeEasy || nativeScumm || sd.id == "dos" || sd.id == "pc98" ? 0 : (emulatorDefault("video_monitor_index",getConfValue("/data/retroarch/retroarch.cfg", "video_monitor_index", "2")) == "1" ? 1 : 0);
 			leaseFd = disp.lease(gameScreen);
 			unlink(FIFO);
 			unlink("/run/banana/retroarch.log");	// (the last game's: the panel must not read it as this one's)
@@ -3596,7 +3597,7 @@ syncRpgPause();
 		// panel is the bottom one)
 		keysOn = false;	// (the last game's: only a computer's game has the Keys tile)
 		mouseOn = false;
-		const bool pointerPanel = sd.id == "dos" || sd.id == "scummvm";
+		const bool pointerPanel = sd.id == "dos" || sd.id == "scummvm" || sd.id == "pc98";
 		if (panel && (pointerPanel || sd.id == "msx" || sd.id == "c64" || sd.id == "zxspectrum"))
 		{
 			if (!input.hasTouch(1 - gameScreen))
