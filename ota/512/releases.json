@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.17",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.17 시험판\n\n- **MKXP 한·영 터치 키보드:** 게임에서 이름이나 문자를 입력할 때 하단 메뉴의 **키보드**를 열고 **EN / 한**으로 전환하세요. 한글 두벌식 조합, 지우기, 확인을 지원합니다.\n- **MKXP 글꼴 효과 경량:** 효과를 여러 겹 그리는 대신 그림자 한 겹을 남겨 밝은 배경에서도 글씨가 읽히도록 보완했습니다. 게임 목록 **X → 글꼴 효과 → 경량**에서 선택할 수 있습니다.\n- RG DS와 RG DS Plus용 시험판 OTA입니다. 시험판 업데이트가 켜진 기기에서 업데이트를 확인하세요. 정식 채널은 변경하지 않았습니다.\n- 두 기종용 빌드의 설치·롤백과 ARM64 MKXP 입력을 검증했습니다. 실제 기기에서 게임별 입력은 아직 확인하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 470661120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.17/banana-rgds-0.6.0.17.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.17/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470763520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.17/banana-rgds-plus-0.6.0.17.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.17/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.16",
     "draft": false,
     "prerelease": true,
