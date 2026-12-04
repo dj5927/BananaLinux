@@ -176,6 +176,40 @@ module BananaScriptCompat
     false
   end
 
+  # Infinity 3.3.4's legacy message archive contains UTF-8 text serialized
+  # by Ruby 1.8 without encoding tags. Restore tags for both message tables,
+  # including non-ASCII keys, while keeping OrderedHash insertion order.
+  def self.infinity_message_table(path, table)
+    return table unless table.is_a?(Array) && ''.respond_to?(:force_encoding)
+    return table unless ['Korean/messages.dat', 'Data/messages.dat'].include?(path)
+    normalized = infinity_message_value(table, {})
+    puts "[MKXP locale] Infinity loaded #{path}"
+    normalized
+  end
+
+  def self.infinity_message_value(value, memo)
+    key = value.object_id
+    return memo[key] if memo.key?(key)
+    if value.is_a?(String) && value.encoding.name == 'ASCII-8BIT'
+      utf8 = value.dup.force_encoding('UTF-8')
+      memo[key] = utf8.valid_encoding? ? utf8 : value
+    elsif value.is_a?(Array)
+      result = []
+      memo[key] = result
+      value.each { |entry| result << infinity_message_value(entry, memo) }
+      result
+    elsif value.class == Hash || (defined?(::OrderedHash) && value.class == ::OrderedHash)
+      result = value.class.new
+      memo[key] = result
+      value.keys.each do |entry|
+        result[infinity_message_value(entry, memo)] = infinity_message_value(value[entry], memo)
+      end
+      result
+    else
+      value
+    end
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -191,6 +225,10 @@ module BananaScriptCompat
     infinity_fonts = $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'MkxpzScreenFix' && old[3].is_a?(String) &&
         old[3].include?('specifically for Pokemon Infinity') && old[3].include?('PokemonInfinityKR')
+    end
+    infinity_korean = infinity_fonts && $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[1] == 'Settings' && old[3].is_a?(String) &&
+        old[3].include?('LANGUAGES =') && old[3].include?('../Korean/messages.dat')
     end
     total=0
     $RGSS_SCRIPTS.each_with_index do |section,index|
@@ -244,6 +282,20 @@ module BananaScriptCompat
           lang = /(?<![\w.:])pbLoadMessages\([ \t]*(LANGUAGES\[\$[A-Za-z_]\w*\.language\]\[1\])[ \t]*\)(?=[ \t]+rescue[ \t]+nil\b)/
           n=patched.gsub!(lang, 'BananaScriptCompat.audit_language(\1) { |banana_locale_path| pbLoadMessages(banana_locale_path) }')
           rules << 'report rescued Uranium localization errors' if n
+        end
+        if infinity_korean && section[1] == 'Intl_Messages' &&
+           src.include?('class Messages') && src.include?('def pbLoadMessages(file)') &&
+           src.include?('def loadMessageFile(filename)')
+          loader = /^([ \t]*)Kernel\.pbRgssOpen\(filename,"rb"\)\{\|f\|[ \t]*(\r?\n)([ \t]*)@messages=Marshal\.load\(f\)/
+          if src.scan(loader).length == 1
+            n=patched.sub!(loader) do
+              call, sep, body = $1, $2, $3
+              call + 'filename = "Korean/messages.dat" if filename == "Data/../Korean/messages.dat"' + sep +
+                call + 'pbRgssOpen(filename,"rb"){|f|' + sep +
+                body + '@messages=BananaScriptCompat.infinity_message_table(filename, Marshal.load(f))'
+            end
+            rules << 'Infinity native message loader and UTF-8 tables' if n
+          end
         end
         if infinity_fonts && section[1] == 'PScreen_Load' && src.include?('module FontInstaller') &&
            src.include?('AddFontResource') && src.include?("system('Game')") && src.include?('def pbStartLoadScreen')
