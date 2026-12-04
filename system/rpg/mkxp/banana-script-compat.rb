@@ -139,6 +139,21 @@ module BananaScriptCompat
     end
   end
 
+  # Reborn's optional narration is a private, top-level method. Keep the
+  # explicit Kernel receiver because the command window has a separate
+  # zero-argument tts accessor; don't change Kernel's global visibility.
+  def self.reborn_command_speech_source(source, filename)
+    return source unless filename == 'Scripts/SW Subclasses.rb' &&
+      source.include?('class Window_CommandPokemon < Window_DrawableCommand') &&
+      source.include?('attr_accessor :tts')
+    first = /(^[ \t]*def commands=\(value\)[ \t]*\r?\n[ \t]*@commands = value[ \t]*\r?\n[ \t]*)Kernel\.tts\(@commands\[0\]\)(?=[ \t]+if @commands && @commands\[0\] && @tts[ \t]*\r?$)/
+    changed = /(^[ \t]*def item_changed[ \t]*\r?\n[ \t]*super[ \t]*\r?\n[ \t]*)Kernel\.tts\(@commands\[self\.index\]\)(?=[ \t]+if @commands && @tts[ \t]*\r?$)/
+    out = source
+    out = out.sub(first, '\1Kernel.__send__(:tts, @commands[0])') if source.scan(first).length == 1
+    out = out.sub(changed, '\1Kernel.__send__(:tts, @commands[self.index])') if source.scan(changed).length == 1
+    out
+  end
+
   def self.reborn_loaded_script_source(source, filename)
     source = light_text_external_source(source, filename) if ENV['BANANA_MKXP_FONT_EFFECTS'] == 'lightweight'
     if source.include?('def pbExecuteScript(script)') && source.include?('def command_355')
@@ -152,7 +167,7 @@ module BananaScriptCompat
                            source.include?('def pbTicketText(textno)')
       source.sub(call, '\1@sprites.clear if @sprites')
     else
-      reborn_message_loader_source(source, filename)
+      reborn_command_speech_source(reborn_message_loader_source(source, filename), filename)
     end
   end
 
