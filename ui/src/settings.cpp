@@ -1266,6 +1266,8 @@ namespace banana
 		if (it.key == "led_brightness") def = getConfValue("/etc/banana/bananad.conf", it.key, "128");
 		if (it.file.find("retroarch.cfg") != std::string::npos) def = getConfValue("/etc/banana/retroarch.cfg", it.key, def);
 		std::string v = it.file == dscore::path(data) ? dscore::get(it.file, it.key, def) : getConfValue(it.file, it.key, def);
+		if (it.key == "dos.computer_panel" || it.key == "scummvm.computer_panel")
+			v = v == "menu" ? "menu" : "combined";
 		it.at = -1;
 		for (size_t i = 0; i < it.values.size(); i++)
 			if (it.values[i] == v) it.at = (int)i;
@@ -3071,6 +3073,9 @@ namespace banana
 			openSection(sec);
 			for (size_t i=0;i<items.size();++i) if (items[i].section==sec && items[i].key==key) sel=int(i);
 			if (items[sel].section!=sec || items[sel].key!=key) return false;
+			setConfValue(data+"/emulator-defaults.conf",key,entry.first=="dos"?"mouse":"keyboard");
+			load(items[sel]);
+			if (items[sel].values.size()!=2 || items[sel].values[items[sel].at]!="combined") return false;
 			items[sel].at=0;
 			if (press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf",key,"")!="combined") return false;
 		}
