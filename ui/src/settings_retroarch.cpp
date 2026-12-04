@@ -77,6 +77,23 @@ std::string raGroupName(const std::string& s) {
 }
 }
 
+// Share the same path-keyed, atomic store as BananaDS's launch and existing profiles.
+bool Settings::bananaDsGameSound(std::string& current, std::string& base, const char* value) {
+    const char* helper=getenv("BANANA_SA_BANANADS_SETTINGS_HELPER");
+    std::string cmd="/usr/bin/python3 "+raQuote(helper && *helper ? helper :
+        "/usr/libexec/banana/sa-settings-bananads.py")+" sound --data "+raQuote(data)+" --game "+raQuote(pgPath);
+    if(value) cmd+=" --value "+raQuote(value);
+    FILE* p=popen((cmd+" 2>/dev/null").c_str(),"r");
+    if(!p) return false;
+    char own[8]={}, inherited[8]={};
+    const int count=fscanf(p,"%7s %7s",own,inherited);
+    const int status=pclose(p);
+    if(status || count!=2) return false;
+    current=own; base=inherited;
+    return (current=="inherit" || current=="on" || current=="off") &&
+           (base=="on" || base=="off");
+}
+
 void Settings::openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone,const std::string& core,bool controls) {
     raSystem=system;raGame=game;raFromGame=fromGame;raStandalone=standalone;raCoreOverride=core;
     raOpenControls=controls;
@@ -413,6 +430,31 @@ void Settings::renderRaSettings() {
     const float xw=faceWidth(middleButton,middleLabel);face(middleButton,middleLabel,320-xw/2,xw);
     const float aw=faceWidth("START","Save and close");face("START","Save and close",622-aw,aw);
     be->endScreen();
+}
+
+bool Settings::bananaDsSoundCheck(const std::function<void(const std::string&)>& log) {
+    auto check=[&](bool ok,const std::string& what) {log(std::string(ok?"PASS ":"FAIL ")+what);return ok;};
+    const std::string game=data+"/roms/nds/테스트 'DS'.nds";
+    setPerGame("nds-per-game.conf","테스트 'DS'.nds","bananads");
+    openGame("BananaDS sound test","테스트 'DS'.nds",true,"nds/test","","",game,"","nds");
+    const auto row=std::find(pgRows.begin(),pgRows.end(),PG_BANANADS_SOUND);
+    if (!check(row!=pgRows.end() && std::count(pgRows.begin(),pgRows.end(),PG_BANANADS_SOUND)==1 &&
+        std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS)==pgRows.end(), "BananaDS X menu has one direct sound row and no duplicate editor")) return false;
+    pgRow=int(row-pgRows.begin());
+    if (!check(dsChoice(*row)->names[0].find(lang::tr("On"))!=std::string::npos &&
+        lang::tr("Fast-forward sound")=="배속 중 사운드","Korean sound label and inherited On are shown")) return false;
+    pressGame(Key::LEFT);
+    std::string current,base;
+    if (!check(pgSaveError.empty() && page==GAME && bananaDsGameSound(current,base) && current=="off" && base=="on",
+        "X menu turns sound off and saves directly without a second page")) return false;
+    renderGame();
+    pressGame(Key::RIGHT);
+    if (!check(pgSaveError.empty() && bananaDsGameSound(current,base) && current=="inherit" && base=="on",
+        "X menu restores the sound default")) return false;
+    setPerGame("nds-per-game.conf","테스트 'DS'.nds","superdrastic");
+    openGame("BananaDS sound test","테스트 'DS'.nds",true,"nds/test","","",game,"","nds");
+    return check(std::find(pgRows.begin(),pgRows.end(),PG_BANANADS_SOUND)==pgRows.end() &&
+        std::find(pgRows.begin(),pgRows.end(),PG_3D)!=pgRows.end(),"SuperDrastic retains its own options only");
 }
 
 bool Settings::retroarchSettingsCheck(const std::function<void(const std::string&)>& log) {

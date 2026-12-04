@@ -3844,3 +3844,6 @@ settings		BananaOS's (game panel)	BananaOS 게임 패널
 settings		The card couldn't be written.	카드에 기록하지 못했습니다.
 settings		Keyboard + trackpad	키보드 + 트랙패드
 settings		Start with the Banana menu or combined keyboard and trackpad.	시작할 때 게임 메뉴 또는 키보드·트랙패드 통합 조작판을 표시합니다.
+settings		Fast-forward sound	배속 중 사운드
+settings		Keep sound at its original pitch at 2x and 3x. Max stays muted. Restart the game to apply.	켜면 2배·3배에서 원래 음높이로 소리가 나옵니다. 최대 배속은 음소거됩니다. 게임을 다시 실행하면 적용됩니다.
+settings		Fast-forward sound could not be saved.	배속 중 사운드 설정을 저장하지 못했습니다.

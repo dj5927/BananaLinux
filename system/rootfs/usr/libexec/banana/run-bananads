@@ -182,7 +182,7 @@ grep -q '^ *firmware\.nickname *= *[^ ]' $D/bananads.conf 2>/dev/null || export 
 . /usr/libexec/banana/kv-env
 kv_export /data/banana/bananads.env BANANADS_ MELONDS_
 # The dedicated profile has precedence over old defaults, but only for explicit
-# gameplay mappings and the optional fast-forward audio setting. Use the original library path.
+# gameplay mappings and fast-forward audio overrides. Use the original library path.
 if pad_profile=$(/usr/bin/python3 /usr/libexec/banana/sa-settings-bananads.py launch --game "$1"); then
     for binding in $pad_profile; do
         case $binding in
@@ -195,6 +195,13 @@ if pad_profile=$(/usr/bin/python3 /usr/libexec/banana/sa-settings-bananads.py la
         esac
     done
 fi
+# BananaDS's capped 2x/3x sound is on by default. Off means mute, not the old
+# unprocessed fast audio. Max remains muted rather than giving WSOLA an uncapped rate.
+case "${BANANADS_KMS_FF_PITCH:-on}" in
+    off) export BANANADS_KMS_FF_PITCH=off ;;
+    *)   export BANANADS_KMS_FF_PITCH=on ;;
+esac
+export BANANADS_KMS_FF_MUTE=on
 # an explicit BANANADS_MIC_DEVICE (bananads.env, or the environment a test set) wins over bananads.conf, so the
 # enforced "mic.device = default" above does not reach it: a raw node here bypasses the plug the same way, made loud
 case ${BANANADS_MIC_DEVICE:-} in

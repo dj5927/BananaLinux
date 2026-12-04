@@ -401,6 +401,11 @@ namespace banana
 		static constexpr PgRow PG_RA_SETTINGS=static_cast<PgRow>(int(PG_GBA)+1);
 		static constexpr PgRow PG_RESET=static_cast<PgRow>(int(PG_GBA)+2);
 		static constexpr PgRow PG_PCE_CARD=static_cast<PgRow>(int(PG_GBA)+3);
+		static constexpr PgRow PG_BANANADS_SOUND=static_cast<PgRow>(int(PG_GBA)+4);
+		bool bananaDsGameSound(std::string& current, std::string& base, const char* value = nullptr);
+	public:
+		bool bananaDsSoundCheck(const std::function<void(const std::string&)>& log);
+	private:
 		bool pgResetArmed=false,pgResetBusy=false;
 		wifi::Job pgResetJob;
 		void startGameReset();

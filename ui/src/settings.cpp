@@ -597,6 +597,8 @@ namespace banana
 		{
 			const char* BD = "BananaDS";
 			const std::string bds = "/data/bananads/bananads.conf";
+			add(BD, "music", "Fast-forward sound", "Keep sound at its original pitch at 2x and 3x. Max stays muted. Restart the game to apply.",
+				data+"/bananads-pad.conf", "kms.ff_pitch", {"On","Off"}, {"on","off"});
 			add(BD, "nds", "Shader", shaderHelp, bds, "kms.shader", shaderNames, shaderValues);
 			add(BD, "nds", "3D resolution", "How sharp DS games' 3D is drawn.",
 				bds, "render.scale", { "1x", "2x", "3x (experimental)", "4x (experimental)" }, { "1", "2", "3", "4" });
@@ -850,8 +852,6 @@ namespace banana
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
-			add(ds.c_str(),"music","BananaDS 배속 소리","2배·3배 배속의 음높이 유지 여부를 설정합니다.",
-				"","bananads_playback_settings",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS controls","Open this emulator's default game controls. F and RetroArch shortcuts are fixed.",
 				"","button_engine.nds.bananads",{},{},Item::PAGE);
 			add(O,"gamepad","Emulators","Default settings for every installed game system and emulator.","","ra_cores",{},{},Item::PAGE);
@@ -1635,7 +1635,6 @@ namespace banana
 				return MOVED;
 			}
 			if (it.key == emulatorDefaultsKey("n3ds")) { openRaSettings("n3ds","",false,"3ds"); return MOVED; }
-			if (it.key == "bananads_playback_settings") { openRaSettings("nds","",false,"bananads"); return MOVED; }
 			if (it.key == "nanods_settings") { openRaSettings("nds","",false,"nanods"); return MOVED; }
 			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
@@ -6819,7 +6818,7 @@ namespace banana
 		if (!pgNds) return;
 		pgRows.erase(std::remove_if(pgRows.begin(), pgRows.end(), [](PgRow row) {
 			return row == PG_EMU || row == PG_SHADER || row == PG_RES || row == PG_3D || row == PG_MIC ||
-			       row == PG_TIMING || row == PG_CPU || row == PG_RA_SETTINGS || (row >= PG_DSCORE_RENDER && row <= PG_DSCORE_SHADER);
+			       row == PG_TIMING || row == PG_CPU || row == PG_RA_SETTINGS || row == PG_BANANADS_SOUND || (row >= PG_DSCORE_RENDER && row <= PG_DSCORE_SHADER);
 		}), pgRows.end());
 		pgDsChoices.clear();
 		pgDsValues.clear();
@@ -6880,9 +6879,22 @@ namespace banana
 			rows.insert(rows.end(), {PG_SHADER, PG_RES});
 			if (emulator == "superdrastic") rows.push_back(PG_3D);
 			rows.push_back(PG_MIC);
-			if (emulator == "bananads") rows.insert(rows.end(), {PG_TIMING, PG_CPU});
+			if (emulator == "bananads") {
+				if (!pgPath.empty()) {
+					std::string current, base;
+					if (bananaDsGameSound(current,base)) {
+						pgDsChoices.push_back({PG_BANANADS_SOUND,"kms.ff_pitch","Fast-forward sound",
+							"Keep sound at its original pitch at 2x and 3x. Max stays muted. Restart the game to apply.",
+							{lang::tr("Default")+" ("+lang::tr(base=="on"?"On":"Off")+")","On","Off"},
+							{"inherit","on","off"}});
+						pgDsValues[PG_BANANADS_SOUND] = current=="on" ? 1 : current=="off" ? 2 : 0;
+						rows.push_back(PG_BANANADS_SOUND);
+					}
+				}
+				rows.insert(rows.end(), {PG_TIMING, PG_CPU});
+			}
 		}
-		if (!pgPath.empty() && (effectiveDsEmulator()==2 || effectiveDsEmulator()==3)) rows.push_back(PG_RA_SETTINGS);
+		if (!pgPath.empty() && emulator=="nanods") rows.push_back(PG_RA_SETTINGS);
 		// Guide stays the first action, also when switching DS emulators rebuilds the settings rows.
 		const auto first = !pgRows.empty() && pgRows.front() == PG_GUIDE ? pgRows.begin() + 1 : pgRows.begin();
 		pgRows.insert(first, rows.begin(), rows.end());
@@ -7080,10 +7092,13 @@ namespace banana
 				const int n = int(c->values.size());
 				int& cur = pgDsValues[row];
 				const int to = (cur + d + n) % n;
-				if (dscore::putGame(pgDsIni, c->key, c->values[to])) {
+				std::string current, base;
+				const bool saved = row==PG_BANANADS_SOUND ? bananaDsGameSound(current,base,c->values[to].c_str())
+					: dscore::putGame(pgDsIni,c->key,c->values[to]);
+				if (saved) {
 					cur = to;
 					pgChanged = true;
-				} else pgSaveError = "DSCore game settings could not be saved.";
+				} else pgSaveError = row==PG_BANANADS_SOUND ? "Fast-forward sound could not be saved." : "DSCore game settings could not be saved.";
 				return MOVED;
 			}
 			if (const auto* c = rpgChoice(row))

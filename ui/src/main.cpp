@@ -1193,6 +1193,9 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			if(!settings.emulatorDefaultsCheck([&](const std::string& l){ logf("%s",l.c_str()); })) { logf("FAIL emulator defaults"); return 1; }
 			logf("PASS all emulator defaults");
 		}
+		else if (op == "bananadssoundcheck") {
+			if(!settings.bananaDsSoundCheck([&](const std::string& l){logf("%s",l.c_str());})) return 1;
+		}
 		else if (op == "rasettingscheck") {
 			if(!settings.retroarchSettingsCheck([&](const std::string& l){logf("%s",l.c_str());})) return 1;
 			logf("PASS native core settings");

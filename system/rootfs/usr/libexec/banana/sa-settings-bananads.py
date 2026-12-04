@@ -19,12 +19,12 @@ BUTTONS={
     'l':'L','r':'R','start':'START','select':'SELECT','l2':'L2','r2':'R2','l3':'L3','r3':'R3',
 }
 PITCH='kms.ff_pitch'
-PITCH_VALUES={'off':'끄기 (배속 중 음소거)','on':'켜기 (음높이 유지)'}
+PITCH_VALUES={'on':'On','off':'Off'}
 TARGETS={NATIVE:'기존 값', 'none':'사용 안 함', **dict(list(BUTTONS.items())[:12])}
 
 
 OPTIONS={**dict.fromkeys(BUTTONS,TARGETS),PITCH:PITCH_VALUES}
-DEFAULTS={**dict.fromkeys(BUTTONS,NATIVE),PITCH:'off'}
+DEFAULTS={**dict.fromkeys(BUTTONS,NATIVE),PITCH:'on'}
 
 
 def settings(args):
@@ -66,7 +66,7 @@ def settings(args):
            'base':base[k],'current':own.get(k,base[k]),'own':k in own,
            'help':'게임에 전달할 버튼입니다. F 핫키나 메뉴 버튼은 바뀌지 않습니다.',
            'values':list(TARGETS.items())} for k,label in BUTTONS.items()]
-    rows.append({'key':PITCH,'label':'배속 중 음높이 유지 (시험)','category':'audio','default':'off',
+    rows.append({'key':PITCH,'label':'Fast-forward sound','category':'audio','default':DEFAULTS[PITCH],
                  'base':base[PITCH],'inherited':PITCH in inherited, 'current':own.get(PITCH,base[PITCH]),'own':PITCH in own,
                  'help':'2배·3배에서만 적용됩니다. 음높이는 유지하지만 음악 진행은 빨라집니다. 게임을 다시 시작해야 적용됩니다.',
                  'values':list(PITCH_VALUES.items())})
@@ -76,17 +76,25 @@ def settings(args):
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=('view','batch','launch'))
+    p.add_argument('command',choices=('view','batch','launch','sound'))
     p.add_argument('--system',default='nds',choices=('nds',))
     p.add_argument('--data',type=Path,default=Path('/data/banana'))
     p.add_argument('--game',default='')
     p.add_argument('--edits',default='{}')
+    p.add_argument('--value',choices=('inherit','on','off'))
     p.add_argument('--output',type=Path)
     p.add_argument('--core',default='bananads')
     p.add_argument('--systems',default='')
     p.add_argument('--language',default='ko')
     args=p.parse_args(argv)
     try:
+        if args.command=='sound':
+            if args.value is not None:
+                args.command='batch'
+                args.edits=json.dumps({'values':{PITCH:None if args.value=='inherit' else args.value}})
+            row=settings(args)['options'][-1]
+            print(row['current'] if row['own'] else 'inherit',row['base'])
+            return 0
         result=settings(args)
         if args.command=='launch':
             rows=result['options']

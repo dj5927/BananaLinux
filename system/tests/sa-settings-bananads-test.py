@@ -39,9 +39,9 @@ class PadSettings(unittest.TestCase):
         self.call('batch',self.first,{'reset':True})
         self.assertEqual(self.call('launch',self.first),self.call('launch',self.second))
 
-    def test_pitch_is_opt_in_and_game_specific(self):
+    def test_pitch_defaults_on_and_game_override_is_preserved(self):
         k='kms.ff_pitch'
-        self.assertEqual(self.call()[k]['current'],'off')
+        self.assertEqual(self.call()[k]['current'],'on')
         self.call('batch',edits={'values':{k:'on'}})
         self.assertEqual(self.call('launch',self.first),'BANANADS_KMS_FF_PITCH=on')
         self.call('batch',self.first,{'values':{k:'off'}})
@@ -52,6 +52,30 @@ class PadSettings(unittest.TestCase):
         self.call('batch',edits={'values':{k:'off'}})
         self.assertEqual(self.call('launch',self.first),'BANANADS_KMS_FF_PITCH=off')
         self.call('batch',edits={'values':{k:'unsafe'}},rc=1)
+
+    def test_direct_sound_is_path_scoped_and_keeps_buttons(self):
+        def sound(game, value=None):
+            cmd=[sys.executable,str(SCRIPT),'sound','--data',str(self.data),'--game',game]
+            if value: cmd+=['--value',value]
+            return subprocess.check_output(cmd,text=True).strip()
+        self.call('batch', self.first, {'values':{'a':'b','kms.ff_pitch':'off'}})
+        self.assertEqual(sound(self.first),'off on')
+        self.assertEqual(sound(self.second),'inherit on')
+        self.assertEqual(sound(self.first,'on'),'on on')
+        self.assertEqual(self.call('launch',self.first),'BANANADS_INPUT_A=b BANANADS_KMS_FF_PITCH=on')
+        self.assertEqual(sound(self.first,'inherit'),'inherit on')
+        self.assertEqual(self.call('launch',self.first),'BANANADS_INPUT_A=b')
+        self.call('batch',edits={'values':{'kms.ff_pitch':'off'}})
+        self.assertEqual(sound(self.first),'inherit off')
+
+    def test_launcher_resolves_sound_switch(self):
+        script=(SCRIPT.parent/'run-bananads').read_text()
+        block=script.split("# BananaDS's capped 2x/3x sound is on by default.",1)[1]
+        block=block[block.index('case '):block.index('# an explicit BANANADS_MIC_DEVICE')]
+        command=block+'printf "%s %s\\n" "$BANANADS_KMS_FF_PITCH" "$BANANADS_KMS_FF_MUTE"'
+        for initial, expected in [('', 'on on'),('on','on on'),('off','off on'),('invalid','on on')]:
+            self.assertEqual(subprocess.check_output(['sh','-c',command],text=True,
+                env={'BANANADS_KMS_FF_PITCH':initial,'BANANADS_KMS_FF_MUTE':'off'}).strip(),expected)
 
     def test_cannot_change_hotkeys(self):
         self.call('batch',edits={'values':{'hotkey':'a'}},rc=1)
