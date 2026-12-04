@@ -199,8 +199,8 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(opt['category'],'run')
         self.assertEqual(opt['default'],M.PCE_CARD_AUTO)
         self.assertEqual([label for _,label in opt['values']],
-                         ['자동 (기존 BIOS)',name,name+' (SD / pcenginecd)'])
-        self.assertNotEqual(opt['values'][1][0],opt['values'][2][0])
+                         ['자동','공용 BIOS만',name,name+' (SD / pcenginecd)'])
+        self.assertNotEqual(opt['values'][2][0],opt['values'][3][0])
         for disabled in (
             self.settings(system='pcenginecd'),
             self.settings(self.game,system='pcengine'),
@@ -216,7 +216,7 @@ class NativeSettingsTest(unittest.TestCase):
         prior=cfg/'TestCore.opt'
         prior.write_text('pce_fast_cdbios = "Games Express"\nother_option = "leave me"\n')
         s=self.settings('/data/roms/pcenginecd/game.cue',system='pcenginecd')
-        token=self.option(s.view(),M.PCE_CARD)['values'][1][0]
+        token=self.option(s.view(),M.PCE_CARD)['values'][2][0]
         s.edit(changes={M.PCE_CARD:token,'core.test_filter':'on'})
         for backend in ('retroarch','bananafront'):
             result=s.prepare(self.root/'run/banana',backend)
@@ -238,7 +238,7 @@ class NativeSettingsTest(unittest.TestCase):
         _,cards,name=self.pce_bios()
         a=self.settings('/data/roms/pcenginecd/groupA/game.cue',system='pcenginecd')
         b=self.settings('/data/roms/pcenginecd/groupB/game.cue',system='pcenginecd')
-        token=self.option(a.view(),M.PCE_CARD)['values'][1][0]
+        token=self.option(a.view(),M.PCE_CARD)['values'][2][0]
         a.edit(M.PCE_CARD,token)
         run=self.root/'run/banana'
         self.assertFalse(b.prepare(run,'bananafront')['active'])
@@ -255,6 +255,52 @@ class NativeSettingsTest(unittest.TestCase):
         a.edit(reset=True)
         self.assertNotIn(M.PCE_CARD,M.load_json(a.scope)['values'])
         self.assertEqual(M.load_json(b.scope)['values'][M.PCE_CARD],token)
+
+    def test_pce_card_automatic_matches_korean_stem_and_respects_overrides(self):
+        import unicodedata
+        bios,cards,manual=self.pce_bios()
+        name='한글 게임.v2'
+        filename=unicodedata.normalize('NFD','한글 게임.V2')+'.PCE'
+        (cards/filename).write_bytes(b'automatic')
+        sd=self.root/'run/sd2/bios/pcenginecd'
+        sd.mkdir(parents=True)
+        (sd/(name+'.bin')).write_bytes(b'sd')
+        game='/data/roms/pcenginecd/'+name+'.chd'
+        s=self.settings(game,system='pcenginecd')
+
+        def staged(settings,backend):
+            result=settings.prepare(self.root/'launch',backend)
+            if result['active']:
+                return (Path(result['stage'])/'pce-cd-bios/syscard3.pce').read_bytes()
+
+        choices=self.option(s.view(),M.PCE_CARD)['values']
+        self.assertEqual(choices[0],['auto','자동 · '+filename])
+        for backend in ('bananafront','retroarch'):
+            self.assertEqual(staged(s,backend),b'automatic')
+        self.assertFalse(s.scope.exists())
+        token=next(k for k,label in choices if label==manual)
+        s.edit(M.PCE_CARD,token)
+        self.assertEqual(staged(s,'bananafront'),b'custom raw system card')
+        (cards/manual).unlink()
+        self.assertEqual(staged(s,'bananafront'),b'automatic')
+        s.edit(M.PCE_CARD,M.PCE_CARD_SHARED)
+        self.assertIsNone(staged(s,'retroarch'))
+        s.edit(M.PCE_CARD,'auto')
+        self.assertEqual(staged(s,'retroarch'),b'automatic')
+        other=self.settings(game.replace('/data/','/run/sd2/'),system='pcenginecd')
+        self.assertEqual(staged(other,'bananafront'),b'sd')
+        self.assertEqual((bios/'syscard3.pce').read_bytes(),b'untouched shared BIOS')
+
+    def test_pce_card_automatic_does_not_guess_between_equal_filenames(self):
+        _,cards,_=self.pce_bios()
+        s=self.settings('/data/roms/pcenginecd/game.v2.cue',system='pcenginecd')
+        for filename in ('game.v2.pce','game.v2.rom'):
+            (cards/filename).write_bytes(filename.encode())
+        self.assertFalse(s.prepare(self.root/'launch','bananafront')['active'])
+        (cards/'game.v2').write_bytes(b'exact full filename')
+        result=s.prepare(self.root/'launch','bananafront')
+        self.assertEqual((Path(result['stage'])/'pce-cd-bios/syscard3.pce').read_bytes(),
+                         b'exact full filename')
 
     def test_vulkan_core_does_not_offer_glsl_presets(self):
         s=self.settings(system='psx',core='swanstation')

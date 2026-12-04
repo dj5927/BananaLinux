@@ -30,7 +30,7 @@ for size in 640x480 1024x768; do
     printf 'second fake card' > "$dest/storage/bios/pcenginecd/Z 테스트 카드"
     "$@" "$ui" --assets "$here/ui/assets/rnds" --systems "$here/system/rootfs/etc/banana/systems.conf" \
         --roms "$dest/storage/roms" --data "$dest/storage/banana" --headless "$dest/" --size "$size" \
-        --script 'homeid pcenginecd; press a; wait 500; press x; shot x-menu; press a; sleep 25; shot picker; press down; press down; press a; sleep 25; shot after-save' >"$dest/log" 2>&1 ||
+        --script 'homeid pcenginecd; press a; wait 500; press x; shot x-menu; press a; sleep 25; shot picker; press down; press down; press down; press a; sleep 25; shot after-save' >"$dest/log" 2>&1 ||
         { cat "$dest/log" >&2; exit 1; }
     grep -F "press x: game page for $rom" "$dest/log" >/dev/null
     for name in x-menu picker after-save; do test -s "$dest/$name-bot.png"; done

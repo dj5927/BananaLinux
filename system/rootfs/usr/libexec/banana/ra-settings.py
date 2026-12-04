@@ -47,6 +47,7 @@ PC98_FILES = {'bios.rom','bios9821.rom','itf.rom','sound.rom','font.bmp','font.r
               '2608_bd.wav','2608_sd.wav','2608_top.wav','2608_hh.wav','2608_tom.wav','2608_rim.wav'}
 PCE_CORE_BIOS = 'pce_fast_cdbios'
 PCE_CARD_AUTO = 'auto'
+PCE_CARD_SHARED = 'shared'
 PCE_CARD_LIMIT = 2*1024*1024
 LEGACY={'ra.ra_shader':'ra_shader','ra.ra_border':'ra_border','ra.audio_latency':'ra_audio_latency','ra.video_vsync':'ra_vsync'}
 
@@ -492,11 +493,8 @@ class Settings:
     def pce_cards(self):
         """Return ordinary, raw card files from the designated folders, not arbitrary paths."""
         if not self.pce_card_supported(): return {}
-        bios=self.data.parent/'bios'
-        sd=system_path('/run/sd2/bios')
-        folders=(bios/'pcenginecd',bios/'pcecd',sd/'pcenginecd',sd/'pcecd')
         records={}
-        for index,folder in enumerate(folders):
+        for index,folder in enumerate(self.pce_card_roots()):
             try:
                 if folder.is_symlink() or folder.parent.is_symlink(): continue
                 candidates=sorted(folder.iterdir(),key=lambda p:(p.name.casefold(),p.name))
@@ -513,6 +511,35 @@ class Settings:
                 label=path.name if index==0 else path.name+' ('+('SD / ' if index>=2 else '')+folder.name+')'
                 records[token]=(path,label)
         return records
+
+    def pce_card_roots(self):
+        bios=self.data.parent/'bios'
+        sd=system_path('/run/sd2/bios')
+        # The order is also part of persisted manual choice IDs: do not reorder.
+        return (bios/'pcenginecd',bios/'pcecd',sd/'pcenginecd',sd/'pcecd')
+
+    def pce_auto_card(self, cards):
+        roots=self.pce_card_roots()
+        game=Path(self.game)
+        sd_roms=Path('/run/sd2/roms')
+        if game.is_relative_to(sd_roms) or game.is_relative_to(system_path(sd_roms)):
+            roots=roots[2:]+roots[:2]
+        base=game.stem
+        if not base: return None
+        def folded(name):
+            return unicodedata.normalize('NFC',name).casefold()
+        target=folded(base)
+        for root in roots:
+            local=[(path,label) for path,label in cards.values() if path.parent==root]
+            full=[(path,label) for path,label in local if folded(path.name)==target]
+            stems=[(path,label) for path,label in local if folded(path.stem)==target]
+            # A card whose complete filename matches also supports extensionless
+            # cards and games with a dotted filename. Do not guess if ambiguous.
+            for candidates in (full,stems):
+                if not candidates: continue
+                exact=[c for c in candidates if (c[0].name if candidates is full else c[0].stem)==base]
+                return exact[0] if len(exact)==1 else candidates[0] if len(candidates)==1 else None
+        return None
 
     def pce_card_stage(self, stage, card, original, backend):
         """Snapshot the selected card under the core's stock filename for this launch only."""
@@ -643,12 +670,14 @@ class Settings:
         if self.pce_card_supported():
             ko=self.args.language=='ko'
             cards=self.pce_cards()
+            matched=self.pce_auto_card(cards)
+            auto=('자동' if ko else 'Automatic') + (' · '+matched[1] if matched else '')
             common.insert(0,{'key':PCE_CARD,'label':'시스템카드' if ko else 'System Card',
                 'category':'run','default':PCE_CARD_AUTO,'origin':'frontend',
-                'values':[[PCE_CARD_AUTO,'자동 (기존 BIOS)' if ko else 'Automatic (existing BIOS)']]
+                'values':[[PCE_CARD_AUTO,auto],[PCE_CARD_SHARED,'공용 BIOS만' if ko else 'Shared BIOS only']]
                          +[[k,label] for k,(_,label) in cards.items()],
-                'help': ('bios/pcenginecd 폴더의 시스템카드를 이 게임에만 사용합니다.'
-                         if ko else 'Use a System Card from bios/pcenginecd for this game only.')})
+                'help': ('자동은 게임 파일명과 같은 시스템카드를 bios/pcenginecd에서 찾습니다.'
+                         if ko else 'Automatic matches the game filename to a card in bios/pcenginecd.')})
         if self.game and self.system=='pc98' and self.core_id=='np2kai':
             ko=self.args.language=='ko'
             folders=self.pc98_folders()
@@ -793,7 +822,12 @@ class Settings:
                 if k in allowed and v in [x[0] for x in allowed[k]['values']]: values[k]=v
         # The selected card can only come from this ROM's own settings.
         values.pop(PCE_CARD,None)
-        chosen=self.pce_cards().get(own.get(PCE_CARD))
+        chosen=None
+        if self.pce_card_supported():
+            cards=self.pce_cards()
+            selection=own.get(PCE_CARD)
+            if selection!=PCE_CARD_SHARED:
+                chosen=cards.get(selection) or self.pce_auto_card(cards)
         values.pop(PC98_BIOS,None)
         is_pc98=self.system=='pc98' and self.core_id=='np2kai'
         chosen98=None

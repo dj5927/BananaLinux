@@ -387,6 +387,14 @@ The same setting is under **Game settings → Launch → System Card**. File nam
 
 For multi-file CD images, copy the cue sheet and all tracks together, then launch the cue sheet. The MSX set seeds only the free C-BIOS machines and media databases, without replacing your existing files.
 
+### PC Engine CD game-specific System Cards
+
+Put a game-specific System Card in `bios/pcenginecd`. When the names match
+without their last extension (e.g. `한글 게임.chd` and `한글 게임.pce`),
+the card is used automatically. Use **X → System Card** to override the match,
+go back to **Automatic**, or use **Shared BIOS only**. The standard BIOS and
+other games are not changed.
+
 ### NEC PC-98 (Neko Project II kai)
 
 Place disk images in `roms/pc98` and the default BIOS/font in `bios/np2kai`.
