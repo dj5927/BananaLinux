@@ -254,8 +254,15 @@ def psp_korean_defaults(ini, ctrl, fresh_ini=False, fresh_ctrl=False):
             updates[key] = ",".join([mapping, *others])
         ini_set(ctrl, {"ControlMapping": updates})
     if migrate or fresh_ini:
-        ini_set(ini, {"General": {"Language": "ko_KR", "UIScaleFactor": "-5"},
-                      "SystemParam": {"ButtonPreference": "0"}})
+        # Retain BananaOS Korean defaults, but keep a user-defined UI size
+        # even on the first launch of a migrated native PPSSPP profile.
+        cfg = configparser.ConfigParser(interpolation=None, strict=False)
+        cfg.optionxform = str
+        cfg.read(ini, encoding="utf-8-sig")
+        general = {"Language": "ko_KR"}
+        if not cfg.has_option("General", "UIScaleFactor"):
+            general["UIScaleFactor"] = "-5"
+        ini_set(ini, {"General": general, "SystemParam": {"ButtonPreference": "0"}})
     temp = marker.with_suffix(".new")
     temp.write_text("1\n", encoding="utf-8")
     os.replace(temp, marker)

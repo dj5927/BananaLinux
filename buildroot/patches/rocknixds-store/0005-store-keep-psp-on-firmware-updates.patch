@@ -1,0 +1,48 @@
+Subject: [PATCH] Store: keep bundled PSP on BananaOS firmware updates
+
+--- a/store/device/rocknixds-store
++++ b/store/device/rocknixds-store
+@@ -1073,8 +1073,19 @@
+                 os.chmod(dest, mode | 0o600)
+
+
++def firmware_managed_psp(app):
++    """The BananaOS bundled PSP runtime is updated with firmware, not the Store."""
++    source = app.get("release")
++    repo = str(source.get("github", "")).casefold().strip("/") if isinstance(source, dict) else ""
++    return BANANA and (str(app.get("id", "")).casefold() == "easypsp" or repo == "artmanul7/easypsp")
++
++
+ def install(app_id, version=None):
++    if firmware_managed_psp({"id": app_id}):
++        raise Fail("PSP is updated through BananaOS firmware, not the Store")
+     app = app_by_id(app_id)
++    if firmware_managed_psp(app):
++        raise Fail("PSP is updated through BananaOS firmware, not the Store")
+     check_device(app)
+     b = builtin(app)
+     if b:
+@@ -1329,6 +1340,8 @@
+     save_json(data("catalog.json"), c)
+     cache, latest = {}, {}
+     for a in apps():
++        if firmware_managed_psp(a):
++            continue
+         try:
+             r = resolve(a, cache)
+         except Exception:                                # a bad entry never stops the others
+@@ -1361,6 +1374,14 @@
+             have = installed_version(a)
+         except Fail:
+             continue
++        if firmware_managed_psp(a):
++            if have:
++                # Leave old Store copies visible as installed, without an update badge.
++                # Users may still remove the separate copy; no data is moved or removed here.
++                res.append((dict(a, summary="PSP updates are managed by BananaOS firmware.",
++                                 description="This Store copy is not updated by the Store. The built-in PSP uses BananaOS firmware updates."),
++                            have, have, "installed", 0))
++            continue
+         new = (latest.get(a["id"]) or {}).get("version", "")
+         if builtin(a):                                   # (the copy in the system: never an update, always there)
+             new = builtin_version(builtin(a))

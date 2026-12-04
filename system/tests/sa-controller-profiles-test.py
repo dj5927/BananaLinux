@@ -106,6 +106,24 @@ class ControllerProfiles(unittest.TestCase):
         self.assertIn("[analog]\nbind0 = 0-:axis_left",live)
         self.assertEqual(cfg.read_text(),original)
 
+    def test_easypsp_ui_scale_defaults_only_when_unset(self):
+        import configparser
+        for suffix, previous, expected in (("fresh", None, "-5"), ("custom", "3", "3")):
+            ini = self.root / suffix / "ppsspp.ini"
+            ctrl = ini.with_name("controls.ini")
+            ini.parent.mkdir()
+            if previous is not None:
+                ini.write_text("[General]\nUIScaleFactor = " + previous + "\n")
+            easy.psp_korean_defaults(ini, ctrl, fresh_ini=previous is None)
+            cfg = configparser.ConfigParser()
+            cfg.read(ini)
+            self.assertEqual(cfg.get("General", "UIScaleFactor"), expected)
+            self.assertEqual(cfg.get("General", "Language"), "ko_KR")
+            easy.ini_set(ini, {"General": {"UIScaleFactor": "1"}})
+            easy.psp_korean_defaults(ini, ctrl)
+            cfg.read(ini)
+            self.assertEqual(cfg.get("General", "UIScaleFactor"), "1")
+
     def test_easyemu_reconfigure_retains_lease_and_does_not_accumulate_argv(self):
         runtime = self.root/"runtime"
         (runtime/"psp").mkdir(parents=True)

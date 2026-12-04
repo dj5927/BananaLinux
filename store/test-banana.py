@@ -361,15 +361,41 @@ print("RESULT installed " + ver)
                     tf.addfile(ti, io.BytesIO(data))
             return asset(z)
 
-        for i, tile, v in (("easycast", "EasyCast", "0.3.0"), ("easypsp", "EasyPSP", "0.0.1")):
+        # Firmware-managed PSP: online, offline-cached and direct Store requests must not start its installer.
+        release("artmanul7/easypsp", "v0.0.2", [easy_tgz("easypsp", "EasyPSP", "0.0.2")])
+        psp = root + "/data/banana/easypsp"
+        for dev in ("rgds", "rgds-plus"):
+            env["RNDS_STORE_DEVICE"] = dev
+            run("refresh")
+            check(not row("easypsp"), "PSP is not offered as a Store download on " + dev)
+            for call in (("install", "easypsp"), ("install", "easypsp", "--version", "0.0.2"), ("update", "easypsp")):
+                check("FAIL PSP is updated through BananaOS firmware" in run(*call) and not os.path.exists(psp),
+                      "PSP blocked: " + dev + " " + " ".join(call))
+        os.makedirs(psp + "/runtime/0.0.1")
+        os.makedirs(psp + "/userdata/config")
+        with open(psp + "/current", "w") as f:
+            f.write("0.0.1\\n")
+        with open(psp + "/userdata/config/keep.cfg", "w") as f:
+            f.write("keep me\\n")
+        latest_path = root + "/data/store/data/latest.json"
+        # Simulate a cached upstream Update offer from an older Store instance.
+        with open(latest_path, encoding="utf-8") as f:
+            latest = json.load(f)
+        latest["apps"]["easypsp"] = {"version": "0.0.2", "size": 123}
+        with open(latest_path, "w", encoding="utf-8") as f:
+            json.dump(latest, f)
+        check(row("easypsp")[5:8] == ["0.0.1", "0.0.1", "installed"], "stale offer does not mark installed PSP for update")
+        run("update")
+        check(open(psp + "/current").read() == "0.0.1\\n" and not os.path.exists(psp + "/runtime/0.0.2")
+              and open(psp + "/userdata/config/keep.cfg").read() == "keep me\\n",
+              "Update all leaves installed PSP and userdata untouched")
+        shutil.rmtree(psp)
+        for i, tile, v in (("easycast", "EasyCast", "0.3.0"),):
             ec = root + "/data/banana/" + i
             entry = root + "/data/store/tiles/%s.sh" % tile
             release("artmanul7/" + i, "v" + v, [easy_tgz(i, tile, v)])
             env["RNDS_STORE_DEVICE"] = "rgds"
             run("refresh")
-            if i == "easypsp":
-                o = run("install", i)
-                check("Not made for this handheld" in o and not os.path.exists(ec), "EasyPSP on the RG DS refused")
             env["RNDS_STORE_DEVICE"] = "rgds-plus"
             # a fresh install: by its own installer, from the unpacked package
             o = run("install", i)
