@@ -1,0 +1,127 @@
+--- a/engine/core/src/services/apt.rs
++++ b/engine/core/src/services/apt.rs
+@@ -63,6 +63,16 @@
+ const PATCH_FONT: &str = "sysdata/patch_font.bin";
+ const BANANA_KOREAN_FONT: &[u8] = include_bytes!("../../../../assets/fonts/banana-korean-shared.font");
+ 
++// A BCFNT asset uses CFNT on disk. APT publishes that same content as
++// CFNU in shared memory, as the 3DS does after loading the font archive.
++// Keep region, mapping tables, and glyph textures byte-for-byte intact.
++fn prepare_patch_font(mut data: Vec<u8>) -> Vec<u8> {
++    if data.get(0x80..0x84) == Some(b"CFNT") {
++        data[0x83] = b'U';
++    }
++    data
++}
++
+ fn read_patch_font(path: &std::path::Path) -> Option<Vec<u8>> {
+     use std::io::Read;
+     const MAX: usize = 16 * 1024 * 1024;
+@@ -73,7 +83,9 @@
+     let word = |i: usize| -> Option<usize> {
+         Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?) as usize)
+     };
+-    if data.len() > MAX || data.get(0x80..0x88)? != b"CFNU\xff\xfe\x14\x00"
++    if data.len() > MAX
++        || !matches!(data.get(0x80..0x84)?, b"CFNT" | b"CFNU")
++        || data.get(0x84..0x88)? != b"\xff\xfe\x14\x00"
+         || word(8)? != data.len() - 0x80 || word(0x8c)? != data.len() - 0x80
+     {
+         return None;
+@@ -95,7 +107,7 @@
+         required |= flag;
+         at += size;
+     }
+-    (at == data.len() && required == 15).then_some(data)
++    (at == data.len() && required == 15).then(|| prepare_patch_font(data))
+ }
+ 
+ fn font_dump(use_patch: bool, cwd: &std::path::Path, data: Option<&std::path::Path>) -> Option<Vec<u8>> {
+@@ -106,11 +118,11 @@
+             return Some(bytes);
+         }
+         if path.exists() {
+-            log::warn!("3DS shared font: invalid {}, using built-in Korean", path.display());
++            log::warn!("3DS shared font: invalid {}, using built-in BX/UX", path.display());
+         } else {
+-            log::info!("3DS shared font: using built-in Korean");
++            log::info!("3DS shared font: using built-in BX/UX");
+         }
+-        return Some(BANANA_KOREAN_FONT.to_vec());
++        return Some(prepare_patch_font(BANANA_KOREAN_FONT.to_vec()));
+     }
+     SHARED_FONT_PATHS.iter().map(|path| cwd.join(path))
+         .chain(SHARED_FONT_PATHS.iter().filter_map(|path| Some(data?.join(path))))
+@@ -627,6 +639,42 @@
+     }
+ 
+     #[test]
++    fn optional_font_maps_as_loaded_shared_font_with_original_glyph_sheet() {
++        use zakuro_cpu::Bus;
++        let raw = BANANA_KOREAN_FONT;
++        let mut cfg = crate::Config::default();
++        cfg.patch_font = true;
++        let mut system = crate::System::new(cfg);
++        let (base, _) = shared_font(&mut system).expect("APT returns a shared font");
++        let paddr = system.memory.mapping_at(base).expect("APT head is mapped").paddr;
++        let status = system.memory.read32(base);
++        assert_eq!(status, FONT_STATUS_LOADED);
++        assert_eq!(system.memory.read32(base + 0x80), u32::from_le_bytes(*b"CFNU"));
++
++        // A title reads FINF then follows the shared-memory TGLP pointer to
++        // A4 atlas bytes. Verify the exact sheet survives both relocations.
++        let tglp = system.memory.read32(base + 0xa4);
++        let atlas = system.memory.read32(tglp + 20);
++        let atlas_offset = (atlas - base) as usize;
++        let bytes = system.memory.read32(tglp + 4) as usize
++            * system.memory.read16(tglp + 8) as usize;
++        let mut guest = vec![0u8; bytes];
++        system.memory.read_bytes(atlas, &mut guest);
++        assert!(guest.iter().any(|&n| n != 0), "font texture is not blank");
++        assert_eq!(guest, raw[atlas_offset..atlas_offset + bytes]);
++
++        let alt = base + 0x1000_0000;
++        let size = zakuro_common::bits::align_up(raw.len() as u32, 0x1000);
++        system.memory.map(alt, paddr, size, crate::memory::Permission::READ, crate::memory::MemoryState::Shared);
++        crate::services::shared_font::relocate(&mut system.memory, alt, paddr);
++        let tglp = system.memory.read32(alt + 0xa4);
++        let remapped_atlas = system.memory.read32(tglp + 20);
++        assert_eq!(remapped_atlas, alt + atlas_offset as u32);
++        system.memory.read_bytes(remapped_atlas, &mut guest);
++        assert_eq!(guest, raw[atlas_offset..atlas_offset + bytes]);
++    }
++
++    #[test]
+     fn patch_font_is_opt_in_and_missing_or_invalid_uses_builtin_korean() {
+         let root = std::env::temp_dir().join(format!("pocket-font-{}", std::process::id()));
+         let local = root.join("bx");
+@@ -636,17 +684,26 @@
+         std::fs::create_dir_all(&other).unwrap();
+         std::fs::create_dir_all(&user).unwrap();
+         let expected = fixture();
++        let builtin = prepare_patch_font(BANANA_KOREAN_FONT.to_vec());
++        assert_eq!(&builtin[0x80..0x84], b"CFNU");
++        assert_eq!(&builtin[..0x83], &BANANA_KOREAN_FONT[..0x83]);
++        assert_eq!(&builtin[0x84..], &BANANA_KOREAN_FONT[0x84..]);
+         std::fs::write(local.join(PATCH_FONT), &expected).unwrap();
+         std::fs::write(local.join("sysdata/shared_font.bin"), b"stock local").unwrap();
+         std::fs::write(user.join("shared_font.bin"), b"stock user").unwrap();
+         assert_eq!(font_dump(true, &local, Some(&user)).unwrap(), expected);
+         assert_eq!(font_dump(false, &local, Some(&user)).unwrap(), b"stock local");
+         assert_eq!(font_dump(false, &other, Some(&user)).unwrap(), b"stock user");
+-        assert_eq!(font_dump(true, &other, Some(&user)).unwrap(), BANANA_KOREAN_FONT);
++        assert_eq!(font_dump(true, &other, Some(&user)).unwrap(), builtin);
++        let mut raw_bcfnt = expected.clone();
++        raw_bcfnt[0x83] = b'T';
++        std::fs::write(local.join(PATCH_FONT), &raw_bcfnt).unwrap();
++        assert_eq!(font_dump(true, &local, Some(&user)).unwrap(), expected);
++        assert_eq!(std::fs::read(local.join(PATCH_FONT)).unwrap(), raw_bcfnt);
+         std::fs::write(local.join(PATCH_FONT), &expected[..expected.len()-1]).unwrap();
+-        assert_eq!(font_dump(true, &local, Some(&user)).unwrap(), BANANA_KOREAN_FONT);
++        assert_eq!(font_dump(true, &local, Some(&user)).unwrap(), builtin);
+         std::fs::write(other.join("open-font.bin"), BANANA_KOREAN_FONT).unwrap();
+-        assert_eq!(read_patch_font(&other.join("open-font.bin")).unwrap(), BANANA_KOREAN_FONT);
++        assert_eq!(read_patch_font(&other.join("open-font.bin")).unwrap(), builtin);
+         std::fs::remove_dir_all(&root).unwrap();
+     }
+ }

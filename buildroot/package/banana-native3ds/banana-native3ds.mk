@@ -6,7 +6,7 @@ BANANA_NATIVE3DS_LICENSE = MIT, OFL-1.1, MPL-2.0, Apache-2.0
 BANANA_NATIVE3DS_LICENSE_FILES = usr/lib/banana/3ds-native/LICENSE usr/lib/banana/3ds-native/THIRD_PARTY_LICENSES.txt usr/lib/banana/3ds-native/NotoSansKR-OFL.txt
 BANANA_NATIVE3DS_DEPENDENCIES = python3
 # The stock archive supplies the known legacy profiles, helpers and notices.
-# The Korean build changes only the legacy executable's optional shared font.
+# The Korean build embeds the original BX/UX font and publishes it as a shared font.
 BANANA_NATIVE3DS_BX_BIN ?=
 define BANANA_NATIVE3DS_INSTALL_TARGET_CMDS
 	@test -s "$(BANANA_NATIVE3DS_BX_BIN)" || { 		echo "Set BANANA_NATIVE3DS_BX_BIN to the cross-built legacy Pocket Native BX/UX executable (see system/native3ds/README-KR.md)." >&2; exit 1; }

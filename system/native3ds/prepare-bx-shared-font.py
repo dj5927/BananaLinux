@@ -12,13 +12,14 @@ BX_SIZE = 1_416_704
 V56_SHA256 = "0f64799918fc84fdef3dd68bf162650a7337abf931dc809393b137c6973193bb"
 FONT_PATH = "assets/fonts/banana-korean-shared.font"
 MAGIC = bytes.fromhex("43464e54fffe1400")
+FIXED_LOADER = b"3DS shared font: using built-in BX/UX"
 
 
 def validate(blob):
     if len(blob) != BX_SIZE or hashlib.sha256(blob).hexdigest() != BX_SHA256:
         raise ValueError("SHA-256 mismatch on the SA BX/UX font")
-    # The legacy engine's common APT font loader accepts this wrapped CFNT.
-    # Check the pointer layout it will relocate, without changing any bytes.
+    # Validate the on-disk BCFNT. The patched APT loader normalizes its
+    # magic to CFNU only when publishing it in guest shared memory.
     word = lambda at: struct.unpack_from("<I", blob, at)[0]
     if blob[0x80:0x88] != MAGIC:
         raise ValueError("Invalid CFNT magic or byte order")
@@ -69,6 +70,8 @@ def check_binary(path, blob=None):
     binary = path.read_bytes()
     if binary[:6] != bytes.fromhex("7f454c460201") or binary[18:20] != bytes.fromhex("b700"):
         raise ValueError("Expected an ELF64 AArch64 executable")
+    if FIXED_LOADER not in binary:
+        raise ValueError("Missing Pocket Native shared-font loader fix; apply pocket-native-bx-loader-fix.patch and rebuild")
     count = 0
     at = binary.find(MAGIC)
     while at >= 0:

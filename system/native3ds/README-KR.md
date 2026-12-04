@@ -45,10 +45,11 @@ Pocket Native의 MIT 코드와 관련 고지를 유지하며 공식 로고 대�
 글꼴 리소스를 사용합니다. **기본 글꼴**과 메뉴 자체 글꼴은 이 변경의 영향을 받지 않습니다.
 
 재현하려면 공개 v56의 Pocket Native 대응 소스 아카이브를 새 작업 폴더에 풀고,
-기존 3DS SA r19 배포 런타임을 입력으로 지정합니다. 설정·메뉴·엔진 소스는 건드리지
-않고 선택형 글꼴 자산 하나만 교체합니다.
+기존 3DS SA r19 배포 런타임을 입력으로 지정합니다. APT 로더 패치와 글꼴 자산을
+적용하고, 설정·메뉴 소스는 그대로 둡니다.
 
 ```sh
+patch -d "$LEGACY_SOURCE" -p1 < system/native3ds/pocket-native-bx-loader-fix.patch
 python3 system/native3ds/prepare-bx-shared-font.py "$SA_R19_TAR" --source "$LEGACY_SOURCE"
 system/native3ds/build-runtime.sh "$LEGACY_SOURCE" "$ARM64_GCC" "$OUTPUT"
 python3 system/native3ds/prepare-bx-shared-font.py "$SA_R19_TAR" \
@@ -58,6 +59,9 @@ python3 system/native3ds/prepare-bx-shared-font.py "$SA_R19_TAR" \
 SA 아카이브의 `fonts/bx.bin` (SHA-256
 `e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e`)은
 CFNT 래퍼/섹션/포인터 검사를 통과한 원본 바이트 그대로 포함됩니다.
+3DS 앱에 글꼴 공유 메모리를 넘길 때만 원래 3DS처럼 CFNU로 표시합니다. BX/UX의
+문자 맵, 폭, 글리프 텍스처와 게임별 파일은 수정하지 않습니다. 기존 CFNU 게임별
+글꼴도 계속 사용할 수 있습니다.
 
 이 실행 파일 경로를 Buildroot의 `BANANA_NATIVE3DS_BX_BIN`으로 넘깁니다. 이미지 빌드는
 정확한 BX/UX 자산이 없거나 다른 실행 파일이면 중단하며, 기존 프로필·전원 스크립트·고지
