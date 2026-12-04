@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.12",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.12 한글 시험판\n\n- **MKXP 공통 호환:** Windows 환경 변수를 쓰는 저장 경로를 기존 게임별 저장 폴더에 연결합니다. 필요한 글꼴이 이미 로드되어 있으면 Windows용 글꼴 설치를 건너뜁니다. 실행할 수 없는 선택적 Discord 모듈만 건너뛰며, 일반 네트워크 코드는 유지합니다. 구형 Ruby의 바이트 읽기와 일부 RPG Maker 선택지·맵 이벤트·한글 조사 처리 규칙을 다른 게임에서도 재사용할 수 있게 수정했습니다.\n- **MKXP 실기 오류 대응:** 타워 첫 맵 진입, Reborn 19.5.0 티켓 이벤트, Infinity 3.3.4 한글 조사 처리 오류를 수정했습니다. 우라늄의 한글 리소스 로딩과 자동 Ruby 선택을 개선했습니다. 우라늄 실기판은 로컬 검증본과 스크립트가 달라 재검증이 필요합니다.\n- **PC-98:** 게임패드와 하단 터치 자판을 동시에 사용할 수 있습니다. 코어 기본값은 방향키 매핑(Arrows)이며, 이미 저장된 게임별·코어 설정은 유지됩니다. 이전에 OFF를 저장했다면 해당 설정을 Arrows로 바꾸면 됩니다.\n\nRG DS·RG DS Plus용 시험판 OTA입니다. 정식 채널 및 사용자 게임·세이브 파일은 변경하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 474634240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.12/banana-rgds-0.6.0.12.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.12/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 474736640,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.12/banana-rgds-plus-0.6.0.12.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.12/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.11",
     "draft": false,
     "prerelease": true,
