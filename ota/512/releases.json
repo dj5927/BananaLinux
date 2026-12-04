@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.7",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·RG DS Plus 시험판입니다. NEC PC-98(Neko Project II kai)을 추가했습니다. 게임은 roms/pc98에, 공용 BIOS와 폰트는 bios/np2kai에 넣으세요. 한글 패치용 폰트는 bios/np2kai 아래 이름을 붙인 하위 폴더에 넣고 게임 목록에서 X → BIOS 폴더를 선택하세요. BIOS와 폰트는 제공하지 않습니다. MKXP에는 게임 원본을 수정하지 않는 인피니티 3.3.4 폰트 및 MIDI 호환 수정과 Ruby 자동 선택 개선을 포함했습니다. 정식판은 변경하지 않았습니다.",
+    "assets": [
+      {
+        "size": 470241280,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.7/banana-rgds-0.6.0.7.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.7/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470343680,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.7/banana-rgds-plus-0.6.0.7.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.7/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.6",
     "draft": false,
     "prerelease": true,
