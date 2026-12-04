@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.11",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.11 한글 시험판\n\n- **Pocket Native:** BX/UX를 선택하면 게임 글자가 비어 보이던 공유 폰트 형식을 수정했습니다. 순정 폰트는 그대로입니다.\n- **MKXP:** 인피니티 3.3.4의 한글 메뉴·대사 로딩을 수정했습니다. 어나더 레드의 선택지, 리본의 시작 및 번역 파일 로딩, 타워의 맵 진입, 우라늄의 구형 Ruby 호환 오류 일부를 수정했습니다.\n- **알려진 문제:** 우라늄은 시작 오류를 일부 수정했지만 추가 오류가 남아 있습니다. 다른 게임도 RG DS 실기에서 기존 충돌 지점 통과 여부는 아직 확인하지 못했습니다.\n\nRG DS / RG DS Plus용 시험판 OTA입니다. 정식 채널과 게임 파일·세이브는 변경하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 474634240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.11/banana-rgds-0.6.0.11.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.11/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 474726400,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.11/banana-rgds-plus-0.6.0.11.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.11/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.10",
     "draft": false,
     "prerelease": true,
