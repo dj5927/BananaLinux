@@ -1280,6 +1280,29 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				if (const char* snd = touchSound(before, sysBefore, gameBefore, ui.view(), ui.systemIndex(), ui.gameIndex())) logf("touch sound: %s", snd);
 			}
 		}
+		else if (op == "mkxpkeyboardcheck")
+		{
+			const char* fd=getenv("BANANA_TEST_MKXP_TEXT_FD");
+			if (!fd || std::atoi(fd)<3) return 2;
+			settings.gameClose();
+			settings.gameSystem("mkxp");
+			settings.gameMkxpKeyboard(std::atoi(fd));
+			settings.gameOpen("MKXP keyboard QA","MKXP",1,true);
+			const float k=o.h/480.0f;
+			auto tap=[&](float x,float y){
+				settings.gameTouch(x*k,y*k,true);
+				settings.gameTouch(x*k,y*k,false);
+			};
+			tap(570,350); // Keyboard tile on the live MKXP lower panel
+			tap(42,210);  // a
+			tap(110,350); // Korean
+			tap(288,210);tap(474,210);tap(104,210); // ㅎㅏㄴ
+			tap(227,150);tap(412,280);tap(227,210); // ㄱㅡㄹ
+			tap(427,350); // Confirm with pending "글"
+			tap(504,350); // Backspace
+			tap(581,350); // Done returns to normal panel
+			logf("PASS MKXP keyboard panel touch sequence");
+		}
 		else if (op == "rpgpanel")
 		{
 			std::string sys, key;
@@ -3008,6 +3031,7 @@ int main(int argc, char** argv)
 	VirtualMouse vmouse;
 	bool mouseOn = false;
 	bool keysOn = false;
+	int mkxpTextWrite = -1;
 	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge)
 	{
 		auto markMkxpQuit = [&]() {
@@ -3083,6 +3107,7 @@ int main(int argc, char** argv)
 			settingsView.gameProjectKey(projectKey);
 			settingsView.swanNative(swanNative);
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
+			settingsView.gameMkxpKeyboard(gameSysId=="mkxp" ? mkxpTextWrite : -1);
 			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
 			settingsView.gameOpen(title, sysName, panelScreen, input.hasTouch(panelScreen));
 			if (gameSysId=="pc98" && keysOn && mouseOn) settingsView.gameComputerPanel("pc98");
@@ -3738,7 +3763,13 @@ syncRpgPause();
 		double start = nowMs();
 		// (#338: the time away from it, the lid shut or asleep, comes off the game's time at its end: bananad's count)
 		const double away0 = awayNow();
+		int mkxpText[2] = {-1,-1};
+		if (sd.id=="mkxp" && panel && input.hasTouch(1-gameScreen) &&
+		    socketpair(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, mkxpText)==0)
+			mkxpTextWrite=mkxpText[0];
 		pid_t pid = fork();
+		if (pid != 0 && mkxpText[1]>=0) ::close(mkxpText[1]);
+		if (pid<0 && mkxpTextWrite>=0) { ::close(mkxpTextWrite); mkxpTextWrite=-1; }
 		// The parent lets go of its copy of the lease right away, whether the fork worked or not: the child has its own
 		// through the fd table it inherited, and a fork that failed (pid < 0) would otherwise leak the lease fd, which
 		// nothing else closes on that path.
@@ -3766,6 +3797,10 @@ syncRpgPause();
 			}
 			setenv("BANANA_RA_PROGRESS", PROGRESS, 1);
 			if (sd.id == "mkxp") {
+				unsetenv("BANANA_MKXP_TEXT_FD");
+				if (mkxpText[0]>=0) ::close(mkxpText[0]);
+				if (mkxpText[1]>=0 && fcntl(mkxpText[1], F_SETFD, 0)==0)
+					setenv("BANANA_MKXP_TEXT_FD",std::to_string(mkxpText[1]).c_str(),1);
 				const std::string phasePath="/run/banana/mkxp-status-"+std::to_string(getpid());
 				unlink(phasePath.c_str());
 				setenv("BANANA_MKXP_STATUS_FILE",phasePath.c_str(),1);
@@ -3862,6 +3897,7 @@ syncRpgPause();
 			else while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
 			unlink("/run/banana/game.pid");
 			if (sd.id == "mkxp") unlink(("/run/banana/mkxp-quit-"+std::to_string(pid)).c_str());
+			if (mkxpTextWrite>=0) { ::close(mkxpTextWrite); mkxpTextWrite=-1; }
 			if (nativeEasy) unlink(("/run/banana/mkxp-status-"+std::to_string(pid)).c_str());
 		}
 		nas::pauseRunner(fetchPaths, false);

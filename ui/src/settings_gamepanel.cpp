@@ -11,6 +11,7 @@
 #include "recorder.h"
 #include "lang.h"
 #include "vkbd.h"
+#include <sys/socket.h>
 #include "pc98_touch.h"
 #include "json.h"
 #include "gba/host.h"
@@ -141,6 +142,9 @@ namespace banana
 			{ nullptr }, { nullptr }, { nullptr }, { nullptr }, { nullptr }, { nullptr }, { nullptr }, { nullptr }, { nullptr }, { nullptr },
 		};
 		const VKey* const VK_PAGES[3] = { VK_ABC, VK_SYM, VK_KEYS };
+		constexpr char32_t MKXP_KO[] = U"1234567890ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣ;ㅋㅌㅊㅍㅠㅜㅡ,./";
+		constexpr char32_t MKXP_KO_SHIFT[] = U"1234567890ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖㅁㄴㅇㄹㅎㅗㅓㅏㅣ;ㅋㅌㅊㅍㅠㅜㅡ,./";
+		static_assert(sizeof(MKXP_KO)/sizeof(char32_t)==41 && sizeof(MKXP_KO_SHIFT)/sizeof(char32_t)==41);
 		const char* const VK_PAGE_NAMES[3] = { "abc", "sym", "keys" };
 	}
 
@@ -372,7 +376,7 @@ namespace banana
 		gLibretroFast = false;
 		gCombinedOpen = gCombinedSymbols = false; gCombinedDown = -1;
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
-		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear();
+		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear(); gMkxpHangul.commit();
 		gSwanMenu=gSwanOptions=gSwanF=false;
 		gSwanRow=0; gSwanDown=-1; gSwanConfirm=0;
 		gSwanHeld.clear(); gSwanMenuButtons.clear(); gSwanValues.clear();
@@ -1159,11 +1163,60 @@ namespace banana
 		}
 	}
 
+	bool Settings::mkxpKeyboardSend(char action, const std::string& text)
+	{
+		if (!mkxpKeyboardAvailable() || text.size()>12) return false;
+		const std::string packet=std::string(1,action)+text;
+		return send(gMkxpKeyboardFd,packet.data(),packet.size(),MSG_DONTWAIT|MSG_NOSIGNAL)==(ssize_t)packet.size();
+	}
+
+	void Settings::mkxpKeyboardTap(float x,float y)
+	{
+		auto finish=[&](char op, const std::string& suffix={}) {
+			if ((op!='T' || !gKeyTyped.empty() || !suffix.empty()) && !mkxpKeyboardSend(op,gKeyTyped+suffix)) return false;
+			gKeyTyped.clear(); gMkxpHangul.commit();
+			return true;
+		};
+		if (y>=VK_BAR_Y && y<VK_BAR_Y+VK_BAR_H && x>=12) {
+			int i=int((x-12)/77);
+			if (i>=8 || x>=12+i*77+73) return;
+			if (i<3) { if (finish('T')) {gKeyPage=i;gKeyShift=0;} }
+			else if (i==3) gKeyShift^=1;
+			else if (i==4) finish('T'," ");
+			else if (i==5) finish('R');
+			else if (i==6) {
+				if (gMkxpHangul.active()) gMkxpHangul.erase(gKeyTyped);
+				else finish('B');
+			} else if (finish('T')) gKeysOpen=false;
+			return;
+		}
+		if (x<VK_X || y<VK_Y) return;
+		const int c=int((x-VK_X)/VK_CW), r=int((y-VK_Y)/(VK_CH+VK_RGAP));
+		if (c>=10 || r>=4 || x>=VK_X+c*VK_CW+VK_CW-4 || y>=VK_Y+r*(VK_CH+VK_RGAP)+VK_CH) return;
+		const int i=r*10+c;
+		if (gKeyPage==1) {
+			auto next=gMkxpHangul;
+			auto pending=gKeyTyped;
+			if (!next.input(pending,(gKeyShift?MKXP_KO_SHIFT:MKXP_KO)[i],12)) return;
+			const auto last=next.active()?HangulComposer::utf8(next.glyph()):std::string();
+			const auto committed=pending.substr(0,pending.size()-last.size());
+			if (!committed.empty() && !mkxpKeyboardSend('T',committed)) return;
+			gMkxpHangul=next;gKeyTyped=last;
+		} else {
+			const auto& key=(gKeyPage==2?VK_SYM:VK_ABC)[i];
+			if (!key.label) return;
+			char c=key.label[0];
+			if (gKeyPage==0 && !gKeyShift && c>='A' && c<='Z') c+=('a'-'A');
+			finish('T',std::string(1,c));
+		}
+	}
+
 	void Settings::gameKeysFrame(const SPal& p)
 	{
-		const VKey* pg = VK_PAGES[gKeyPage < 0 || gKeyPage > 2 ? 0 : gKeyPage];
+		const bool mkxp=mkxpKeyboardAvailable();
+		const VKey* pg = mkxp ? (gKeyPage==2?VK_SYM:VK_ABC) : VK_PAGES[gKeyPage < 0 || gKeyPage > 2 ? 0 : gKeyPage];
 		text("Keyboard", true, 24, 16, 6, p.ink);
-		const std::string typed = gKeyTyped.empty() ? "Tap a key: the game hears it on the other screen" : gKeyTyped;
+		const std::string typed = gKeyTyped.empty() ? (mkxp ? (lang::current().code=="ko"?"게임에서 이름 칸을 연 다음 입력하세요":"Open the name field in the game, then type.") : "Tap a key: the game hears it on the other screen") : gKeyTyped;
 		text(fit(typed, false, 18, 440), false, 18, 170, 12, gKeyTyped.empty() ? p.muted : p.accent);
 		for (int r = 0; r < 4; r++)
 			for (int c = 0; c < 10; c++)
@@ -1171,18 +1224,25 @@ namespace banana
 				const VKey& k = pg[r * 10 + c];
 				if (!k.label) continue;
 				const float x = VK_X + c * VK_CW, y = VK_Y + r * (VK_CH + VK_RGAP), w = VK_CW - 4;
+				std::string label=k.label;
+				if (mkxp && gKeyPage==1) label=HangulComposer::utf8((gKeyShift?MKXP_KO_SHIFT:MKXP_KO)[r*10+c]);
+				else if (mkxp && gKeyPage==0 && !gKeyShift && label[0]>='A' && label[0]<='Z') label[0]+= 'a'-'A';
 				const bool shiftOn = k.code == -1 && gKeyShift;
 				box(shiftOn ? "pick" : "slot", shiftOn, x, y, w, VK_CH);
 				const Color& fg = shiftOn ? p.onPick : p.ink;
 				float size = 20;
-				float width = text(k.label, true, size, 0, 0, fg, false, 0, true);
+				float width = text(label, true, size, 0, 0, fg, false, 0, true);
 				while (width > w - 10 && size > 11)
-					width = text(k.label, true, --size, 0, 0, fg, false, 0, true);
+					width = text(label, true, --size, 0, 0, fg, false, 0, true);
 				const float height = M ? M->ascent(size) + M->descent(size) : size;
-				text(k.label, true, size, x + (w - width) / 2, y + (VK_CH - height) / 2, fg);
+				text(label, true, size, x + (w - width) / 2, y + (VK_CH - height) / 2, fg);
 			}
 		// the bar: the pages, shift, and the keys typed the most
 		const char* bar[8] = { VK_PAGE_NAMES[0], VK_PAGE_NAMES[1], VK_PAGE_NAMES[2], "SHIFT", "SPACE", "RET", "DEL", "DONE" };
+		if (mkxp) {
+			bar[0]="EN";bar[1]="한";bar[2]="!?#";
+			if (lang::current().code=="ko") {bar[4]="띄우기";bar[5]="입력";bar[6]="지우기";bar[7]="닫기";}
+		}
 		for (int i = 0; i < 8; i++)
 		{
 			const float x = 12 + i * 77, w = 73;
@@ -1890,12 +1950,17 @@ namespace banana
 	Settings::GameAction Settings::rpgPanelTouch(float x,float y,bool down)
 	{
 		if(saQuickPanel()) return saTouch(x,y,down);
+		if (gKeysOpen && mkxpKeyboardAvailable() && !gRpgConfirm && !gRpgMenu) {
+			if (down) mkxpKeyboardTap(x,y);
+			return G_NONE;
+		}
+		const bool keyboard=mkxpKeyboardAvailable();
 		int hit=-1;
 		if (x>=18 && x<622 && y>=300 && y<420) {
 			const bool port=gSysId=="ports";
-			const int step=port?204:153, width=port?196:145;
+			const int step=port?204:keyboard?122:153, width=port?196:keyboard?114:145;
 			int i=int((x-18)/step);
-			if (i>=0 && i<(port?3:4) && x<18+i*step+width) hit=port&&i>0?i+1:i;
+			if (i>=0 && i<(port?3:keyboard?5:4) && x<18+i*step+width) hit=port&&i>0?i+1:i;
 		}
 		if (gRpgConfirm) {
 			if (down) return G_NONE;
@@ -1927,7 +1992,10 @@ namespace banana
 			rpgMenuToggle();
 		}
 		else if(hit==2) gRpgConfirm=1;
-		else gameRequestQuit();
+		else if (hit==4 && keyboard) {
+			gRpgMenu=gRpgPaused=false;gKeysOpen=true;gKeyPage=gKeyShift=0;
+			gKeyTyped.clear();gMkxpHangul.commit();
+		} else gameRequestQuit();
 		return G_NONE;
 	}
 	void Settings::rpgMenuFrame(int screen)
@@ -1978,6 +2046,11 @@ namespace banana
 		}
 		if (gRpgMenu && !gRpgTopMenu && !gRpgConfirm) { rpgMenuFrame(gScreen); return; }
 		SPal p=pal(light);
+		if (gKeysOpen && mkxpKeyboardAvailable() && !gRpgConfirm && !gRpgMenu) {
+			gamePanelBegin(gScreen);
+			box("screen",false,0,0,640,480);
+			gameKeysFrame(p);gamePanelEnd();return;
+		}
 		gamePanelBegin(gScreen);
 		box("screen",false,0,0,640,480);
 		text(fit(gTitle,true,25,600),true,25,20,12,p.ink);
@@ -2046,9 +2119,9 @@ namespace banana
 		}
 		static const char* const pauseIcon[12]={"............","..###..###..","..###..###..","..###..###..","..###..###..","..###..###..","..###..###..","..###..###..","..###..###..","..###..###..","..###..###..","............"};
 		static const char* const restartIcon[12]={"....####....","..##....##..",".##......##.","##........#.","##..........","##..........","##......####",".##.....####","..##.....###","....####..##","............","............"};
-		const char* const* icons[]={pauseIcon,IC_LIST,restartIcon,IC_EXIT};
-		const char* labels[]={gRpgPaused?"Resume":"Pause","Menu","Restart","Quit"};
-		const char* shortcuts[]={"F + A","F + X","F + SELECT","F + START"};
+		const char* const* icons[]={pauseIcon,IC_LIST,restartIcon,IC_EXIT,IC_KEY};
+		const char* labels[]={gRpgPaused?"Resume":"Pause","Menu","Restart","Quit","Keyboard"};
+		const char* shortcuts[]={"F + A","F + X","F + SELECT","F + START","Tap"};
 		if(easy) {
 			for(int i=0;i<5;i++) {
 				const float x=18+i*122,w=114,y=300;
@@ -2069,10 +2142,11 @@ namespace banana
 			gamePanelEnd();
 			return;
 		}
-		for(int i=0;i<4;i++) {
+		const bool keyboard=mkxpKeyboardAvailable();
+		for(int i=0;i<(keyboard?5:4);i++) {
 			if(port && i==1) continue;
-			float w=port?196:145;
-			float x=18+(port?(i>1?i-1:i)*204:i*153);
+			float w=port?196:keyboard?114:145;
+			float x=18+(port?(i>1?i-1:i)*204:i*(keyboard?122:153));
 			bool on=gFlash==i || (i==1 && gRpgMenu) || (i==0 && gRpgPaused);
 			box(on?"pick":"slot",on,x,300,w,120);
 			Color fg=on?p.onPick:(i==3?Color::hex(0xff8a96):p.ink);

@@ -821,6 +821,101 @@ WEAKREF
     end
   end
 
+  # Session-local datagrams from the lower screen. Feed the same Input.gets
+  # stream the game uses for physical-keyboard Unicode text. Confirmation and
+  # deletion are released on a separate Input.update than pending text,
+  # because many name scenes check Enter before reading Input.gets.
+  def self.install_touch_keyboard
+    fd=ENV['BANANA_MKXP_TEXT_FD']
+    return unless fd && fd =~ /\A[0-9]{1,6}\z/ && fd.to_i>=3
+    return unless defined?(Input) && Input.respond_to?(:gets) && Input.respond_to?(:update)
+    singleton=class << Input; self; end
+    return if Input.respond_to?(:banana_panel_poll_text)
+    io=IO.new(fd.to_i, 'r')
+    Input.instance_variable_set(:@banana_panel_io,io)
+    singleton.class_eval do
+      alias_method :banana_panel_native_gets, :gets
+      alias_method :banana_panel_native_update, :update
+      def banana_panel_poll_text
+        @banana_panel_key=nil
+        return unless @banana_panel_io
+        active=!respond_to?(:text_input) || text_input
+        unless active
+          @banana_panel_text=nil
+          @banana_panel_after=nil
+        end
+        if active && @banana_panel_after
+          if !@banana_panel_text || @banana_panel_text.empty?
+            @banana_panel_key=@banana_panel_after
+            @banana_panel_after=nil
+          end
+          return
+        end
+        return if active && @banana_panel_text && @banana_panel_text.bytesize>=96
+        8.times do
+          break unless IO.select([@banana_panel_io],nil,nil,0)
+          packet=@banana_panel_io.read_nonblock(16)
+          break if !packet || packet.empty?
+          next unless active
+          action=packet[0,1]
+          next unless ['T','R','B'].include?(action)
+          part=packet[1,packet.bytesize-1]
+          if part.respond_to?(:force_encoding)
+            part.force_encoding('UTF-8')
+            next unless part.valid_encoding?
+          end
+          @banana_panel_text ||= part[0,0]
+          @banana_panel_text += part
+          if action!='T'
+            if @banana_panel_text.empty?
+              @banana_panel_key=action
+            else
+              @banana_panel_after=action
+            end
+            break
+          end
+        end
+      rescue Errno::EAGAIN, Errno::EINTR
+        nil
+      rescue EOFError, IOError, SystemCallError
+        @banana_panel_io=nil
+        @banana_panel_after=nil
+        @banana_panel_text=nil
+      end
+      def update(*args)
+        result=banana_panel_native_update(*args)
+        banana_panel_poll_text
+        result
+      end
+      def gets(*args)
+        native=banana_panel_native_gets(*args)
+        panel=@banana_panel_text
+        @banana_panel_text=nil
+        return native if !panel || panel.empty?
+        return panel if !native || native.empty?
+        native+panel
+      end
+      def banana_panel_key?(key)
+        name=@banana_panel_key=='R' ? 'RETURN' : @banana_panel_key=='B' ? 'BACKSPACE' : nil
+        return false unless name
+        return true if key==name.to_sym || key==('KEY_'+name).to_sym
+        constant='KEY_'+name
+        Input.const_defined?(constant) && key==Input.const_get(constant)
+      end
+    end
+    [:triggerex?,:repeatex?,:pressex?].each do |method|
+      next unless Input.respond_to?(method)
+      original=("banana_panel_native_"+method.to_s).to_sym
+      singleton.class_eval do
+        alias_method original,method
+        define_method(method) {|key,*args| banana_panel_key?(key) || send(original,key,*args)}
+      end
+    end
+    puts '[MKXP compat] Lower-screen keyboard connected'
+  rescue IOError, SystemCallError, ArgumentError
+    nil
+  end
+
   def self.disable_writer(klass, writer)
     return unless klass.method_defined?(writer)
     original=("banana_original_"+writer.to_s).to_sym
@@ -844,6 +939,7 @@ WEAKREF
   end
 end
 BananaScriptCompat.ensure_utf8_encoding_constant
+BananaScriptCompat.install_touch_keyboard
 unless ENV['BANANA_MKXP_SCRIPT_PATCHES']=='off'
   BananaScriptCompat.prepare_reborn_battle_data
   BananaScriptCompat.patch_scripts

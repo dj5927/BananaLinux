@@ -117,6 +117,7 @@ namespace banana
 		// the panel's on-screen keyboard (a computer's game: C64, ZX Spectrum): the virtual keyboard the emulator
 		// reads as a USB one (vkbd.h), made before the game starts. null: no Keys tile on the panel
 		void gameKeyboard(VirtualKeyboard* k) { vkbd = k; }
+		void gameMkxpKeyboard(int fd) { gMkxpKeyboardFd = fd; }
 		void gameMouse(VirtualMouse* m) { vmouse = m; }
 		void gameComputerPanel(const std::string& mode) {
 			if (!gTouch) return;
@@ -953,6 +954,11 @@ namespace banana
 		GameAction combinedPanelTouch(float x, float y, bool down);
 		bool gKeysOpen = false;
 		int gKeyPage = 0, gKeyShift = 0;
+		int gMkxpKeyboardFd = -1;
+		HangulComposer gMkxpHangul;
+		bool mkxpKeyboardAvailable() const { return gSysId=="mkxp" && gTouch && gMkxpKeyboardFd>=0; }
+		bool mkxpKeyboardSend(char action, const std::string& text);
+		void mkxpKeyboardTap(float x, float y);
 		std::string gKeyTyped;
 		void gameKeysFrame(const SPal& p);
 		void gameKeyTap(int code, bool shift, const char* label);

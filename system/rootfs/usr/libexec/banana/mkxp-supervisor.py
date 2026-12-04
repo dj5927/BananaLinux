@@ -625,6 +625,14 @@ def main():
     if lease.isdigit():
         try: os.fstat(int(lease)); fds=(int(lease),)
         except OSError: log("Display lease descriptor is invalid"); event("invalid-display-lease"); return 4
+    textfd=base.pop("BANANA_MKXP_TEXT_FD","")
+    if textfd.isdigit() and len(textfd)<=6 and int(textfd)>=3 and int(textfd) not in fds:
+        try:
+            os.fstat(int(textfd))
+            fds+= (int(textfd),)
+            base["BANANA_MKXP_TEXT_FD"]=textfd
+        except OSError:
+            pass  # A missing optional keyboard must never prevent game startup.
     marker_dir=tempfile.TemporaryDirectory(prefix="mkxp-session-",dir=cfg)
     try: timeout=max(1,min(300,int(base.get("BANANA_MKXP_STARTUP_TIMEOUT","90"))))
     except ValueError: timeout=90
