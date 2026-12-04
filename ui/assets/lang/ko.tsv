@@ -2952,7 +2952,7 @@ settings		Script compatibility patches	스크립트 호환 패치
 settings		Apply narrowly matched fixes for known RGSS script errors in memory. Original game files stay unchanged.	알려진 RGSS 스크립트 오류를 실행 중에 보정합니다. 원본 게임 파일은 변경하지 않습니다.
 settings		Font effects	글꼴 효과
 settings		Lightweight	경량 렌더링
-settings		Lightweight disables bold, italic, shadow and outline effects. It may change text appearance; performance depends on the game.	경량 렌더링은 굵게, 기울임, 그림자, 외곽선을 끕니다. 글자 모양이 달라지며 성능 효과는 게임에 따라 다릅니다.
+settings		Lightweight draws supported text in one layer, without shadows or outlines. Text colors and styles are preserved. Some custom text renderers are unaffected.	경량 렌더링은 지원되는 글자를 그림자와 외곽선 없이 한 겹으로 그립니다. 글자 색과 서식은 유지되며, 게임 자체 글자 효과에는 적용되지 않을 수 있습니다.
 settings		Confirm (RGSS C)	확인 (RGSS C)
 settings		Cancel (RGSS B)	취소 (RGSS B)
 settings		Dash / auxiliary (RGSS A)	달리기 / 보조 (RGSS A)

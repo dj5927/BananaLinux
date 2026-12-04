@@ -42,17 +42,17 @@ else
 end
 f=Font.new
 [:bold,:italic,:shadow,:outline].each do |attr|
+  strip=ENV['BANANA_MKXP_FONT_EFFECTS']=='lightweight' && [:shadow,:outline].include?(attr)
   w=(attr.to_s+'=').to_sym
   d=("default_"+attr.to_s+"=").to_sym
   dr=("default_"+attr.to_s).to_sym
   if f.respond_to?(w) && f.respond_to?(attr)
     f.send(w,true)
-    raise "font #{attr} not disabled" if ENV['BANANA_MKXP_FONT_EFFECTS']=='lightweight' && f.send(attr)
-    raise "original font #{attr} disabled" if ENV['BANANA_MKXP_FONT_EFFECTS']!='lightweight' && !f.send(attr)
+    raise "unexpected #{attr} style" unless !!f.send(attr) == !strip
   end
   if Font.respond_to?(d) && Font.respond_to?(dr)
     Font.send(d,true)
-    raise "default font #{attr} not disabled" if ENV['BANANA_MKXP_FONT_EFFECTS']=='lightweight' && Font.send(dr)
+    raise "unexpected default #{attr} style" unless !!Font.send(dr) == !strip
   end
 end
 puts "QA COMPAT PASS #{RUBY_VERSION} patches=#{ENV['BANANA_MKXP_SCRIPT_PATCHES']} fonts=#{ENV['BANANA_MKXP_FONT_EFFECTS']}"

@@ -140,6 +140,7 @@ module BananaScriptCompat
   end
 
   def self.reborn_loaded_script_source(source, filename)
+    source = light_text_external_source(source, filename) if ENV['BANANA_MKXP_FONT_EFFECTS'] == 'lightweight'
     if source.include?('def pbExecuteScript(script)') && source.include?('def command_355')
       call = /(^[ \t]*def pbExecuteScript\(script\)[ \t]*\r?\n[ \t]*result = )eval\(script\)(?=[ \t]*\r?\n[ \t]*return result[ \t]*\r?$)/
       return source unless source.scan(call).length == 1 && source.include?('def command_355')
@@ -672,6 +673,107 @@ WEAKREF
     end
     puts "[MKXP compat] Applied #{total} targeted fixes"
   end
+  LIGHT_TEXT_LAYER_OFFSETS = {
+    'pbDrawShadowText' => [[2,0],[0,2],[2,2]],
+    'pbDrawOutlineText' => [[-2,-2],[0,-2],[2,-2],[-2,0],[2,0],[-2,2],[0,2],[2,2]]
+  }
+  LIGHT_TEXT_FORMATTED_SHADOW = [[2,0],[0,2],[2,2]]
+  LIGHT_TEXT_FORMATTED_OUTLINE = [[0,0],[0,1],[0,2],[1,0],[1,2],[2,0],[2,1],[2,2]]
+
+  def self.light_text_offset(axis, amount)
+    axis + (amount == 0 ? '' : amount > 0 ? "+#{amount}" : amount.to_s)
+  end
+
+  def self.light_text_calls(pos, x, y, tail)
+    pos.map { |xy| "bitmap.draw_text(#{light_text_offset(x, xy[0])},#{light_text_offset(y, xy[1])},#{tail})" }
+  end
+
+  # Do not deduplicate Bitmap#draw_text globally: visually identical calls
+  # can be game UI elements that intentionally overlap. Only strip the
+  # complete, known stock Essentials effect sequences, after checking shape.
+  def self.light_text_helpers(src)
+    names = /pbDrawShadowText|pbDrawOutlineText|renderLineBrokenChunksWithShadow|drawSingleFormattedChar/
+    return src unless src =~ /^def (?:#{names})\(/
+    src.gsub(/^def (#{names})\([^\r\n]+\)\r?\n(?:(?!^def ).)*?^end[ \t]*(?=\r?$)/m) do |body|
+      name = $1
+      if LIGHT_TEXT_LAYER_OFFSETS.has_key?(name)
+        layer = /^([ \t]*)if shadowColor\r?\n([ \t]*bitmap\.font\.color[ \t]*=[ \t]*shadowColor\r?\n)((?:[ \t]*bitmap\.draw_text\([^\r\n]+\)\r?\n)+)\1end(?=\r?$)/
+        expected = light_text_calls(LIGHT_TEXT_LAYER_OFFSETS[name], 'x', 'y', 'width,height,string,align').join
+        match = layer.match(body)
+        foreground = /if baseColor\r?\n[ \t]*bitmap\.font\.color[ \t]*=[ \t]*baseColor\r?\n[ \t]*bitmap\.draw_text\(x,\s*y,\s*width,\s*height,\s*string,\s*align\)/
+        if match && match[3].gsub(/\s+/, '') == expected && foreground.match(body)
+          # The shadow-only helper deliberately passes nil foreground. Retain a
+          # visible single text layer rather than dropping that text entirely.
+          body.sub(layer) do
+            indent, color, draws = $1, $2, $3
+            eol = color[-2,2] == "\r\n" ? "\r\n" : "\n"
+            indent + "if shadowColor && !baseColor" + eol + color +
+              indent + "  bitmap.draw_text(x,y,width,height,string,align)" + eol +
+              eol * (draws.scan(/\n/).size - 1) + indent + "end"
+          end
+        else
+          body
+        end
+      elsif name == 'renderLineBrokenChunksWithShadow'
+        layer = /^[ \t]*bitmap\.font\.color[ \t]*=[ \t]*shadowColor\r?\n((?:[ \t]*bitmap\.draw_text\([^\r\n]+\)\r?\n)+)(?=[ \t]*bitmap\.font\.color[ \t]*=[ \t]*baseColor\r?\n[ \t]*bitmap\.draw_text\(textx,\s*texty,\s*width\s*\+\s*2,\s*height,\s*text\))/
+        match = layer.match(body)
+        expected = light_text_calls(LIGHT_TEXT_FORMATTED_SHADOW, 'textx', 'texty', 'width+2,height,text').join
+        match && match[1].gsub(/\s+/, '') == expected ? body.sub(layer) { |old| old.gsub(/[^\r\n]/, '') } : body
+      elsif name == 'drawSingleFormattedChar'
+        layer = /^[ \t]*if ch\[9\][ \t]*# shadow\r?\n([ \t]*bitmap\.font\.color[ \t]*=[ \t]*ch\[9\]\r?\n)(.*?)(?=^[ \t]*bitmap\.font\.color[ \t]*=[ \t]*ch\[8\][ \t]*(?:if[^\r\n]+)?\r?$)/m
+        match = layer.match(body)
+        draw = /^[ \t]*bitmap\.draw_text\([^\r\n]+\)\r?\n/
+        if match && body.gsub(/[ \t]/,'').include?('bitmap.draw_text(ch[1]+offset,ch[2]+offset,ch[3],ch[4],ch[0])') &&
+           match[2].scan(draw).map { |line| line.gsub(/\s+/, '') } ==
+            light_text_calls(LIGHT_TEXT_FORMATTED_OUTLINE, 'ch[1]', 'ch[2]', 'ch[3]+2,ch[4],ch[0]') +
+            light_text_calls(LIGHT_TEXT_FORMATTED_OUTLINE.map { |xy| [xy[0]*2, xy[1]*2] }, 'ch[1]', 'ch[2]', 'ch[3]+4,ch[4],ch[0]') +
+            light_text_calls(LIGHT_TEXT_FORMATTED_SHADOW, 'ch[1]', 'ch[2]', 'ch[3]+2,ch[4],ch[0]')
+          # Leave the offset assignments, fg color, font styling, geometry and
+          # icon/underline/strikeout branches exactly as before.
+          body.sub(layer) { |old| old.gsub(draw) { |line| line.gsub(/[^\r\n]/, '') }.sub(/^[ \t]*bitmap\.font\.color[ \t]*=[ \t]*ch\[9\]\r?\n/) { |line| line.gsub(/[^\r\n]/, '') } }
+        else
+          body
+        end
+      else
+        body
+      end
+    end
+  end
+
+  def self.light_text_external_source(src, path)
+    return src unless path == 'Scripts/DrawText.rb' || path == 'Scripts/SpriteWindow.rb'
+    patched = light_text_helpers(src)
+    puts "[MKXP compat] Single-layer Essentials text: #{path}" if patched != src
+    patched
+  rescue StandardError
+    src
+  end
+
+  def self.light_text_external_loader(src)
+    hook = /^([ \t]*)eval\(code,[ \t]*nil,[ \t]*file\)(?=[ \t]*\r?$)/
+    return src unless src.include?('def loadScript(file)') && src.scan(hook).size == 1
+    src.sub(hook, '\1eval(BananaScriptCompat.light_text_external_source(code, file), nil, file)')
+  end
+
+  def self.light_text_scripts
+    return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
+    $RGSS_SCRIPTS.each do |section|
+      next unless section.is_a?(Array) && section[3].is_a?(String)
+      src = section[3]
+      if ['DrawText', 'SpriteWindow'].include?(section[1])
+        patched = light_text_helpers(src)
+        puts "[MKXP compat] Single-layer Essentials text: #{section[1]}" if patched != src
+        section[3] = patched
+      end
+      if src.include?('Scripts/Reborn/Bootstrap.rb') && src.include?('File.read("Scripts/ScriptLoader.rb")') &&
+         !src.include?('BananaScriptCompat.reborn_script_loader_source(')
+        section[3] = section[3].sub('File.read("Scripts/ScriptLoader.rb")') do |call|
+          'BananaScriptCompat.light_text_external_loader(' + call + ')'
+        end
+      end
+    end
+  end
+
   def self.disable_writer(klass, writer)
     return unless klass.method_defined?(writer)
     original=("banana_original_"+writer.to_s).to_sym
@@ -684,7 +786,7 @@ WEAKREF
   def self.light_fonts
     return unless defined?(Font)
     singleton=class << Font; self; end
-    [:bold,:italic,:shadow,:outline].each do |attr|
+    [:shadow,:outline].each do |attr|
       writer=(attr.to_s+"=").to_sym
       default_writer=("default_"+attr.to_s+"=").to_sym
       disable_writer(Font,writer)
@@ -699,4 +801,7 @@ unless ENV['BANANA_MKXP_SCRIPT_PATCHES']=='off'
   BananaScriptCompat.prepare_reborn_battle_data
   BananaScriptCompat.patch_scripts
 end
-BananaScriptCompat.light_fonts if ENV['BANANA_MKXP_FONT_EFFECTS']=='lightweight'
+if ENV['BANANA_MKXP_FONT_EFFECTS']=='lightweight'
+  BananaScriptCompat.light_fonts
+  BananaScriptCompat.light_text_scripts
+end
