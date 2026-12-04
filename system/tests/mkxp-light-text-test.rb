@@ -73,7 +73,7 @@ def check_helper_source(src, label)
     next unless orig.respond_to?(fn)
     args = [11, 20, -1, -1, '한글', 'foreground color', 'shadow color', 2]
     a,b = [orig, patched].map { |engine| capture(engine, fn, *args) }
-    check(a.draws.length == count && b.draws == [a.draws.last], "#{label} #{fn} draws")
+    check(a.draws.length == count && b.draws == a.draws.last(2), "#{label} #{fn} draws")
     args[5] = nil
     b = capture(patched, fn, *args)
     check(b.draws.length == 1 && b.draws[0][1] == 'shadow color', "#{label} #{fn} shadow-only label omitted")
@@ -82,7 +82,7 @@ def check_helper_source(src, label)
   if orig.respond_to?(:renderLineBrokenChunksWithShadow)
     args = [2,3,[['한글',5,6,15,18], ['outside',0,99,10,18]],20, :fg, :shadow]
     a,b = [orig, patched].map { |engine| capture(engine, :renderLineBrokenChunksWithShadow, *args) }
-    check(a.draws.length == 4 && b.draws == [a.draws.last], "#{label} wrapped text layer/clipping")
+    check(a.draws.length == 4 && b.draws == a.draws.last(2), "#{label} wrapped text layer/clipping")
   end
   if orig.respond_to?(:drawSingleFormattedChar)
     fg, shadow = Struct.new(:alpha).new(220), Struct.new(:alpha).new(120)
@@ -90,15 +90,30 @@ def check_helper_source(src, label)
     [0,1,2].each do |offset_mode|
       ch = ['각', 7, 13, 21, 22, false, true, true, fg, shadow, true, true, 'Korean', 19, nil, :icon_rect, offset_mode]
       a,b = [orig, patched].map { |engine| capture(engine, fn, ch) }
-      check(a.draws.length == (offset_mode == 0 ? 4 : 9) && b.draws == [a.draws.last], "#{label} glyph #{offset_mode}")
+      check(a.draws.length == (offset_mode == 0 ? 4 : 9) && b.draws == a.draws.last(2), "#{label} glyph #{offset_mode}")
       check(a.fills.length == 2 && b.fills == a.fills, "#{label} color/underline/strikeout changed")
       ch[5] = true
       a,b = [orig, patched].map { |engine| capture(engine, fn, ch) }
       check(a.blits.length == 1 && b.blits == a.blits && b.draws.empty?, "#{label} inline bitmap changed")
     end
   end
-  puts "#{label}: recognized font effects reduced to one layer; foreground render unchanged"
+  puts "#{label}: recognized font effects reduced to one shadow plus foreground; foreground render unchanged"
 end
+
+# White text on white must keep a genuinely visible offset even if the
+# original shadow is pale or mostly transparent.
+Color = Struct.new(:red, :green, :blue, :alpha) unless defined?(Color)
+white = Color.new(255, 255, 255, 255)
+pale = Color.new(242, 242, 242, 40)
+dark = Color.new(32, 32, 32, 220)
+light = text_helpers(BananaScriptCompat.light_text_helpers(FIXTURE))
+drawn = capture(light, :pbDrawShadowText, 10, 20, 21, 22, '흰 글자', white, pale)
+check(drawn.draws.size == 2 && drawn.draws[0][0][0,2] == [12,22] &&
+      drawn.draws[0][1].red == 24 && drawn.draws[0][1].alpha == 255 &&
+      drawn.draws[1][1] == white, 'bright foreground with illegible shadow')
+check(BananaScriptCompat.light_text_shadow_color(dark, white).equal?(dark), 'authored contrast replaced')
+check(capture(light, :pbDrawShadowText, 10, 20, 21, 22, 'plain', white, nil).draws.size == 1,
+      'added a shadow to plain text')
 
 check_helper_source(FIXTURE, 'synthetic')
 check(BananaScriptCompat.light_text_helpers(FIXTURE.sub('x + 2,y,width', 'x + 3,y,width')) ==
@@ -110,7 +125,7 @@ check(BananaScriptCompat.reborn_loaded_script_source(FIXTURE, 'Scripts/SpriteWin
       'original Reborn renderer must remain unchanged')
 ENV['BANANA_MKXP_FONT_EFFECTS'] = 'lightweight'
 check(BananaScriptCompat.reborn_loaded_script_source(FIXTURE, 'Scripts/SpriteWindow.rb') != FIXTURE,
-      'Reborn compatibility loader did not enable single-layer rendering')
+      'Reborn compatibility loader did not enable one-shadow rendering')
 check(BananaScriptCompat.reborn_loaded_script_source(FIXTURE, 'patch/Mods/SpriteWindow.rb') == FIXTURE,
       'Reborn optional mod must not be rewritten')
 original_loader = 'eval(File.read("Scripts/Reborn/Bootstrap.rb")); eval(File.read("Scripts/ScriptLoader.rb"))'

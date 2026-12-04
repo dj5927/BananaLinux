@@ -703,9 +703,21 @@ WEAKREF
     pos.map { |xy| "bitmap.draw_text(#{light_text_offset(x, xy[0])},#{light_text_offset(y, xy[1])},#{tail})" }
   end
 
+  def self.light_text_shadow_color(shadow, foreground)
+    return shadow unless defined?(Color) && foreground.is_a?(Color) && shadow.is_a?(Color)
+    # Preserve the game's palette unless bright lettering has no usable contrast.
+    lum = (foreground.red * 299 + foreground.green * 587 + foreground.blue * 114) / 1000
+    shade = (shadow.red * 299 + shadow.green * 587 + shadow.blue * 114) / 1000
+    if lum >= 160 && (lum - shade < 100 || shadow.alpha < 96)
+      return Color.new(24, 24, 24, foreground.alpha)
+    end
+    shadow
+  end
+
   # Do not deduplicate Bitmap#draw_text globally: visually identical calls
   # can be game UI elements that intentionally overlap. Only strip the
-  # complete, known stock Essentials effect sequences, after checking shape.
+  # complete, known stock Essentials effect sequences, after checking shape,
+  # leaving one offset shadow for text that originally requested an effect.
   def self.light_text_helpers(src)
     names = /pbDrawShadowText|pbDrawOutlineText|renderLineBrokenChunksWithShadow|drawSingleFormattedChar/
     return src unless src =~ /^def (?:#{names})\(/
@@ -722,8 +734,9 @@ WEAKREF
           body.sub(layer) do
             indent, color, draws = $1, $2, $3
             eol = color[-2,2] == "\r\n" ? "\r\n" : "\n"
-            indent + "if shadowColor && !baseColor" + eol + color +
-              indent + "  bitmap.draw_text(x,y,width,height,string,align)" + eol +
+            indent + "if shadowColor" + eol +
+              color.sub(/=[ \t]*shadowColor/, '= BananaScriptCompat.light_text_shadow_color(shadowColor, baseColor)') +
+              indent + "  bitmap.draw_text(x+(baseColor ? 2 : 0),y+(baseColor ? 2 : 0),width,height,string,align)" + eol +
               eol * (draws.scan(/\n/).size - 1) + indent + "end"
           end
         else
@@ -733,7 +746,15 @@ WEAKREF
         layer = /^[ \t]*bitmap\.font\.color[ \t]*=[ \t]*shadowColor\r?\n((?:[ \t]*bitmap\.draw_text\([^\r\n]+\)\r?\n)+)(?=[ \t]*bitmap\.font\.color[ \t]*=[ \t]*baseColor\r?\n[ \t]*bitmap\.draw_text\(textx,\s*texty,\s*width\s*\+\s*2,\s*height,\s*text\))/
         match = layer.match(body)
         expected = light_text_calls(LIGHT_TEXT_FORMATTED_SHADOW, 'textx', 'texty', 'width+2,height,text').join
-        match && match[1].gsub(/\s+/, '') == expected ? body.sub(layer) { |old| old.gsub(/[^\r\n]/, '') } : body
+        if match && match[1].gsub(/\s+/, '') == expected
+          body.sub(layer) do |old|
+            lines = old.lines
+            shade = lines.shift.sub(/=[ \t]*shadowColor/, '= BananaScriptCompat.light_text_shadow_color(shadowColor, baseColor)')
+            shade + lines[0...-1].join.gsub(/[^\r\n]/, '') + lines.last
+          end
+        else
+          body
+        end
       elsif name == 'drawSingleFormattedChar'
         layer = /^[ \t]*if ch\[9\][ \t]*# shadow\r?\n([ \t]*bitmap\.font\.color[ \t]*=[ \t]*ch\[9\]\r?\n)(.*?)(?=^[ \t]*bitmap\.font\.color[ \t]*=[ \t]*ch\[8\][ \t]*(?:if[^\r\n]+)?\r?$)/m
         match = layer.match(body)
@@ -745,7 +766,18 @@ WEAKREF
             light_text_calls(LIGHT_TEXT_FORMATTED_SHADOW, 'ch[1]', 'ch[2]', 'ch[3]+2,ch[4],ch[0]')
           # Leave the offset assignments, fg color, font styling, geometry and
           # icon/underline/strikeout branches exactly as before.
-          body.sub(layer) { |old| old.gsub(draw) { |line| line.gsub(/[^\r\n]/, '') }.sub(/^[ \t]*bitmap\.font\.color[ \t]*=[ \t]*ch\[9\]\r?\n/) { |line| line.gsub(/[^\r\n]/, '') } }
+          # Keep the final (bottom-right) shadow draw of each mutually exclusive
+          # outline/shadow branch. The final foreground draw is not in this span.
+          keep = [LIGHT_TEXT_FORMATTED_OUTLINE.length,
+                  LIGHT_TEXT_FORMATTED_OUTLINE.length * 2,
+                  LIGHT_TEXT_FORMATTED_OUTLINE.length * 2 + LIGHT_TEXT_FORMATTED_SHADOW.length]
+          index = 0
+          body.sub(layer) do |old|
+            old.gsub(draw) do |line|
+              index += 1
+              keep.include?(index) ? line : line.gsub(/[^\r\n]/, '')
+            end.sub(/=[ \t]*ch\[9\](?=\r?\n)/, '= BananaScriptCompat.light_text_shadow_color(ch[9], ch[8])')
+          end
         else
           body
         end
@@ -758,7 +790,7 @@ WEAKREF
   def self.light_text_external_source(src, path)
     return src unless path == 'Scripts/DrawText.rb' || path == 'Scripts/SpriteWindow.rb'
     patched = light_text_helpers(src)
-    puts "[MKXP compat] Single-layer Essentials text: #{path}" if patched != src
+    puts "[MKXP compat] One-shadow Essentials text: #{path}" if patched != src
     patched
   rescue StandardError
     src
@@ -777,7 +809,7 @@ WEAKREF
       src = section[3]
       if ['DrawText', 'SpriteWindow'].include?(section[1])
         patched = light_text_helpers(src)
-        puts "[MKXP compat] Single-layer Essentials text: #{section[1]}" if patched != src
+        puts "[MKXP compat] One-shadow Essentials text: #{section[1]}" if patched != src
         section[3] = patched
       end
       if src.include?('Scripts/Reborn/Bootstrap.rb') && src.include?('File.read("Scripts/ScriptLoader.rb")') &&
