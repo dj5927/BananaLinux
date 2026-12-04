@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.18",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.18 시험판\n\n- **MKXP 하단 키보드:** 실제 자판처럼 행을 어긋나게 배치하고, 백스페이스(←)를 오른쪽 위, 엔터(↵)를 글자줄 맨 오른쪽, 넓은 스페이스 바를 맨 아래에 뒀습니다. 키에는 글자 대신 기호를 쓰고, EN / 한 전환과 Shift는 그대로입니다.\n- RG DS와 RG DS Plus용 시험판 OTA입니다. 시험판 업데이트를 켜고 기기에서 업데이트를 확인하세요. 정식 채널은 유지했습니다.\n",
+    "assets": [
+      {
+        "size": 470661120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.18/banana-rgds-0.6.0.18.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.18/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470763520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.18/banana-rgds-plus-0.6.0.18.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.18/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.17",
     "draft": false,
     "prerelease": true,
