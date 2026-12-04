@@ -142,6 +142,15 @@ module BananaScriptCompat
   # inherited method on Player; preserve the receiver, arguments and result.
   # Other plugins and other calls to the charm system keep Ruby visibility.
   def self.tower_link_charm_source(source, filename)
+    if filename == "[Charms Compilation] 07 - DrDoom76's Charms/Link_Charm.rb"
+      # The Korean Tower archive has two explicit calls from events into
+      # the private top-level activeCharm? method. Preserve the Player
+      # receiver and arguments for both map entry and chained encounters.
+      callback = /^(EventHandlers\.add\(:on_(?:enter_map, :clear_link_charm|wild_pokemon_created, :link_charm_perfect_iv),[ \t]*\r?\n[ \t]*proc \{ \|(?:_old_map_id|pkmn)\|[ \t]*\r?\n[ \t]*if )(\$player)\.activeCharm\?\((?=:LINKCHARM\))/
+      return source unless source.scan(callback).length == 2
+      puts '[MKXP compat] Tower Link Charm map and encounter callbacks retain the Player receiver'
+      return source.gsub(callback, '\1\2.__send__(:activeCharm?, ')
+    end
     return source unless filename == '[Charms Compilation] Link_Charm.rb'
     return source unless source.include?("on_map_changed") && source =~ /LINK_?CHARM/i
     patch = /(\$player)\.activeCharm\?[ \t]*\([ \t]*(?=:LINK_?CHARM\b)/i
