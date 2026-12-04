@@ -14,7 +14,7 @@ import time
 import zlib
 
 MODES = ("ruby18", "ruby19", "ruby31", "ruby32")
-REV = 7
+REV = 8
 SYSTEM_COMPAT = Path("/usr/share/banana/mkxp-compat")
 MAX_ARCHIVE = 32 * 1024 * 1024
 MAX_SOURCE = 32 * 1024 * 1024
@@ -246,6 +246,10 @@ def prepare_infinity_midi(game, cfg, base):
         return
     if base.get("XDG_DATA_HOME") != str(cfg):
         return
+    user_dir = cfg/"Pok\u00e9mon Infinity"
+    user_conf = user_dir/"mkxp.json"
+    if user_dir.is_symlink() or user_conf.exists():
+        return
     game_conf = project_file(game, "mkxp.json")
     scripts = project_file(game, "Korean/Scripts.rxdata")
     ini = project_file(game, "Game.ini")
@@ -259,11 +263,7 @@ def prepare_infinity_midi(game, cfg, base):
         return
     # SDL_GetPrefPath uses the title for this package. Never overwrite the
     # game's configuration, a real installed bank, or existing user settings.
-    user_dir = cfg/"Pok\u00e9mon Infinity"
-    if user_dir.is_symlink():
-        return
     user_dir.mkdir(mode=0o700,exist_ok=True)
-    user_conf = user_dir/"mkxp.json"
     try:
         with user_conf.open("x",encoding="utf-8") as out:
             json.dump({"midiSoundFont":font},out,ensure_ascii=True)
@@ -277,6 +277,35 @@ def runtime_dll(name):
     # Actual Ruby DLLs only: engine names, readmes and RGSS wrappers are not pins.
     m = re.fullmatch(r"(?:(?:x64|x86|i386|i686)-)?(?:(?:msvcrt|ucrt)-)?(?:lib)?ruby(18[0-9]|19[0-9]|31[0-9]|32[0-9]|1\.8(?:\.\d+)?|1\.9(?:\.\d+)?|3\.1(?:\.\d+)?|3\.2(?:\.\d+)?)\.dll", name, re.I)
     return "ruby" + m[1].replace(".", "")[:2] if m else None
+
+
+def script_paths(raw):
+    paths=[]
+    match=re.search(rb"(?im)^\s*Scripts\s*=\s*([^\r\n]+)",raw)
+    if match:
+        paths.extend(decoded_paths(match[1].strip()))
+    return paths+["Data/Scripts.rxdata","Data/Scripts.rvdata","Data/Scripts.rvdata2"]
+
+
+def quick_inputs(root):
+    """Fingerprint metadata, never inflate archives or run Ruby on a cache hit."""
+    try:
+        ini=project_file(root,"Game.ini")
+        raw=bounded_read(ini,128*1024) if ini else b""
+        archive=next((p for n in script_paths(raw) if (p:=project_file(root,n))),None)
+        paths={p for p in (ini,archive) if p is not None}
+        for p in itertools.islice(root.iterdir(),4096):
+            if p.suffix.lower() in (".dll",".rgssad",".rgss2a",".rgss3a") and not p.is_symlink() and p.is_file():
+                paths.add(p)
+        paths.update(external_scripts(root))
+        h=hashlib.sha256(raw)
+        for p in sorted(paths):
+            st=p.stat()
+            h.update(os.fsencode(str(p.relative_to(root)))+b"\0")
+            h.update(("%d:%d:%d\n"%(st.st_size,st.st_mtime_ns,st.st_ctime_ns)).encode())
+        return h.hexdigest()
+    except (OSError,ValueError,LookupError):
+        return None
 
 
 def inspect(root, cfg):
@@ -306,11 +335,7 @@ def inspect(root, cfg):
             elif re.search(r"rgss[12]\d*.*\.dll", n): add("ruby18", 90, "RGSS1/2 DLL")
             if p.suffix.lower() in (".rgssad",".rgss2a",".rgss3a"): packed.append(p)
             digest.update(os.fsencode(p.name)+b"\0")
-        paths = []
-        match = re.search(rb"(?im)^\s*Scripts\s*=\s*([^\r\n]+)", raw)
-        if match:
-            paths.extend(decoded_paths(match[1].strip()))
-        paths += ["Data/Scripts.rxdata", "Data/Scripts.rvdata", "Data/Scripts.rvdata2"]
+        paths = script_paths(raw)
         archive = next((p for n in paths if (p := project_file(root,n))), None)
         if archive:
             add("ruby19" if archive.suffix.lower()==".rvdata2" else "ruby18", 45, archive.suffix)
@@ -509,9 +534,41 @@ def main():
             try: child.send_signal(sig)
             except ProcessLookupError: pass
     for sig in STOP_SIGNALS: signal.signal(sig,stop)
-    event("preflight")
-    sources,score,fingerprint,pin=[],dict.fromkeys(MODES,0),"unavailable",None
-    if mode=="auto":
+    identity={}
+    for key,(folder,exe) in runtimes.items():
+        st=exe.stat()
+        identity[key]=[st.st_size,st.st_mtime_ns]
+    cachepath=cfg/"ruby-auto.json"
+    try: cache=json.loads(cachepath.read_text(encoding="utf-8"))
+    except (OSError,ValueError): cache={}
+    if not isinstance(cache,dict) or not isinstance(cache.get("probes",{}),dict): cache={}
+    prior=cache.get("signature")
+    if not isinstance(prior,dict): prior={}
+    inputs=quick_inputs(game) if mode=="auto" else None
+    compat={}
+    for path in (SYSTEM_COMPAT/"banana-filenames.rb",SYSTEM_COMPAT/"banana-filenames-legacy.rb",
+                 SYSTEM_COMPAT/"banana-script-compat.rb",SYSTEM_COMPAT/"banana-win32.rb"):
+        try:
+            st=path.stat()
+            compat[path.name]=[st.st_size,st.st_mtime_ns]
+        except OSError:
+            pass
+    launch_policy={k:base.get(k,"") for k in ("BANANA_RPG_RGSS","BANANA_MKXP_SCRIPT_PATCHES","BANANA_MKXP_FONT_EFFECTS")}
+    last=cache.get("last_success")
+    if not isinstance(last,str): last=None
+    results={}
+    signature={}
+    cached_first=bool(mode=="auto" and inputs and prior.get("inputs")==inputs
+                      and prior.get("rev")==REV and prior.get("engines")==identity
+                      and prior.get("compat")==compat and prior.get("policy")==launch_policy
+                      and last in runtimes)
+    def remember(runtime):
+        save_json(cachepath,{"signature":signature,"probes":results,"last_success":runtime})
+
+    def preflight(failed=None):
+        nonlocal results,signature
+        event("preflight")
+        sources,score,fingerprint,pin=[],dict.fromkeys(MODES,0),"unavailable",None
         try:
             sources,score,fingerprint,pin=inspect(game,cfg)
         except Exception as e:
@@ -519,23 +576,14 @@ def main():
             log("Optional preflight failed; continuing with installed runtimes: "+repr(e))
             traceback.print_exc()
             journal["preflight_error"]=repr(e)
-    else:
-        log("Manual runtime selected; skipping optional script inspection")
-    identity={}
-    for key,(folder,exe) in runtimes.items():
-        st=exe.stat()
-        identity[key]=[st.st_size,st.st_mtime_ns]
-    cachepath=cfg/"ruby-auto.json"
-    signature={"rev":REV,"fingerprint":fingerprint,"engines":identity}
-    try: cache=json.loads(cachepath.read_text(encoding="utf-8"))
-    except (OSError,ValueError): cache={}
-    if not isinstance(cache,dict) or not isinstance(cache.get("probes",{}),dict): cache={}
-    valid=cache.get("signature")==signature and bool(sources)
-    if mode=="auto":
+        signature={"rev":REV,"fingerprint":fingerprint,"engines":identity,"inputs":inputs,
+                   "compat":compat,"policy":launch_policy}
+        same_project=prior.get("rev") in (7,REV) and prior.get("fingerprint")==fingerprint and prior.get("engines")==identity
+        valid=same_project and bool(sources)
         results=dict(cache.get("probes",{})) if valid else {}
         if valid: log("Using cached syntax results: "+str(results))
         for key,(folder,exe) in runtimes.items():
-            if cancelled(): log("User exit during preflight"); event("user-exit"); return 0
+            if cancelled(): return []
             if results.get(key) not in ("pass","fail"):
                 try:
                     results[key]=probe(sources,folder,runtime_env(base,folder,key),time.monotonic()+30,cancelled)
@@ -543,18 +591,35 @@ def main():
                     log("Optional syntax probe failed for "+key+": "+repr(e))
                     results[key]="unknown"
             log("Syntax probe %s=%s"%(key,results[key]))
-        last=cache.get("last_success") if valid else None
         uranium_compat=uranium_loose_compat(game,sources)
-        order=rank_auto_runtimes(runtimes,results,pin,last,score,uranium_compat)
         if uranium_compat:
             log("Loose Korean Uranium: prefer modern Ruby with compatibility preload")
         if pin:
             log("Bundled Ruby DLL runtime=%s installed=%s probe=%s" % (pin, pin in runtimes, results.get(pin)))
-        save_json(cachepath,{"signature":signature,"probes":results,"last_success":last})
-    else: order=[mode]; results={}
+        journal.update({"probe":results,"fingerprint":fingerprint,"bundled_runtime":pin})
+        remember(None)
+        order=rank_auto_runtimes(runtimes,results,pin,None,score,uranium_compat)
+        # A pre-upgrade cache did not store metadata. After one full verification,
+        # keep the previously confirmed Ruby when scripts and engines match.
+        if same_project and last in order and last != failed and prior.get("rev")==7:
+            order.remove(last)
+            order.insert(0,last)
+        return order
+
+    if cached_first:
+        signature=prior
+        results=dict(cache["probes"])
+        order=[last]
+        journal.update({"cached_runtime":last,"probe":results,"fingerprint":prior.get("fingerprint")})
+        log("Using known-good "+last+"; skipped script inspection and syntax probes")
+    elif mode=="auto":
+        order=preflight()
+        if cancelled(): log("User exit during preflight"); event("user-exit"); return 0
+    else:
+        log("Manual runtime selected; skipping optional script inspection")
+        order=[mode]
     log("Launch order="+",".join(order))
-    journal.update({"probe":results,"order":order,"fingerprint":fingerprint,"bundled_runtime":pin})
-    event("launching")
+    journal["order"]=order
     lease=base.get("BANANA_DRM_LEASE_FD","")
     fds=()
     if lease.isdigit():
@@ -622,6 +687,7 @@ def main():
         log("Attempt result runtime=%s exit=%d signal=%s duration=%.2fs"%(key,rc,-rc if rc<0 else "-",time.monotonic()-started))
         attempt.update({"exit_code":rc,"signal":-rc if rc<0 else None,"startup_timeout":timed_out,"duration_seconds":round(time.monotonic()-started,2)})
         if cancelled() or (not timed_out and rc in tuple(-s for s in STOP_SIGNALS)):
+            if mode=="auto" and was_ready and cancelled(): remember(key)
             log("Exit requested; no fallback"); event("user-exit"); return 0
         if rc==86 and restart.is_file():
             launcher=base.get("BANANA_SA_LAUNCHER","")
@@ -636,19 +702,22 @@ def main():
             base.pop("BANANA_MKXP_SUPERVISED",None)
             os.execve(launcher,[launcher,"mkxp",entry],base)
         if rc==0 and not timed_out:
-            if mode=="auto" and was_ready: save_json(cachepath,{"signature":signature,"probes":results,"last_success":key})
+            if mode=="auto" and was_ready: remember(key)
             log("Normal exit"); event("normal-exit"); return 0
         if was_ready:
             # A runtime that already presented a frame was not a startup failure.
             # Do not silently open the game again or replace the first crash log.
-            if mode=="auto" and last==key:
-                save_json(cachepath,{"signature":signature,"probes":results,"last_success":None})
             log("Game exited after first frame; no runtime fallback")
             event("game-crashed")
             return 1
         event("runtime-failed")
         if mode=="auto":
-            save_json(cachepath,{"signature":signature,"probes":results,"last_success":None})
+            if cached_first:
+                cached_first=False
+                log("Known-good runtime failed before first frame; resuming normal preflight")
+                order.extend(candidate for candidate in preflight(key) if candidate!=key)
+                if cancelled(): log("User exit during preflight"); event("user-exit"); return 0
+            remember(None)
             log("Runtime failed; moving to next installed candidate")
     log("All selected runtimes failed; returning to launcher")
     event("all-failed")

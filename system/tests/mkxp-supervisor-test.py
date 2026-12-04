@@ -99,7 +99,10 @@ def main():
         print("PASS firmware selects the native resource preload for all four Ruby runtimes")
         quitfile=d/"user-quit"
         base={"BANANA_RPG_RUNTIME":str(runtime),"BANANA_RPG_CONFIG":str(cfg),"BANANA_SA_ENTRY":str(ini),"BANANA_MKXP_MODE":"auto","BANANA_MKXP_STARTUP_TIMEOUT":"1","BANANA_MKXP_QUIT_FILE":str(quitfile),"BANANA_MKXP_LOG_PATH":str(game/"banana-mkxp.log")}
-        behavior={}; calls=[]; probes=[]; probe_results={}
+        behavior={}; calls=[]; probes=[]; inspections=[]; probe_results={}
+        real_inspect=m.inspect
+        def observed_inspect(*a):
+            inspections.append(1); return real_inspect(*a)
         def fake_probe(sources,folder,env,deadline,cancelled):
             key=env["BANANA_MKXP_ACTIVE_RUNTIME"]; probes.append(key); return probe_results.get(key,"pass")
         def fake_launch(args,**kwargs):
@@ -111,16 +114,17 @@ def main():
                 "latefail":"import os,pathlib,time,sys; pathlib.Path(os.environ['BANANA_MKXP_READY_FILE']).write_text('frame'); time.sleep(.3); sys.exit(9)",
                 "hang":"import time; time.sleep(20)",
                 "quit":"import os,pathlib; pathlib.Path(os.environ['BANANA_MKXP_QUIT_FILE']).write_text('quit')",
+                "readyquit":"import os,pathlib,time; pathlib.Path(os.environ['BANANA_MKXP_READY_FILE']).write_text('frame'); time.sleep(.2); pathlib.Path(os.environ['BANANA_MKXP_QUIT_FILE']).write_text('quit')",
             }[action]
             return REAL_POPEN([sys.executable,"-B","-c",code],**kwargs)
         def execute(mode="auto",reset=True):
-            calls.clear(); probes.clear()
+            calls.clear(); probes.clear(); inspections.clear()
             if reset: (cfg/"ruby-auto.json").unlink(missing_ok=True)
             quitfile.unlink(missing_ok=True)
             base["BANANA_MKXP_MODE"]=mode
             old={sig:signal.getsignal(sig) for sig in m.STOP_SIGNALS}
             try:
-                with patch.dict(os.environ,base,clear=False),patch.object(m,"installed",return_value=paths),patch.object(m,"probe",side_effect=fake_probe),patch.object(m.subprocess,"Popen",side_effect=fake_launch),contextlib.redirect_stdout(io.StringIO()) as stream:
+                with patch.dict(os.environ,base,clear=False),patch.object(m,"installed",return_value=paths),patch.object(m,"probe",side_effect=fake_probe),patch.object(m,"inspect",side_effect=observed_inspect),patch.object(m.subprocess,"Popen",side_effect=fake_launch),contextlib.redirect_stdout(io.StringIO()) as stream:
                     rc=m.main()
             finally:
                 for sig,handler in old.items(): signal.signal(sig,handler)
@@ -136,11 +140,22 @@ def main():
         assert rc==0 and calls==["ruby19"] and not probes
         cache=cfg/"ruby-auto.json"
         assert json.loads(cache.read_text())["last_success"]=="ruby19"
+        rc,j,out=execute(reset=False)
+        assert rc==0 and calls==["ruby19"] and not probes and not inspections
+        assert "skipped script inspection" in out and j["cached_runtime"]=="ruby19"
         behavior["ruby19"]="latefail"
         rc,j,out=execute(reset=False)
-        assert rc==1 and calls==["ruby19"]
-        assert json.loads(cache.read_text())["last_success"] is None
-        print("PASS first frame is not cached as success; later crashes invalidate prior success")
+        assert rc==1 and calls==["ruby19"] and not inspections
+        assert json.loads(cache.read_text())["last_success"]=="ruby19"
+        behavior["ruby19"]="fail"
+        rc,j,out=execute(reset=False)
+        assert rc==0 and calls[0]=="ruby19" and calls.count("ruby19")==1 and inspections==[1]
+        assert "failed before first frame" in out and j["attempts"][1]["ready"]
+        scripts.write_bytes(raw)
+        behavior["ruby19"]="success"
+        rc,j,out=execute(reset=False)
+        assert rc==0 and inspections==[1]
+        print("PASS direct retry skips both scans; late failure preserves known-good; early failure or changed scripts runs preflight")
         # Infinity has legacy RGSS metadata but includes an exact 3.1 DLL.
         dll=game/"x64-msvcrt-ruby310.dll"
         dll.touch()
@@ -150,10 +165,9 @@ def main():
         behavior.update(ruby19="success",ruby31="success")
         rc,j,out=execute()
         assert rc==0 and calls==["ruby31"] and j["bundled_runtime"]=="ruby31"
-        saved=json.loads(cache.read_text()); saved["last_success"]="ruby19"
-        cache.write_text(json.dumps(saved))
         rc,j,out=execute(reset=False)
-        assert rc==0 and calls==["ruby31"] and not probes
+        assert rc==0 and calls==["ruby31"] and not probes and not inspections
+        assert j["cached_runtime"]=="ruby31"
         probe_results["ruby31"]="fail"
         rc,j,out=execute()
         assert rc==0 and calls==["ruby19"]
@@ -175,6 +189,18 @@ def main():
         print("PASS startup timeout, terminate/reap before fallback")
         behavior["ruby19"]="quit"; rc,j,out=execute()
         assert rc==0 and calls==["ruby19"] and j["outcome"]=="user-exit"
+        behavior["ruby19"]="readyquit"; rc,j,out=execute()
+        assert rc==0 and calls==["ruby19"] and j["outcome"]=="user-exit"
+        assert json.loads(cache.read_text())["last_success"]=="ruby19"
+        legacy=json.loads(cache.read_text())
+        legacy["signature"]["rev"]=7
+        legacy["signature"].pop("inputs")
+        cache.write_text(json.dumps(legacy))
+        behavior["ruby19"]="success"
+        rc,j,out=execute(reset=False)
+        assert rc==0 and calls==["ruby19"] and inspections==[1] and not probes
+        rc,j,out=execute(reset=False)
+        assert rc==0 and calls==["ruby19"] and not inspections and not probes
         print("PASS explicit quit suppresses fallback")
         print("ALL MKXP SUPERVISOR HOST TESTS PASS")
 if __name__=="__main__": main()
