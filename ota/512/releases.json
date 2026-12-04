@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.13",
+    "draft": false,
+    "prerelease": true,
+    "body": "## Nano DS\n- **호환 합성**을 기본으로 사용합니다. 드래곤볼 DS2 실기 테스트에서 하단 몬스터 HP 색 누락과 맵 떨림이 해소된 방식입니다.\n- **게임별 설정 → 화면 → 화면 합성**에서 호환 합성 또는 고해상도 합성을 선택할 수 있습니다. 변경 후 게임을 완전히 종료하고 다시 실행하세요.\n- 호환 합성은 원본 DS 해상도를 기준으로 화면을 합성합니다. 발열이 신경 쓰이거나 배율을 올려도 차이가 없다면 3D 내부 해상도 **1배**를 권장합니다. 기존 배율·저장 데이터는 유지됩니다.\n\nRG DS / RG DS Plus 시험판 OTA입니다. BananaDS 기본 선택과 안정판 채널은 그대로 유지합니다.\n",
+    "assets": [
+      {
+        "size": 474634240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.13/banana-rgds-0.6.0.13.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.13/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 474736640,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.13/banana-rgds-plus-0.6.0.13.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.13/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.12",
     "draft": false,
     "prerelease": true,
