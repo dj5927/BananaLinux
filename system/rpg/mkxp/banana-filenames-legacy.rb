@@ -13,7 +13,9 @@ module BananaLegacyResource
   EXISTS = File.method(:exist?)
   def self.resolve(path, directory = false)
     return path unless path.is_a?(String)
-    return path if EXISTS.call(path)
+    # Resolve mounted patches first for relative game data, like RPG Maker Player.
+    game_data = !directory && %r{\A(?:\./)*data/}i.match(path.tr('\\', '/'))
+    return path if !game_data && EXISTS.call(path)
     target = directory ? System.rpgmp_resource_disk_directory(path) : System.rpgmp_resource_disk_path(path)
     target || path
   rescue StandardError

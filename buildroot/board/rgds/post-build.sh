@@ -45,7 +45,7 @@ fi
 sh "$(dirname "$0")/../../../tools/bundle-duckstation-runtime.sh" "$T" "${2:-rgds}" "$BINARIES_DIR/duckstation-base"
 
 # Ship the Ruby compatibility files with the supervisor, independently of the engine archive.
-for f in banana-win32.rb banana-script-compat.rb banana-gif.rb; do
+for f in banana-win32.rb banana-script-compat.rb banana-gif.rb banana-filenames.rb banana-filenames-legacy.rb; do
     install -D -m 644 "$(dirname "$0")/../../../system/rpg/mkxp/$f" "$T/usr/share/banana/mkxp-compat/$f"
 done
 

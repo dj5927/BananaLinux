@@ -14,7 +14,7 @@ import time
 import zlib
 
 MODES = ("ruby18", "ruby19", "ruby31", "ruby32")
-REV = 6
+REV = 7
 SYSTEM_COMPAT = Path("/usr/share/banana/mkxp-compat")
 MAX_ARCHIVE = 32 * 1024 * 1024
 MAX_SOURCE = 32 * 1024 * 1024
@@ -236,9 +236,53 @@ def external_scripts(root):
                 yielded+=1
                 if yielded>=256: return
 
+INFINITY334_SCRIPT_SHA = "acdfa64b5c232c7e8fa3a3b23a24887af95b8d3181e4e48adfb3c49e7cc66a56"
+
+
+def prepare_infinity_midi(game, cfg, base):
+    """Provide the missing default bank for the original Korean Infinity 3.3.4."""
+    font = base.get("MKXP_PORTABLE_SOUNDFONT")
+    if not font or not Path(font).is_absolute() or not Path(font).is_file():
+        return
+    if base.get("XDG_DATA_HOME") != str(cfg):
+        return
+    game_conf = project_file(game, "mkxp.json")
+    scripts = project_file(game, "Korean/Scripts.rxdata")
+    ini = project_file(game, "Game.ini")
+    if not (game_conf and scripts and ini) or (game/"soundfont.sf2").exists() or project_file(game,"soundfont.sf2"):
+        return
+    if not re.search(rb'(?m)^[ \t]*"midiSoundFont"[ \t]*:[ \t]*"soundfont\.sf2"[ \t]*,?[ \t]*\r?$', bounded_read(game_conf,128*1024)):
+        return
+    if not re.search(rb'(?mi)^[ \t]*Scripts[ \t]*=[ \t]*Korean[\\/]Scripts\.rxdata[ \t]*\r?$',bounded_read(ini,128*1024)):
+        return
+    if hashlib.sha256(bounded_read(scripts,2*1024*1024)).hexdigest() != INFINITY334_SCRIPT_SHA:
+        return
+    # SDL_GetPrefPath uses the title for this package. Never overwrite the
+    # game's configuration, a real installed bank, or existing user settings.
+    user_dir = cfg/"Pok\u00e9mon Infinity"
+    if user_dir.is_symlink():
+        return
+    user_dir.mkdir(mode=0o700,exist_ok=True)
+    user_conf = user_dir/"mkxp.json"
+    try:
+        with user_conf.open("x",encoding="utf-8") as out:
+            json.dump({"midiSoundFont":font},out,ensure_ascii=True)
+            out.write("\n")
+    except FileExistsError:
+        return
+    log("Infinity 3.3.4: using the bundled MIDI bank in new per-game settings")
+
+
+def runtime_dll(name):
+    # Actual Ruby DLLs only: engine names, readmes and RGSS wrappers are not pins.
+    m = re.fullmatch(r"(?:(?:x64|x86|i386|i686)-)?(?:(?:msvcrt|ucrt)-)?(?:lib)?ruby(18[0-9]|19[0-9]|31[0-9]|32[0-9]|1\.8(?:\.\d+)?|1\.9(?:\.\d+)?|3\.1(?:\.\d+)?|3\.2(?:\.\d+)?)\.dll", name, re.I)
+    return "ruby" + m[1].replace(".", "")[:2] if m else None
+
+
 def inspect(root, cfg):
     sources, clues, score = [], [], dict.fromkeys(MODES, 0)
     digest = hashlib.sha256()
+    dll_modes = set()
     def add(mode, weight, clue):
         score[mode] += weight
         if clue not in clues: clues.append(clue)
@@ -255,8 +299,9 @@ def inspect(root, cfg):
         for p in sorted(itertools.islice(root.iterdir(),4096),key=lambda p:p.name):
             if p.is_symlink() or not p.is_file(): continue
             n = p.name.lower()
+            if pin := runtime_dll(n): dll_modes.add(pin)
             for mode, pattern in (("ruby18", r"ruby(?:187|18\.|1\.8)"), ("ruby19", r"ruby(?:19[123]|19\.|1\.9)"), ("ruby31", r"ruby(?:31[0-9]|31\.|3\.1)"), ("ruby32", r"ruby(?:32[0-9]|32\.|3\.2)")):
-                if re.search(pattern, n): add(mode, 150, p.name)
+                if p.suffix.lower()==".dll" and re.search(pattern, n): add(mode, 150, p.name)
             if re.search(r"rgss3\d*.*\.dll", n): add("ruby19", 90, "RGSS3 DLL")
             elif re.search(r"rgss[12]\d*.*\.dll", n): add("ruby18", 90, "RGSS1/2 DLL")
             if p.suffix.lower() in (".rgssad",".rgss2a",".rgss3a"): packed.append(p)
@@ -293,6 +338,7 @@ def inspect(root, cfg):
         log("Preflight incomplete (not a compatibility rejection): "+str(e))
         # Do not cache an incomplete scan as a successful syntax check.
         sources=[]
+        dll_modes.clear()
         digest.update(b"incomplete")
     for src in sources:
         if re.search(rb"&\.[A-Za-z_]|\bdef\s+[^\n(]+\([^\n)]*\*\*|\b__dir__\b",src):
@@ -302,7 +348,8 @@ def inspect(root, cfg):
         if re.search(rb"\.untaint\b|\bWin32API\b",src):
             add("ruby18", 4, "legacy API"); add("ruby19", 4, "legacy API")
     log("Preflight sections=%d clues=%s scores=%s" % (len(sources),clues[:20],score))
-    return sources, score, digest.hexdigest()
+    pin = next(iter(dll_modes)) if len(dll_modes) == 1 else None
+    return sources, score, digest.hexdigest(), pin
 
 def installed(root):
     result={}
@@ -322,7 +369,11 @@ def runtime_env(base, folder, mode):
     env["LD_LIBRARY_PATH"]=":".join(str(p) for p in (folder/"lib",root/"lib",root.parent/"common/lib"))
     paths=[folder/"ruby/stdlib",folder/"ruby/extensions"]
     env["MKXP_PORTABLE_RUBY_LOADPATH"]=":".join(str(p) for p in paths if p.is_dir())
-    env["BANANA_RPG_RESOURCE_PRELOAD"]=str(root/"banana-filenames.rb" if mode=="ruby32" else folder/"banana-filenames.rb")
+    name = "banana-filenames-legacy.rb" if mode in ("ruby18", "ruby19") else "banana-filenames.rb"
+    preload = SYSTEM_COMPAT / name
+    if not preload.is_file():
+        preload = (root if mode == "ruby32" else folder) / "banana-filenames.rb"
+    env["BANANA_RPG_RESOURCE_PRELOAD"] = str(preload)
     env["BANANA_MKXP_ACTIVE_RUNTIME"]=mode
     # Engine and writable state remain independent of the firmware's paired
     # Ruby compatibility updates. Old images/runtimes still work as before.
@@ -382,6 +433,10 @@ def main():
     game=Path(base["BANANA_SA_ENTRY"]).parent
     mode=base.get("BANANA_MKXP_MODE","auto") or "auto"
     cfg.mkdir(parents=True,exist_ok=True)
+    try:
+        prepare_infinity_midi(game,cfg,base)
+    except (OSError,ValueError) as e:
+        log("Optional Infinity MIDI fallback skipped: "+str(e))
     runtimes=installed(root)
     # Native reset re-execs run-rpg in the original child. Do not nest
     # supervisors or retry the same runtime indefinitely.
@@ -425,10 +480,10 @@ def main():
             except ProcessLookupError: pass
     for sig in STOP_SIGNALS: signal.signal(sig,stop)
     event("preflight")
-    sources,score,fingerprint=[],dict.fromkeys(MODES,0),"unavailable"
+    sources,score,fingerprint,pin=[],dict.fromkeys(MODES,0),"unavailable",None
     if mode=="auto":
         try:
-            sources,score,fingerprint=inspect(game,cfg)
+            sources,score,fingerprint,pin=inspect(game,cfg)
         except Exception as e:
             import traceback
             log("Optional preflight failed; continuing with installed runtimes: "+repr(e))
@@ -459,11 +514,13 @@ def main():
                     results[key]="unknown"
             log("Syntax probe %s=%s"%(key,results[key]))
         last=cache.get("last_success") if valid else None
-        order=sorted(runtimes,key=lambda k:(results.get(k)=="fail",k!=last,results.get(k)!="pass",-score[k],k!="ruby32"))
+        order=sorted(runtimes,key=lambda k:(results.get(k)=="fail",k!=pin,k!=last,results.get(k)!="pass",-score[k],k!="ruby32"))
+        if pin:
+            log("Bundled Ruby DLL runtime=%s installed=%s probe=%s" % (pin, pin in runtimes, results.get(pin)))
         save_json(cachepath,{"signature":signature,"probes":results,"last_success":last})
     else: order=[mode]; results={}
     log("Launch order="+",".join(order))
-    journal.update({"probe":results,"order":order,"fingerprint":fingerprint})
+    journal.update({"probe":results,"order":order,"fingerprint":fingerprint,"bundled_runtime":pin})
     event("launching")
     lease=base.get("BANANA_DRM_LEASE_FD","")
     fds=()
@@ -506,7 +563,6 @@ def main():
                     was_ready=True; attempt["ready"]=True
                     log("First Graphics.update completed for "+key)
                     event("running")
-                    if mode=="auto": save_json(cachepath,{"signature":signature,"probes":results,"last_success":key})
                 if cancelled():
                     if cancelled_at is None:
                         cancelled_at=now; log("User exit requested; waiting for clean engine shutdown")
@@ -552,6 +608,8 @@ def main():
         if was_ready:
             # A runtime that already presented a frame was not a startup failure.
             # Do not silently open the game again or replace the first crash log.
+            if mode=="auto" and last==key:
+                save_json(cachepath,{"signature":signature,"probes":results,"last_success":None})
             log("Game exited after first frame; no runtime fallback")
             event("game-crashed")
             return 1

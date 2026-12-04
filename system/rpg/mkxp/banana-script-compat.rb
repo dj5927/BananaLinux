@@ -100,12 +100,61 @@ module BananaScriptCompat
     source.sub(wrapper, '\\1Sprite\\2')
   end
 
+  # Only bridge the exact Link Charm map callback that invokes a private
+  # inherited method on Player; preserve the receiver, arguments and result.
+  # Other plugins and other calls to the charm system keep Ruby visibility.
+  def self.tower_link_charm_source(source, filename)
+    return source unless filename == '[Charms Compilation] Link_Charm.rb'
+    return source unless source.include?("on_map_changed") && source =~ /LINK_?CHARM/i
+    patch = /(\$player)\.activeCharm\?[ \t]*\([ \t]*(?=:LINK_?CHARM\b)/i
+    return source unless source.scan(patch).size == 1
+    puts '[MKXP compat] Link Charm map callback retains the Player receiver'
+    source.sub(patch, '\1.__send__(:activeCharm?, ')
+  end
+
+  def self.plugin_source(source, filename)
+    tower_link_charm_source(npb_battle_ui_source(source, filename), filename)
+  end
+
+  # Uranium's startup rescues localization errors. Surface the requested
+  # resource and exception before that rescue without changing saved language.
+  def self.audit_language(path)
+    name = path.is_a?(String) ? path.tr('\\', '/').split('/').last : nil
+    name = '(none)' unless name && name =~ /\A[A-Za-z0-9_.-]{1,80}\z/
+    result = yield(path)
+    puts "[MKXP locale] Uranium message load returned #{result.nil? ? 'nil' : 'a value'} for #{name}"
+    result
+  rescue StandardError => e
+    warn("[MKXP locale] Uranium message load raised #{e.class} for #{name}")
+    raise
+  end
+
+  # Infinity's legacy installer copies to a fake Windows Fonts directory
+  # and may exit to relaunch Game.exe. MKXP has already mounted Fonts/.
+  def self.infinity_uses_bundled_fonts?
+    return false unless defined?($MKXP) && $MKXP && defined?(Font) && Font.respond_to?(:exist?)
+    if Font.exist?('PokemonInfinityKR') && Font.exist?('PokemonInfinityKRNarrow')
+      puts '[MKXP compat] Infinity uses its bundled fonts; Windows font installation skipped'
+      return true
+    end
+    false
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
     has_legacy_uranium_bag=$RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'PScreen_Bag' && old[3].is_a?(String) &&
         old[3] =~ /^class Window_PokemonBag < Window_DrawableCommand[ \t]*\r?$/
+    end
+    # Enable only for archives that carry this specific Korean Uranium
+    # translation and the original startup's saved-language lookup.
+    korean_uranium = has_legacy_uranium_bag && $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[3].is_a?(String) && old[3].include?('intl_korean.dat')
+    end
+    infinity_fonts = $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[1] == 'MkxpzScreenFix' && old[3].is_a?(String) &&
+        old[3].include?('specifically for Pokemon Infinity') && old[3].include?('PokemonInfinityKR')
     end
     total=0
     $RGSS_SCRIPTS.each_with_index do |section,index|
@@ -121,8 +170,8 @@ module BananaScriptCompat
         if section[1] == 'PluginManager' && src.include?('module PluginManager') && src.include?('def self.runPlugins')
           hook = /^([ \t]*)eval\(code, TOPLEVEL_BINDING, fname\)(?=[ \t]*(?:#|\r?$))/
           if src.scan(hook).length == 1
-            n=patched.sub!(hook, '\1eval(BananaScriptCompat.npb_battle_ui_source(code, fname), TOPLEVEL_BINDING, fname)')
-            rules << 'NPB battle data box guard' if n
+            n=patched.sub!(hook, '\1eval(BananaScriptCompat.plugin_source(code, fname), TOPLEVEL_BINDING, fname)')
+            rules << 'targeted plugin compatibility' if n
           end
         end
         # This optional overlay reads native RGSS bitmap pointers through KleinBitmap.dll.
@@ -146,6 +195,21 @@ module BananaScriptCompat
                 "  Object.send(:remove_const, :Window_PokemonBag)\nend\n" + header
             end
             rules << 'BW_Bag replaces original bag view' if n
+          end
+        end
+        if korean_uranium && src.include?('GlobalSettings.rxdata')
+          lang = /(?<![\w.:])pbLoadMessages\([ \t]*(LANGUAGES\[\$[A-Za-z_]\w*\.language\]\[1\])[ \t]*\)(?=[ \t]+rescue[ \t]+nil\b)/
+          n=patched.gsub!(lang, 'BananaScriptCompat.audit_language(\1) { |banana_locale_path| pbLoadMessages(banana_locale_path) }')
+          rules << 'report rescued Uranium localization errors' if n
+        end
+        if infinity_fonts && section[1] == 'PScreen_Load' && src.include?('module FontInstaller') &&
+           src.include?('AddFontResource') && src.include?("system('Game')") && src.include?('def pbStartLoadScreen')
+          installer = /^[ \t]*def self\.install[ \t]*\r?$(?:\n|$)/
+          if src.scan(installer).length == 1
+            n=patched.sub!(installer) do |header|
+              header + "    return if BananaScriptCompat.infinity_uses_bundled_fonts?\n"
+            end
+            rules << 'bypass Infinity Windows font installer when native fonts are present' if n
           end
         end
         if src.include?('mog_anti_lag')

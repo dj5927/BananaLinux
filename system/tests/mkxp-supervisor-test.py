@@ -65,7 +65,8 @@ def main():
         (game/"Data").mkdir()
         ini=game/"Game.ini"; ini.write_bytes(b"[Game]\nLibrary=RGSS301.dll\nScripts=Data/Scripts.rvdata2\n")
         scripts=game/"Data/Scripts.rvdata2"; scripts.write_bytes(raw)
-        sources,score,fp=m.inspect(game,cfg)
+        sources,score,fp,pin=m.inspect(game,cfg)
+        assert pin is None
         assert sources==[code] and score["ruby19"]>0 and score["ruby31"]>0
         scripts.write_bytes(archive(b"Graphics.update\n"))
         assert m.inspect(game,cfg)[2]!=fp
@@ -87,11 +88,20 @@ def main():
             exe=folder/"mkxp-z"; exe.write_text("fixture",encoding="ascii")
             (folder/"banana-filenames.rb").write_text("# ready fixture",encoding="ascii")
             paths[mode]=(folder,exe)
+        compat=d/"compat"; compat.mkdir()
+        for name in ("banana-filenames.rb", "banana-filenames-legacy.rb"):
+            (compat/name).touch()
+        with patch.object(m,"SYSTEM_COMPAT",compat):
+            for mode,(folder,_) in paths.items():
+                name="banana-filenames-legacy.rb" if mode in ("ruby18","ruby19") else "banana-filenames.rb"
+                env=m.runtime_env({"BANANA_RPG_RUNTIME":str(runtime),"BANANA_SA_ENTRY":str(ini)},folder,mode)
+                assert env["BANANA_RPG_RESOURCE_PRELOAD"]==str(compat/name)
+        print("PASS firmware selects the native resource preload for all four Ruby runtimes")
         quitfile=d/"user-quit"
         base={"BANANA_RPG_RUNTIME":str(runtime),"BANANA_RPG_CONFIG":str(cfg),"BANANA_SA_ENTRY":str(ini),"BANANA_MKXP_MODE":"auto","BANANA_MKXP_STARTUP_TIMEOUT":"1","BANANA_MKXP_QUIT_FILE":str(quitfile),"BANANA_MKXP_LOG_PATH":str(game/"banana-mkxp.log")}
-        behavior={}; calls=[]; probes=[]
+        behavior={}; calls=[]; probes=[]; probe_results={}
         def fake_probe(sources,folder,env,deadline,cancelled):
-            probes.append(env["BANANA_MKXP_ACTIVE_RUNTIME"]); return "pass"
+            key=env["BANANA_MKXP_ACTIVE_RUNTIME"]; probes.append(key); return probe_results.get(key,"pass")
         def fake_launch(args,**kwargs):
             key=kwargs["env"]["BANANA_MKXP_ACTIVE_RUNTIME"]; calls.append(key)
             action=behavior.get(key,"fail")
@@ -124,7 +134,35 @@ def main():
         behavior["ruby19"]="success"
         rc,j,out=execute(reset=False)
         assert rc==0 and calls==["ruby19"] and not probes
-        print("PASS post-frame crash returns to launcher, first crash journal and runtime kept")
+        cache=cfg/"ruby-auto.json"
+        assert json.loads(cache.read_text())["last_success"]=="ruby19"
+        behavior["ruby19"]="latefail"
+        rc,j,out=execute(reset=False)
+        assert rc==1 and calls==["ruby19"]
+        assert json.loads(cache.read_text())["last_success"] is None
+        print("PASS first frame is not cached as success; later crashes invalidate prior success")
+        # Infinity has legacy RGSS metadata but includes an exact 3.1 DLL.
+        dll=game/"x64-msvcrt-ruby310.dll"
+        dll.touch()
+        modern=game/"x64-ucrt-ruby323.dll"
+        (game/"README-ruby187.dll.txt").touch()
+        assert m.inspect(game,cfg)[3]=="ruby31"
+        behavior.update(ruby19="success",ruby31="success")
+        rc,j,out=execute()
+        assert rc==0 and calls==["ruby31"] and j["bundled_runtime"]=="ruby31"
+        saved=json.loads(cache.read_text()); saved["last_success"]="ruby19"
+        cache.write_text(json.dumps(saved))
+        rc,j,out=execute(reset=False)
+        assert rc==0 and calls==["ruby31"] and not probes
+        probe_results["ruby31"]="fail"
+        rc,j,out=execute()
+        assert rc==0 and calls==["ruby19"]
+        rc,j,out=execute("ruby31")
+        assert rc==0 and calls==["ruby31"] and not probes
+        probe_results.clear()
+        modern.touch(); assert m.inspect(game,cfg)[3] is None
+        modern.unlink(); dll.unlink()
+        print("PASS bundled Ruby DLL overrides legacy heuristics and stale preference, not syntax failures or manual selection")
         behavior.clear(); rc,j,out=execute()
         assert rc==1 and len(set(calls))==4 and len(calls)==4 and j["outcome"]=="all-failed"
         assert all(x["exit_code"]==23 for x in j["attempts"])

@@ -38,7 +38,9 @@ module BananaResourceNames
   ORIGINAL_DIRECTORY = File.method(:directory?)
   def self.path(value, directory = false)
     return value unless value.is_a?(String)
-    return value if ORIGINAL_EXISTS.call(value)
+    # Resolve mounted patches first for relative game data, like RPG Maker Player.
+    game_data = !directory && %r{\A(?:\./)*data/}i.match(value.tr('\\', '/'))
+    return value if !game_data && ORIGINAL_EXISTS.call(value)
     resolved = directory ? System.rpgmp_resource_disk_directory(value) : System.rpgmp_resource_disk_path(value)
     resolved || value
   rescue StandardError
