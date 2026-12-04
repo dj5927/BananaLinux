@@ -28,7 +28,7 @@ def ini_graphics(path):
                 elif '=' in line and section=='video' and not line.startswith(('#',';')):
                     key,val=line.split('=',1)
                     key=key.strip()
-                    if key in ('gpu3d','render_scale','rga_scaling'):
+                    if key in ('gpu3d','render_scale','rga_scaling','screen_composition'):
                         result[key]=re.split(r'(?:^|\s)[#;]',val.strip(),maxsplit=1)[0].strip()
     except FileNotFoundError:
         pass
@@ -53,7 +53,8 @@ def settings(config, rom, xdg):
     scale=opts.get('render_scale','2')
     return (opts.get('gpu3d','true').lower() in TRUE,
             scale if scale in ('1','2','3','4','5') else '1',
-            opts.get('rga_scaling','true').lower() in TRUE)
+            opts.get('rga_scaling','true').lower() in TRUE,
+            ini_graphics(override or games/(p.stem+'.ini')).get('screen_composition','compatible') != 'enhanced')
 
 
 def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
@@ -68,7 +69,7 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
     def handler(sig,frame):
         nonlocal stop
         stop=True
-    def execute(use_mali, scale, rga, fallback=False):
+    def execute(use_mali, scale, rga, compatible, fallback=False):
         nonlocal child,close_failed
         gpu=None; gpu_log=None
         with tempfile.TemporaryDirectory(prefix='dscore-display-',dir=run_dir) as tmp:
@@ -76,6 +77,11 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
             env=base.copy()
             env.update(BANANA_DSCORE_SUPERVISED='1',DS_GPU3D='1' if use_mali else '0',
                        RGDS_VK_SCALE=scale)
+            env.pop('BANANA_NANODS_NATIVE_COMPOSE',None)
+            if compatible:
+                env['BANANA_NANODS_NATIVE_COMPOSE']='1'
+            if use_mali:
+                info('screen composition:', 'compatible' if compatible else 'enhanced')
             env.pop('BANANA_DSCORE_VK_READY',None)
             env.pop('BANANA_DSCORE_RGA',None)
             if rga:
@@ -133,13 +139,13 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
     try:
         Path(run_dir).mkdir(parents=True,exist_ok=True)
         while not stop:
-            mali,scale,rga=settings(config,rom,base.get('XDG_CONFIG_HOME',str(Path(config).parent.parent)))
-            rc,ready=execute(mali,scale,rga)
+            mali,scale,rga,compatible=settings(config,rom,base.get('XDG_CONFIG_HOME',str(Path(config).parent.parent)))
+            rc,ready=execute(mali,scale,rga,compatible)
             if close_failed:return 1
             if stop:return 0
             if mali and rc not in (0,RESTART) and (rc==STARTUP_VULKAN_FAILED or not ready):
                 info('Vulkan startup failed; trying software after driver restore')
-                rc,_=execute(False,'1',rga,fallback=True)
+                rc,_=execute(False,'1',rga,True,fallback=True)
             if rc!=RESTART:return rc if rc>=0 else 128-rc
             restarts+=1
             if restarts>64:return 1

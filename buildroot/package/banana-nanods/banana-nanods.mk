@@ -1,5 +1,5 @@
 # Standalone Linux NDS preview. Use the matching source archive shipped in this tree.
-BANANA_NANODS_VERSION = 2
+BANANA_NANODS_VERSION = 3
 BANANA_NANODS_SITE = $(BANANA_NANODS_PKGDIR)
 BANANA_NANODS_SITE_METHOD = file
 BANANA_NANODS_LICENSE = GPL-3.0+

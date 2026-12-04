@@ -11,7 +11,7 @@ result = []
 for r in releases:
     tag = r.get('tag_name', '')
     version = re.fullmatch(r'v0\.5\.3\.6\.(\d+)', tag)
-    integrated_beta = tag in {'v0.6.0', 'v0.6.0.1', 'v0.6.0.2', 'v0.6.0.3', 'v0.6.0.4', 'v0.6.0.5', 'v0.6.0.6', 'v0.6.0.7', 'v0.6.0.8', 'v0.6.0.9', 'v0.6.0.10', 'v0.6.0.11', 'v0.6.0.12'} and r.get('prerelease') is True
+    integrated_beta = tag in {'v0.6.0', 'v0.6.0.1', 'v0.6.0.2', 'v0.6.0.3', 'v0.6.0.4', 'v0.6.0.5', 'v0.6.0.6', 'v0.6.0.7', 'v0.6.0.8', 'v0.6.0.9', 'v0.6.0.10', 'v0.6.0.11', 'v0.6.0.13'} and r.get('prerelease') is True
     if r.get('draft', True) or (not integrated_beta and (not version or int(version[1]) < 83)):
         continue
     assets = {a['name']: a for a in r['assets'] if a.get('state') == 'uploaded'}

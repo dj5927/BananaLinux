@@ -30,6 +30,7 @@ def catalog():
             values=[format(lo+i*step,'f') for i in range(int((hi-lo)/step)+1)]
         labels={v:names.get(v,v) for v in values}
         if k=='emu.ff_speed':labels={v:'무제한' if v=='0' else v+'배' for v in values}
+        if k=='video.screen_composition':labels={'compatible':'호환 합성','enhanced':'고해상도 합성'}
         if k=='video.gpu3d':labels={'false':'소프트웨어','true':'Vulkan (libMali)'}
         if k.startswith('pad.') and k[4:] in ('a','b','x','y','l','r','up','down','left','right','start','select'):
             labels={**labels,**{v:title for v,title in zip(
@@ -47,6 +48,7 @@ def main():
     a=p.parse_args();path=profile(a.data,a.game)
     if a.command=='profile':print(path);return
     rows=dict(catalog())
+    if not a.game: rows.pop('video.screen_composition',None)
     if a.command=='batch':
         edit=json.loads(a.edits)
         if not isinstance(edit,dict) or set(edit)-{'values','reset'}:raise ValueError('Invalid edit')
@@ -70,7 +72,7 @@ def main():
             atomic(path,c)
     g=config(profile(a.data,'')); own=config(path); out=[]
     for k,r in rows.items():
-        s,o=k.split('.',1);base=g.get(s,o,fallback=r['default']) if a.game else r['default']
+        s,o=k.split('.',1);base=g.get(s,o,fallback=r['default']) if a.game and k!='video.screen_composition' else r['default']
         val=own.get(s,o,fallback=None);out.append(dict(r,base=base,current=val if val is not None else base,own=val is not None))
     n='Nano DS'
     print(json.dumps(dict(ok=True,system='nds',frontend='standalone',core='nanods',name=n,core_name=n,
