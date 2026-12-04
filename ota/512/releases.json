@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.9",
+    "draft": false,
+    "prerelease": true,
+    "body": "### Nintendo DS: Nano DS 추가\n- 기본 에뮬레이터는 **BananaDS**로 유지됩니다. 기존 선택도 변경하지 않습니다.\n- 게임 목록에서 DS 게임을 선택하고 **X → 에뮬레이터 → Nano DS**를 선택하면 해당 게임에서만 테스트할 수 있습니다.\n- 배속 중 피치 유지 옵션과 게임별 화면·조작 설정을 제공합니다. 기존 BananaDS와 세이브·상태 저장은 별도로 관리됩니다. DSi 전용 게임은 BananaDS로 실행됩니다.\n- RG DS 및 RG DS Plus 시험판입니다. 배속·입력은 실기에서 추가 확인이 필요합니다.\n\n### PSP\n- 스토어의 EasyPSP 설치·갱신이 펌웨어의 PSP 구성에 영향을 주지 않도록 차단했습니다. 기존 앱과 저장 데이터는 삭제하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 474613760,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.9/banana-rgds-0.6.0.9.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.9/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 474716160,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.9/banana-rgds-plus-0.6.0.9.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.9/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.8",
     "draft": false,
     "prerelease": true,
