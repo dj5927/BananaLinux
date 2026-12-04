@@ -14,6 +14,15 @@ Dir.mktmpdir do |path|
   clean=BananaScriptCompat.reborn_bootstrap_without_foreign_discord(source)
   raise 'optional code not suppressed' if clean.include?('DiscordRichPresence')
   raise 'actual online or gameplay code altered' unless clean.include?("'Online/Network'") && clean.include?("'Main'")
+  Dir.mkdir('Scripts')
+  File.binwrite('Scripts/RenamedInit.rb', source)
+  File.binwrite('Scripts/Network.rb', "SCRIPTS = ['Online/Network']\n")
+  renamed = "eval(File.read(\"Scripts/RenamedInit.rb\"))\neval(File.read(\"Scripts/Network.rb\"))\n"
+  changed = BananaScriptCompat.optional_discord_entry_source(renamed)
+  raise 'same optional code in another game not handled' unless changed.lines.first.include?('reborn_bootstrap_without_foreign_discord')
+  raise 'unrelated network changed' unless changed.lines.last == renamed.lines.last
+  File.binwrite('gems/discord.so', "\x7fELF" + "\0"*62)
+  raise 'same-platform module removed' unless BananaScriptCompat.optional_discord_entry_source(renamed)==renamed
   File.delete('gems/discord.so')
   $RGSS_SCRIPTS=[[0,'script','',entry]]
   BananaScriptCompat.patch_scripts

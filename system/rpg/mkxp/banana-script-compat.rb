@@ -99,6 +99,24 @@ module BananaScriptCompat
     source.sub(line,'\1nil,')
   end
 
+  # Reused optional Rich Presence bootstrap can have a different filename.
+  # Only inspect literal relative script paths and retain all other code.
+  def self.optional_discord_entry_source(source)
+    return source unless source.include?('eval(File.read(') && reborn_foreign_discord?
+    entry = /^([ \t]*)eval\(File\.read\(("Scripts\/(?:[\w-]+\/)*[\w-]+\.rb")\)\)(?=[ \t]*\r?$)/
+    source.gsub(entry) do |line|
+      indent, literal = $1, $2
+      path = literal[1...-1]
+      contents = reborn_read(path, 128 * 1024)
+      if (contents && reborn_bootstrap_without_foreign_discord(contents) != contents) ||
+         (path == 'Scripts/Reborn/Bootstrap.rb' && source.include?('eval(File.read("Scripts/ScriptLoader.rb"))'))
+        indent + 'eval(BananaScriptCompat.reborn_bootstrap_without_foreign_discord(File.read(' + literal + ')))'
+      else
+        line
+      end
+    end
+  end
+
   def self.reborn_message_loader_source(source, filename)
     return source unless filename == 'Scripts/PBIntl.rb'
     return source unless source.include?('def loadMessageFile(filename)') &&
@@ -431,13 +449,13 @@ WEAKREF
           patched=windows_only_script(patched)
           rules << 'CableClub use native MKXP socket'
         end
+        discord = optional_discord_entry_source(patched)
+        if discord != patched
+          patched = discord
+          rules << 'skip optional Windows Discord Rich Presence only'
+        end
         if src.include?('eval(File.read("Scripts/Reborn/Bootstrap.rb"))') &&
            src.include?('eval(File.read("Scripts/ScriptLoader.rb"))')
-          if reborn_foreign_discord?
-            n=patched.sub!('eval(File.read("Scripts/Reborn/Bootstrap.rb"))',
-                           'eval(BananaScriptCompat.reborn_bootstrap_without_foreign_discord(File.read("Scripts/Reborn/Bootstrap.rb")))')
-            rules << 'skip Reborn Windows Discord Rich Presence only' if n
-          end
           n=patched.sub!('eval(File.read("Scripts/ScriptLoader.rb"))',
                          'eval(BananaScriptCompat.reborn_script_loader_source(File.read("Scripts/ScriptLoader.rb")))')
           rules << 'keep Reborn message archive read on its original receiver' if n
