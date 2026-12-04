@@ -93,6 +93,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
     const char* helper=getenv(raStandalone=="3ds"?"BANANA_SA_3DS_SETTINGS_HELPER":
                               raStandalone=="duck"?"BANANA_SA_DUCK_SETTINGS_HELPER":
                               raStandalone=="bananads"?"BANANA_SA_BANANADS_SETTINGS_HELPER":
+                              raStandalone=="nanods"?"BANANA_SA_NANODS_SETTINGS_HELPER":
                               raStandalone=="psp"?"BANANA_SA_PSP_SETTINGS_HELPER":
                               raStandalone=="dreamcast"?"BANANA_SA_DREAMCAST_SETTINGS_HELPER":
                               raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");

@@ -1,0 +1,30 @@
+video	화면	video.gpu3d	3D 렌더러	true	e:false|true	소프트웨어 또는 Vulkan(libMali).
+video	화면	video.render_scale	3D 내부 해상도	2	e:1|2|3|4|5	Vulkan 전용입니다. 재실행 후 적용됩니다.
+video	화면	video.adaptive	동적 3D 해상도	true	e:false|true	부하가 높을 때 해상도를 낮추는 Linux 엔진 기능입니다.
+video	화면	video.rga_scaling	RGA 스케일링	true	e:false|true	지원되는 화면 효과에서 Rockchip RGA를 사용합니다.
+video	화면	video.screen_shader	셰이더	sharp_bilinear	e:off|sharp_bilinear|bilinear|nearest	양쪽 화면에 적용합니다.
+video	화면	video.integer_scale	정수 배율	off	e:off|under|over	정수 배율은 셰이더보다 우선합니다.
+video	화면	video.fps_overlay	속도 표시	false	e:false|true	실제 에뮬레이션 속도를 표시합니다.
+video	화면	video.aa	계단 현상 완화	false	e:false|true	3D 가장자리 처리를 켭니다.
+audio	소리	audio.ff_pitch_lock	배속 중 1배속 음정 유지	true	e:false|true	배속으로 음이 높아지지 않도록 보정합니다.
+audio	소리	audio.volume	게임 음량	100	n:0:100:5	게임 소리 볼륨입니다.
+audio	소리	audio.mic	마이크	true	e:false|true	마이크 입력을 사용합니다.
+audio	소리	audio.mic_gain	마이크 레벨	0.25	e:0.1|0.25|0.5|1|2|4	마이크 입력을 조절합니다.
+performance	성능	emu.ff_speed	배속 목표	2	e:0|2|3|4|5|6|8	0은 무제한이며 실제 속도는 기기 성능에 따릅니다.
+performance	성능	emu.frameskip	프레임 생략	0	e:0|1|2|3	부하가 높을 때 생략할 수 있는 프레임입니다.
+performance	성능	emu.frameskip_mode	프레임 생략 방식	adaptive	e:adaptive|fixed	적응형 또는 고정 방식입니다.
+input	조작	pad.stick_dpad	스틱을 방향키로	left	e:none|left|right	선택한 스틱으로 방향키를 조작합니다.
+input	조작	pad.stylus_axis	터치펜 스틱	right	e:none|left|right	선택한 스틱으로 터치펜을 움직입니다.
+system	시스템	user.language	DS 본체 언어	6	e:0|1|2|3|4|5|6|7	게임이 언어를 지원할 때 사용합니다. 재실행 후 적용됩니다.
+input	조작	pad.a	DS A 버튼	b	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.b	DS B 버튼	a	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.x	DS X 버튼	y	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.y	DS Y 버튼	x	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.l	DS L 버튼	leftshoulder	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.r	DS R 버튼	rightshoulder	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.up	DS UP 버튼	dpup	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.down	DS DOWN 버튼	dpdown	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.left	DS LEFT 버튼	dpleft	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.right	DS RIGHT 버튼	dpright	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.start	DS START 버튼	start	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.
+input	조작	pad.select	DS SELECT 버튼	back	e:a|b|x|y|leftshoulder|rightshoulder|+lefttrigger|+righttrigger|dpup|dpdown|dpleft|dpright|start|back|leftstick|rightstick|none	게임 조작만 바꿉니다. 바나나 단축키는 그대로입니다.

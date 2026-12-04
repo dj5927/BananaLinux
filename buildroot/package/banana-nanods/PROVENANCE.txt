@@ -1,0 +1,3 @@
+Firmware base: dj5927/BananaLinux commit 90f512100674b300e8cf72eba360db2914696b35.
+Engine: BananaOS v99 DSCore test source derived from kleinrein/rgds-core, revision a9691b9e4408518594adfe07211cd716f000f9b6; see included source/license.
+No APK binary, assets, Android loader, Turnip, game ROM or external BIOS are in this archive.

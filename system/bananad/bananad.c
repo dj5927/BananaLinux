@@ -1955,7 +1955,8 @@ static int ds_game(void)
 	for (size_t i = 0; i < n; i++) if (!cmd[i]) cmd[i] = ' ';
 	cmd[n] = 0;
 	/* (the launchers exec the emulator: /usr/bin/bananads, superdrastic-run then /data/drastic/drastic) */
-	return strstr(cmd, "bananads") || strstr(cmd, "drastic") || strstr(cmd, "run-nds") || strstr(cmd, "banana-dscore") || strstr(cmd, "run-dscore");
+	return strstr(cmd, "bananads") || strstr(cmd, "drastic") || strstr(cmd, "run-nds") || strstr(cmd, "banana-dscore") || strstr(cmd, "run-dscore") ||
+	       strstr(cmd, "banana-nanods") || strstr(cmd, "nanods-gpu.py") || strstr(cmd, "run-nanods");
 }
 
 /* Select held 2 s: a marker in the recording, and the power LED blinked twice to say so (in a game too) */

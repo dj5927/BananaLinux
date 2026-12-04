@@ -1,0 +1,26 @@
+#!/bin/sh
+set -eu
+case ${1:-} in /*) rom=$1;; *) exit 2;; esac
+test -f "$rom"
+lib=${BANANA_NANODS_LAUNCHERS:-/usr/libexec/banana}
+data=${BANANA_NDS_CONFIG_DIR:-/data/banana}
+export BANANA_DSCORE_DATA="$data/emulators/nanods"
+export BANANA_DSCORE_SHARE="${BANANA_NANODS_SHARE:-/usr/share/banana/nanods}"
+export BANANA_DSCORE_BIN="${BANANA_NANODS_BIN:-/usr/bin/banana-nanods}"
+export BANANA_DSCORE_LOGS="$data/logs/nanods"
+export BANANA_DSCORE_GPU_SUPERVISOR="$lib/nanods-gpu.py"
+export BANANA_DSCORE_SAVES="${BANANA_NANODS_SAVE_ROOT:-/data/saves/nds/nanods}"
+export BANANA_DSCORE_STATES="${BANANA_NANODS_STATE_ROOT:-/data/states/nds/nanods}"
+profile=$(python3 "$lib/sa-settings-nanods.py" profile --data "$data" --game "${BANANA_ROM:-$rom}")
+case "$profile" in "$BANANA_DSCORE_DATA"/config/dsperate/games/*.ini) ;; *) exit 2;; esac
+export BANANA_NANODS_PROFILE="$profile"
+case $rom in
+*.zip|*.ZIP|*.7z|*.7Z)
+    archive=$rom
+    export BANANA_ROM="${BANANA_ROM:-$archive}"
+    export BANANA_UNPACK_DIR="$BANANA_DSCORE_DATA/cache/unpacked"
+    . "$lib/nds-unpack"
+    rom=$(unpacked "$archive" run-nanods) || exit 1
+    ;;
+esac
+exec "$lib/nanods-runtime" "$rom"

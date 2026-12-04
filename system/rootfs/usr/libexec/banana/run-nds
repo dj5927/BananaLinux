@@ -1,6 +1,6 @@
 #!/bin/sh
 # Nintendo DS: the emulator chosen in Settings > Nintendo DS > Emulator (banana/settings.conf nds_emulator:
-# bananads or superdrastic). A retired DSCore choice is treated as BananaDS even if migration
+# bananads, superdrastic or nanods). A retired DSCore choice is treated as BananaDS even if migration
 # could not write the data volume.
 #   run-nds <rom>
 # A game can have its own (the library's X on a DS game): /data/banana/nds-per-game.conf, "<rom file name> = <emulator>"
@@ -32,6 +32,11 @@ if [ $dsi = 1 ] && [ "$want" != bananads ]; then
     echo "run-nds: ${1##*/} is a DSi game: BananaDS" >&2; want=bananads
 fi
 case $want in
+nanods)
+    if [ -x "${BANANA_NANODS_BIN:-/usr/bin/banana-nanods}" ] && [ -x "$launch/run-nanods" ]; then
+        exec "$launch/run-nanods" "$1"
+    fi
+    exec "$launch/run-bananads" "$1" ;;
 superdrastic) exec "$launch/run-drastic" "$1" ;;
 *) exec "$launch/run-bananads" "$1" ;;
 esac

@@ -1,3 +1,9 @@
+#include <cstdlib>
+#include <unistd.h>
+static bool nanoDsInstalled() {
+  const char* p=std::getenv("BANANA_NANODS_BIN");
+  return ::access(p&&*p?p:"/usr/bin/banana-nanods",X_OK)==0;
+}
 #include <ctime>
 #include "settings.h"
 #include "dscore_defaults.h"
@@ -567,7 +573,7 @@ namespace banana
 		// before switching to it). Both draw the DS's 3D with SuperDrastic's Gengis Engine, always (run-drastic, run-bananads).
 		const char* N = "Nintendo DS";
 		add(N, "nds", "Emulator", "Which emulator plays DS games. X on a game in the library picks one for that game alone.",
-			menu, "nds_emulator", { "BananaDS", "SuperDrastic" }, { "bananads", "superdrastic" });
+			menu, "nds_emulator", nanoDsInstalled()?std::vector<std::string>{"BananaDS","SuperDrastic","Nano DS"}:std::vector<std::string>{"BananaDS","SuperDrastic"},nanoDsInstalled()?std::vector<std::string>{"bananads","superdrastic","nanods"}:std::vector<std::string>{"bananads","superdrastic"});
 		items.back().hints = { "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below.", "DraStic: the fastest. Its own settings are on its page below." };
 		add(N, "nds", "Quick resume", "What quitting a game does.",
 			menu, "quick_resume", { "Off", "On" }, { "off", "on" });
@@ -839,7 +845,8 @@ namespace banana
 			// DS already has its original dedicated settings. Provide the same engine settings here too.
 			page("nds","Nintendo DS");
 			const std::string ds=emulatorDefaultsSection("Nintendo DS");
-			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",{"BananaDS","SuperDrastic"},{"bananads","superdrastic"});
+			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",nanoDsInstalled()?std::vector<std::string>{"BananaDS","SuperDrastic","Nano DS"}:std::vector<std::string>{"BananaDS","SuperDrastic"},nanoDsInstalled()?std::vector<std::string>{"bananads","superdrastic","nanods"}:std::vector<std::string>{"bananads","superdrastic"});
+			if(nanoDsInstalled()) add(ds.c_str(),"nds","Nano DS","화면, 소리, 조작과 성능 기본값을 설정합니다.","","nanods_settings",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
@@ -1063,6 +1070,7 @@ namespace banana
 				add(RB, "gamepad", sys.label, remapHelp, "", raButtonsKey(sys).c_str(), {}, {}, Item::PAGE);
 			add(RB,"gamepad","Nintendo DS",remapHelp,"","sa_buttons.nds",{},{},Item::PAGE);
 			engine("Nintendo DS emulators","nds","bananads","BananaDS");
+			if(nanoDsInstalled()) engine("Nintendo DS emulators","nds","nanods","Nano DS");
 			add("Nintendo DS emulators","gamepad","Banana shortcuts","Settings for the dedicated Banana hotkeys, kept separate from game button mappings.","","ds_buttons",{},{},Item::PAGE);
 			add(RB,"gamepad","Nintendo 3DS",remapHelp,"","sa_buttons.n3ds",{},{},Item::PAGE);
 			engine("Nintendo 3DS buttons","n3ds","azahar_sa","Azahar SA");
@@ -1608,6 +1616,7 @@ namespace banana
 				const auto system=it.key.substr(14,split-14), engine=it.key.substr(split+1);
 				if(engine=="duckstation_sa" && system=="psx") openRaSettings(system,"",false,"duck","",true);
 				else if(engine=="azahar_sa" && system=="n3ds") openRaSettings(system,"",false,"3ds","",true);
+				else if(engine=="nanods" && system=="nds") openRaSettings(system,"",false,"nanods","",true);
 				else if(engine=="bananads" && system=="nds") openRaSettings(system,"",false,"bananads","",true);
 				else if((engine=="ppsspp" && system=="psp") || (engine=="flycast" && system=="dreamcast"))
 					openRaSettings(system,"",false,system,"",true);
@@ -1622,6 +1631,7 @@ namespace banana
 				return MOVED;
 			}
 			if (it.key == emulatorDefaultsKey("n3ds")) { openRaSettings("n3ds","",false,"3ds"); return MOVED; }
+			if (it.key == "nanods_settings") { openRaSettings("nds","",false,"nanods"); return MOVED; }
 			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
 				const auto id=it.key.substr(12);
@@ -6412,8 +6422,8 @@ namespace banana
 	}
 
 	// ---- the game page: a DS game's own emulator and shader ------------------------------------------------------
-	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads" };
-	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS" };
+	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads", "nanods" };
+	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS", "Nano DS" };
 	static constexpr int GAME_EMU_COUNT = sizeof(GAME_EMUS) / sizeof(*GAME_EMUS);
 	// a Game Boy Advance game's own emulator (banana/gba-per-game.conf, read by banana-ui as it starts the game: gbarun.h,
 	// #322): the list's line, Banana's own (RetroArch, the game panel and its companions), or GBA DS (kyannon/gba-ds)
@@ -6787,7 +6797,7 @@ namespace banana
 	int Settings::globalDsEmulator() const
 	{
 		const auto global = getConfValue(data + "/settings.conf", "nds_emulator", "bananads");
-		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i]) return i;
+		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i] && (i!=3 || nanoDsInstalled())) return i;
 		return 2; // BananaDS, including retired DSCore selections
 	}
 
@@ -6808,7 +6818,9 @@ namespace banana
 		pgDsIni.clear();
 		std::vector<PgRow> rows{PG_EMU};
 		const std::string emulator = GAME_EMUS[effectiveDsEmulator()];
-		if (emulator == "dscore") {
+		if (emulator == "nanods") {
+			// Use the shared tabbed page, not legacy flat options.
+		} else if (emulator == "dscore") {
 			pgDsIni = dscore::gamePath(data, pgRom);
 			if (!pgDsIni.empty()) {
 				const auto catalog = dscore::catalog();
@@ -6862,7 +6874,7 @@ namespace banana
 			rows.push_back(PG_MIC);
 			if (emulator == "bananads") rows.insert(rows.end(), {PG_TIMING, PG_CPU});
 		}
-		if (!pgPath.empty() && effectiveDsEmulator()==2) rows.push_back(PG_RA_SETTINGS);
+		if (!pgPath.empty() && (effectiveDsEmulator()==2 || effectiveDsEmulator()==3)) rows.push_back(PG_RA_SETTINGS);
 		// Guide stays the first action, also when switching DS emulators rebuilds the settings rows.
 		const auto first = !pgRows.empty() && pgRows.front() == PG_GUIDE ? pgRows.begin() + 1 : pgRows.begin();
 		pgRows.insert(first, rows.begin(), rows.end());
@@ -6999,7 +7011,7 @@ namespace banana
 		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
 		pgEmu = cur == "dscore" ? 2 : 0;
-		for (int i = 1; i < GAME_EMU_COUNT; i++) if (cur == GAME_EMUS[i]) pgEmu = i;
+		for (int i = 1; i < GAME_EMU_COUNT; i++) if (cur == GAME_EMUS[i] && (i!=3 || nanoDsInstalled())) pgEmu = i;
 		// the shaders as Settings lists them (the card's included, as they are now), after "As in Settings"
 		std::vector<std::string> names, values;
 		shaderChoices(data, names, values);
@@ -7077,7 +7089,8 @@ namespace banana
 			}
 			if (row == PG_EMU) {
 				if (pgDsiOnly) return NONE;
-				const int to = (pgEmu + d + GAME_EMU_COUNT) % GAME_EMU_COUNT;
+				const int total = nanoDsInstalled() ? GAME_EMU_COUNT : GAME_EMU_COUNT-1;
+				const int to = (pgEmu + d + total) % total;
 				setGameEmulator(pgRom, GAME_EMUS[to]);
 				if (gameEmulator(pgRom) == GAME_EMUS[to]) {
 					pgEmu = to;
@@ -7142,7 +7155,7 @@ namespace banana
 				return MOVED;
 			}
 			if(k==Key::A && row==PG_RA_SETTINGS) {
-				std::string standalone=pgNds?"bananads":standaloneSettings(pgSystem), core;
+				std::string standalone=pgNds?(effectiveDsEmulator()==3?"nanods":"bananads"):standaloneSettings(pgSystem), core;
 				if (pgRunning && !pgActiveEngine.empty()) {
 					if (pgSystem=="psx" && pgActiveEngine=="duckstation_sa") standalone="duck";
 					else for (const auto& p:RA_SYSTEMS) if (pgSystem==p.id) {
