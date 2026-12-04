@@ -343,6 +343,9 @@ WEAKREF
         old[3].include?('FullWidthNumber = /(?:\\xef\\xbc[\\x90-\\x99])/') &&
         uranium_cjk_source(old[3]) != old[3]
     end
+    if modern_uranium_cjk && defined?(::BananaWin32) && ::BananaWin32.respond_to?(:retain_native_rpg_pad!)
+      ::BananaWin32.retain_native_rpg_pad!
+    end
     infinity_fonts = $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'MkxpzScreenFix' && old[3].is_a?(String) &&
         old[3].include?('specifically for Pokemon Infinity') && old[3].include?('PokemonInfinityKR')

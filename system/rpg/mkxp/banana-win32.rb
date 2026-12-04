@@ -53,6 +53,17 @@ module BananaWin32
   def self.active(value)
     value && value!=0
   end
+  # A game may replace Input.press? with a Win32 GetKeyState wrapper.
+  # Keep the original MKXP binding and its button values for that game only.
+  def self.retain_native_rpg_pad!
+    return if @native_pad_press
+    return unless defined?(::Input) && ::Input.respond_to?(:press?)
+    @native_pad_press = ::Input.method(:press?)
+    @native_pad_keys = {}
+    PAD.values.uniq.each do |key|
+      @native_pad_keys[key] = ::Input.const_get(key.to_s) if ::Input.const_defined?(key.to_s)
+    end
+  end
   def self.pressed(vk, states=nil, buttons=nil, axes=nil)
     scan=SCAN[vk]
     scan=vk-65+4 if vk>=65 && vk<=90
@@ -79,6 +90,9 @@ module BananaWin32
       key={0x43=>:A,0x45=>:R}[vk] || key
     end
     return false unless key
+    if @native_pad_press && @native_pad_keys.key?(key)
+      return !!@native_pad_press.call(@native_pad_keys[key])
+    end
     key=Input.const_get(key.to_s) if Input.const_defined?(key.to_s)
     !!Input.press?(key)
   rescue StandardError
