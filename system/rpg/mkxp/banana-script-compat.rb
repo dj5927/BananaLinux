@@ -325,6 +325,15 @@ end
 WEAKREF
   end
 
+  # The RGSS1 archive IO workaround calls a private Kernel method and
+  # silently falls back to English on MKXP. MKXP itself can decode these
+  # Marshal messages directly through its mounted game directory/archive.
+  def self.uranium_message_source(src)
+    legacy = /(^[ \t]*def loadMessageFile\(filename\)\r?\n[ \t]*begin\r?\n)([ \t]*)Kernel\.pbRgssOpen\(filename,[ \t]*"rb"\)\{\|f\|\r?\n[ \t]*@messages=Marshal\.load\(f\)\r?\n[ \t]*\}(?=\r?\n[ \t]*if !@messages\.is_a\?\(Array\))/
+    return src unless src.scan(legacy).length == 1
+    src.sub(legacy, '\1\2@messages=load_data(filename)')
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -422,6 +431,11 @@ WEAKREF
               rules << 'Uranium Unicode dialogue wrapping' if n
             end
           end
+        end
+        if modern_uranium_cjk && section[1] == 'Intl_Messages'
+          n = uranium_message_source(patched)
+          rules << 'Uranium native localization archive reader' if n != patched
+          patched = n
         end
         if modern_uranium_cjk && src.include?('def pbLoadMessages(file)')
           load = /^([ \t]*)return MessageTypes\.loadMessageFile\(file\)(?=\r?$)/
