@@ -108,12 +108,41 @@ module BananaScriptCompat
     source.sub(call, 'pbRgssOpen')
   end
 
+  # Map 051 and 753 call Reborn's private top-level ticket methods on
+  # Kernel. Keep that receiver: the original methods share its viewport.
+  def self.reborn_ticket_event_source(script)
+    case script
+    when /\A[ \t]*Kernel\.pbTicket(Viewport|Clear)[ \t\r\n]*\z/
+      script.sub(/Kernel\.pbTicket(Viewport|Clear)/, 'Kernel.__send__(:pbTicket\1)')
+    when /\A[ \t]*Kernel\.pbTicketText\([0-6]\)[ \t\r\n]*\z/
+      script.sub(/Kernel\.pbTicketText\(([0-6])\)/, 'Kernel.__send__(:pbTicketText, \1)')
+    else
+      script
+    end
+  end
+
+  def self.reborn_loaded_script_source(source, filename)
+    if filename == 'Scripts/Interpreter.rb'
+      call = /(^[ \t]*def pbExecuteScript\(script\)[ \t]*\r?\n[ \t]*result = )eval\(script\)(?=[ \t]*\r?\n[ \t]*return result[ \t]*\r?$)/
+      return source unless source.scan(call).length == 1 && source.include?('def command_355')
+      source.sub(call, '\1eval(BananaScriptCompat.reborn_ticket_event_source(script))')
+    elsif filename == 'Scripts/Reborn/RebornScripts.rb'
+      # Map 753 also opens and closes a viewport without ever adding text.
+      call = /(^[ \t]*def pbTicketClear[ \t]*\r?\n[ \t]*)@sprites\.clear(?=\r?\n[ \t]*@viewport\.dispose\r?\n[ \t]*end\b)/
+      return source unless source.scan(call).length == 1 && source.include?('def pbTicketViewport') &&
+                           source.include?('def pbTicketText(textno)')
+      source.sub(call, '\1@sprites.clear if @sprites')
+    else
+      reborn_message_loader_source(source, filename)
+    end
+  end
+
   def self.reborn_script_loader_source(source)
     return source unless source.include?('def loadScript(file)') && source.include?('SCRIPTS.each do |path|')
     call = /\A[ \t]*eval\(code, nil, file\)(?=[ \t]*\r?$)/
     return source unless source.lines.grep(call).length == 1
     source.sub(/^([ \t]*)eval\(code, nil, file\)(?=[ \t]*\r?$)/,
-               '\1eval(BananaScriptCompat.reborn_message_loader_source(code, file), nil, file)')
+               '\1eval(BananaScriptCompat.reborn_loaded_script_source(code, file), nil, file)')
   end
 
   def self.reborn_read(path, limit)
