@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.19",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.19 시험판\n\n- **MKXP 한글 글꼴:** 리본·인피니티에서 확인한 원본 한글 글꼴의 세로 위치를 대화창에서 보정했습니다. 원본 폰트, 영문 위치, 기존 줄바꿈과 키보드 배열은 유지했습니다.\n- **포켓몬 인피니티:** 전투가 끝난 뒤 레벨이 오른 포켓몬의 진화 여부를 확인할 때 발생하던 종료 오류를 수정했습니다. 진화 이벤트 자체는 건너뛰지 않습니다.\n- RG DS와 RG DS Plus용 시험판 OTA입니다. 시험판 업데이트를 켜고 기기에서 업데이트를 확인하세요. 정식 채널은 유지했습니다.\n",
+    "assets": [
+      {
+        "size": 470661120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.19/banana-rgds-0.6.0.19.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.19/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470763520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.19/banana-rgds-plus-0.6.0.19.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.19/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.18",
     "draft": false,
     "prerelease": true,
