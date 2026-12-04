@@ -46,12 +46,18 @@ bag = "class Window_PokemonBag < Window_DrawableCommand\nend\n"
 locales = "LANGUAGES = [['한국어', 'intl_korean.dat']]\n"
 audit = "def pbLoadMessages(file)\n  return MessageTypes.loadMessageFile(file)\nend\n"
 
+utilities = <<'UTIL'
+def  pbIsJsonString(str)
+  stringLiterals=/"[^"\\\n\r\x00-\x1f\x7f-\x9f]*"/
+  stringLiterals.match?(str)
+end
+UTIL
 unrelated_game = [[1, 'CJK Utilities', nil, cjk], [2, 'Text', nil, wrap], [3, '*BitmapCache', nil, weak]]
 $RGSS_SCRIPTS = Marshal.load(Marshal.dump(unrelated_game))
 BananaScriptCompat.patch_scripts
 check($RGSS_SCRIPTS == unrelated_game, 'Unrelated archive modified')
 
-$RGSS_SCRIPTS += [[4, 'PScreen_Bag', nil, bag], [5, 'Settings', nil, locales], [6, 'Localize', nil, audit]]
+$RGSS_SCRIPTS += [[4, 'PScreen_Bag', nil, bag], [5, 'Settings', nil, locales], [6, 'Localize', nil, audit], [7, '* PSystem_Utilities', nil, utilities]]
 BananaScriptCompat.patch_scripts
 sources = $RGSS_SCRIPTS.map { |entry| entry[3] }
 eval(sources[0])
@@ -72,6 +78,8 @@ weakref = Thread.new { make_bitmap_reference }.value
 10.times { GC.start }
 check(!weakref.weakref_alive? && weakref.__getobj__.nil?, 'collected bitmap retained')
 check(sources[5].include?('audit_language(file)'), 'selected language path not audited')
+eval(sources[6])
+check(pbIsJsonString('"한글"') && !pbIsJsonString("\"\u0085\""), 'JSON text and prohibited control range not preserved')
 BananaScriptCompat.patch_scripts
 check($RGSS_SCRIPTS.map { |entry| entry[3] } == sources, 'compatibility pass was not idempotent')
 

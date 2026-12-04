@@ -432,6 +432,16 @@ WEAKREF
             end
           end
         end
+        if modern_uranium_cjk && section[1] == '* PSystem_Utilities' &&
+           src.include?('def  pbIsJsonString(str)')
+          # Keep rejecting C1 controls, not the individual UTF-8 bytes
+          # that also occur in ordinary Korean and other multibyte text.
+          json = /^([ \t]*stringLiterals=\/"[^\/\r\n]*)\\x7f-\\x9f(?=\]\*"\/)/
+          if src.scan(json).length == 1
+            n = patched.sub!(json) { $1 + '\u007f-\u009f' }
+            rules << 'Uranium Unicode JSON string range' if n
+          end
+        end
         if modern_uranium_cjk && section[1] == 'Intl_Messages'
           n = uranium_message_source(patched)
           rules << 'Uranium native localization archive reader' if n != patched
