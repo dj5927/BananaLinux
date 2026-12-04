@@ -240,6 +240,25 @@ module BananaScriptCompat
     raise
   end
 
+  def self.native_fonts_ready?(names)
+    return false unless defined?($MKXP) && $MKXP && defined?(Font) && Font.respond_to?(:exist?)
+    return false unless names.is_a?(Array) && (1..128).include?(names.length)
+    names.all? { |name| name.is_a?(String) && !name.empty? && Font.exist?(name) }
+  end
+
+  # Shared RGSS installer copies fonts into Windows even when MKXP already
+  # loaded them. Skip only when its own required family list is satisfied.
+  def self.legacy_font_installer_source(source)
+    return source unless source.include?('module FontInstaller') &&
+      source.include?('AddFontResource') && source.include?('WriteProfileString') &&
+      source.include?('Font.exist?(Names[i])') && source =~ /^[ \t]*Names[ \t]*=[ \t]*\[/
+    installer = /^[ \t]*def self\.install[ \t]*\r?\n/
+    return source unless source.scan(installer).size == 1
+    source.sub(installer) do |header|
+      header + "    return if BananaScriptCompat.native_fonts_ready?(Names)\n"
+    end
+  end
+
   # Infinity's legacy installer copies to a fake Windows Fonts directory
   # and may exit to relaunch Game.exe. MKXP has already mounted Fonts/.
   def self.infinity_uses_bundled_fonts?
@@ -583,6 +602,11 @@ WEAKREF
             patched = josa
             rules << 'Infinity Korean particle callback compatibility'
           end
+        end
+        fonts = legacy_font_installer_source(patched)
+        if fonts != patched
+          rules << 'skip legacy Windows font installation only when required fonts are loaded'
+          patched = fonts
         end
         if infinity_fonts && section[1] == 'PScreen_Load' && src.include?('module FontInstaller') &&
            src.include?('AddFontResource') && src.include?("system('Game')") && src.include?('def pbStartLoadScreen')
