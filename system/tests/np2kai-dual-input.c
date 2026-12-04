@@ -9,7 +9,16 @@
 #include <stdlib.h>
 #include <string.h>
 static const char *system_dir;
-static const char *mode = "Arrows";
+static const char *mode;
+static char advertised[24];
+static bool legacy;
+static void remember_mode(const char *value) {
+    assert(value);
+    size_t len=strcspn(value, "|");
+    assert(len && len < sizeof(advertised));
+    memcpy(advertised, value, len);
+    advertised[len]='\0';
+}
 static bool changed;
 static bool keys[RETROK_LAST];
 static bool pad[16];
@@ -21,10 +30,25 @@ static bool env(unsigned cmd, void *value) {
         *(const char **)value = system_dir; return true;
     case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
         return true;
+    case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
+        *(unsigned *)value = legacy ? 0 : 1; return true;
+    case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: {
+        const struct retro_core_options_intl *intl=value;
+        for (const struct retro_core_option_definition *o=intl->us; o->key; ++o)
+            if (!strcmp(o->key, "np2kai_joymode")) remember_mode(o->default_value);
+        return true;
+    }
+    case RETRO_ENVIRONMENT_SET_VARIABLES:
+        for (const struct retro_variable *v=value; v->key; ++v)
+            if (!strcmp(v->key, "np2kai_joymode")) {
+                const char *opts=strstr(v->value, "; ");
+                assert(opts); remember_mode(opts+2);
+            }
+        return true;
     case RETRO_ENVIRONMENT_GET_VARIABLE: {
         struct retro_variable *v = value;
         if (!strcmp(v->key, "np2kai_joymode")) {
-            v->value=mode; return true;
+            v->value=mode ? mode : advertised; return true;
         }
         if (!strcmp(v->key, "np2kai_keyboard")) {
             v->value="Ja"; return true;
@@ -52,6 +76,7 @@ static size_t batch(const int16_t *samples, size_t n) {(void)samples; return n;}
 int main(int argc, char **argv) {
     assert(argc == 5);
     system_dir = argv[2];
+    legacy = getenv("NP2_QA_LEGACY") != NULL;
     void *handle = dlopen(argv[1], RTLD_NOW);
     if (!handle) { fprintf(stderr, "%s\n", dlerror()); return 1; }
 #define SYM(ret,var,args) ret (*var) args = dlsym(handle, "retro_" #var); assert(var)
@@ -66,7 +91,8 @@ int main(int argc, char **argv) {
     SYM(void,run,(void));
     SYM(void,unload_game,(void));
     SYM(void,deinit,(void));
-    set_environment(env); set_video_refresh(video); set_input_poll(poll);
+    set_environment(env); assert(!strcmp(advertised, "Arrows"));
+    set_video_refresh(video); set_input_poll(poll);
     set_input_state(input); set_audio_sample(audio); set_audio_sample_batch(batch);
     init();
     struct retro_game_info game = {.path=argv[3]};
@@ -101,5 +127,5 @@ int main(int argc, char **argv) {
     assert(!guest[kp8] && !guest[up] && guest[akey]);
     keys[RETROK_a]=false; run(); assert(!guest[akey]);
     unload_game(); deinit();
-    puts("PASS: ARM64 NP2kai guest scancodes, simultaneous input, shared-key release, mode changes");
+    puts("PASS: ARM64 NP2kai default Arrows, guest scancodes, simultaneous input, shared-key release, mode changes");
 }

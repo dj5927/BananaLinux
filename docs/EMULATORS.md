@@ -407,7 +407,7 @@ card takes priority for an SD game. The selected files are used for that game on
 a selected font replaces the default font set. BIOS and font files are not
 included. See the [core documentation](https://docs.libretro.com/library/neko_project_ii_kai/).
 
-To use the gamepad and lower-screen keyboard together, set the core option
-**Joypad D-pad to Mouse/Keyboard/Joypad Mapping** to **Arrows** (or **Keypad**
-for games that use numeric keys). These modes keep the touch keyboard active.
-Use **Atari Joypad** for titles that expect a native joystick instead.
+The gamepad and lower-screen keyboard work together by default. The core
+option **Joypad D-pad to Mouse/Keyboard/Joypad Mapping** defaults to **Arrows**.
+Select **Keypad** for games that use numeric keys or **Atari Joypad** for
+titles that expect a native joystick. Existing explicit overrides are kept.
