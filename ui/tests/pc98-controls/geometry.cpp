@@ -11,6 +11,18 @@ int main(){
   assert(hit(k.x+k.w/2,k.y+k.h/2)==i);
   assert(!inPad(k.x+k.w/2,k.y+k.h/2));
  }
+ const Key *up=nullptr,*down=nullptr,*left=nullptr,*right=nullptr;
+ for (const auto& k : keys) {
+  assert(k.key!=KEY_HOME && k.key!=KEY_INSERT);
+  if(k.key==KEY_UP) up=&k;
+  if(k.key==KEY_DOWN) down=&k;
+  if(k.key==KEY_LEFT) left=&k;
+  if(k.key==KEY_RIGHT) right=&k;
+ }
+ assert(up && down && left && right);
+ assert(up->x==down->x && up->y+43==down->y);
+ assert(left->y==down->y && right->y==down->y);
+ assert(left->x+52==down->x && down->x+52==right->x);
  for (float s:{1.0f,1.6f}) {
   int dx=0,old=0;
   for(int n=0;n<=100;n++){
