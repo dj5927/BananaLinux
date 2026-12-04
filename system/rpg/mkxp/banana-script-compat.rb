@@ -351,6 +351,32 @@ WEAKREF
     end.gsub('if(@library != ::FmodEx)', 'if(@library == :mkxp_native || @library != ::FmodEx)')
   end
 
+  # This Infinity localization leaves its particle methods at the Ruby
+  # top level, where they are private. Invoke them only from its known
+  # substitution callbacks without changing method visibility globally.
+  def self.infinity_josa_source(name, src)
+    if name == 'Messages' || name == 'Intl_Messages'
+      callback = /^([ \t]*(?:text|string)\.gsub!\([^\r\n]+\)[ \t]*\{[ \t]*\$1)\.(with_josa[2-6]?)\(("[^"\r\n]*")\)([ \t]*\}[ \t]*)(?=\r?$)/
+      calls = src.scan(callback)
+      return src unless calls.size == 11
+      return src unless calls.map { |match| match[1] }.uniq.sort ==
+        %w[with_josa with_josa2 with_josa3 with_josa4 with_josa5 with_josa6]
+      src.gsub(callback) do
+        head, method, arg, tail = $1, $2, $3, $4
+        head + '.__send__(:' + method + ', ' + arg + ')' + tail
+      end
+    elsif name == 'hangul' && src.include?('def separate') && src.include?('def with_josa3(josa)') &&
+          src.include?("ch.unpack('U*').each do |c|")
+      # The unchanged game logic round-trips unlisted symbols as one Unicode
+      # scalar; Ruby 3 Integer no longer supplies Ruby 1.8's Integer#to_a.
+      fallback = /^([ \t]*separated << )c\.to_a\.pack\('U'\)(?=[ \t]*\r?$)/
+      return src unless src.scan(fallback).size == 1
+      src.sub(fallback) { $1 + "[c].pack('U')" }
+    else
+      src
+    end
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -521,6 +547,13 @@ WEAKREF
                 body + '@messages=BananaScriptCompat.infinity_message_table(filename, Marshal.load(f))'
             end
             rules << 'Infinity native message loader and UTF-8 tables' if n
+          end
+        end
+        if infinity_korean
+          josa = infinity_josa_source(section[1], patched)
+          if josa != patched
+            patched = josa
+            rules << 'Infinity Korean particle callback compatibility'
           end
         end
         if infinity_fonts && section[1] == 'PScreen_Load' && src.include?('module FontInstaller') &&
