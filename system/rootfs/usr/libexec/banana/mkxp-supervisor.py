@@ -351,6 +351,27 @@ def inspect(root, cfg):
     pin = next(iter(dll_modes)) if len(dll_modes) == 1 else None
     return sources, score, digest.hexdigest(), pin
 
+def uranium_loose_compat(root, sources):
+    # A loose Korean Uranium install proves the RPG layout and the game
+    # family through file *and* script markers. Neither a translated folder
+    # name nor an unrelated intl_korean.dat is a brand/runtime pin.
+    if not project_file(root, "Data/Scripts.rxdata"):
+        return False
+    if not any(project_file(root, "Data/"+name) for name in ("intl_korean.dat", "intl_koreantest.dat")):
+        return False
+    return (any(b"PU-Intro1" in src and b"Scene_Intro" in src for src in sources)
+            and any(re.search(rb"intl_korean(?:test)?[.]dat", src, re.I) for src in sources))
+
+
+def rank_auto_runtimes(runtimes, results, pin, last, score, uranium_compat=False):
+    # The raw syntax probe doesn't run the installed Ruby compatibility
+    # preload. For this known game it otherwise prefers the older runtime
+    # over a modern one even though the preload fixes those raw failures.
+    modern_order = {"ruby32": 0, "ruby31": 1} if uranium_compat else {}
+    return sorted(runtimes, key=lambda k: (modern_order.get(k, 2), results.get(k)=="fail",
+                  k!=pin, k!=last, results.get(k)!="pass", -score[k], k!="ruby32"))
+
+
 def installed(root):
     result={}
     for mode in MODES:
@@ -514,7 +535,10 @@ def main():
                     results[key]="unknown"
             log("Syntax probe %s=%s"%(key,results[key]))
         last=cache.get("last_success") if valid else None
-        order=sorted(runtimes,key=lambda k:(results.get(k)=="fail",k!=pin,k!=last,results.get(k)!="pass",-score[k],k!="ruby32"))
+        uranium_compat=uranium_loose_compat(game,sources)
+        order=rank_auto_runtimes(runtimes,results,pin,last,score,uranium_compat)
+        if uranium_compat:
+            log("Loose Korean Uranium: prefer modern Ruby with compatibility preload")
         if pin:
             log("Bundled Ruby DLL runtime=%s installed=%s probe=%s" % (pin, pin in runtimes, results.get(pin)))
         save_json(cachepath,{"signature":signature,"probes":results,"last_success":last})

@@ -389,7 +389,20 @@ WEAKREF
     korean_uranium = has_legacy_uranium_bag && $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[3].is_a?(String) && old[3].include?('intl_korean.dat')
     end
-    modern_uranium_cjk = defined?(::Encoding) && korean_uranium && $RGSS_SCRIPTS.any? do |old|
+    # Loose Korean editions may replace the CJK section or select
+    # intl_koreantest.dat. The same private archive call can still break
+    # language selection; give that repair its own Uranium fingerprint.
+    loose_uranium = File.file?('Data/Scripts.rxdata') &&
+      !File.file?('Uranium.rgssad') && !File.file?('Game.rgssad') &&
+      $RGSS_SCRIPTS.any? { |old|
+        old.is_a?(Array) && old[3].is_a?(String) &&
+          old[3].include?('PU-Intro1') && old[3].include?('Scene_Intro')
+      } &&
+      $RGSS_SCRIPTS.any? { |old|
+        old.is_a?(Array) && old[3].is_a?(String) &&
+          old[3] =~ /intl_korean(?:test)?[.]dat/i
+      }
+    modern_uranium_cjk = defined?(::Encoding) && (korean_uranium || loose_uranium) && $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'CJK Utilities' && old[3].is_a?(String) &&
         old[3].include?('module CJKUtils # UNOWN') && old[3].include?('PokemonUraniumKR') &&
         old[3].include?('FullWidthNumber = /(?:\\xef\\xbc[\\x90-\\x99])/') &&
@@ -518,12 +531,12 @@ WEAKREF
             rules << 'Uranium Unicode JSON string range' if n
           end
         end
-        if modern_uranium_cjk && section[1] == 'Intl_Messages'
+        if (modern_uranium_cjk || loose_uranium) && section[1] == 'Intl_Messages'
           n = uranium_message_source(patched)
           rules << 'Uranium native localization archive reader' if n != patched
           patched = n
         end
-        if modern_uranium_cjk && src.include?('def pbLoadMessages(file)')
+        if (modern_uranium_cjk || loose_uranium) && src.include?('def pbLoadMessages(file)')
           load = /^([ \t]*)return MessageTypes\.loadMessageFile\(file\)(?=\r?$)/
           if src.scan(load).length == 1
             n = patched.sub!(load, '\1return BananaScriptCompat.audit_language(file) { |path| MessageTypes.loadMessageFile(path) }')

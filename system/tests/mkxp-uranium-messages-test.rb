@@ -1,5 +1,6 @@
 # encoding: UTF-8
 require_relative '../rpg/mkxp/banana-script-compat'
+require 'tmpdir'
 
 fixture = <<'GAME'
 class BananaMessagesFixture
@@ -37,4 +38,19 @@ game = BananaMessagesFixture.new
 raise 'Korean text not decoded' unless game.loadMessageFile('Data/intl_korean.dat') == [['한국어']]
 raise 'wrong type accepted' unless game.loadMessageFile('Data/corrupt.dat').nil?
 raise 'missing translation not preserved' unless game.loadMessageFile('Data/absent.dat').nil?
-puts 'Uranium message reader passed'
+Dir.mktmpdir('uranium-loose-localization') do |dir|
+  Dir.chdir(dir) do
+    Dir.mkdir('Data')
+    File.write('Data/Scripts.rxdata', 'test entrypoint marker')
+    only_name = [0, 'Config', nil, "LANGUAGES = [['KO', 'intl_koreantest.dat']]"]
+    entry = [1, 'Intl_Messages', nil, fixture]
+    $RGSS_SCRIPTS = [only_name, entry]
+    BananaScriptCompat.patch_scripts
+    raise 'unrelated game translated by filename only' unless entry[3] == fixture
+    $RGSS_SCRIPTS.push([2, 'Main', nil, %q{$scene = Scene_Intro.new(["PU-Intro1"])}])
+    BananaScriptCompat.patch_scripts
+    raise 'loose translated variant not patched without original CJK signature' unless entry[3].include?('@messages=load_data(filename)')
+  end
+end
+
+puts 'Uranium packed and loose message readers passed'
