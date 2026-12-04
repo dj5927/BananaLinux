@@ -824,6 +824,14 @@ namespace rnds
 			int ix = subpixel ? (int)std::floor(penX) : roundi(penX);
 			int iy = roundi(baseline);
 			if (fnt != st.font.get() && wideChar(line.text[i])) iy += fbDown;
+
+			// The Korean outlines in the menu font sit slightly high beside Latin text.
+			// Move only Hangul by one physical pixel after rounding; leave metrics intact.
+			const uint32_t cp = line.text[i];
+			if ((cp >= 0x1100 && cp <= 0x11FF) || (cp >= 0x3131 && cp <= 0x318E) ||
+				(cp >= 0xA960 && cp <= 0xA97C) || (cp >= 0xAC00 && cp <= 0xD7A3) ||
+				(cp >= 0xD7B0 && cp <= 0xD7FF) || (cp >= 0xFFA0 && cp <= 0xFFDC))
+				iy += 1;
 			// the rendered glyph (without a subpixel shift it doesn't depend on the pen position): kept per font
 			Font::Glyph tmp;
 			Font::Glyph* gl = &tmp;
