@@ -1293,14 +1293,17 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				settings.gameTouch(x*k,y*k,true);
 				settings.gameTouch(x*k,y*k,false);
 			};
-			tap(570,350); // Keyboard tile on the live MKXP lower panel
-			tap(42,210);  // a
-			tap(110,350); // Korean
-			tap(288,210);tap(474,210);tap(104,210); // ㅎㅏㄴ
-			tap(227,150);tap(412,280);tap(227,210); // ㄱㅡㄹ
-			tap(427,350); // Confirm with pending "글"
-			tap(504,350); // Backspace
-			tap(581,350); // Done returns to normal panel
+			tap(570,350); // Open the live MKXP lower panel keyboard
+			tap(45,258);  // a
+			tap(420,416); // Space in the wide bottom row
+			tap(129,416); // Korean
+			tap(255,258);tap(413,258);tap(97,258); // ㅎㅏㄴ
+			tap(215,179);tap(423,337);tap(201,258); // ㄱㅡㄹ
+			settings.gameRender(); // Render the new layout with "글" still composing
+			if (!save(1, o.headless+"mkxp-keyboard.png")) return 2;
+			tap(590,258); // Enter with pending "글"
+			tap(580,100); // Backspace in the upper-right
+			tap(588,28);  // Close
 			logf("PASS MKXP keyboard panel touch sequence");
 		}
 		else if (op == "rpgpanel")

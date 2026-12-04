@@ -959,6 +959,7 @@ namespace banana
 		bool mkxpKeyboardAvailable() const { return gSysId=="mkxp" && gTouch && gMkxpKeyboardFd>=0; }
 		bool mkxpKeyboardSend(char action, const std::string& text);
 		void mkxpKeyboardTap(float x, float y);
+		void mkxpKeyboardFrame(const SPal& p);
 		std::string gKeyTyped;
 		void gameKeysFrame(const SPal& p);
 		void gameKeyTap(int code, bool shift, const char* label);

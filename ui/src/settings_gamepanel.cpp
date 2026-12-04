@@ -145,6 +145,40 @@ namespace banana
 		constexpr char32_t MKXP_KO[] = U"1234567890ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣ;ㅋㅌㅊㅍㅠㅜㅡ,./";
 		constexpr char32_t MKXP_KO_SHIFT[] = U"1234567890ㅃㅉㄸㄲㅆㅛㅕㅑㅒㅖㅁㄴㅇㄹㅎㅗㅓㅏㅣ;ㅋㅌㅊㅍㅠㅜㅡ,./";
 		static_assert(sizeof(MKXP_KO)/sizeof(char32_t)==41 && sizeof(MKXP_KO_SHIFT)/sizeof(char32_t)==41);
+		enum MkxpAction { MkxpBackspace=40, MkxpEnter, MkxpSpace, MkxpShift, MkxpEnglish, MkxpKorean, MkxpSymbols, MkxpClose };
+		struct MkxpKey {
+			int id;
+			float x,y,w,h;
+			bool hit(float px,float py) const { return px>=x && px<x+w && py>=y && py<y+h; }
+		};
+		constexpr MkxpKey mkxpKey(int id) {
+			if (id<40) {
+				constexpr float start[]={12,36,24,88};
+				return {id,start[id/10]+52*(id%10),66.0f+79*(id/10),47,68};
+			}
+			switch(id) {
+				case MkxpBackspace: return {id,532,66,96,68};
+				case MkxpEnter: return {id,546,224,82,68};
+				case MkxpSpace: return {id,252,382,376,68};
+				case MkxpShift: return {id,12,303,71,68};
+				case MkxpEnglish: return {id,12,382,75,68};
+				case MkxpKorean: return {id,92,382,75,68};
+				case MkxpSymbols: return {id,172,382,75,68};
+				default: return {id,548,8,80,41};
+			}
+		}
+		constexpr bool mkxpKeyGeometryValid() {
+			for (int i=0;i<=MkxpClose;i++) {
+				auto a=mkxpKey(i);
+				if (a.x<0 || a.y<0 || a.x+a.w>640 || a.y+a.h>480) return false;
+				for (int j=0;j<i;j++) {
+					auto b=mkxpKey(j);
+					if (a.x<b.x+b.w && b.x<a.x+a.w && a.y<b.y+b.h && b.y<a.y+a.h) return false;
+				}
+			}
+			return true;
+		}
+		static_assert(mkxpKeyGeometryValid(), "MKXP touch keys must fit without overlap");
 		const char* const VK_PAGE_NAMES[3] = { "abc", "sym", "keys" };
 	}
 
@@ -1177,23 +1211,21 @@ namespace banana
 			gKeyTyped.clear(); gMkxpHangul.commit();
 			return true;
 		};
-		if (y>=VK_BAR_Y && y<VK_BAR_Y+VK_BAR_H && x>=12) {
-			int i=int((x-12)/77);
-			if (i>=8 || x>=12+i*77+73) return;
-			if (i<3) { if (finish('T')) {gKeyPage=i;gKeyShift=0;} }
-			else if (i==3) gKeyShift^=1;
-			else if (i==4) finish('T'," ");
-			else if (i==5) finish('R');
-			else if (i==6) {
+		int i=0;
+		while (i<=MkxpClose && !mkxpKey(i).hit(x,y)) ++i;
+		if (i>MkxpClose) return;
+		if (i>=40) {
+			if (i>=MkxpEnglish && i<=MkxpSymbols) {
+				if (finish('T')) {gKeyPage=i-MkxpEnglish;gKeyShift=0;}
+			} else if (i==MkxpShift) gKeyShift^=1;
+			else if (i==MkxpSpace) finish('T'," ");
+			else if (i==MkxpEnter) finish('R');
+			else if (i==MkxpBackspace) {
 				if (gMkxpHangul.active()) gMkxpHangul.erase(gKeyTyped);
 				else finish('B');
 			} else if (finish('T')) gKeysOpen=false;
 			return;
 		}
-		if (x<VK_X || y<VK_Y) return;
-		const int c=int((x-VK_X)/VK_CW), r=int((y-VK_Y)/(VK_CH+VK_RGAP));
-		if (c>=10 || r>=4 || x>=VK_X+c*VK_CW+VK_CW-4 || y>=VK_Y+r*(VK_CH+VK_RGAP)+VK_CH) return;
-		const int i=r*10+c;
 		if (gKeyPage==1) {
 			auto next=gMkxpHangul;
 			auto pending=gKeyTyped;
@@ -1211,12 +1243,59 @@ namespace banana
 		}
 	}
 
+	void Settings::mkxpKeyboardFrame(const SPal& p)
+	{
+		const bool ko=lang::current().code=="ko";
+		text("Keyboard",true,24,16,12,p.ink);
+		auto hint=gKeyTyped.empty()? (ko?"게임에서 이름 칸을 연 다음 입력하세요":"Open the name field in the game, then type.") : gKeyTyped;
+		text(fit(hint,false,18,360),false,18,166,17,gKeyTyped.empty()?p.muted:p.accent);
+		for (int i=0;i<=MkxpClose;i++) {
+			auto k=mkxpKey(i);
+			const bool on=(i==MkxpShift && gKeyShift) || (i>=MkxpEnglish && i<=MkxpSymbols && i-MkxpEnglish==gKeyPage);
+			std::string label;
+			if (i<40) {
+				const auto& key=(gKeyPage==2?VK_SYM:VK_ABC)[i];
+				if (!key.label) continue;
+				if (gKeyPage==1) label=HangulComposer::utf8((gKeyShift?MKXP_KO_SHIFT:MKXP_KO)[i]);
+				else {
+					label=key.label;
+					if (gKeyPage==0 && !gKeyShift && label[0]>='A' && label[0]<='Z') label[0]+='a'-'A';
+				}
+			} else if (i>=MkxpShift) {
+				const char* labels[]={"SHIFT","EN","한","!?#",ko?"닫기":"Close"};
+				label=labels[i-MkxpShift];
+			}
+			const bool enter=i==MkxpEnter;
+			box(on || enter ? "pick" : "slot",on || enter,k.x,k.y,k.w,k.h);
+			const Color fg=on || enter ? p.onPick : p.ink;
+			if (i>=MkxpBackspace && i<=MkxpSpace) {
+				// Draw these symbols as shapes so they also render with bitmap fonts.
+				const float cx=k.x+k.w/2,cy=k.y+k.h/2;
+				auto px=[&](float x,float y,float w,float h) {be->fill(X(cx+x),X(cy+y),X(w),X(h),fg);};
+				if (i==MkxpSpace) {
+					px(-25,6,50,3);px(-25,-5,3,12);px(22,-5,3,12);
+				} else {
+					const bool bent=i==MkxpEnter;
+					const int yy=bent?4:0;
+					px(-14,yy-1,28,3);
+					for (int j=0;j<8;j++) { px(-16+j,yy-j,3,3);px(-16+j,yy+j,3,3); }
+					if (bent) px(11,-11,3,17);
+				}
+			} else {
+				const float size=i>=MkxpShift?18:24;
+				const float w=text(label,true,size,0,0,fg,false,0,true);
+				const float h=M?M->ascent(size)+M->descent(size):size;
+				text(label,true,size,k.x+(k.w-w)/2,k.y+(k.h-h)/2,fg);
+			}
+		}
+	}
+
 	void Settings::gameKeysFrame(const SPal& p)
 	{
-		const bool mkxp=mkxpKeyboardAvailable();
-		const VKey* pg = mkxp ? (gKeyPage==2?VK_SYM:VK_ABC) : VK_PAGES[gKeyPage < 0 || gKeyPage > 2 ? 0 : gKeyPage];
+		if (mkxpKeyboardAvailable()) { mkxpKeyboardFrame(p); return; }
+		const VKey* pg = VK_PAGES[gKeyPage < 0 || gKeyPage > 2 ? 0 : gKeyPage];
 		text("Keyboard", true, 24, 16, 6, p.ink);
-		const std::string typed = gKeyTyped.empty() ? (mkxp ? (lang::current().code=="ko"?"게임에서 이름 칸을 연 다음 입력하세요":"Open the name field in the game, then type.") : "Tap a key: the game hears it on the other screen") : gKeyTyped;
+		const std::string typed = gKeyTyped.empty() ? "Tap a key: the game hears it on the other screen" : gKeyTyped;
 		text(fit(typed, false, 18, 440), false, 18, 170, 12, gKeyTyped.empty() ? p.muted : p.accent);
 		for (int r = 0; r < 4; r++)
 			for (int c = 0; c < 10; c++)
@@ -1225,8 +1304,6 @@ namespace banana
 				if (!k.label) continue;
 				const float x = VK_X + c * VK_CW, y = VK_Y + r * (VK_CH + VK_RGAP), w = VK_CW - 4;
 				std::string label=k.label;
-				if (mkxp && gKeyPage==1) label=HangulComposer::utf8((gKeyShift?MKXP_KO_SHIFT:MKXP_KO)[r*10+c]);
-				else if (mkxp && gKeyPage==0 && !gKeyShift && label[0]>='A' && label[0]<='Z') label[0]+= 'a'-'A';
 				const bool shiftOn = k.code == -1 && gKeyShift;
 				box(shiftOn ? "pick" : "slot", shiftOn, x, y, w, VK_CH);
 				const Color& fg = shiftOn ? p.onPick : p.ink;
@@ -1239,10 +1316,6 @@ namespace banana
 			}
 		// the bar: the pages, shift, and the keys typed the most
 		const char* bar[8] = { VK_PAGE_NAMES[0], VK_PAGE_NAMES[1], VK_PAGE_NAMES[2], "SHIFT", "SPACE", "RET", "DEL", "DONE" };
-		if (mkxp) {
-			bar[0]="EN";bar[1]="한";bar[2]="!?#";
-			if (lang::current().code=="ko") {bar[4]="띄우기";bar[5]="입력";bar[6]="지우기";bar[7]="닫기";}
-		}
 		for (int i = 0; i < 8; i++)
 		{
 			const float x = 12 + i * 77, w = 73;
