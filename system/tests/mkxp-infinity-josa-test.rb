@@ -46,14 +46,12 @@ begin
 rescue NoMethodError => e
   check(e.name == :with_josa3, 'wrong original crash')
 end
-$RGSS_SCRIPTS = [[1, 'Messages', nil, callback], [2, 'Other', nil, callback],
-                 [3, 'Intl_Messages', nil, callback], [4, 'hangul', nil, hangul]]
+$RGSS_SCRIPTS = [[1, 'Renamed menu', nil, callback], [2, 'Other', nil, callback]]
 BananaScriptCompat.patch_scripts
-check($RGSS_SCRIPTS[0][3] == callback, 'unrelated game not rewritten')
-$RGSS_SCRIPTS += [
-  [5, 'MkxpzScreenFix', nil, '# specifically for Pokemon Infinity, PokemonInfinityKR'],
-  [6, 'Settings', nil, 'LANGUAGES = [["한국어","../Korean/messages.dat"]]'],
-]
+check($RGSS_SCRIPTS[0][3] == callback, 'archive without matching helper rewritten')
+unrelated = callback.lines.take(10).join
+$RGSS_SCRIPTS = [[1, 'Renamed menu', nil, callback], [2, 'Other', nil, unrelated],
+                 [3, 'Renamed dialogue', nil, callback], [4, 'Renamed helper', nil, hangul]]
 BananaScriptCompat.patch_scripts
 eval($RGSS_SCRIPTS[3][3], binding)
 check("…".__send__(:separate) == ["…"], 'unmapped punctuation did not round-trip')
@@ -63,7 +61,7 @@ check("…".__send__(:separate) == ["…"], 'unmapped punctuation did not round-
   check(text == 'ㅉ이', 'particle callback result incorrect')
 end
 check(!text.respond_to?(:with_josa3), 'private method globally exposed')
-check($RGSS_SCRIPTS[1][3] == callback, 'unrelated section rewritten')
+check($RGSS_SCRIPTS[1][3] == unrelated, 'unrelated section rewritten')
 check(BananaScriptCompat.infinity_josa_source('Messages', callback.lines.take(10).join) ==
       callback.lines.take(10).join, 'unknown variant rewritten')
 puts 'Infinity Korean particle callbacks passed'

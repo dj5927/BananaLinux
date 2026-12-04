@@ -457,6 +457,13 @@ WEAKREF
       old.is_a?(Array) && old[1] == 'Settings' && old[3].is_a?(String) &&
         old[3].include?('LANGUAGES =') && old[3].include?('../Korean/messages.dat')
     end
+    # The same old Korean particle implementation is reused by other games.
+    # Require the matching decomposer before touching any call sites.
+    particle_compat = defined?(::Encoding) && $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[3].is_a?(String) &&
+        old[3].include?("c.to_a.pack('U')") &&
+        infinity_josa_source('hangul',old[3]) != old[3]
+    end
     total=0
     $RGSS_SCRIPTS.each_with_index do |section,index|
       next unless section.is_a?(Array) && section[3].is_a?(String)
@@ -536,14 +543,14 @@ WEAKREF
           rules << 'Uranium use MKXP native audio backend' if n != patched
           patched = n
         end
-        if modern_uranium_cjk && section[1] == 'FileTests v17' &&
+        if defined?(::Encoding) &&
            src =~ /^class StringInput[ \t]*\r?$/ && src.include?('Marshal.neverload=true')
           # Ruby 1.8 String#[] returned an integer byte; Ruby 3 returns
           # a String. Item and map data expect the original numeric bytes.
           get_byte = /(^[ \t]*def getc\r?\n[^\r\n]+\r?\n[ \t]*ch = )@string\[@pos\](?=\r?$)/
           if src.scan(get_byte).length == 1
             n = patched.sub!(get_byte, '\1@string.getbyte(@pos)')
-            rules << 'Uranium byte reads for packed game data' if n
+            rules << 'Legacy packed game reader expects integer bytes' if n
           end
         end
         if modern_uranium_cjk && section[1] == 'BITMAP EXPORT' &&
@@ -596,11 +603,12 @@ WEAKREF
             rules << 'Infinity native message loader and UTF-8 tables' if n
           end
         end
-        if infinity_korean
-          josa = infinity_josa_source(section[1], patched)
+        if particle_compat
+          shape = src.include?('def separate') ? 'hangul' : 'Messages'
+          josa = infinity_josa_source(shape, patched)
           if josa != patched
             patched = josa
-            rules << 'Infinity Korean particle callback compatibility'
+            rules << 'Legacy Korean particle callback compatibility'
           end
         end
         fonts = legacy_font_installer_source(patched)
