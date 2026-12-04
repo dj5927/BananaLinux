@@ -32,13 +32,17 @@ FORCE_ANALOG_OPTIONS = {'swanstation_Controller1_ForceAnalog'}
 DEFAULTS = {'gba':'gpsp','gb':'gambatte','gbc':'gambatte','nes':'banananes',
  'snes':'snes9x','megadrive':'picodrive','dos':'dosbox_pure','c64':'vice_x64sc',
  'pcengine':'mednafen_pce_fast','pcenginecd':'mednafen_pce_fast',
+ 'pc98':'np2kai',
  'wonderswan':'mednafen_wswan','wonderswancolor':'mednafen_wswan','msx':'bluemsx',
  'ngp':'mednafen_ngp','ngpc':'mednafen_ngp','zxspectrum':'fuse',
  'psx':'pcsx_rearmed','n64':'mupen64plus_next','fbneo':'fbneo','pico-8':'fake08'}
-BF_SYSTEMS = set('gb gbc gba megadrive pico-8 nes snes fbneo dos pcengine pcenginecd wonderswan wonderswancolor msx ngp ngpc'.split())
+BF_SYSTEMS = set('gb gbc gba megadrive pico-8 nes snes fbneo dos pcengine pcenginecd pc98 wonderswan wonderswancolor msx ngp ngpc'.split())
 SAFE = re.compile(r'^[A-Za-z0-9_.:+-]+$')
 ROOT = Path(os.environ.get('BANANA_RA_ROOT','/'))
 PCE_CARD = 'pcecd.system_card'
+PC98_BIOS = 'pc98.bios_folder'
+PC98_FILES = {'bios.rom','bios9821.rom','itf.rom','sound.rom','font.bmp','font.rom',
+              '2608_bd.wav','2608_sd.wav','2608_top.wav','2608_hh.wav','2608_tom.wav','2608_rim.wav'}
 PCE_CORE_BIOS = 'pce_fast_cdbios'
 PCE_CARD_AUTO = 'auto'
 PCE_CARD_LIMIT = 2*1024*1024
@@ -536,6 +540,63 @@ class Settings:
         (bios/'syscard3.pce').write_bytes(contents)
         return bios
 
+    def pc98_files(self, folder):
+        try:
+            if folder.is_symlink() or folder.parent.is_symlink(): return {}
+            files={}
+            for p in sorted(folder.iterdir(), key=lambda p:(p.name != p.name.lower(),p.name)):
+                name=p.name.lower()
+                if name in PC98_FILES:
+                    st=p.lstat()
+                    if stat.S_ISREG(st.st_mode) and 0 < st.st_size <= 16*1024*1024:
+                        files.setdefault(name,p)
+            return files
+        except OSError:
+            return {}
+
+    def pc98_roots(self):
+        return (self.data.parent/'bios'/'np2kai', system_path('/run/sd2/bios/np2kai'))
+
+    def pc98_folders(self):
+        if not (self.game and self.system=='pc98' and self.core_id=='np2kai'): return {}
+        found={}
+        for index,root in enumerate(self.pc98_roots()):
+            try:
+                if root.is_symlink() or root.parent.is_symlink(): continue
+                choices=sorted(root.iterdir(), key=lambda p:(p.name.casefold(),p.name))
+            except OSError: continue
+            for folder in choices:
+                if (folder.name.startswith('.') or any(ord(c)<32 or 0xd800<=ord(c)<=0xdfff for c in folder.name)
+                    or not self.pc98_files(folder)): continue
+                found['folder:'+digest(str(index)+'/'+folder.name)]=(folder,folder.name+(' (SD)' if index else ''))
+        return found
+
+    def pc98_stage(self, stage, selected):
+        # NP2kai always appends /np2kai to the frontend's system directory.
+        # A selected font set must never inherit the other font format from defaults.
+        common=self.pc98_files(self.pc98_roots()[0])
+        files=self.pc98_files(selected) if selected else {}
+        if not files and selected: print('NP2kai BIOS folder unavailable; using defaults',file=sys.stderr)
+        if any(k in files for k in ('font.bmp','font.rom')):
+            common.pop('font.bmp',None)
+            common.pop('font.rom',None)
+        common.update(files)
+        bios=stage/'pc98-bios'
+        folder=bios/'np2kai';folder.mkdir(parents=True)
+        for name,p in common.items():
+            try:
+                directory=os.open(p.parent,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+                try:
+                    fd=os.open(p.name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=directory)
+                    with os.fdopen(fd,'rb') as src:
+                        st=os.fstat(src.fileno())
+                        if not stat.S_ISREG(st.st_mode) or not 0 < st.st_size <= 16*1024*1024: continue
+                        (folder/name).write_bytes(src.read(16*1024*1024))
+                finally: os.close(directory)
+            except OSError:
+                continue
+        return bios
+
     def frontend_options(self):
         def o(key,label,category,base,values,help):
             return {'key':'ra.'+key,'label':label,'category':category,'default':base,
@@ -564,6 +625,14 @@ class Settings:
                          +[[k,label] for k,(_,label) in cards.items()],
                 'help': ('bios/pcenginecd 폴더의 시스템카드를 이 게임에만 사용합니다.'
                          if ko else 'Use a System Card from bios/pcenginecd for this game only.')})
+        if self.game and self.system=='pc98' and self.core_id=='np2kai':
+            ko=self.args.language=='ko'
+            common.insert(0,{'key':PC98_BIOS,'label':'BIOS 폴더' if ko else 'BIOS folder',
+                'category':'run','default':'auto','origin':'frontend',
+                'values':[['auto','기본 BIOS' if ko else 'Default BIOS']]
+                         +[[k,label] for k,(_,label) in self.pc98_folders().items()],
+                'help': ('bios/np2kai에 넣은 하위 폴더의 BIOS와 폰트를 이 게임에 적용합니다.'
+                         if ko else 'Use a subfolder under bios/np2kai for this game.')})
         image=read_cfg(system_path('/etc/banana/settings.conf'))
         for button in ['l2','r2','l3','r3']:
             key='ra_btn_'+button
@@ -624,7 +693,7 @@ class Settings:
             if self.frontend=='bananafront' and k in ('ra.audio_latency','ra.video_scale_integer','ra.savestate_auto_save','ra.savestate_auto_load') and k not in defaults:
                 base=d['default']
             current=own.get(k,base)
-            if k==PCE_CARD:
+            if k in (PCE_CARD,PC98_BIOS):
                 base=PCE_CARD_AUTO
                 current=own.get(k,PCE_CARD_AUTO)
                 # If the file is removed, show the effective default; do not expose the hash.
@@ -666,7 +735,7 @@ class Settings:
                     v={'true':'on','false':'off'}.get(value,value) if field=='ra_vsync' else value
                     patch_cfg(self.data/'emulator-defaults.conf',{self.system+'.'+field:v})
                     d['values'].pop(key,None)
-                elif value is None or (key==PCE_CARD and value==PCE_CARD_AUTO):
+                elif value is None or (key in (PCE_CARD,PC98_BIOS) and value==PCE_CARD_AUTO):
                     d['values'].pop(key,None)
                     if key=='map.'+PAD_STICK:
                         d['values'].pop('ra.'+PAD_STICK,None)
@@ -698,7 +767,10 @@ class Settings:
         # The selected card can only come from this ROM's own settings.
         values.pop(PCE_CARD,None)
         chosen=self.pce_cards().get(own.get(PCE_CARD))
-        if not values and chosen is None: return {'ok':True,'active':False}
+        values.pop(PC98_BIOS,None)
+        is_pc98=self.system=='pc98' and self.core_id=='np2kai'
+        chosen98=self.pc98_folders().get(own.get(PC98_BIOS)) if is_pc98 else None
+        if not values and chosen is None and not is_pc98: return {'ok':True,'active':False}
         run=Path(run);run.mkdir(parents=True,exist_ok=True)
         stage=Path(tempfile.mkdtemp(prefix='ra-profile-',dir=run))
         config=stage/'config';config.mkdir()
@@ -716,6 +788,7 @@ class Settings:
         core.update({k[5:]:v for k,v in values.items() if k.startswith('core.')})
         bios=self.pce_card_stage(stage,chosen[0],original,backend) if chosen else None
         if bios: core[PCE_CORE_BIOS]='System Card 3'
+        if is_pc98: bios=self.pc98_stage(stage,chosen98[0] if chosen98 else None)
         stem=Path(self.game).stem if self.game else self.name
         write_cfg(cdir/(stem+'.opt'),core)
         write_cfg(cdir/(self.name+'.opt'),core)

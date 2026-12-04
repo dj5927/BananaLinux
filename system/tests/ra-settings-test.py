@@ -56,7 +56,7 @@ class NativeSettingsTest(unittest.TestCase):
         self.data=self.root/'data/banana';self.data.mkdir(parents=True)
         self.ra=self.root/'data/retroarch';self.ra.mkdir()
         self.cores=self.root/'usr/lib/libretro';self.cores.mkdir(parents=True)
-        for name in ['snes9x','gambatte','mgba','swanstation','mednafen_pce_fast']:
+        for name in ['snes9x','gambatte','mgba','swanstation','mednafen_pce_fast','np2kai']:
             shutil.copyfile(self.lib,self.cores/(name+'_libretro.so'))
         self.env=patch.dict(os.environ,{'BANANA_RA_ROOT':str(self.root),'BANANA_RA_CORE_DIRS':str(self.cores)})
         self.env.start()
@@ -74,6 +74,38 @@ class NativeSettingsTest(unittest.TestCase):
 
     @staticmethod
     def option(view,key):return next(x for x in view['options'] if x['key']==key)
+
+    def test_pc98_font_profiles(self):
+        system='pc98'
+        game='/data/roms/pc98/shared.hdi'
+        s=self.settings(game,system)
+        stock=self.data.parent/'bios/np2kai'
+        profile=stock/'한글 폰트'
+        profile.mkdir(parents=True)
+        (stock/'font.bmp').write_bytes(b'stock bitmap')
+        (stock/'bios.rom').write_bytes(b'stock bios')
+        (stock/'font.tmp').write_bytes(b'generated')
+        (profile/'FONT.ROM').write_bytes(b'korean rom')
+        (profile/'np2kai.cfg').write_text('should not be used')
+        (stock/'link').symlink_to(profile,target_is_directory=True)
+        choices=self.option(s.view(),M.PC98_BIOS)['values']
+        self.assertEqual(len(choices),2)
+        s.edit(changes={M.PC98_BIOS:choices[1][0]})
+        for backend in ('bananafront','retroarch'):
+            result=s.prepare(self.root/'launch',backend)
+            stage=Path(result['stage'])
+            bios=Path(M.read_cfg(stage/'frontend.cfg')['system_directory'])/'np2kai'
+            self.assertEqual({p.name:p.read_bytes() for p in bios.iterdir()},
+                             {'font.rom':b'korean rom','bios.rom':b'stock bios'})
+            if backend=='bananafront':
+                self.assertIn('BANANA_RA_PROFILE_BIOS=',(stage/'env').read_text())
+        self.assertEqual((stock/'font.bmp').read_bytes(),b'stock bitmap')
+        self.assertEqual(self.option(self.settings('/run/sd2/roms/pc98/shared.hdi',system).view(),
+                                     M.PC98_BIOS)['current'],'auto')
+        (profile/'FONT.ROM').unlink()
+        self.assertEqual(self.option(s.view(),M.PC98_BIOS)['current'],'auto')
+        s.edit(changes={M.PC98_BIOS:'auto'})
+        self.assertNotIn(M.PC98_BIOS,M.load_json(s.scope)['values'])
 
     def test_installed_core_metadata_and_categories(self):
         s=self.settings();v=s.view()

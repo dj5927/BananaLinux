@@ -64,6 +64,11 @@ config BR2_PACKAGE_LIBRETRO_BEETLE_PCE_FAST
 	help
 	  PC Engine and PC Engine CD-ROM.
 
+config BR2_PACKAGE_LIBRETRO_NP2KAI
+	bool "libretro-np2kai"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+
 config BR2_PACKAGE_LIBRETRO_BEETLE_WSWAN
 	bool "libretro-beetle-wswan"
 	default y

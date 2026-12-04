@@ -7,7 +7,7 @@ SYSTEMS=/etc/banana/systems.conf
 /usr/libexec/banana/systems-merge 2>/dev/null && [ -s /run/banana/systems.conf ] && SYSTEMS=/run/banana/systems.conf
 mkdir -p $D/banana/logs $D/banana/updates $D/banana/downloads $D/bios $D/saves $D/states  # (banana/updates: where the release notes say to put an update; banana/downloads: Files' downloads and unpackings, the jobs)
 # Dedicated paths supported by the launchers; mkdir -p never replaces existing BIOS files.
-mkdir -p "$D/bios/psx" "$D/bios/dc" "$D/bios/dreamcast" "$D/bios/fbneo" "$D/bios/pcenginecd"
+mkdir -p "$D/bios/psx" "$D/bios/dc" "$D/bios/dreamcast" "$D/bios/fbneo" "$D/bios/pcenginecd" "$D/bios/np2kai"
 mkdir -p $D/bios/rtp/2000 $D/bios/rtp/2003 $D/bios/easyrpg-player/Font $D/bios/easyrpg-player/Soundfont
 mkdir -p "$D/bios/mkxp/rtp/xp" "$D/bios/mkxp/rtp/vx" "$D/bios/mkxp/rtp/vxace" "$D/bios/mkxp/rtp/fonts" "$D/bios/mkxp/fonts" "$D/bios/mkxp/soundfonts"
 # Nintendo 3DS uses a persistent config directory, independent of its executable.

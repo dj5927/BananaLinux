@@ -386,3 +386,13 @@ The same setting is under **Game settings → Launch → System Card**. File nam
 `/data/bios/syscard3.pce` and any selected card files are never overwritten.
 
 For multi-file CD images, copy the cue sheet and all tracks together, then launch the cue sheet. The MSX set seeds only the free C-BIOS machines and media databases, without replacing your existing files.
+
+### NEC PC-98 (Neko Project II kai)
+
+Place disk images in `roms/pc98` and the default BIOS/font in `bios/np2kai`.
+For a patched title, copy its font (e.g. `FONT.ROM` or `font.bmp`) and any
+game-specific BIOS files to `bios/np2kai/<profile name>/`. With the game
+highlighted, choose **X → BIOS folder** and select that name. Use **Default
+BIOS** to undo the selection. The selected files are used for that game only;
+a selected font replaces the default font set. BIOS and font files are not
+included. See the [core documentation](https://docs.libretro.com/library/neko_project_ii_kai/).

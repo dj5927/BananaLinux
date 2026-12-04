@@ -29,10 +29,12 @@ const char* raIds[]={"screen","audio","input","run","core","manage"};
 const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Manage"};
 const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","manage"};
 constexpr int raCount=6, saCount=8;
+constexpr const char* pc98BiosKey="pc98.bios_folder";
 constexpr const char* pceCardKey="pcecd.system_card";
 constexpr const char* pceCardDirect="pcecd.system_card.direct";
+bool isBiosKey(const std::string& key) { return key==pceCardKey || key==pc98BiosKey; }
 bool pceCardPicker(const std::string& group) {
-    return group==pceCardKey || group==pceCardDirect;
+    return isBiosKey(group) || group==pceCardDirect;
 }
 constexpr const char* frontendHotkeysGroup="controls.frontend";
 constexpr const char* gamepadSettingsGroup="controls.gamepad";
@@ -174,7 +176,7 @@ void Settings::rebuildRaRows() {
     const bool input=sa?visible[raTab]==2:raTab==2;
     const bool flatInput=sa&&input&&!hasFrontendHotkeys(raOptions);
     if(pceCardPicker(raGroup)) {
-        const auto card=std::find_if(raOptions.begin(),raOptions.end(),[](const RaOption& o){return o.key==pceCardKey;});
+        const auto card=std::find_if(raOptions.begin(),raOptions.end(),[&](const RaOption& o){return o.key==(raSystem=="pc98"?pc98BiosKey:pceCardKey);});
         if(card!=raOptions.end()) for(size_t i=0;i<card->values.size();++i)
             raRows.push_back({-1,card->values[i],
                 std::string(card->current==card->values[i]?"> ":"")+card->names[i],card->help});
@@ -252,7 +254,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
     const auto row=raRows[raSel];
     if(pceCardPicker(raGroup)) {
         if(k!=Key::A) return NONE;
-        auto card=std::find_if(raOptions.begin(),raOptions.end(),[](const RaOption& o){return o.key==pceCardKey;});
+        auto card=std::find_if(raOptions.begin(),raOptions.end(),[&](const RaOption& o){return o.key==(raSystem=="pc98"?pc98BiosKey:pceCardKey);});
         if(card==raOptions.end() || std::find(card->values.begin(),card->values.end(),row.id)==card->values.end())
             return NONE;
         const bool own=row.id!="auto";
@@ -277,13 +279,13 @@ Settings::Result Settings::pressRaSettings(Key k) {
     }
     auto& o=raOptions[row.option];
     if(o.locked)return NONE;
-    if(o.key==pceCardKey && (k==Key::A || k==Key::RIGHT)) {
-        raGroup=pceCardKey;
+    if(isBiosKey(o.key) && (k==Key::A || k==Key::RIGHT)) {
+        raGroup=o.key;
         const auto at=std::find(o.values.begin(),o.values.end(),o.current);
         raSel=at==o.values.end()?0:int(at-o.values.begin());
         rebuildRaRows();return MOVED;
     }
-    if(o.key==pceCardKey && k==Key::LEFT) return NONE;
+    if(isBiosKey(o.key) && k==Key::LEFT) return NONE;
     if(k==Key::X) {
         raModified-=o.own?1:0;o.own=false;o.current=o.base;
         raEdits.erase(o.key);raRemoved.insert(o.key);rebuildRaRows();return MOVED;
@@ -331,7 +333,8 @@ void Settings::renderRaSettings() {
     const RaOption* opt=row&&row->option>=0?&raOptions[row->option]:nullptr;
     const bool cards=pceCardPicker(raGroup);
     const bool direct=raGroup==pceCardDirect;
-    const std::string cardLabel=lang::current().code=="ko"?"시스템카드":"System Card";
+    const bool ko=lang::current().code=="ko";
+    const std::string cardLabel=raSystem=="pc98"?(ko?"BIOS 폴더":"BIOS folder"):(ko?"시스템카드":"System Card");
     auto valueName=[](const RaOption& o,const std::string& v) {
         auto i=std::find(o.values.begin(),o.values.end(),v);
         return i==o.values.end()?v:o.names[i-o.values.begin()];
@@ -393,7 +396,7 @@ void Settings::renderRaSettings() {
                 auto v=valueName(*o,o->current);if(o->locked) v=lang::tr("Locked")+": "+lang::tr(v);
                 else if(!o->own) v=lang::tr("Default")+": "+lang::tr(v);
                 textFit(v,true,18,354,y+17,212,c,on,true);
-                if(!o->locked){if(o->key!=pceCardKey) arrow(false,334,y+21,c);arrow(true,588,y+21,c);}
+                if(!o->locked){if(!isBiosKey(o->key)) arrow(false,334,y+21,c);arrow(true,588,y+21,c);}
             } else if(!cards) arrow(true,588,y+21,c);
         }
         if(!direct) text("L/R: Category",true,15,34,383,p.muted);

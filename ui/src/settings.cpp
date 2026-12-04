@@ -410,6 +410,7 @@ namespace banana
 		{ "c64", "Commodore 64", { { "vice_x64sc", "VICE x64sc" }, { "vice_x64", "VICE x64" } } },
 		{ "pcengine", "PC Engine", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
 		{ "pcenginecd", "PC Engine CD", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
+		{ "pc98", "NEC PC-98", { { "np2kai", "Neko Project II kai" } } },
 		{ "wonderswan", "WonderSwan", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "wonderswancolor", "WonderSwan Color", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "msx", "MSX", { { "bluemsx", "blueMSX" } } },
@@ -6992,7 +6993,7 @@ namespace banana
 		}
 		pgDelAll = pgDelArmed = pgChanged = false;
 		if (!pgRunning && !rpg::isSystem(system) && deletableRom(path)) pgRows.push_back(PG_DELETE); // never delete a project entry on its own
-		if (!pgRunning && system=="pcenginecd" && !path.empty()) pgRows.insert(pgRows.begin(),PG_PCE_CARD);
+		if (!pgRunning && (system=="pcenginecd" || system=="pc98") && !path.empty()) pgRows.insert(pgRows.begin(),PG_PCE_CARD);
 		if (!path.empty() && (raSettingsAvailable(system) || !standaloneSettings(system).empty())) pgRows.push_back(PG_RA_SETTINGS);
 		if (!pgRunning && !path.empty()) pgRows.push_back(PG_RESET);
 		pgResetArmed=false;
@@ -7222,6 +7223,9 @@ namespace banana
 	// a game page row's help (renderGame's top panel)
 	std::string Settings::gameHelpOf(int row)
 	{
+		if(row==PG_PCE_CARD && pgSystem=="pc98") return lang::current().code=="ko"
+			? "bios/np2kai에 넣은 하위 폴더에서 이 게임의 BIOS와 폰트를 고릅니다."
+			: "Choose a folder under bios/np2kai for this game.";
 		if(row==PG_PCE_CARD) return lang::current().code=="ko"
 			? "bios/pcenginecd 폴더에서 이 게임에 사용할 시스템카드를 선택합니다."
 			: "Choose a System Card from bios/pcenginecd for this game only.";
@@ -7406,7 +7410,7 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) { if(r==PG_PCE_CARD)return lang::current().code=="ko"?"시스템카드":"System Card"; if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+		auto label = [&](PgRow r) { if(r==PG_PCE_CARD)return pgSystem=="pc98"?(lang::current().code=="ko"?"BIOS 폴더":"BIOS folder"):(lang::current().code=="ko"?"시스템카드":"System Card"); if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
 			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide" : r == PG_ART_TOP ? "Box art, top screen" : r == PG_ART_BOTTOM ? "Box art, bottom screen" : "Box art"; };
 		auto artValue = [&](int at, const std::string& of) { return at ? lang::tr(GAME_ART_NAMES[at]) : lang::tr("System") + ": " + lang::tr(of); };
 		auto value = [&](PgRow r) { if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return (r == PG_RA_SETTINGS || r == PG_PCE_CARD) ? std::string("Open") : r == PG_GBA ? gbaValue : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu

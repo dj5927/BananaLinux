@@ -17,6 +17,7 @@ RA_NAMES={
  'dos':{'DOSBox-pure','DOSBox Pure'},
  'c64':{'VICE x64sc','VICE x64','VICE x64 accurate'},
  'pcengine':{'Beetle PCE Fast','Beetle PCE','Mednafen PCE Fast'},
+ 'pc98':{'Neko Project II kai','Neko Project II Kai','NP2kai'},
  'pcenginecd':{'Beetle PCE Fast','Beetle PCE','Mednafen PCE Fast'},
  'wonderswan':{'Beetle Cygne','Beetle WonderSwan','Mednafen WonderSwan'},
  'wonderswancolor':{'Beetle Cygne','Beetle WonderSwan','Mednafen WonderSwan'},
