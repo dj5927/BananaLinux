@@ -171,16 +171,21 @@ module BananaScriptCompat
   # inherited method on Player; preserve the receiver, arguments and result.
   # Other plugins and other calls to the charm system keep Ruby visibility.
   def self.tower_link_charm_source(source, filename)
-    if filename == "[Charms Compilation] 07 - DrDoom76's Charms/Link_Charm.rb"
-      # The Korean Tower archive has two explicit calls from events into
-      # the private top-level activeCharm? method. Preserve the Player
-      # receiver and arguments for both map entry and chained encounters.
-      callback = /^(EventHandlers\.add\(:on_(?:enter_map, :clear_link_charm|wild_pokemon_created, :link_charm_perfect_iv),[ \t]*\r?\n[ \t]*proc \{ \|(?:_old_map_id|pkmn)\|[ \t]*\r?\n[ \t]*if )(\$player)\.activeCharm\?\((?=:LINKCHARM\))/
-      return source unless source.scan(callback).length == 2
+    nested = filename == "[Charms Compilation] 07 - DrDoom76's Charms/Link_Charm.rb"
+    flattened = filename == '[Charms Compilation] Link_Charm.rb'
+    return source unless nested || flattened
+    # These releases embed the same callback under either the full plugin
+    # path or its basename. Match each event and its first condition, not
+    # arbitrary uses of the private method elsewhere in the plugin.
+    map_enter = /^(EventHandlers\.add\(:on_enter_map, :clear_link_charm,[ \t]*\r?\n[ \t]*proc \{ \|_old_map_id\|[ \t]*\r?\n[ \t]*if )(\$player)\.activeCharm\?\((?=:LINKCHARM\))/
+    wild = /^(EventHandlers\.add\(:on_wild_pokemon_created, :link_charm_perfect_iv,[ \t]*\r?\n[ \t]*proc \{ \|pkmn\|[ \t]*\r?\n[ \t]*if )(\$player)\.activeCharm\?\((?=:LINKCHARM\))/
+    map_count = source.scan(map_enter).length
+    wild_count = source.scan(wild).length
+    if map_count == 1 && (wild_count == 1 || (flattened && wild_count == 0))
       puts '[MKXP compat] Tower Link Charm map and encounter callbacks retain the Player receiver'
-      return source.gsub(callback, '\1\2.__send__(:activeCharm?, ')
+      return source.sub(map_enter, '\1\2.__send__(:activeCharm?, ').sub(wild, '\1\2.__send__(:activeCharm?, ')
     end
-    return source unless filename == '[Charms Compilation] Link_Charm.rb'
+    return source if map_count > 0 || nested
     return source unless source.include?("on_map_changed") && source =~ /LINK_?CHARM/i
     patch = /(\$player)\.activeCharm\?[ \t]*\([ \t]*(?=:LINK_?CHARM\b)/i
     return source unless source.scan(patch).size == 1

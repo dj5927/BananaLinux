@@ -32,9 +32,18 @@ begin
 rescue NoMethodError => e
  raise unless e.name==:activeCharm?
 end
-fixed=BananaScriptCompat.plugin_source(code,name)
+flat = '[Charms Compilation] Link_Charm.rb'
 raise 'other file modified' unless BananaScriptCompat.plugin_source(code,'wrong.rb')==code
-eval(fixed)
-raise 'missing expected callback' unless $player.entered && $player.wild
-raise 'private method became public' if $player.respond_to?(:activeCharm?)
+[name, flat].each do |filename|
+  $player = TowerTestPlayer.new
+  fixed=BananaScriptCompat.plugin_source(code, filename)
+  eval(fixed)
+  raise 'missing expected callback' unless $player.entered && $player.wild
+  raise 'private method became public' if $player.respond_to?(:activeCharm?)
+  raise 'duplicate callback modified' unless BananaScriptCompat.plugin_source(code + code, filename) == code + code
+end
+map_only = code.split('EventHandlers.add(:on_wild_pokemon_created', 2).first
+$player = TowerTestPlayer.new
+eval(BananaScriptCompat.plugin_source(map_only, flat))
+raise 'flattened map-only variant not handled' unless $player.entered
 puts 'TOWER_REAL_LAYOUT_EVENT_COMPAT_PASS'
