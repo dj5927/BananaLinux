@@ -112,8 +112,23 @@ module BananaScriptCompat
     source.sub(patch, '\1.__send__(:activeCharm?, ')
   end
 
+  # Delta Speed Up calls the top-level Essentials command method on Kernel.
+  # Keep the game receiver and block; invoke the private method implicitly
+  # rather than changing its visibility globally.
+  def self.delta_speed_commands_source(source, filename)
+    return source unless filename == '[Delta Speed Up] _Main_Script.rb'
+    return source unless source.include?('def pbMessage(message, commands = nil') &&
+                         source.include?('pbMessageDisplay(msgwindow, message, true,')
+    call = /^( *next )Kernel\.pbShowCommands(?=\(msgwndw, commands, cmdIfCancel, defaultCmd, &block\)[ \t]*\r?$)/
+    return source unless source.scan(call).length == 1
+    puts '[MKXP compat] Delta Speed Up calls the game choice window on its original receiver'
+    source.sub(call, '\1pbShowCommands')
+  end
+
   def self.plugin_source(source, filename)
-    tower_link_charm_source(npb_battle_ui_source(source, filename), filename)
+    source = npb_battle_ui_source(source, filename)
+    source = tower_link_charm_source(source, filename)
+    delta_speed_commands_source(source, filename)
   end
 
   # Uranium's startup rescues localization errors. Surface the requested
