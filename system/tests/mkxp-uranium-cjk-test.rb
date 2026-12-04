@@ -52,12 +52,32 @@ def  pbIsJsonString(str)
   stringLiterals.match?(str)
 end
 UTIL
+packed_stream = <<'STREAM'
+class StringInput < IO
+  def self.sample(bytes)
+    stream = allocate
+    stream.instance_variable_set(:@string, bytes)
+    stream.instance_variable_set(:@pos, 0)
+    stream
+  end
+  def getc
+    raise IOError if @closed
+    ch = @string[@pos]
+    @pos += 1
+    ch
+  end
+  # Fingerprint for the legacy archived-game reader.
+  def sample_marker
+    Marshal.neverload=true
+  end
+end
+STREAM
 unrelated_game = [[1, 'CJK Utilities', nil, cjk], [2, 'Text', nil, wrap], [3, '*BitmapCache', nil, weak]]
 $RGSS_SCRIPTS = Marshal.load(Marshal.dump(unrelated_game))
 BananaScriptCompat.patch_scripts
 check($RGSS_SCRIPTS == unrelated_game, 'Unrelated archive modified')
 
-$RGSS_SCRIPTS += [[4, 'PScreen_Bag', nil, bag], [5, 'Settings', nil, locales], [6, 'Localize', nil, audit], [7, '* PSystem_Utilities', nil, utilities]]
+$RGSS_SCRIPTS += [[4, 'PScreen_Bag', nil, bag], [5, 'Settings', nil, locales], [6, 'Localize', nil, audit], [7, '* PSystem_Utilities', nil, utilities], [8, 'FileTests v17', nil, packed_stream]]
 BananaScriptCompat.patch_scripts
 sources = $RGSS_SCRIPTS.map { |entry| entry[3] }
 eval(sources[0])
@@ -80,6 +100,10 @@ check(!weakref.weakref_alive? && weakref.__getobj__.nil?, 'collected bitmap reta
 check(sources[5].include?('audit_language(file)'), 'selected language path not audited')
 eval(sources[6])
 check(pbIsJsonString('"한글"') && !pbIsJsonString("\"\u0085\""), 'JSON text and prohibited control range not preserved')
+eval(sources[7])
+packed = StringInput.sample([0x81, 0x23, 0x45, 0x67].pack('C*'))
+size = 4.times.map { packed.getc }.pack('C*').unpack('V').first
+check(size == 0x67452381 && packed.getc.nil?, 'packed unsigned data fields were read as strings')
 BananaScriptCompat.patch_scripts
 check($RGSS_SCRIPTS.map { |entry| entry[3] } == sources, 'compatibility pass was not idempotent')
 

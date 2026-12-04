@@ -334,6 +334,18 @@ WEAKREF
     src.sub(legacy, '\1\2@messages=load_data(filename)')
   end
 
+  # The Windows FMOD wrapper already saves every native RGSS audio method
+  # and has a fallback path. Select that path on MKXP, keeping the game's
+  # BGM/SFX volumes and leaving the Windows backend unchanged off MKXP.
+  def self.uranium_native_audio_source(src)
+    start = /^([ \t]*Kernel\.load_module\("RGSS FmodEx\.dll","Init_FmodEx"\)\r?\n[ \t]*::FmodEx\.init\(64\)\r?\n(?:[ \t]*#[^\r\n]*\r?\n)*[ \t]*@library = ::FmodEx)(?=\r?$)/
+    return src unless src.scan(start).length == 1 &&
+      src.include?('@bgm_play = method(:bgm_play)') && src.include?('@se_play = method(:se_play)')
+    src.sub(start) do |init|
+      "  if defined?($MKXP) && $MKXP\n    @library = :mkxp_native\n  else\n" + init + "\n  end"
+    end.gsub('if(@library != ::FmodEx)', 'if(@library == :mkxp_native || @library != ::FmodEx)')
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -354,6 +366,10 @@ WEAKREF
     end
     if modern_uranium_cjk && defined?(::BananaWin32) && ::BananaWin32.respond_to?(:retain_native_rpg_pad!)
       ::BananaWin32.retain_native_rpg_pad!
+    end
+    uranium_fmod = modern_uranium_cjk && $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[1] == 'F-mod main script' && old[3].is_a?(String) &&
+        uranium_native_audio_source(old[3]) != old[3]
     end
     infinity_fonts = $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'MkxpzScreenFix' && old[3].is_a?(String) &&
@@ -430,6 +446,35 @@ WEAKREF
               n = patched.sub!(use, '\1')
               rules << 'Uranium Unicode dialogue wrapping' if n
             end
+          end
+        end
+        if uranium_fmod && section[1] == 'RGSS Linker' &&
+           src.include?('Win32API.new("RGSS Linker.dll","RGSSLinker_Initialize","p","i")') &&
+           src.include?('def load_module(module_filename, module_function)')
+          patched=windows_only_script(patched)
+          rules << 'Uranium Windows-only RGSS audio linker'
+        elsif uranium_fmod && section[1] == 'F-mod main script'
+          n = uranium_native_audio_source(patched)
+          rules << 'Uranium use MKXP native audio backend' if n != patched
+          patched = n
+        end
+        if modern_uranium_cjk && section[1] == 'FileTests v17' &&
+           src.include?('class StringInput < IO') && src.include?('Marshal.neverload=true')
+          # Ruby 1.8 String#[] returned an integer byte; Ruby 3 returns
+          # a String. Item and map data expect the original numeric bytes.
+          get_byte = /(^[ \t]*def getc\r?\n[^\r\n]+\r?\n[ \t]*ch = )@string\[@pos\](?=\r?$)/
+          if src.scan(get_byte).length == 1
+            n = patched.sub!(get_byte, '\1@string.getbyte(@pos)')
+            rules << 'Uranium byte reads for packed game data' if n
+          end
+        end
+        if modern_uranium_cjk && section[1] == 'BITMAP EXPORT' &&
+           src.include?("RtlMoveMemory = Win32API.new('kernel32', 'RtlMoveMemory', 'ppi', 'i')") &&
+           src.include?('def last_row_address')
+          aliases = /^([ \t]+alias[ \t]+(getbyte|setbyte|bytesize)[ \t]+(?:\[\]=?|\bsize))(?=\r?$)/
+          if src.scan(aliases).size == 3
+            patched.gsub!(aliases) { $1 + ' unless method_defined?(:' + $2 + ')' }
+            rules << 'Uranium preserve native String byte methods'
           end
         end
         if modern_uranium_cjk && section[1] == '* PSystem_Utilities' &&
