@@ -1,0 +1,40 @@
+ENV['BANANA_MKXP_SCRIPT_PATCHES']='off'
+require File.expand_path('../rpg/mkxp/banana-script-compat',File.dirname(__FILE__))
+name = "[Charms Compilation] 07 - DrDoom76's Charms/Link_Charm.rb"
+code = <<'SOURCE'
+EventHandlers.add(:on_enter_map, :clear_link_charm,
+  proc { |_old_map_id|
+    if $player.activeCharm?(:LINKCHARM)
+      $player.entered = true
+    end
+  }
+)
+EventHandlers.add(:on_wild_pokemon_created, :link_charm_perfect_iv,
+  proc { |pkmn|
+    if $player.activeCharm?(:LINKCHARM) && pkmn
+      $player.wild = true
+    end
+  }
+)
+SOURCE
+module EventHandlers
+ def self.add(event,name,block); block.call(:test); end
+end
+class TowerTestPlayer
+ attr_accessor :entered,:wild
+ private
+ def activeCharm?(key); key==:LINKCHARM; end
+end
+$player = TowerTestPlayer.new
+begin
+ eval(code)
+ raise 'original should fail on Ruby private receiver'
+rescue NoMethodError => e
+ raise unless e.name==:activeCharm?
+end
+fixed=BananaScriptCompat.plugin_source(code,name)
+raise 'other file modified' unless BananaScriptCompat.plugin_source(code,'wrong.rb')==code
+eval(fixed)
+raise 'missing expected callback' unless $player.entered && $player.wild
+raise 'private method became public' if $player.respond_to?(:activeCharm?)
+puts 'TOWER_REAL_LAYOUT_EVENT_COMPAT_PASS'
