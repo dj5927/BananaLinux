@@ -450,9 +450,24 @@ WEAKREF
     end
   end
 
+  # Essentials defines this as a top-level, private Ruby method. Match the
+  # post-battle caller, not arbitrary Kernel calls or game names.
+  def self.legacy_evolution_call_source(name, src)
+    return src unless name == 'PField_Battles' &&
+      src.include?('def pbEvolutionCheck(currentlevels)') &&
+      src.include?('PokemonEvolutionScene.new')
+    call = /^([ \t]*newspecies = )Kernel\.pbCheckEvolution(?=\(pokemon\)[ \t]*\r?\n[ \t]*if newspecies>0[ \t]*\r?$)/
+    return src unless src.scan(call).length == 1
+    src.sub(call, '\1pbCheckEvolution')
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
+    legacy_evolution_definition = $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[3].is_a?(String) &&
+        old[3] =~ /^def pbCheckEvolution\(pokemon,[ \t]*item[ \t]*=[ \t]*0\)[ \t]*\r?$/
+    end
     has_legacy_uranium_bag=$RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'PScreen_Bag' && old[3].is_a?(String) &&
         old[3] =~ /^class Window_PokemonBag < Window_DrawableCommand[ \t]*\r?$/
@@ -641,6 +656,11 @@ WEAKREF
             end
             rules << 'Infinity native message loader and UTF-8 tables' if n
           end
+        end
+        if legacy_evolution_definition
+          n = legacy_evolution_call_source(section[1], patched)
+          rules << 'Essentials private evolution callback' if n != patched
+          patched = n
         end
         if particle_compat
           shape = src.include?('def separate') ? 'hangul' : 'Messages'
