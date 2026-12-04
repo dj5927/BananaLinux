@@ -52,8 +52,9 @@ def  pbIsJsonString(str)
   stringLiterals.match?(str)
 end
 UTIL
+class StringInput < IO; end
 packed_stream = <<'STREAM'
-class StringInput < IO
+class StringInput
   def self.sample(bytes)
     stream = allocate
     stream.instance_variable_set(:@string, bytes)

@@ -459,7 +459,7 @@ WEAKREF
           patched = n
         end
         if modern_uranium_cjk && section[1] == 'FileTests v17' &&
-           src.include?('class StringInput < IO') && src.include?('Marshal.neverload=true')
+           src =~ /^class StringInput[ \t]*\r?$/ && src.include?('Marshal.neverload=true')
           # Ruby 1.8 String#[] returned an integer byte; Ruby 3 returns
           # a String. Item and map data expect the original numeric bytes.
           get_byte = /(^[ \t]*def getc\r?\n[^\r\n]+\r?\n[ \t]*ch = )@string\[@pos\](?=\r?$)/
