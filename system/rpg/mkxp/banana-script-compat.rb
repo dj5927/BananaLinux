@@ -78,6 +78,27 @@ module BananaScriptCompat
     warn("[MKXP compat] Reborn initializer skipped: #{e.class}: #{e.message}")
   end
 
+  # Windows Reborn includes a PE Discord Rich Presence extension under
+  # a .so filename. This optional script must not block gameplay on Linux.
+  def self.reborn_foreign_discord?
+    return false unless RUBY_PLATFORM.include?('linux')
+    head = File.open('gems/discord.so','rb') { |f| f.read(64) }
+    return false unless head && head.bytesize >= 20
+    return true if head[0,2] == 'MZ'
+    if RUBY_PLATFORM.include?('aarch64') && head[0,4] == "\x7fELF" && head.getbyte(5)==1
+      return head[18,2].unpack('v')[0] != 183 # EM_AARCH64
+    end
+    false
+  rescue SystemCallError
+    false
+  end
+
+  def self.reborn_bootstrap_without_foreign_discord(source)
+    line = /^([ \t]*)!\$joiplay \? 'Online\/DiscordRichPresence' : nil,(?=[ \t]*\r?$)/
+    return source unless source.scan(line).length == 1
+    source.sub(line,'\1nil,')
+  end
+
   def self.reborn_read(path, limit)
     return unless File.file?(path) && File.size(path) <= limit
     File.open(path, 'rb') { |f| f.read(limit + 1) }
@@ -181,6 +202,13 @@ module BananaScriptCompat
         if cable_club_native && index < cable_club_native && windows_sockets_section?(section[1],src)
           patched=windows_only_script(patched)
           rules << 'CableClub use native MKXP socket'
+        end
+        if src.include?('eval(File.read("Scripts/Reborn/Bootstrap.rb"))') &&
+           src.include?('eval(File.read("Scripts/ScriptLoader.rb"))') &&
+           reborn_foreign_discord?
+          n=patched.sub!('eval(File.read("Scripts/Reborn/Bootstrap.rb"))',
+                         'eval(BananaScriptCompat.reborn_bootstrap_without_foreign_discord(File.read("Scripts/Reborn/Bootstrap.rb")))')
+          rules << 'skip Reborn Windows Discord Rich Presence only' if n
         end
         if section[1] == 'PluginManager' && src.include?('module PluginManager') && src.include?('def self.runPlugins')
           hook = /^([ \t]*)eval\(code, TOPLEVEL_BINDING, fname\)(?=[ \t]*(?:#|\r?$))/
