@@ -20,7 +20,7 @@ inline constexpr Key keys[] = {
  K(8,1,KEY_9,"9"),K(9,1,KEY_0,"0"),K(10,1,KEY_MINUS,"-"),K(11,1,KEY_BACKSPACE,"BS"),
  K(0,2,KEY_Q,"Q"),K(1,2,KEY_W,"W"),K(2,2,KEY_E,"E"),K(3,2,KEY_R,"R"),
  K(4,2,KEY_T,"T"),K(5,2,KEY_Y,"Y"),K(6,2,KEY_U,"U"),K(7,2,KEY_I,"I"),
- K(8,2,KEY_O,"O"),K(9,2,KEY_P,"P"),{530,134,101,40,KEY_DELETE,"DEL"},
+ K(8,2,KEY_O,"O"),K(9,2,KEY_P,"P"),K(10,2,KEY_INSERT,"INS"),K(11,2,KEY_DELETE,"DEL"),
  K(0,3,KEY_A,"A"),K(1,3,KEY_S,"S"),K(2,3,KEY_D,"D"),K(3,3,KEY_F,"F"),
  K(4,3,KEY_G,"G"),K(5,3,KEY_H,"H"),K(6,3,KEY_J,"J"),K(7,3,KEY_K,"K"),
  K(8,3,KEY_L,"L"),K(9,3,KEY_ENTER,"RET"),K(10,3,KEY_UP,"▲"),
