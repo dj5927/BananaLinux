@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.14",
+    "draft": false,
+    "prerelease": true,
+    "body": "## Nintendo DS\n- 발열 및 일부 게임의 화면 깨짐 때문에 **Nano DS**를 이번 시험판에서 제외했습니다. 기존에 Nano DS를 고른 게임은 **BananaDS**로 전환되고, SuperDrastic 선택은 유지됩니다.\n- Nano DS 세이브와 상태 저장은 삭제하지 않습니다. BananaDS로 자동 이전되지는 않습니다.\n- **BananaDS: 배속 중 음높이 유지 (시험)** 추가. 기본값은 끄기입니다. 게임 목록에서 **X → 게임별 설정 → 소리**에서 켜고, 게임을 종료 후 다시 실행하세요. 2배·3배에서 작동하며 음악의 진행 속도는 빨라집니다. 최대 배속은 기존과 같습니다.\n\nRG DS / RG DS Plus용 시험판 OTA입니다. 정식 채널은 그대로입니다.\n",
+    "assets": [
+      {
+        "size": 470640640,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.14/banana-rgds-0.6.0.14.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.14/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470743040,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.14/banana-rgds-plus-0.6.0.14.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.14/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.13",
     "draft": false,
     "prerelease": true,
