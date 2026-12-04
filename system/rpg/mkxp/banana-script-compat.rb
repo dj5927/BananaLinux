@@ -236,6 +236,66 @@ module BananaScriptCompat
     end
   end
 
+  # Uranium's Korean CJK script uses UTF-8 byte regexes from RGSS1.
+  # Modern Ruby needs Unicode regexes, including at the caller where the
+  # word regex is interpolated. Keep the original character ranges.
+  def self.uranium_cjk_source(src)
+    literals = {
+      'HanZi' => '/[\\u4E00-\\u9FA5]/',
+      'Kana' => '/[\\u3041-\\u3093\\u30A1-\\u30F6\\u30FC]/',
+      'HangulSyllables' => '/[\\uAC00-\\uD7AF]/',
+      'HangulJamo' => '/[\\u1100-\\u11FF]/',
+      'HangulJamoExtendedA' => '/[\\uA960-\\uA97F]/',
+      'HangulJamoExtendedB' => '/[\\uD7B0-\\uD7FF]/',
+      'HangulCompatibilityJamo' => '/[\\u3131-\\u318F]/',
+      'FullWidthLatin' => '/[\\uFF21-\\uFF3A\\uFF41-\\uFF5A]/',
+      'FullWidthNumber' => '/[\\uFF10-\\uFF19]/',
+      'NotAllowedAtStartFullWidth' => '/[\\u2019\\u201D\\u2026\\u203A\\u3001-\\u3002\\u3009\\u300B\\u300D\\u300F\\u3011\\u3015\\u3017\\uFE5E\\uFF01\\uFF09\\uFF0C-\\uFF0D\\uFF1A-\\uFF1B\\uFF1E-\\uFF1F\\uFF3D\\uFF5E]/',
+      'NotAllowedAtEndFullWidth' => '/[\\u2018\\u201C\\u2039\\u3008\\u300A\\u300C\\u300E\\u3010\\u3014\\u3016\\uFE5D\\uFE64\\uFF08\\uFF1C]/',
+    }
+    prefixes = literals.keys + ['Hangul', 'CJK', 'WordRegexp']
+    return src unless prefixes.all? { |name| src.scan(/^[ \t]+#{name} = \/[^\r\n]+\/(?:(?:n)?)(?=\r?$)/).length == 1 }
+    out = src.gsub(/^([ \t]+)(\w+) = (\/[^\r\n]+\/)(n?)(?=\r?$)/) do |line|
+      indent, name, regexp, modifier = $1, $2, $3, $4
+      if literals.key?(name)
+        indent + name + ' = ' + literals[name]
+      elsif prefixes.include?(name) && modifier == 'n'
+        indent + name + ' = ' + regexp
+      else
+        line
+      end
+    end
+    out
+  end
+
+  # The legacy BitmapCache embeds a Ruby 1.8 WeakRef built on Thread.critical
+  # and object IDs. A per-reference WeakMap provides true weak references
+  # without changing Ruby's Thread API or other games' bitmap handling.
+  def self.uranium_bitmap_cache_source(src)
+    block = /^class WeakRef\r?\n[ \t]*@@id_map[^\r\n]*\r?\n.*?^end(?=\r?$)/m
+    return src unless src.scan(block).length == 1 &&
+      src.include?('Thread.critical = __old_status') &&
+      src.include?('ObjectSpace._id2ref(@__id)') &&
+      src.include?('class WeakHashtable') &&
+      src.scan(/\bWeakRef\.new\(/).length == 1
+    src.sub(block, <<'WEAKREF').sub(/\bWeakRef\.new\(/, 'UraniumBitmapWeakRef.new(')
+class UraniumBitmapWeakRef
+  def initialize(object)
+    @targets = ObjectSpace::WeakMap.new
+    @targets[self] = object
+  end
+
+  def __getobj__
+    @targets[self]
+  end
+
+  def weakref_alive?
+    @targets.key?(self)
+  end
+end
+WEAKREF
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -247,6 +307,12 @@ module BananaScriptCompat
     # translation and the original startup's saved-language lookup.
     korean_uranium = has_legacy_uranium_bag && $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[3].is_a?(String) && old[3].include?('intl_korean.dat')
+    end
+    modern_uranium_cjk = defined?(::Encoding) && korean_uranium && $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[1] == 'CJK Utilities' && old[3].is_a?(String) &&
+        old[3].include?('module CJKUtils # UNOWN') && old[3].include?('PokemonUraniumKR') &&
+        old[3].include?('FullWidthNumber = /(?:\\xef\\xbc[\\x90-\\x99])/') &&
+        uranium_cjk_source(old[3]) != old[3]
     end
     infinity_fonts = $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'MkxpzScreenFix' && old[3].is_a?(String) &&
@@ -306,6 +372,30 @@ module BananaScriptCompat
                 "  Object.send(:remove_const, :Window_PokemonBag)\nend\n" + header
             end
             rules << 'BW_Bag replaces original bag view' if n
+          end
+        end
+        if modern_uranium_cjk
+          if section[1] == 'CJK Utilities'
+            n = uranium_cjk_source(patched)
+            rules << 'Uranium Unicode CJK text matching' if n != patched
+            patched = n
+          elsif defined?(::ObjectSpace::WeakMap) && section[1] == '*BitmapCache'
+            n = uranium_bitmap_cache_source(patched)
+            rules << 'Uranium modern bitmap weak references' if n != patched
+            patched = n
+          elsif src.include?('def getLineBrokenChunks(bitmap,value,width,dims,plain=false)')
+            use = /(textmsg\.slice!\(\/[^\r\n]*#\{CJKUtils::WordRegexp::WordRegexp\}[^\r\n]*\/)n(?=\)\))/
+            if src.scan(use).length == 1
+              n = patched.sub!(use, '\1')
+              rules << 'Uranium Unicode dialogue wrapping' if n
+            end
+          end
+        end
+        if modern_uranium_cjk && src.include?('def pbLoadMessages(file)')
+          load = /^([ \t]*)return MessageTypes\.loadMessageFile\(file\)(?=\r?$)/
+          if src.scan(load).length == 1
+            n = patched.sub!(load, '\1return BananaScriptCompat.audit_language(file) { |path| MessageTypes.loadMessageFile(path) }')
+            rules << 'Uranium selected language diagnostics' if n
           end
         end
         if korean_uranium && src.include?('GlobalSettings.rxdata')
