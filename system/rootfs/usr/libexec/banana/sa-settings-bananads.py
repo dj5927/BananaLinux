@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BananaDS gameplay controls; F and menu keys always stay with BananaDS."""
+"""BananaDS gameplay controls and optional fast-forward audio."""
 import argparse
 import fcntl
 import hashlib
@@ -18,7 +18,13 @@ BUTTONS={
     'a':'A','b':'B','x':'X','y':'Y','up':'위','down':'아래','left':'왼쪽','right':'오른쪽',
     'l':'L','r':'R','start':'START','select':'SELECT','l2':'L2','r2':'R2','l3':'L3','r3':'R3',
 }
+PITCH='kms.ff_pitch'
+PITCH_VALUES={'off':'끄기 (배속 중 음소거)','on':'켜기 (음높이 유지)'}
 TARGETS={NATIVE:'기존 값', 'none':'사용 안 함', **dict(list(BUTTONS.items())[:12])}
+
+
+OPTIONS={**dict.fromkeys(BUTTONS,TARGETS),PITCH:PITCH_VALUES}
+DEFAULTS={**dict.fromkeys(BUTTONS,NATIVE),PITCH:'off'}
 
 
 def settings(args):
@@ -33,7 +39,7 @@ def settings(args):
         scope=glob
 
     def load(path):
-        return {k:v for k,v in STORE['read_conf'](path).items() if k in BUTTONS and v in TARGETS}
+        return {k:v for k,v in STORE['read_conf'](path).items() if k in OPTIONS and v in OPTIONS[k]}
 
     if args.command=='batch':
         batch=json.loads(args.edits)
@@ -44,21 +50,26 @@ def settings(args):
         if not isinstance(changes,dict) or not isinstance(reset,bool):
             raise ValueError('Invalid settings batch')
         for k,v in changes.items():
-            if k not in BUTTONS or (v is not None and (not isinstance(v,str) or v not in TARGETS)):
-                raise ValueError('Unknown BananaDS input option or value')
-        if reset: changes={**dict.fromkeys(BUTTONS),**changes}
+            if k not in OPTIONS or (v is not None and (not isinstance(v,str) or v not in OPTIONS[k])):
+                raise ValueError('Unknown BananaDS option or value')
+        if reset: changes={**dict.fromkeys(OPTIONS),**changes}
         if changes:
             data.mkdir(parents=True,exist_ok=True)
             with (data/'.bananads-pad.lock').open('ab') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 STORE['patch_conf'](scope,changes)
-    base=dict.fromkeys(BUTTONS,NATIVE)
-    if args.game:base.update(load(glob))
+    base=DEFAULTS.copy()
+    inherited=load(glob) if args.game else {}
+    base.update(inherited)
     own=load(scope)
     rows=[{'key':k,'label':label+' 버튼','category':'input','default':NATIVE,
            'base':base[k],'current':own.get(k,base[k]),'own':k in own,
            'help':'게임에 전달할 버튼입니다. F 핫키나 메뉴 버튼은 바뀌지 않습니다.',
            'values':list(TARGETS.items())} for k,label in BUTTONS.items()]
+    rows.append({'key':PITCH,'label':'배속 중 음높이 유지 (시험)','category':'audio','default':'off',
+                 'base':base[PITCH],'inherited':PITCH in inherited, 'current':own.get(PITCH,base[PITCH]),'own':PITCH in own,
+                 'help':'2배·3배에서만 적용됩니다. 음높이는 유지하지만 음악 진행은 빨라집니다. 게임을 다시 시작해야 적용됩니다.',
+                 'values':list(PITCH_VALUES.items())})
     return {'ok':True,'system':'nds','frontend':'standalone','core':'bananads',
             'name':'BananaDS','core_name':'BananaDS','modified':len(own),'options':rows}
 
@@ -78,8 +89,13 @@ def main(argv=None):
     try:
         result=settings(args)
         if args.command=='launch':
-            print(' '.join('BANANADS_INPUT_'+row['key'].upper()+'='+row['current']
-                           for row in result['options'] if row['current']!=NATIVE))
+            rows=result['options']
+            env=['BANANADS_INPUT_'+row['key'].upper()+'='+row['current']
+                 for row in rows if row['key'] in BUTTONS and row['current']!=NATIVE]
+            pitch=rows[-1]
+            if pitch['own'] or pitch['inherited']:
+                env.append('BANANADS_KMS_FF_PITCH='+pitch['current'])
+            print(' '.join(env))
             return 0
     except (OSError,ValueError) as e:
         if args.command=='launch':

@@ -29,7 +29,7 @@ class PadSettings(unittest.TestCase):
         return {row['key']:row for row in result['options']}
 
     def test_default_inherit_game_override_and_unset(self):
-        self.assertEqual(len(self.call()),16)
+        self.assertEqual(len(self.call()),17)
         self.assertEqual(self.call('launch',self.first),'')
         self.call('batch',edits={'values':{'a':'b','up':'down'}})
         self.call('batch',self.first,{'values':{'a':'none','up':'native','l3':'a'}})
@@ -38,6 +38,20 @@ class PadSettings(unittest.TestCase):
         self.assertTrue(self.call('view',self.first)['a']['own'])
         self.call('batch',self.first,{'reset':True})
         self.assertEqual(self.call('launch',self.first),self.call('launch',self.second))
+
+    def test_pitch_is_opt_in_and_game_specific(self):
+        k='kms.ff_pitch'
+        self.assertEqual(self.call()[k]['current'],'off')
+        self.call('batch',edits={'values':{k:'on'}})
+        self.assertEqual(self.call('launch',self.first),'BANANADS_KMS_FF_PITCH=on')
+        self.call('batch',self.first,{'values':{k:'off'}})
+        self.assertEqual(self.call('launch',self.first),'BANANADS_KMS_FF_PITCH=off')
+        self.assertEqual(self.call('launch',self.second),'BANANADS_KMS_FF_PITCH=on')
+        self.call('batch',self.first,{'reset':True})
+        self.assertEqual(self.call('launch',self.first),'BANANADS_KMS_FF_PITCH=on')
+        self.call('batch',edits={'values':{k:'off'}})
+        self.assertEqual(self.call('launch',self.first),'BANANADS_KMS_FF_PITCH=off')
+        self.call('batch',edits={'values':{k:'unsafe'}},rc=1)
 
     def test_cannot_change_hotkeys(self):
         self.call('batch',edits={'values':{'hotkey':'a'}},rc=1)

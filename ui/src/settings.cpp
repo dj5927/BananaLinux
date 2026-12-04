@@ -850,6 +850,8 @@ namespace banana
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
+			add(ds.c_str(),"music","BananaDS 배속 소리","2배·3배 배속의 음높이 유지 여부를 설정합니다.",
+				"","bananads_playback_settings",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS controls","Open this emulator's default game controls. F and RetroArch shortcuts are fixed.",
 				"","button_engine.nds.bananads",{},{},Item::PAGE);
 			add(O,"gamepad","Emulators","Default settings for every installed game system and emulator.","","ra_cores",{},{},Item::PAGE);
@@ -1633,6 +1635,7 @@ namespace banana
 				return MOVED;
 			}
 			if (it.key == emulatorDefaultsKey("n3ds")) { openRaSettings("n3ds","",false,"3ds"); return MOVED; }
+			if (it.key == "bananads_playback_settings") { openRaSettings("nds","",false,"bananads"); return MOVED; }
 			if (it.key == "nanods_settings") { openRaSettings("nds","",false,"nanods"); return MOVED; }
 			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
