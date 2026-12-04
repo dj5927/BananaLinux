@@ -154,7 +154,50 @@ module BananaScriptCompat
     out
   end
 
+  # These bundled pixel fonts put some Korean ink below the Latin baseline.
+  # Give affected formatted glyphs a small amount of room at the lower edge
+  # of the window without changing the original font, line metrics, or wrapping.
+  NATIVE_HANGUL_LIFT = {
+    'PokemonEmerald' => 2,
+    'PokemonInfinityKR' => 1,
+    'PokemonInfinityKRNarrow' => 2
+  }.freeze
+  def self.formatted_hangul_y_adjustment(font, glyph)
+    lift = NATIVE_HANGUL_LIFT[font]
+    return 0 unless lift && glyph.is_a?(String) && !glyph.empty?
+    lead = glyph.respond_to?(:getbyte) ? glyph.getbyte(0) : glyph[0]
+    return 0 unless lead && lead >= 0xE0
+    cp = glyph.unpack('U').first
+    return 0 unless cp && cp >= 0xAC00 && cp <= 0xD7A3
+    lift
+  rescue ArgumentError
+    0
+  end
+
+  def self.formatted_hangul_baseline_source(source)
+    header = /^def drawSingleFormattedChar\(bitmap,[ \t]*ch\)[ \t]*\r?$/
+    return source unless source.scan(header).size == 1 &&
+      source.include?('def drawFormattedChars(') && !source.include?('BananaScriptCompat.formatted_hangul_y_adjustment')
+    start = source.index(header)
+    finish = source.index(/^end[ \t]*\r?$/, start)
+    return source unless finish
+    body = source[start...finish]
+    anchor = /^([ \t]*)offset[ \t]*=[ \t]*0[ \t]*(\r?\n)(?=[ \t]*if ch\[9\] # shadow)/
+    return source unless body.include?('ch[12]') && body.include?('ch[13]') && body.scan(anchor).size == 1
+    patched = body.sub(anchor) do |line|
+      indent, newline = $1, $2
+      line +
+        indent + 'banana_lift = BananaScriptCompat.formatted_hangul_y_adjustment(ch[12], ch[0])' + newline +
+        indent + 'if banana_lift != 0' + newline +
+        indent + '  ch = ch.dup' + newline +
+        indent + '  ch[2] -= banana_lift' + newline +
+        indent + 'end' + newline
+    end
+    source[0...start] + patched + source[finish..-1]
+  end
+
   def self.reborn_loaded_script_source(source, filename)
+    source = formatted_hangul_baseline_source(source) if filename == 'Scripts/DrawText.rb'
     source = light_text_external_source(source, filename) if ENV['BANANA_MKXP_FONT_EFFECTS'] == 'lightweight'
     if source.include?('def pbExecuteScript(script)') && source.include?('def command_355')
       call = /(^[ \t]*def pbExecuteScript\(script\)[ \t]*\r?\n[ \t]*result = )eval\(script\)(?=[ \t]*\r?\n[ \t]*return result[ \t]*\r?$)/
@@ -656,6 +699,11 @@ WEAKREF
             end
             rules << 'Infinity native message loader and UTF-8 tables' if n
           end
+        end
+        if section[1] == 'DrawText'
+          n = formatted_hangul_baseline_source(patched)
+          rules << 'Essentials Korean glyph baseline' if n != patched
+          patched = n
         end
         if legacy_evolution_definition
           n = legacy_evolution_call_source(section[1], patched)
