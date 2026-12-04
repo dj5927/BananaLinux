@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.16",
+    "draft": false,
+    "prerelease": true,
+    "body": "### MKXP\n- 포켓몬 리본 영문판: 이름 입력 전 선택창에서 음성 읽기를 부를 때 튕기던 문제를 수정했습니다.\n- 포켓몬 타워: 이동 중 참 효과를 확인할 때 발생하는 오류를 수정했습니다.\n- 성공한 Ruby 런타임을 기억해, 게임이 바뀌지 않았으면 다음 실행부터 스크립트 검사를 건너뜁니다.\n- ‘글꼴 효과 → 경량’은 지원되는 메뉴·대사에서 그림자와 외곽선의 반복 그리기를 줄입니다. 기본값은 ‘원본’이며, 게임 파일과 세이브는 변경하지 않습니다.\n\nRG DS 및 RG DS Plus용 **시험판 OTA**입니다. 두 기종의 설치·복구 테스트를 통과했습니다.\n",
+    "assets": [
+      {
+        "size": 470650880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.16/banana-rgds-0.6.0.16.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.16/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470753280,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.16/banana-rgds-plus-0.6.0.16.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.16/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.15",
     "draft": false,
     "prerelease": true,
