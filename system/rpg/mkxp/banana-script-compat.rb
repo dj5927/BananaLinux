@@ -221,8 +221,31 @@ module BananaScriptCompat
     source.sub(call, '\1pbShowCommands')
   end
 
+  # Some older Essentials plugins define a receiver API at the top level,
+  # so Ruby installs it as a private Object method. The same plugin then
+  # calls it explicitly on Player throughout encounters, items and battles.
+  # Honor that intended receiver only; don't expose it on Object or change
+  # the implementation. Scope to the matching player state and original body.
+  def self.player_charm_api_source(source)
+    body = /^def activeCharm\?\(charm\)\r?\n[ \t]+if CharmConfig::ACTIVE_CHARM\r?\n[ \t]+\$player\.initializeCharms if !\$player\.charmsActive\r?\n[ \t]+return \$player\.charmsActive\[charm\]\r?\n[ \t]+else\r?\n[ \t]+return \$bag\.has\?\(charm\)\r?\n[ \t]+end\r?\nend(?=\r?$)/
+    return source unless source.scan(body).length == 1 &&
+                         source =~ /^class Player(?:[ \t]*<[^\r\n]*)?\r?$/ &&
+                         source =~ /^[ \t]+attr_accessor :charmsActive\r?$/ &&
+                         source =~ /^[ \t]+def initializeCharms\r?$/
+    source + <<'RUBY'
+
+Player.class_eval do
+  if private_method_defined?(:activeCharm?) && instance_method(:activeCharm?).owner == Object
+    public :activeCharm?
+    puts '[MKXP compat] Exposed the legacy charm query on Player only'
+  end
+end
+RUBY
+  end
+
   def self.plugin_source(source, filename)
     source = npb_battle_ui_source(source, filename)
+    source = player_charm_api_source(source)
     source = tower_link_charm_source(source, filename)
     delta_speed_commands_source(source, filename)
   end
