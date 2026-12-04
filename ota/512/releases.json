@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.15",
+    "draft": false,
+    "prerelease": true,
+    "body": "### BananaDS\n- 배속 중 사운드를 기본으로 켰습니다. 2배·3배에서 음높이를 유지하며 최대 배속은 음소거됩니다.\n- 게임 목록에서 **X → 배속 중 사운드**를 통해 바로 변경할 수 있습니다. 변경 후 게임을 다시 실행하세요.\n- BananaDS의 중복 ‘게임별 설정’ 화면을 제거했습니다. 기존 설정, 저장 데이터와 SuperDrastic은 그대로입니다.\n\nRG DS 및 RG DS Plus용 **시험판 OTA**입니다.\n",
+    "assets": [
+      {
+        "size": 470650880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.15/banana-rgds-0.6.0.15.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.15/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470753280,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.15/banana-rgds-plus-0.6.0.15.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.15/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.14",
     "draft": false,
     "prerelease": true,
