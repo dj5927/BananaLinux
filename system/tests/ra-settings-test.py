@@ -89,8 +89,8 @@ class NativeSettingsTest(unittest.TestCase):
         (profile/'np2kai.cfg').write_text('should not be used')
         (stock/'link').symlink_to(profile,target_is_directory=True)
         choices=self.option(s.view(),M.PC98_BIOS)['values']
-        self.assertEqual(len(choices),2)
-        s.edit(changes={M.PC98_BIOS:choices[1][0]})
+        self.assertEqual(len(choices),3)
+        s.edit(changes={M.PC98_BIOS:choices[2][0]})
         for backend in ('bananafront','retroarch'):
             result=s.prepare(self.root/'launch',backend)
             stage=Path(result['stage'])
@@ -106,6 +106,48 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(self.option(s.view(),M.PC98_BIOS)['current'],'auto')
         s.edit(changes={M.PC98_BIOS:'auto'})
         self.assertNotIn(M.PC98_BIOS,M.load_json(s.scope)['values'])
+
+    def test_pc98_automatic_font_folder_priority(self):
+        import unicodedata
+        system='pc98'
+        game='/data/roms/pc98/한글 게임.v2.HDI'
+        s=self.settings(game,system)
+        stock=self.data.parent/'bios/np2kai'
+        stock.mkdir(parents=True)
+        (stock/'font.bmp').write_bytes(b'shared')
+        (stock/'bios.rom').write_bytes(b'common')
+        auto=stock/unicodedata.normalize('NFD','한글 게임.V2')
+        auto.mkdir()
+        (auto/'FONT.ROM').write_bytes(b'automatic')
+        manual=stock/'Manual'
+        manual.mkdir()
+        (manual/'font.bmp').write_bytes(b'manual')
+        sd=self.root/'run/sd2/bios/np2kai/한글 게임.v2'
+        sd.mkdir(parents=True)
+        (sd/'font.rom').write_bytes(b'sd')
+
+        def staged(setting,backend):
+            result=setting.prepare(self.root/'launch',backend)
+            folder=Path(result['stage'])/'pc98-bios/np2kai'
+            return {p.name:p.read_bytes() for p in folder.iterdir()}
+
+        choices=self.option(s.view(),M.PC98_BIOS)['values']
+        self.assertIn(auto.name,choices[0][1])
+        for backend in ('bananafront','retroarch'):
+            self.assertEqual(staged(s,backend),{'font.rom':b'automatic','bios.rom':b'common'})
+        self.assertFalse(s.scope.exists())
+        s.edit(M.PC98_BIOS,next(key for key,label in choices if label=='Manual'))
+        self.assertEqual(staged(s,'bananafront'),{'font.bmp':b'manual','bios.rom':b'common'})
+        (manual/'font.bmp').unlink()
+        self.assertEqual(staged(s,'bananafront'),{'font.rom':b'automatic','bios.rom':b'common'})
+        s.edit(M.PC98_BIOS,M.PC98_SHARED)
+        self.assertEqual(staged(s,'retroarch'),{'font.bmp':b'shared','bios.rom':b'common'})
+        s.edit(M.PC98_BIOS,'auto')
+        self.assertEqual(staged(s,'retroarch'),{'font.rom':b'automatic','bios.rom':b'common'})
+        sd_game=self.settings(game.replace('/data','/run/sd2'),system)
+        self.assertEqual(staged(sd_game,'bananafront'),{'font.rom':b'sd','bios.rom':b'common'})
+        other=self.settings('/data/roms/pc98/다른 게임.hdi',system)
+        self.assertEqual(staged(other,'bananafront'),{'font.bmp':b'shared','bios.rom':b'common'})
 
     def test_installed_core_metadata_and_categories(self):
         s=self.settings();v=s.view()

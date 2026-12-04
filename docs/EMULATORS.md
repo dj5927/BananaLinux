@@ -391,8 +391,10 @@ For multi-file CD images, copy the cue sheet and all tracks together, then launc
 
 Place disk images in `roms/pc98` and the default BIOS/font in `bios/np2kai`.
 For a patched title, copy its font (e.g. `FONT.ROM` or `font.bmp`) and any
-game-specific BIOS files to `bios/np2kai/<profile name>/`. With the game
-highlighted, choose **X → BIOS folder** and select that name. Use **Default
-BIOS** to undo the selection. The selected files are used for that game only;
+game-specific BIOS files to `bios/np2kai/<profile name>/`. If the folder matches
+the disk filename without its last extension (e.g. `Game.hdi` → `Game/`), it is
+used automatically. **X → BIOS folder** lets you override that match, switch
+back to **Automatic**, or choose **Shared BIOS only**. A match on the game’s SD
+card takes priority for an SD game. The selected files are used for that game only;
 a selected font replaces the default font set. BIOS and font files are not
 included. See the [core documentation](https://docs.libretro.com/library/neko_project_ii_kai/).

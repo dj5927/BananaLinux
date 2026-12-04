@@ -19,6 +19,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 VERSION = 1
 METADATA_SCHEMA = 2
@@ -41,6 +42,7 @@ SAFE = re.compile(r'^[A-Za-z0-9_.:+-]+$')
 ROOT = Path(os.environ.get('BANANA_RA_ROOT','/'))
 PCE_CARD = 'pcecd.system_card'
 PC98_BIOS = 'pc98.bios_folder'
+PC98_SHARED = 'shared'
 PC98_FILES = {'bios.rom','bios9821.rom','itf.rom','sound.rom','font.bmp','font.rom',
               '2608_bd.wav','2608_sd.wav','2608_top.wav','2608_hh.wav','2608_tom.wav','2608_rim.wav'}
 PCE_CORE_BIOS = 'pce_fast_cdbios'
@@ -571,6 +573,28 @@ class Settings:
                 found['folder:'+digest(str(index)+'/'+folder.name)]=(folder,folder.name+(' (SD)' if index else ''))
         return found
 
+    def pc98_auto_folder(self, folders):
+        """Use only a valid, immediate BIOS child matching the last-extension-free ROM filename."""
+        game=Path(self.game)
+        basename=game.stem
+        if not basename: return None
+        roots=self.pc98_roots()
+        sd_roms=Path('/run/sd2/roms')
+        if game.is_relative_to(sd_roms) or game.is_relative_to(system_path(sd_roms)):
+            roots=roots[::-1]
+
+        def folded(s):
+            return unicodedata.normalize('NFC',s).casefold()
+        target=folded(basename)
+        for root in roots:
+            matches=[(path,label) for path,label in folders.values()
+                     if path.parent==root and folded(path.name)==target]
+            for path,label in matches:
+                if path.name==basename: return path,label
+            if len(matches)==1: return matches[0]
+            if matches: return None
+        return None
+
     def pc98_stage(self, stage, selected):
         # NP2kai always appends /np2kai to the frontend's system directory.
         # A selected font set must never inherit the other font format from defaults.
@@ -627,12 +651,15 @@ class Settings:
                          if ko else 'Use a System Card from bios/pcenginecd for this game only.')})
         if self.game and self.system=='pc98' and self.core_id=='np2kai':
             ko=self.args.language=='ko'
+            folders=self.pc98_folders()
+            matched=self.pc98_auto_folder(folders)
+            auto=('자동' if ko else 'Automatic') + (' · '+matched[1] if matched else '')
             common.insert(0,{'key':PC98_BIOS,'label':'BIOS 폴더' if ko else 'BIOS folder',
                 'category':'run','default':'auto','origin':'frontend',
-                'values':[['auto','기본 BIOS' if ko else 'Default BIOS']]
-                         +[[k,label] for k,(_,label) in self.pc98_folders().items()],
-                'help': ('bios/np2kai에 넣은 하위 폴더의 BIOS와 폰트를 이 게임에 적용합니다.'
-                         if ko else 'Use a subfolder under bios/np2kai for this game.')})
+                'values':[['auto',auto],[PC98_SHARED,'공용 BIOS만' if ko else 'Shared BIOS only']]
+                         +[[k,label] for k,(_,label) in folders.items()],
+                'help': ('자동은 확장자를 뺀 게임 파일명과 같은 BIOS 폴더를 씁니다.'
+                         if ko else 'Automatic matches the BIOS folder to the game filename without its extension.')})
         image=read_cfg(system_path('/etc/banana/settings.conf'))
         for button in ['l2','r2','l3','r3']:
             key='ra_btn_'+button
@@ -769,7 +796,12 @@ class Settings:
         chosen=self.pce_cards().get(own.get(PCE_CARD))
         values.pop(PC98_BIOS,None)
         is_pc98=self.system=='pc98' and self.core_id=='np2kai'
-        chosen98=self.pc98_folders().get(own.get(PC98_BIOS)) if is_pc98 else None
+        chosen98=None
+        if is_pc98:
+            folders=self.pc98_folders()
+            selection=own.get(PC98_BIOS)
+            if selection!=PC98_SHARED:
+                chosen98=folders.get(selection) or self.pc98_auto_folder(folders)
         if not values and chosen is None and not is_pc98: return {'ok':True,'active':False}
         run=Path(run);run.mkdir(parents=True,exist_ok=True)
         stage=Path(tempfile.mkdtemp(prefix='ra-profile-',dir=run))

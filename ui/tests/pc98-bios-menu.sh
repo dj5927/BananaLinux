@@ -29,7 +29,7 @@ for size in 640x480 1024x768; do
     printf 'second fake font' > "$dest/storage/bios/np2kai/Z 한글/FONT.ROM"
     "$@" "$ui" --assets "$here/ui/assets/rnds" --systems "$here/system/rootfs/etc/banana/systems.conf" \
         --roms "$dest/storage/roms" --data "$dest/storage/banana" --headless "$dest/" --size "$size" \
-        --script 'homeid pc98; press a; wait 500; press x; shot x-menu; press a; sleep 25; shot picker; press down; press down; press a; sleep 25; shot after-save' >"$dest/log" 2>&1 ||
+        --script 'homeid pc98; press a; wait 500; press x; shot x-menu; press a; sleep 25; shot picker; press down; press down; press down; press a; sleep 25; shot after-save' >"$dest/log" 2>&1 ||
         { cat "$dest/log" >&2; exit 1; }
     grep -F "press x: game page for $rom" "$dest/log" >/dev/null
     for name in x-menu picker after-save; do test -s "$dest/$name-bot.png"; done
