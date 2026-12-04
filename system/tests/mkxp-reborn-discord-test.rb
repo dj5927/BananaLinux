@@ -17,7 +17,7 @@ Dir.mktmpdir do |path|
   File.delete('gems/discord.so')
   $RGSS_SCRIPTS=[[0,'script','',entry]]
   BananaScriptCompat.patch_scripts
-  raise 'without foreign Discord changed' unless $RGSS_SCRIPTS.first[3]==entry
+  raise 'without foreign Discord changed' if $RGSS_SCRIPTS.first[3].include?('reborn_bootstrap_without_foreign_discord')
  end
 end
 puts 'REBORN_OPTIONAL_DISCORD_GUARD_PASS'

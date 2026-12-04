@@ -99,6 +99,23 @@ module BananaScriptCompat
     source.sub(line,'\1nil,')
   end
 
+  def self.reborn_message_loader_source(source, filename)
+    return source unless filename == 'Scripts/PBIntl.rb'
+    return source unless source.include?('def loadMessageFile(filename)') &&
+                         source.include?('@messages = Marshal.load(f)')
+    call = /Kernel\.pbRgssOpen(?=\(filename, "rb"\) \{ \|f\|)/
+    return source unless source.scan(call).length == 1
+    source.sub(call, 'pbRgssOpen')
+  end
+
+  def self.reborn_script_loader_source(source)
+    return source unless source.include?('def loadScript(file)') && source.include?('SCRIPTS.each do |path|')
+    call = /\A[ \t]*eval\(code, nil, file\)(?=[ \t]*\r?$)/
+    return source unless source.lines.grep(call).length == 1
+    source.sub(/^([ \t]*)eval\(code, nil, file\)(?=[ \t]*\r?$)/,
+               '\1eval(BananaScriptCompat.reborn_message_loader_source(code, file), nil, file)')
+  end
+
   def self.reborn_read(path, limit)
     return unless File.file?(path) && File.size(path) <= limit
     File.open(path, 'rb') { |f| f.read(limit + 1) }
@@ -242,11 +259,15 @@ module BananaScriptCompat
           rules << 'CableClub use native MKXP socket'
         end
         if src.include?('eval(File.read("Scripts/Reborn/Bootstrap.rb"))') &&
-           src.include?('eval(File.read("Scripts/ScriptLoader.rb"))') &&
-           reborn_foreign_discord?
-          n=patched.sub!('eval(File.read("Scripts/Reborn/Bootstrap.rb"))',
-                         'eval(BananaScriptCompat.reborn_bootstrap_without_foreign_discord(File.read("Scripts/Reborn/Bootstrap.rb")))')
-          rules << 'skip Reborn Windows Discord Rich Presence only' if n
+           src.include?('eval(File.read("Scripts/ScriptLoader.rb"))')
+          if reborn_foreign_discord?
+            n=patched.sub!('eval(File.read("Scripts/Reborn/Bootstrap.rb"))',
+                           'eval(BananaScriptCompat.reborn_bootstrap_without_foreign_discord(File.read("Scripts/Reborn/Bootstrap.rb")))')
+            rules << 'skip Reborn Windows Discord Rich Presence only' if n
+          end
+          n=patched.sub!('eval(File.read("Scripts/ScriptLoader.rb"))',
+                         'eval(BananaScriptCompat.reborn_script_loader_source(File.read("Scripts/ScriptLoader.rb")))')
+          rules << 'keep Reborn message archive read on its original receiver' if n
         end
         if section[1] == 'PluginManager' && src.include?('module PluginManager') && src.include?('def self.runPlugins')
           hook = /^([ \t]*)eval\(code, TOPLEVEL_BINDING, fname\)(?=[ \t]*(?:#|\r?$))/
