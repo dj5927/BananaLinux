@@ -10,7 +10,7 @@ for size in 640x480 1024x768; do
     mkdir -p "$dest/roms" "$dest/data"
     # The eight libretro systems must emit exactly the standard BananaFront/RA command,
     # not enter SwanStation's private menu. Only ScummVM owns an SA menu here.
-    script='classicpanel dos; gshot dos-tiles; gtouch 225 350 menu; computerassert controls'
+    script='classicpanel dos; gshot dos-tiles; gtouch 270 350 menu; computerassert controls'
     for sys in pcengine pcenginecd wonderswan wonderswancolor msx ngp ngpc; do
         script="$script; classicpanel $sys; gtouch 310 345 menu"
     done

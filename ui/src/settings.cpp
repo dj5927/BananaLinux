@@ -781,7 +781,7 @@ namespace banana
 				if(id!="n64" && id!="psx")
 					option("Frontend","Choose the frontend for this system.", "ra_frontend",{"Auto","BananaFront","RetroArch"},{"auto","bananafront","retroarch"});
 				if (id == "dos") {
-					add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",df,"dos.computer_panel",{"Game panel","Touch mouse","Touch keyboard"},{"menu","mouse","keyboard"});
+					add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu or combined keyboard and trackpad.",df,"dos.computer_panel",{"Game panel","Keyboard + trackpad"},{"menu","combined"});
 				} else {
 					option("Screen","Which screen other systems' games play on.","video_monitor_index",{"Top","Bottom"},{"2","1"});
 					option("Second screen","What the other screen shows while a game plays.","retroarch_panel",{"Game panel","Off"},{"panel","off"});
@@ -800,7 +800,7 @@ namespace banana
 				page("scummvm","ScummVM");
 				add(sec.c_str(),"gamepad","Emulator","This system runs as a standalone engine, not a RetroArch core.","","scummvm.engine_info",{"ScummVM (SA)"},{""},Item::INFO);
 				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","","standalone_settings.scummvm",{},{},Item::PAGE);
-				add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",df,"scummvm.computer_panel",{"Game panel","Touch mouse","Touch keyboard"},{"menu","mouse","keyboard"});
+				add(sec.c_str(),"gamepad","Bottom screen at startup","Start with the Banana menu or combined keyboard and trackpad.",df,"scummvm.computer_panel",{"Game panel","Keyboard + trackpad"},{"menu","combined"});
 				auto scummOption=[&](const char* key,const char* label,const char* description) {
 					add(sec.c_str(),"gamepad",label,description,df,(std::string("scummvm.")+key).c_str(),{"ScummVM default","On","Off"},{"inherit","on","off"});
 				};
@@ -3072,7 +3072,7 @@ namespace banana
 			for (size_t i=0;i<items.size();++i) if (items[i].section==sec && items[i].key==key) sel=int(i);
 			if (items[sel].section!=sec || items[sel].key!=key) return false;
 			items[sel].at=0;
-			if (press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf",key,"")!="mouse") return false;
+			if (press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf",key,"")!="combined") return false;
 		}
 		log("PASS DOSBox and ScummVM bottom screen defaults persist");
 

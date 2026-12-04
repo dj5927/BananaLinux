@@ -3086,7 +3086,7 @@ int main(int argc, char** argv)
 			if (gameSysId=="dos" || gameSysId=="scummvm") {
                 std::string view=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(projectKey)+".computer_panel","");
                 if(view.empty() || view=="inherit")
-                    view=getConfValue(o.data+"/emulator-defaults.conf",gameSysId+".computer_panel","menu");
+                    view=getConfValue(o.data+"/emulator-defaults.conf",gameSysId+".computer_panel","combined");
                 settingsView.gameComputerPanel(view);
             }
 			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && paint && disp.rpgMenuAvailable());

@@ -120,7 +120,9 @@ namespace banana
 		void gameMouse(VirtualMouse* m) { vmouse = m; }
 		void gameComputerPanel(const std::string& mode) {
 			if (!gTouch) return;
-			if (mode == "pc98" && vmouse && vkbd) gPc98Open = true;
+			if ((mode == "pc98" || mode == "combined" || mode == "mouse" || mode == "keyboard") && vmouse && vkbd) {
+				gCombinedOpen = true; return;
+			}
 			if (mode == "mouse" && vmouse) gMouseOpen = true;
 			if (mode == "keyboard" && vkbd) gKeysOpen = true;
 		}
@@ -938,10 +940,12 @@ namespace banana
 		double gMouseTapUntil = 0;
 		int gameTileIds(int* ids) const;
 		void gameMouseFrame(const SPal& p);
-		bool gPc98Open = false;
-		int gPc98Down = -1;
-		void pc98PanelFrame(const SPal& p);
-		GameAction pc98PanelTouch(float x, float y, bool down);
+		bool gCombinedOpen = false;
+		int gCombinedDown = -1;
+		bool gCombinedSymbols = false;
+		bool combinedTile() const { return (gSysId=="pc98" || gSysId=="dos" || gSysId=="scummvm") && vmouse && vkbd && gTouch; }
+		void combinedPanelFrame(const SPal& p);
+		GameAction combinedPanelTouch(float x, float y, bool down);
 		bool gKeysOpen = false;
 		int gKeyPage = 0, gKeyShift = 0;
 		std::string gKeyTyped;

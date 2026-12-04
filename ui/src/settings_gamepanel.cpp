@@ -370,7 +370,7 @@ namespace banana
 		if (light && getConfValue(data + "/settings.conf", "retroarch_panel_theme", "theme") == "dark") { setVariant("dark"); gPanelDark = true; }
 		gFlash = gDown = -1; gSeen = -1; awardsSeen = 0; wake = false;
 		gLibretroFast = false;
-		gPc98Open = false; gPc98Down = -1;
+		gCombinedOpen = gCombinedSymbols = false; gCombinedDown = -1;
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear();
 		gSwanMenu=gSwanOptions=gSwanF=false;
@@ -664,7 +664,7 @@ namespace banana
 		if (swanMenuActive() && gSysId=="scummvm")
 			return !gSwanOptions ? "banana-menu" : gSysId=="scummvm" ? "quick" : gSwanTab?"quick:audio":"quick:display";
 		if (gKeysOpen && vmouse) return "keyboard";
-		if (gPc98Open) return "pc98-controls";
+		if (gCombinedOpen) return gSysId=="pc98" ? "pc98-controls" : gCombinedSymbols ? "combined-symbols" : "combined-controls";
 		if (gMouseOpen) return "mouse";
 		if (vmouse && !gAchOpen) return "controls";
 		if (gAchOpen) return "achievements";
@@ -735,7 +735,7 @@ namespace banana
 
 	void Settings::gameTouchMove(float x, float y)
 	{
-		if (gPc98Open) {
+		if (gCombinedOpen) {
 			if (!vmouse || !gMouseDrag || gQuitConfirm) return;
 			const int cx = pc98::axis(x / s, pc98::padX, pc98::padWidth, pc98::travelX);
 			const int cy = pc98::axis(y / s, pc98::padY, pc98::padHeight, pc98::travelY);
@@ -837,7 +837,7 @@ namespace banana
 		float lx = x / s, ly = y / s;
 		if(gQuitConfirm) return gameQuitTouch(lx,ly,down);
 		if(swanMenuActive()) return swanMenuTouch(lx,ly,down);
-		if (gPc98Open) return pc98PanelTouch(lx, ly, down);
+		if (gCombinedOpen) return combinedPanelTouch(lx, ly, down);
 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation") return rpgPanelTouch(lx,ly,down);
 		if (gMouseOpen && !gKeysOpen && vmouse)
 		{
@@ -990,7 +990,7 @@ namespace banana
 		gFlashUntil = now + 220;
 		if (hit < 0 || hit != was) { gFlash = -1; return G_NONE; }
 		static const GameAction acts[6] = { G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_NONE };
-		if (hit == 5 && gSysId == "pc98" && vmouse && vkbd) { gPc98Open = true; return G_NONE; }
+		if (hit == 5 && combinedTile()) { gCombinedOpen = true; return G_NONE; }
 		if (hit == 6) { gMouseOpen = true; return G_NONE; }
 		if (hit == 5)	// the panel's keyboard
 		{
@@ -1024,25 +1024,58 @@ namespace banana
 		for (int i = 0; i < 7; ++i) {
 			if (i == 3 && gSysId == "scummvm") continue;
 			if (i == 5 && !(vkbd && gTouch)) continue;
-			if (i == 6 && (!(vmouse && gTouch) || (gSysId=="pc98" && vkbd))) continue;
+			if (i == 6 && (!(vmouse && gTouch) || combinedTile())) continue;
 			ids[count++] = i;
 		}
 		return count;
 	}
 
-	void Settings::pc98PanelFrame(const SPal& p)
+	namespace {
+		constexpr int PanelSymbolToggle = -16;
+		constexpr int PanelSymbolButton = pc98::count;
+
+		pc98::Key combinedKey(int i, bool scumm, bool pc98Mode, bool symbols)
+		{
+			if (i == PanelSymbolButton)
+				return {582,177,49,40,PanelSymbolToggle,symbols?"ABC":"SYM"};
+			auto k = pc98::keys[i];
+			if (scumm && i < 3) { k.x=10+i*207; k.w=204; }
+			if (scumm && k.key==pc98::Speed) { k.w=0; return k; }
+			if (!pc98Mode && symbols && i >= 4 && i < 44) {
+				const VKey& v = VK_SYM[i-4];
+				if (v.label) { k.key=v.code; k.label=v.label; }
+				else {
+					const int j=i-4-31;
+					static const char* labels[]={"PGUP","PGDN","CTRL","HOME","END","CAPS","F11","F12","="};
+					static const int codes[]={KEY_PAGEUP,KEY_PAGEDOWN,KEY_LEFTCTRL,KEY_HOME,KEY_END,KEY_CAPSLOCK,KEY_F11,KEY_F12,KEY_EQUAL};
+					if (j<0 || j>=9) { k.w=0; return k; }
+					k.key=codes[j]; k.label=labels[j];
+				}
+			}
+			return k;
+		}
+		bool combinedKeyShift(int i, bool symbols) {
+			return symbols && i>=4 && i<44 && VK_SYM[i-4].label && VK_SYM[i-4].shift;
+		}
+	}
+
+	void Settings::combinedPanelFrame(const SPal& p)
 	{
 		const bool ko = lang::current().code == "ko";
-		for (int i = 0; i < pc98::count; ++i) {
-			const auto& k = pc98::keys[i];
-			const bool on = (k.key == -1 && gKeyShift) || gPc98Down == i ||
+		const bool pc98Mode=gSysId=="pc98", scumm=gSysId=="scummvm";
+		const int n=pc98::count+(!pc98Mode);
+		for (int i = 0; i < n; ++i) {
+			const auto k = combinedKey(i,scumm,pc98Mode,gCombinedSymbols);
+			if (!k.w) continue;
+			const bool on = (k.key == -1 && gKeyShift) || gCombinedDown == i ||
 				(k.key == pc98::Left && gMouseButton == 0) || (k.key == pc98::Right && gMouseButton == 1) ||
 				(k.key == pc98::Speed && gLibretroFast);
 			const char* label = ko && k.ko ? k.ko : k.label;
 			box(on ? "pick" : "slot", on, k.x, k.y, k.w, k.h);
 			const Color fg = on ? p.onPick : p.ink;
-			const float pt = k.h > 60 ? 28 : 18;
-			const float w = text(label, true, pt, 0, 0, fg, false, 0, true);
+			float pt = k.h > 60 ? 28 : 18;
+			float w = text(label, true, pt, 0, 0, fg, false, 0, true);
+			while (w > k.w-4 && pt>10) w=text(label,true,--pt,0,0,fg,false,0,true);
 			const float h = M ? M->ascent(pt) + M->descent(pt) : pt;
 			text(label, true, pt, k.x + (k.w - w) / 2, k.y + (k.h - h) / 2, fg);
 		}
@@ -1052,18 +1085,23 @@ namespace banana
 		text(label, true, 26, pc98::padX + (pc98::padWidth - w) / 2, pc98::padY + pc98::padHeight / 2 - 18, p.muted);
 	}
 
-	Settings::GameAction Settings::pc98PanelTouch(float x, float y, bool down)
+	Settings::GameAction Settings::combinedPanelTouch(float x, float y, bool down)
 	{
-		const int hit = pc98::hit(x, y);
+		const bool pc98Mode=gSysId=="pc98", scumm=gSysId=="scummvm";
+		int hit = -1;
+		for(int i=0;i<pc98::count+(!pc98Mode);++i) {
+			const auto k=combinedKey(i,scumm,pc98Mode,gCombinedSymbols);
+			if(x>=k.x && x<k.x+k.w && y>=k.y && y<k.y+k.h) {hit=i; break;}
+		}
 		if (down) {
-			gPc98Down = hit;
+			gCombinedDown = hit;
 			gMouseDrag = pc98::inPad(x, y);
 			gMouseMoved = false;
 			if (gMouseDrag) {
 				gMouseX = pc98::axis(x, pc98::padX, pc98::padWidth, pc98::travelX);
 				gMouseY = pc98::axis(y, pc98::padY, pc98::padHeight, pc98::travelY);
 			} else if (hit >= 0) {
-				const auto& k = pc98::keys[hit];
+				const auto k = combinedKey(hit,scumm,pc98Mode,gCombinedSymbols);
 				if (k.key == pc98::Left || k.key == pc98::Right) {
 					if (gMouseTapUntil > 0) { vmouse->button(0, false); gMouseTapUntil = 0; }
 					gMouseButton = k.key == pc98::Left ? 0 : 1;
@@ -1071,7 +1109,7 @@ namespace banana
 				} else if (k.key > 0 || k.key == -1) {
 					if (k.key == -1) gKeyShift ^= 1;
 					else {
-						if (vkbd->ready()) vkbd->tap(k.key, gKeyShift && k.key != KEY_LEFTSHIFT);
+						if (vkbd->ready()) vkbd->tap(k.key, (gKeyShift || combinedKeyShift(hit,gCombinedSymbols)) && k.key != KEY_LEFTSHIFT);
 						gKeyShift = 0;
 					}
 				}
@@ -1083,11 +1121,15 @@ namespace banana
 			vmouse->button(0, true); gMouseTapUntil = now + 60;
 		}
 		gMouseDrag = false;
-		const int was = gPc98Down;
-		gPc98Down = -1;
+		const int was = gCombinedDown;
+		gCombinedDown = -1;
 		if (hit < 0 || hit != was) return G_NONE;
-		switch (pc98::keys[hit].key) {
-			case pc98::Menu: gPc98Open = false; break;
+		switch (combinedKey(hit,scumm,pc98Mode,gCombinedSymbols).key) {
+			case PanelSymbolToggle: gCombinedSymbols=!gCombinedSymbols; gKeyShift=0; break;
+			case pc98::Menu:
+				if (scumm && gSwanNative) swanMenuToggle();
+				else gCombinedOpen = false;
+				break;
 			case pc98::Save: return G_SAVE;
 			case pc98::Load: return G_LOAD;
 			case pc98::Speed: return G_FFWD;
@@ -1244,7 +1286,7 @@ namespace banana
 			{"aspect","inherit","Aspect ratio correction","Correct the aspect ratio of the original game.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
 			{"filtering","inherit","Texture filtering","Smooth the image when it is enlarged.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
 			{"subtitles","inherit","Subtitles","Show subtitles in games that support them.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
-			{"computer_panel","menu","Bottom screen at startup","Start with the Banana menu, touch mouse or touch keyboard.",{"menu","mouse","keyboard"},{"Game panel","Touch mouse","Touch keyboard"}},
+			{"computer_panel","combined","Bottom screen at startup","Start with the Banana menu or combined keyboard and trackpad.",{"menu","combined"},{"Game panel","Keyboard + trackpad"}},
 		};
 		if (gSysId=="scummvm") return scumm;
 		return swanOptions();
@@ -1264,7 +1306,8 @@ namespace banana
 	{
 		gSwanValues.clear();
 		for(const auto& opt:swanMenuOptions()) {
-			const auto v=getConfValue(swanMenuFile(),swanMenuOptionKey(opt),opt.def);
+			auto v=getConfValue(swanMenuFile(),swanMenuOptionKey(opt),opt.def);
+			if(opt.key=="computer_panel" && (v=="mouse" || v=="keyboard")) v="combined";
 			auto it=std::find(opt.values.begin(),opt.values.end(),v);
 			if(it==opt.values.end()) it=std::find(opt.values.begin(),opt.values.end(),opt.def);
 			gSwanValues.push_back(it==opt.values.end()?0:int(it-opt.values.begin()));
@@ -2082,7 +2125,7 @@ namespace banana
 		}
 		gamePanelBegin(gScreen);
 		box("screen", false, 0, 0, 640, 480);
-		if (gPc98Open) { pc98PanelFrame(p); gamePanelEnd(); return; }
+		if (gCombinedOpen) { combinedPanelFrame(p); gamePanelEnd(); return; }
 		if (gKeysOpen) { gameKeysFrame(p); gamePanelEnd(); return; }
 		if (gMouseOpen && vmouse) { gameMouseFrame(p); gamePanelEnd(); return; }	// (the panel is the keyboard while it is open)
 		if (gAchOpen) { gameAchFrame(p); gamePanelEnd(); return; }	// (and the achievements list while it is)
@@ -2239,7 +2282,7 @@ namespace banana
 					GTILES[i].icon[r][c] == '#') be->fill(ix + c * k, iy + r * k, (float)k, (float)k, fg);
 			// (the document's own translation for this panel: its "Fast" is fast-forward, the settings' is speed)
 			std::string lb = i == 6 ? (lang::current().code == "ko" ? "마우스" : "Mouse") :
-				(i == 5 && gSysId=="pc98" && vmouse ? (lang::current().code=="ko"?"조작판":"Controls") : i == 5 && gSysId=="scummvm" ? (lang::current().code=="ko"?"키보드":"Keyboard") :
+				(i == 5 && combinedTile() ? (lang::current().code=="ko"?"조작판":"Controls") : i == 5 && gSysId=="scummvm" ? (lang::current().code=="ko"?"키보드":"Keyboard") :
 					lang::tr("Second screen (RetroArch games)", GTILES[i].label));
 			float point = 19;
 			float lw = text(lb, true, point, 0, 0, fg, false, 0, true);
