@@ -1,0 +1,91 @@
+--- a/sdl/libretro/libretro.c
++++ b/sdl/libretro/libretro.c
+@@ -518,14 +518,10 @@
+ };
+ 
+ void resetInput(void) {
+-  int i;
+-
+   menukey = 0;
+   j2m_l_down = 0;
+   j2m_r_down = 0;
+-  for(i = 0; i < keys_needed; i++) {
+-    abKeyStat[i] = FALSE;
+-  }
++  memset(abKeyStat, 0, sizeof(abKeyStat));
+   joymng_sync();
+ 	reset_lrkey();
+   keystat_allrelease();
+@@ -571,33 +567,28 @@
+     menukey = 0;
+   }
+ 
+-  // --- input key
+-  int input;
+-
+-  // Joy2Key
++  // Merge physical/touch keyboard and mapped gamepad states before
++  // reporting transitions, so releasing one source cannot release the other.
++  uint8_t wanted[sizeof(abKeyStat) / sizeof(abKeyStat[0])] = {0};
++  for(i = 0; i < keys_needed; i++) {
++    unsigned key = keys_poll[i].lrkey;
++    if(key < sizeof(wanted) && input_cb(0, RETRO_DEVICE_KEYBOARD, 0, key))
++      wanted[key] = 1;
++  }
+   if(m_tJoyMode == LR_NP2KAI_JOYMODE_KEY) {
+-    for(i = 0; i < 12; i++) {
+-      input = input_cb(0, RETRO_DEVICE_JOYPAD, 0, j2k_pad[i]);
+-      if(input && !abKeyStat[j2k_key[i]]) {
+-        send_libretro_key_down(j2k_key[i]);
+-        abKeyStat[j2k_key[i]] = TRUE;
+-      } else if(!input && abKeyStat[j2k_key[i]]) {
+-        send_libretro_key_up(j2k_key[i]);
+-        abKeyStat[j2k_key[i]] = FALSE;
+-      }
+-    }
+-  // keyboard
+-  } else {
+-    for(i = 0; i < keys_needed; i++) {
+-      input = input_cb(0, RETRO_DEVICE_KEYBOARD, 0, keys_poll[i].lrkey);
+-      if(input && !abKeyStat[keys_poll[i].lrkey]) {
+-        send_libretro_key_down(keys_poll[i].lrkey);
+-        abKeyStat[keys_poll[i].lrkey] = TRUE;
+-      } else if(!input && abKeyStat[keys_poll[i].lrkey]) {
+-        send_libretro_key_up(keys_poll[i].lrkey);
+-        abKeyStat[keys_poll[i].lrkey] = FALSE;
+-      }
+-    }
++    for(i = 0; i < sizeof(j2k_pad) / sizeof(j2k_pad[0]); i++) {
++      unsigned key = j2k_key[i];
++      if(key != RETROK_UNKNOWN && key < sizeof(wanted) &&
++         input_cb(0, RETRO_DEVICE_JOYPAD, 0, j2k_pad[i]))
++        wanted[key] = 1;
++    }
++  }
++  for(i = 0; i < sizeof(wanted); i++) {
++    if(wanted[i] && !abKeyStat[i])
++      send_libretro_key_down(i);
++    else if(!wanted[i] && abKeyStat[i])
++      send_libretro_key_up(i);
++    abKeyStat[i] = wanted[i];
+   }
+ 
+   // --- move mouse
+@@ -925,11 +916,12 @@
+ 
+    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+    {
+-      if (strcmp(var.value, "Us") == 0)
+-         np2oscfg.KEYBOARD = KEY_KEY101;
+-      else
+-         np2oscfg.KEYBOARD = KEY_KEY106;
+-      init_lrkey_to_pc98();
++      const UINT8 keyboard = strcmp(var.value, "Us") == 0 ? KEY_KEY101 : KEY_KEY106;
++      if (!keys_needed || np2oscfg.KEYBOARD != keyboard) {
++         np2oscfg.KEYBOARD = keyboard;
++         init_lrkey_to_pc98();
++         m_bJoyModeChange = TRUE;
++      }
+    }
+ 
+    var.key = "np2kai_model";
