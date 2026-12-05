@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.5",
+    "draft": false,
+    "prerelease": true,
+    "body": "## 0.6.0.28.5 시험판\n\n- **3DS:** 실험용 3D 배너와 화면 설정을 제거했습니다. 게임 내장 아이콘과 기존 바나나 배너는 그대로 유지됩니다.\n- **PC-98:** 내장 저장소와 SD에 이름이 같은 BIOS 폴더가 있으면 한 항목으로 표시하고, 지원하는 폰트 파일이 있는 쪽을 우선합니다. X 메뉴의 수동 선택은 그대로 사용할 수 있습니다.\n\nRG DS·RG DS Plus 시험판 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 450467840,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.5/banana-rgds-0.6.0.28.5.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.5/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 450570240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.5/banana-rgds-plus-0.6.0.28.5.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.5/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.4",
     "draft": false,
     "prerelease": true,
