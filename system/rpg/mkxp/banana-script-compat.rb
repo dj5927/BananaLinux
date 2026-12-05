@@ -195,7 +195,52 @@ module BananaScriptCompat
     source[0...start] + patched + source[finish..-1]
   end
 
+  # Only reduce the number of rendered and updated particles in a verified
+  # RPG::Weather implementation. Keep weather powers, tone, flash, and game
+  # state; leave unknown scripts byte-identical. Config is read at launch.
+  # These two hooks are confined to known cosmetic plugins. Keep the
+  # rest of their initialization and the original character update intact.
+  def self.light_map_sprite_effect_source(src)
+    return src unless ENV['BANANA_MKXP_PERFORMANCE']=='on'
+    if src.include?('Shadow_Path = "Graphics/Characters/shadow"') &&
+       src.include?('Always_Give_Shadow_If_Event_Name_Has') &&
+       src.include?('UPDATED_FOR_STAIR_SCRIPT')
+      anchor = /^(def pbShouldGetShadow\?\(event\))(\r?\n)(?=[ \t]*return true if event\.is_a\?\(Game_Player\))/
+      return src unless src.scan(anchor).size == 1
+      src.sub(anchor) { $1+$2+'  return false # BananaOS: cosmetic character shadows only'+$2 }
+    elsif src.include?('Footprints for v17') && src.include?('@steps << [fstep,') &&
+          src.include?('Graphics/Characters/steps')
+      anchor = /^(  def update)(\r?\n)(    footsteps_update)(\r?\n)(?=    @old_x \|\|= @character\.x)/
+      return src unless src.scan(anchor).size == 1
+      src.sub(anchor) { $1+$2+$3+$4+'    return # BananaOS: skip visual footprint sprites'+$4 }
+    else
+      src
+    end
+  end
+
+  def self.light_weather_source(src)
+    return src unless ENV['BANANA_MKXP_PERFORMANCE']=='on' &&
+      src.include?('module RPG') && src.include?('class Weather') &&
+      src.include?('def ensureSprites') && src.include?('def max=(max)') &&
+      src.include?('@viewport.tone.set(') && src.include?('@weatherTypes[@type]') &&
+      src.match(/@max[ \t]*=[ \t]*\[\[max,[ \t]*0\]\.max,[ \t]*40\]\.min/) &&
+      !src.include?('banana_weather_visual_limit')
+    visible = /(\bsprite\.visible[ \t]*=[ \t]*\(i[ \t]*<=[ \t]*)@max(?=\))/
+    update = /^    def update[ \t]*\r?\n.*?^    end[ \t]*\r?$/m
+    particle_loop = /^(      for i in 1\.\.)@max([ \t]*\r?\n)(?=[ \t]*sprite[ \t]*=[ \t]*@sprites\[i\])/
+    return src unless src.scan(visible).size == 3 && src.scan(update).size == 1
+    body=src[update]
+    return src unless body.scan(particle_loop).size == 1
+    revised=src.sub(update) { body.sub(particle_loop, '\1banana_weather_visual_limit\2') }
+    revised=revised.gsub(visible, '\1banana_weather_visual_limit')
+    revised.sub(/^([ \t]*def ensureSprites[ \t]*)(\r?\n)/) do
+      h,eol=$1,$2
+      ['    def banana_weather_visual_limit', '      (@max + 1) / 2', '    end', h, ''].join(eol)
+    end
+  end
+
   def self.reborn_loaded_script_source(source, filename)
+    source = light_weather_source(source) if filename == 'Scripts/FieldWeather.rb'
     source = formatted_hangul_baseline_source(source) if filename == 'Scripts/DrawText.rb'
     source = light_text_external_source(source, filename) if ENV['BANANA_MKXP_FONT_EFFECTS'] == 'lightweight'
     if source.include?('def pbExecuteScript(script)') && source.include?('def command_355')
@@ -506,25 +551,31 @@ WEAKREF
   # The battle message window can reuse its original bitmap (-6) or
   # allocate a new one (default -1). The game's renderer subtracts this
   # offset, so retention/reallocation can move the same word by five pixels.
-  def self.preserve_bitmap_text_offset_source(src)
-    helper = /^def pbDoEnsureBitmap\(bitmap,dwidth,dheight\)\r?\n.*?^end[ \t]*\r?$/m
-    return src unless src.scan(helper).size == 1
-    body = src[helper]
-    before = /^(    oldfont = \(bitmap && !bitmap\.disposed\?\) \? bitmap\.font : nil)(\r?\n)/
-    after = /^(    \(oldfont\) \? bitmap\.font = oldfont : pbSetSystemFont\(bitmap\))(\r?\n)/
-    return src unless body.scan(before).size == 1 && body.scan(after).size == 1 &&
-      body.include?('bitmap.dispose if bitmap') && !body.include?('banana_old_text_offset')
-    revised = body.sub(before) do
-      line, eol = $1, $2
-      line + eol +
-        '    banana_old_text_offset = bitmap.text_offset_y if oldfont && bitmap.instance_variable_defined?(:@text_offset_y) && bitmap.respond_to?(:text_offset_y)' + eol
+  # Window_DrawableCommand#refresh calls pbDoEnsureBitmap on the window.
+  # Preserve the authored offset only for the verified option-list renderer:
+  # the shared helper is also used by the tightly clipped dialogue windows.
+  def self.preserve_options_bitmap_offset_source(src)
+    header = /^(class Window_PokemonOption < Window_DrawableCommand)(\r?\n)/
+    return src unless src.scan(header).size == 1 &&
+      src.include?('def drawItem(index,count,rect)') && src.include?('class SliderOption < ControlOption') &&
+      !src.include?('banana_options_saved_offset')
+    src.sub(header) do
+      h, eol = $1, $2
+      [h,
+       '  def pbDoEnsureBitmap(bitmap, width, height)',
+       '    if bitmap && !bitmap.disposed? && (bitmap.width < width || bitmap.height < height) &&',
+       '       bitmap.instance_variable_defined?(:@text_offset_y) && bitmap.respond_to?(:text_offset_y)',
+       '      banana_options_saved_offset = bitmap.text_offset_y',
+       '    end',
+       '    replacement = super',
+       '    if !banana_options_saved_offset.nil? && replacement.respond_to?(:text_offset_y=)',
+       '      replacement.text_offset_y = banana_options_saved_offset',
+       '    end',
+       '    replacement',
+       '  end',
+       '  private :pbDoEnsureBitmap',
+       ''].join(eol)
     end
-    revised = revised.sub(after) do
-      line, eol = $1, $2
-      line + eol +
-        '    bitmap.text_offset_y = banana_old_text_offset if !banana_old_text_offset.nil? && bitmap.respond_to?(:text_offset_y=)' + eol
-    end
-    src.sub(helper) { revised }
   end
 
   def self.infinity_battle_window_source(name,src)
@@ -787,9 +838,19 @@ WEAKREF
           rules << 'Infinity stable battle bitmap text offset' if n != patched
           patched = n
         end
-        if infinity_message_offsets && section[1] == 'SpriteWindow'
-          n = preserve_bitmap_text_offset_source(patched)
-          rules << 'preserve authored text offset when resizing window bitmap' if n != patched
+        if infinity_message_offsets && section[1] == 'PScreen_Options'
+          n = preserve_options_bitmap_offset_source(patched)
+          rules << 'preserve authored text offset when resizing options bitmap' if n != patched
+          patched = n
+        end
+        if section[1] == 'PField_Weather' || section[1] == 'FieldWeather'
+          n = light_weather_source(patched)
+          rules << 'lighter map weather particles' if n != patched
+          patched = n
+        end
+        if ['OverworldShadows','Marin Footsteps'].include?(section[1])
+          n = light_map_sprite_effect_source(patched)
+          rules << 'skip optional map shadow or footprint sprites' if n != patched
           patched = n
         end
         if legacy_trainer_definitions

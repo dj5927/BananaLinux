@@ -34,8 +34,11 @@ mkdir -p "$cfg" "$D/banana/logs" "$D/bios/easyrpg-player/Font" "$D/bios/easyrpg-
 if [ "$sys" = mkxp ]; then
     mkdir -p "$D/bios/mkxp/rtp/xp" "$D/bios/mkxp/rtp/vx" "$D/bios/mkxp/rtp/vxace" "$D/bios/mkxp/rtp/fonts"
 fi
+get_game_raw() {
+    awk -v k="$hex.$1" 'index($0,k " = ")==1 {v=substr($0,length(k)+4)} END{print v}' "$D/banana/rpg-per-game.conf" 2>/dev/null || :
+}
 get_raw() {
-    v=$(awk -v k="$hex.$1" 'index($0,k " = ")==1 {v=substr($0,length(k)+4)} END{print v}' "$D/banana/rpg-per-game.conf" 2>/dev/null || :)
+    v=$(get_game_raw "$1")
     if [ -z "$v" ] || [ "$v" = inherit ]; then
         v=$(awk -v k="$sys.$1" 'index($0,k " = ")==1 {v=substr($0,length(k)+4)} END{print v}' "$D/banana/emulator-defaults.conf" 2>/dev/null || :)
     fi
@@ -144,6 +147,11 @@ export BANANA_RPG_FONT_SCALE="$(get font_scale)"
 export BANANA_RPG_RENDER="$(get render)"
 export BANANA_MKXP_SCRIPT_PATCHES="$(get_raw script_patches)"
 export BANANA_MKXP_FONT_EFFECTS="$(get_raw font_effects)"
+case "$(get_game_raw performance)" in
+    on) export BANANA_MKXP_PERFORMANCE=on ;;
+    *) unset BANANA_MKXP_PERFORMANCE ;;
+esac
+printf 'performance=%s\n' "${BANANA_MKXP_PERFORMANCE:-off}"
 # Existing native MKXP remapper understands source SDL button -> replacement
 # SDL button. Emit all eight logical bindings together so that unmodified
 # actions are not silently removed when a custom assignment shares a button.

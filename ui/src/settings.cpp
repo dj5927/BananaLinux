@@ -6751,8 +6751,9 @@ namespace banana
 	{
 		pgRpg.clear();
 		pgRpgChoices=rpgChoices(system);
+		if(system=="mkxp") pgRpgChoices.push_back({PG_RPG_PERFORMANCE,"performance","MKXP performance boost","Reduces supported map effects. Unsupported games are unchanged. Changes apply next launch.",{"Off","On"},{"off","on"}});
 		for(auto& c:pgRpgChoices) {
-			if(system=="ports") {
+			if(system=="ports" || c.row==PG_RPG_PERFORMANCE) {
 				const auto v=perGame("rpg-per-game.conf",rpg::key(key)+"."+c.key);
 				auto it=std::find(c.values.begin(),c.values.end(),v);
 				pgRpg[c.row]=it==c.values.end()?0:int(it-c.values.begin());
