@@ -60,6 +60,9 @@ async fn render(bytes: &[u8]) -> Result<(), Box<dyn Error>> {
     let scene = Scene::from_cgfx(&file)?;
     let mut desc = InstanceDescriptor::new_without_display_handle();
     desc.backends = Backends::VULKAN;
+    // The launcher pins the Mesa PanVK ICD. Mali-G52 can render offscreen
+    // even though this driver release does not report Khronos conformance.
+    desc.flags |= InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER;
     let instance = Instance::new(desc);
     let adapter = instance.request_adapter(&RequestAdapterOptions::default()).await?;
     if adapter.get_info().device_type == DeviceType::Cpu
