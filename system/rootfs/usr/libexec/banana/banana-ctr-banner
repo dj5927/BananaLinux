@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+"""Select the firmware-pinned PanVK runtime without switching GPU drivers."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import resource
+import runpy
+import sys
+
+def main():
+    data = Path('/data')
+    parent = Path('/sys/class/drm')
+    if not any((n/'device/driver').is_symlink() and
+               (n/'device/driver').resolve().name == 'panfrost' and
+               (Path('/dev/dri')/n.name).exists() for n in parent.glob('renderD*')):
+        return 69
+    lock = os.open('/run/banana/easyemu-gpu.lock', os.O_CREAT | os.O_RDWR, 0o600)
+    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    os.set_inheritable(lock, True)
+    manifest = json.loads(Path('/usr/share/banana/nintendo-3ds/runtime.json').read_text())
+    sha = manifest['sha256']
+    if not re.fullmatch('[0-9a-f]{64}', sha):
+        return 69
+    runtime = data/'banana/emulators/nintendo-3ds'/('r19-'+sha[:12])
+    try:
+        ready = (runtime/'.ready').read_text().strip() == sha
+    except OSError:
+        ready = False
+    driver = runtime/'panvk'
+    required = ('libvulkan.so.1', 'libvulkan_panfrost.so', 'panvk_icd.json')
+    if not ready or not all((driver/n).is_file() for n in required):
+        # Never download from the launcher. Fresh media may have the offline runtime bundled.
+        install = runpy.run_path(str(Path(__file__).with_name('nintendo-3ds-runtime.py')))['install']
+        driver = install(data, manifest, local_only=True)/'panvk'
+    env = dict(os.environ)
+    for k in ('LD_PRELOAD','LD_AUDIT','VK_ADD_DRIVER_FILES','VK_LOADER_DRIVERS_SELECT',
+              'VK_LOADER_DRIVERS_DISABLE','VK_INSTANCE_LAYERS','VK_LAYER_PATH',
+              'VK_ADD_LAYER_PATH','MESA_VK_DEVICE_SELECT','DRI_PRIME','BANANA_BANNER_ALLOW_CPU_TEST'):
+        env.pop(k, None)
+    icd = str(driver/'panvk_icd.json')
+    env.update(LD_LIBRARY_PATH=str(driver), VK_DRIVER_FILES=icd, VK_ICD_FILENAMES=icd,
+               PAN_I_WANT_A_BROKEN_VULKAN_DRIVER='1')
+    if not Path(env.get('XDG_RUNTIME_DIR', '/run/banana')).is_dir():
+        env.pop('XDG_RUNTIME_DIR', None)
+    env.setdefault('XDG_RUNTIME_DIR', '/run/banana')
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    os.nice(5)
+    exe = str(Path(__file__).with_name('banana-ctr-banner-render'))
+    os.execve(exe, [exe], env)
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, RuntimeError, KeyError) as error:
+        print(f'3DS banner preview unavailable: {error}', file=sys.stderr)
+        sys.exit(69)

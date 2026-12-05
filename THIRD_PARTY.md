@@ -76,3 +76,11 @@ directory also contains its license and resource notices.
 and [Banana SA integration overlays](https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.31/banana-sa-quick-0.5.3.6.31-sources.tar.gz)
 are available separately. The repository's `system/duckstation` directory
 contains build instructions and the Banana-specific changes.
+
+### Optional Nintendo 3DS ROM banner renderer
+- [CGFX](https://docs.rs/cgfx/latest/cgfx/): chyyran, CGFX parser, renderer and
+  WGPU binding 0.1.0, MIT OR Apache-2.0. BananaOS adds support for planar CGFX
+  vertex streams; the corresponding source is under tools/ctr-banner/vendor.
+- [wgpu](https://github.com/gfx-rs/wgpu): gfx-rs contributors, MIT OR Apache-2.0.
+  See tools/ctr-banner/Cargo.lock for the renderer's locked dependency graph.
+- No Skull Android binaries, ROMs, or banner artwork are distributed.

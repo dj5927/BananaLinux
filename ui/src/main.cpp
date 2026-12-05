@@ -44,6 +44,7 @@
 #include "sound.h"
 #include "menu.h"
 #include "carts.h"
+#include "ctr_banner_preview.h"
 #include "layout.h"
 #include "nas.h"
 #include "gbarun.h"
@@ -938,6 +939,20 @@ static int ndsPresenterTest(const std::string& file, const std::string& out, boo
 	return 0;
 }
 
+static bool tickCtrBanner(CtrBannerPreview& preview, Host& lib, Menu& menu,
+                          SoftBackend& be, bool enabled, double now)
+{
+    std::string rom;
+    if (enabled && menu.view() == rnds::UI::LIBRARY) {
+        const int game = menu.gameIndex();
+        if (game >= 0 && game < lib.gameCount() && !lib.gameAt(game).folder &&
+            lib.systemOf(game).id == "n3ds") rom = lib.gameAt(game).path;
+    }
+    const bool changed = preview.update(rom, now, be);
+    lib.activeCtrBanner = preview.frame();
+    return changed;
+}
+
 static int runHeadless(const Options& o, Host& lib, const std::string& variant, const std::string& theme)
 {
 	SoftBackend be(o.w, o.h);
@@ -946,6 +961,8 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		: isLayoutTheme(layout) ? (Menu*)new LayoutMenu(&lib, &be, layout, o.h / 480.0f, o.assets + "/fonts", o.banana + "/fonts")
 		: new RndsMenu(&lib, &be, o.assets, o.h / 480.0f, variant));
 	Menu& ui = *uiPtr;
+    CtrBannerPreview ctrPreview;
+    const bool useBanner = getConfValue(o.data + "/settings.conf", "ctr_banner", "banana") == "rom";
 	double now = 100000;
 	std::stringstream ss(o.script);
 	std::string cmd;
@@ -1215,6 +1232,17 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			uint32_t bg = (uint32_t)strtoul(h.c_str(), nullptr, 16), ink = rnds::inkOn(bg), sub = rnds::subInkOn(bg);
 			logf("inkon %06x: ink %06x (%.1f:1), sub %06x (%.1f:1)", bg, ink, rnds::contrastRatio(ink, bg), sub, rnds::contrastRatio(sub, bg));
 		}
+#ifdef BANANA_BANNER_TEST
+        else if (op == "bannerwait") {
+            int ms = 0; cs >> ms;
+            for (int step = 0; step <= ms; step += 16) {
+                tickCtrBanner(ctrPreview, lib, ui, be, useBanner && !settings.isOpen(), now + step);
+                usleep(16000);
+            }
+            now += ms;
+            logf("banner preview: %s", lib.activeCtrBanner ? "active" : "fallback");
+        }
+#endif
 		else if (op == "romicon")
 		{
 			// romicon <path>: the DS ROM's own icon (from a .nds or a .zip), and a pixel from its middle
@@ -2534,6 +2562,7 @@ int main(int argc, char** argv)
 	// Initialize a missing settings file; existing user files remain byte-for-byte untouched on boot.
 	normalizeSettings(o.data);
 	auto settings = readSettings(o.data);
+    CtrBannerPreview ctrPreview;
 	if (!o.theme.empty()) settings["theme"] = "file:" + o.theme;	// --theme: the theme being made (headless render)
 	// the menu's language (Settings > System > Language): every text laid out goes through its translations; the lines
 	// with none stay English and are listed in /run/banana/lang-missing.txt (for the translator's next round)
@@ -4158,6 +4187,8 @@ syncRpgPause();
 				else logf("launch: no page %s", page.c_str());
 				continue;
 			}
+			ctrPreview.update({}, now, be);
+			lib.activeCtrBanner.reset();
 			runGame(g);
 			continue;
 		}
@@ -4236,6 +4267,10 @@ syncRpgPause();
 		bool want;
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
+            if (tickCtrBanner(ctrPreview, lib, *ui, be,
+                settings["ctr_banner"] == "rom" && !settingsView.isOpen() && disp.isOpen() &&
+                !isLayoutTheme(themePath(settings["theme"])), now))
+                dirty = true;
 			want = dirty || (settingsView.isOpen() ? settingsView.animating() : (ui->animating() || ui->nextWake() == 0));
 		}
 		// the next frame is drawn while the last one's flips are still pending (present copies it out, so the canvas is
@@ -4276,6 +4311,7 @@ syncRpgPause();
 		}
 		if (want && !drawn && !disp.flipPending())	// ...unless no flip is pending: then the end of the quiet refresh
 			timeout = std::max(1, (int)(quietUntil - nowMs() + 0.999));
+        if (ctrPreview.busy() && (timeout < 0 || timeout > 16)) timeout = 16;
 		boost.idle(nowMs());
 		if (!want && !drawn)
 		{

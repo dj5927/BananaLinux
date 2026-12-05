@@ -1,0 +1,20 @@
+[package]
+name = "banana-ctr-banner"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[profile.release]
+strip = "symbols"
+
+[dependencies]
+cgfx-parser = "=0.1.0"
+cgfx-renderer = "=0.1.0"
+cgfx-wgpu = "=0.1.0"
+pollster = "1.0"
+glam = "0.33"
+wgpu = { version = "29", default-features = false, features = ["std", "vulkan", "wgsl", "parking_lot"] }
+
+[patch.crates-io]
+cgfx-parser = { path = "vendor/cgfx-parser" }
+cgfx-renderer = { path = "vendor/cgfx-renderer" }

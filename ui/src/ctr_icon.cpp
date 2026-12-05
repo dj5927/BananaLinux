@@ -52,7 +52,7 @@ std::vector<uint8_t> smdh(File& f, uint64_t off, uint64_t len) {
         }
     return rgba;
 }
-std::vector<uint8_t> ncch(File& f, uint64_t off, uint64_t extent) {
+std::vector<uint8_t> ncch(File& f, uint64_t off, uint64_t extent, bool banner = false) {
     std::array<uint8_t, 0x200> h{}, exefs{};
     if (extent < h.size() || !within(off, extent, f.size) || !f.read(off, h.data(), h.size()) ||
         std::memcmp(h.data() + 0x100, "NCCH", 4) || !(h[0x18f] & 4) || h[0x18e] > 7) return {};
@@ -64,10 +64,14 @@ std::vector<uint8_t> ncch(File& f, uint64_t off, uint64_t extent) {
         !within(exoff, exsize, size) || !f.read(off + exoff, exefs.data(), exefs.size())) return {};
     for (size_t i = 0; i < 10; ++i) {
         const auto* e = exefs.data() + i * 16;
-        if (std::memcmp(e, "icon\0\0\0\0", 8)) continue;
+        if (std::memcmp(e, banner ? "banner\0\0" : "icon\0\0\0\0", 8)) continue;
         const uint64_t start = exefs.size() + uint64_t(le(e + 8));
         const uint64_t length = le(e + 12);
-        if (within(start, length, exsize)) return smdh(f, off + exoff + start, length);
+        if (!within(start, length, exsize)) return {};
+        if (!banner) return smdh(f, off + exoff + start, length);
+        if (length < 12 || length > 0x200000) return {};
+        std::vector<uint8_t> bytes(length);
+        return f.read(off + exoff + start, bytes.data(), bytes.size()) ? bytes : std::vector<uint8_t>{};
     }
     return {};
 }
@@ -117,5 +121,61 @@ std::vector<uint8_t> readCtrIcon(const std::string& path) {
         }
     }
     return ncch(f, contentOff, contentLen);
+}
+std::vector<uint8_t> readCtrBanner(const std::string& path) {
+    File f(path);
+    std::array<uint8_t, 0x200> h{};
+    if (!f.read(0, h.data(), h.size())) return {};
+    std::vector<uint8_t> b;
+    if (!std::memcmp(h.data() + 0x100, "NCSD", 4)) {
+        const uint64_t off = uint64_t(le(&h[0x120])) * 0x200;
+        if (off < 0x200) return {};
+        b = ncch(f, off, uint64_t(le(&h[0x124])) * 0x200, true);
+    } else if (!std::memcmp(h.data() + 0x100, "NCCH", 4)) {
+        b = ncch(f, 0, f.size, true);
+    }
+    if (b.size() < 12 || std::memcmp(b.data(), "CBMD", 4)) return {};
+    size_t i = le(&b[8]);
+    if (i < 12 || !within(i, 4, b.size()) || b[i] != 0x11) return {};
+    size_t size = le(&b[i]) >> 8;
+    i += 4;
+    if (!size) {
+        if (!within(i, 4, b.size())) return {};
+        size = le(&b[i]); i += 4;
+    }
+    if (size < 4 || size > 0x200000) return {};
+    std::vector<uint8_t> out;
+    out.reserve(size);
+    auto byte = [&](unsigned& v) {
+        if (i == b.size()) return false;
+        v = b[i++]; return true;
+    };
+    while (out.size() < size) {
+        unsigned flags = 0;
+        if (!byte(flags)) return {};
+        for (unsigned mask = 128; mask && out.size() < size; mask >>= 1) {
+            unsigned a = 0, q = 0, c = 0, d = 0;
+            if (!byte(a)) return {};
+            if (!(flags & mask)) { out.push_back(a); continue; }
+            if (!byte(q)) return {};
+            unsigned len = a >> 4, back = 0;
+            if (len == 0) {
+                if (!byte(c)) return {};
+                len = ((a & 15) << 4 | q >> 4) + 0x11;
+                back = (q & 15) << 8 | c;
+            } else if (len == 1) {
+                if (!byte(c) || !byte(d)) return {};
+                len = ((a & 15) << 12 | q << 4 | c >> 4) + 0x111;
+                back = (c & 15) << 8 | d;
+            } else {
+                ++len;
+                back = (a & 15) << 8 | q;
+            }
+            ++back;
+            if (back > out.size() || len > size - out.size()) return {};
+            while (len--) out.push_back(out[out.size() - back]);
+        }
+    }
+    return !std::memcmp(out.data(), "CGFX", 4) ? out : std::vector<uint8_t>{};
 }
 }

@@ -550,6 +550,8 @@ namespace banana
 			items.back().hints = { "Like 14:30.", "Like 2:30 PM." };
 			add(ML, "picture", "Boot animation", "The bananas and the cartridge as the handheld starts.", menu, "splash", { "On", "Off" }, { "on", "off" });
 			items.back().hints = { "Plays as it starts, and backwards as it shuts down.", "Goes straight to the menu, and straight to black." };
+            add(ML, "picture", "3DS game banner", "Choose the upper-screen preview for 3DS games.", menu, "ctr_banner",
+                { "Banana banner", "ROM 3D banner" }, { "banana", "rom" });
 			add(ML, "picture", "DS cartridges", "What the DS cartridges on the bottom screen show. The top screen keeps the box art.", menu, "ds_cart_art", { "Box art", "Game icon" }, { "box", "icon" });
 			items.back().hints = { "The covers Box art fetched. A game without one shows its own icon.", "Each game's own icon, as the DSi menu shows it." };
 		}

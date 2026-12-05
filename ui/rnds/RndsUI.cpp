@@ -1657,6 +1657,16 @@ namespace rnds
 		{
 			const float cx = 163, cy = 263;		// the cover's centre at rest
             if(gm.folder){drawSprite(folderSprite(gm.box,184,184),cx-92,cy-92+ry);return;}
+            if (ui->mView == LIBRARY) {
+                if (auto banner = src->ctrBanner()) {
+                    constexpr float w = 260, h = 156;
+                    const float x = cx - w / 2, y = cy - h / 2 + ry;
+                    drawBox(coverBox(), x, y, w, h);
+                    be->draw(banner, std::round(X(x)), std::round(X(y)),
+                            std::round(X(w)), std::round(X(h)), Color(1,1,1,1));
+                    return;
+                }
+            }
 			CacheEntry* ce = coverArt(gm.box);
 			bool pending = ce == nullptr && !gm.box.empty();
 			if (ce && !ce->sp.valid()) ce = nullptr;

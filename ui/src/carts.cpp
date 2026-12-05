@@ -882,7 +882,10 @@ namespace banana
 		bool falling = mView == rnds::UI::LAUNCH && launchAt >= 0;
 		shadow(cx, TOP_FLOOR + 8 + dy * 0.2f, footW, 0.40f * alpha * (falling ? std::max(0.0f, 1 - dy / 120) : 1));
 		shadow(cx, TOP_FLOOR + 2, footW * 0.78f, 0.55f * alpha * (falling ? std::max(0.0f, 1 - dy / 40) : 1));	// (where it touches)
-		if (hero) drawCart(*hero, cx, TOP_FLOOR + dy, 0, 1, alpha, !falling);
+        const auto banner = mView == rnds::UI::LIBRARY ? src->ctrBanner() : rnds::TexPtr{};
+        if (banner)
+            be->draw(banner, X(cx - 130), X(155), X(260), X(156), rnds::Color(1,1,1,1));
+        else if (hero) drawCart(*hero, cx, TOP_FLOOR + dy, 0, 1, alpha, !falling);
 		// the words, right of it
 		float x = 336, w = 282, y = 98;
 		text(it.eyebrow, fSemi, 13, x, y, mix(it.accent, 0xffffff, 0.45f), 1, w, 0, 1.4f, true);
