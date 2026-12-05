@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.4",
+    "draft": false,
+    "prerelease": true,
+    "body": "### Nintendo 3DS\n- 상태바 아래 전체 화면에 롬의 3D 배너를 표시합니다. 게임 제목과 플레이 정보는 표시하지 않으며, 하단 목록은 그대로입니다.\n- 설정 → 화면 및 소리 → 메뉴 모양 → 3DS 게임 배너에서 「롬 내장 3D 배너」를 선택하세요.\n- 기본값은 바나나 배너입니다. 3D 배너를 읽을 수 없는 롬도 기존 바나나 배너가 표시됩니다.\r\n",
+    "assets": [
+      {
+        "size": 453150720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.4/banana-rgds-0.6.0.28.4.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.4/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 453253120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.4/banana-rgds-plus-0.6.0.28.4.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.4/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.3",
     "draft": false,
     "prerelease": true,
