@@ -61,6 +61,17 @@ Input.raw_key_states[4] = false
 Input.pad = :C
 Input.update
 check('mapped gamepad input') { Input.any_key_pressed? }
+Input.pad = nil
+keys = Win32API.new('user32','GetKeyboardState','p','i')
+async = Win32API.new('user32','GetAsyncKeyState','i','i')
+[ [0x31,30], [0x30,39], [0x2e,76], [0x0d,40], [0x61,89], [0xbd,45] ].each do |vk,scan|
+  status = [0].pack('C') * 256
+  Input.raw_key_states[scan] = true
+  check('Win32 key buffer mapping') { keys.call(status) == 1 && status.unpack('C*')[vk] == 128 }
+  check('Win32 direct key mapping') { async.call(vk) == 0x8000 }
+  Input.raw_key_states[scan] = false
+  check('Win32 direct key release') { async.call(vk) == 0 }
+end
 
 num = Win32API.new('kernel32','GetPrivateProfileIntA','ppip','i')
 put = Win32API.new('Kernel32.dll','WritePrivateProfileStringA','pppp','i')

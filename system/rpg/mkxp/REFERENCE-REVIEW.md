@@ -21,7 +21,7 @@ Reference: Kawariki's MKXP original, tree bb5ea9a79d5ca358c6f6bb8b3c31524beb29c7
 | Hime Event Trigger Labels | Adapted the exact original Windows keyboard buffer in memory. Leaves all event commands and original source files intact; it uses the existing MKXP keyboard and gameplay pad mapping rather than a raw address. |
 | Win32 INI profile APIs | String reads/enumeration, integer reads and scoped scalar writes have native implementations. Writes are limited to regular non-linked project INI files, preserve unrelated entries, and replace atomically; unsupported deletion and outside-project paths return failure. |
 | MOG Anti-Lag and Galv Event Pop-Ups | Existing targeted boolean adaptations retained. |
-| Glitchfinder Key Input | Original String-buffer input calls are already provided by the Banana Win32 adapter. Do not replace its key mappings or inject extra Input.update calls. Other revisions need a fixture. |
+| Glitchfinder Key Input | Original String-buffer input calls use the Banana Win32 adapter, which now also maps digits, navigation, keypad, modifiers and OEM physical keys. Do not replace its key mappings or inject extra Input.update calls. Other revisions need a fixture. |
 | Auto Font Install | Keep BananaOS' guarded bypass only when required bundled fonts are available. |
 | Extended Music v3.5 | Do not erase the plugin or lie about unsupported codecs. Requires a matching fixture with usable assets before adapting its playback. |
 | Hime Simple Audio Encryption | Do not replace existing audio code for encoded resources. Unpacked asset detection from the upstream port needs a matching project and licensing review. |

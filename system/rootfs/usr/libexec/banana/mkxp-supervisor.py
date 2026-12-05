@@ -420,6 +420,11 @@ def runtime_env(base, folder, mode):
             if not env.get(name):
                 env[name] = state
     env.pop("RUBYOPT",None); env.pop("RUBYLIB",None)
+    # Ruby 1.9's small initial heap can collect during compilation of the
+    # embedded RGSS preload. Reserve a modest initial pool only for 1.9;
+    # keep automatic collection and the limits of all other runtimes intact.
+    if mode == "ruby19":
+        env["RUBY_HEAP_MIN_SLOTS"] = "65536"
     root=Path(base["BANANA_RPG_RUNTIME"])/"mkxp"
     env["LD_LIBRARY_PATH"]=":".join(str(p) for p in (folder/"lib",root/"lib",root.parent/"common/lib"))
     paths=[folder/"ruby/stdlib",folder/"ruby/extensions"]
