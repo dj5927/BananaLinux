@@ -158,9 +158,9 @@ module BananaScriptCompat
   # Give affected formatted glyphs a small amount of room at the lower edge
   # of the window without changing the original font, line metrics, or wrapping.
   NATIVE_HANGUL_LIFT = {
-    'PokemonEmerald' => 2,
-    'PokemonInfinityKR' => 1,
-    'PokemonInfinityKRNarrow' => 2
+    'PokemonEmerald' => 3,
+    'PokemonInfinityKR' => 2,
+    'PokemonInfinityKRNarrow' => 3
   }.freeze
   def self.formatted_hangul_y_adjustment(font, glyph)
     lift = NATIVE_HANGUL_LIFT[font]
@@ -504,9 +504,62 @@ WEAKREF
     src.sub(call, '\1pbCheckEvolution')
   end
 
+  # The battle message window can reuse its original bitmap (-6) or
+  # allocate a new one (default -1). The game's renderer subtracts this
+  # offset, so retention/reallocation can move the same word by five pixels.
+  def self.infinity_battle_window_source(name,src)
+    if name == 'PokeBattle_Scene'
+      return src unless src.include?('def pbSetMessageMode(mode)') && src.include?('msg = h10px(msg)')
+      call = /^([ \t]*)(@sprites\["messagewindow"\]=Window_AdvancedTextPokemon\.new\(""\))(\r?\n)/
+      return src unless src.scan(call).length == 1
+      src.sub(call) { $1+$2+$3+$1+'@sprites["messagewindow"].instance_variable_set(:@banana_infinity_battle_text,true)'+$3 }
+    elsif name == 'SpriteWindow_text'
+      return src unless src.include?('class Window_AdvancedTextPokemon < SpriteWindow_Base')
+      call = /^([ \t]*)(self\.contents=pbDoEnsureBitmap\(oldcontents,@bitmapwidth,@bitmapheight\))(\r?\n)(?=[ \t]*self\.oy=@scrollY)/
+      return src unless src.scan(call).length == 1
+      src.sub(call) do
+        $1+$2+$3+$1+'self.contents.text_offset_y = -1 if @banana_infinity_battle_text && self.contents.respond_to?(:text_offset_y=)'+$3
+      end
+    else
+      src
+    end
+  end
+
+  def self.essentials_trainer_event(script)
+    script.gsub(/^([ \t]*)Kernel\.pbNoticePlayer\(get_character\(0\)\)(?=[ \t]*\r?$)/,
+                '\1Kernel.__send__(:pbNoticePlayer, get_character(0))')
+  end
+
+  def self.essentials_trainer_source(name,src)
+    case name
+    when 'PField_Field'
+      return src unless src.include?('def pbTrainerIntro(symbol)') && src.include?('pbGlobalLock')
+      src.sub(/Kernel\.pbPlayTrainerIntroME(?=\(trtype\))/, 'pbPlayTrainerIntroME').
+        sub(/Kernel\.pbTrainerTypeCheck(?=\(symbol\))/, 'pbTrainerTypeCheck')
+    when 'PSystem_Utilities'
+      look = /^([ \t]*pbTurnTowardEvent\(\$game_player,event\)\r?\n[ \t]*)Kernel\.pbMoveTowardPlayer(?=\(event\)\r?\nend)/
+      return src unless src.include?('def pbNoticePlayer(event)')
+      src.sub(look, '\1pbMoveTowardPlayer')
+    when 'Interpreter'
+      call = /(^[ \t]*def pbExecuteScript\(script\)\r?\n[ \t]*begin\r?\n[ \t]*result = )eval\(script\)(?=\r?\n[ \t]*return result)/
+      return src unless src.scan(call).length == 1
+      src.sub(call,'\1eval(BananaScriptCompat.essentials_trainer_event(script))')
+    else
+      src
+    end
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
+    infinity_message_offsets = $RGSS_SCRIPTS.any? do |old|
+      old.is_a?(Array) && old[1] == 'MkxpzScreenFix' && old[3].is_a?(String) &&
+        old[3].include?('PokemonInfinityKR') && old[3].include?('bitmap.text_offset_y = -6') &&
+        old[3].include?('y -= text_offset_y')
+    end
+    legacy_trainer_definitions = ['def pbPlayTrainerIntroME(trainertype)', 'def pbNoticePlayer(event)'].all? do |sig|
+      $RGSS_SCRIPTS.any? { |old| old.is_a?(Array) && old[3].is_a?(String) && old[3].include?(sig) }
+    end
     legacy_evolution_definition = $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[3].is_a?(String) &&
         old[3] =~ /^def pbCheckEvolution\(pokemon,[ \t]*item[ \t]*=[ \t]*0\)[ \t]*\r?$/
@@ -700,6 +753,16 @@ WEAKREF
             rules << 'Infinity native message loader and UTF-8 tables' if n
           end
         end
+        if infinity_message_offsets
+          n = infinity_battle_window_source(section[1], patched)
+          rules << 'Infinity stable battle bitmap text offset' if n != patched
+          patched = n
+        end
+        if legacy_trainer_definitions
+          n = essentials_trainer_source(section[1], patched)
+          rules << 'Essentials private trainer encounter callbacks' if n != patched
+          patched = n
+        end
         if section[1] == 'DrawText'
           n = formatted_hangul_baseline_source(patched)
           rules << 'Essentials Korean glyph baseline' if n != patched
@@ -771,7 +834,7 @@ WEAKREF
     pos.map { |xy| "bitmap.draw_text(#{light_text_offset(x, xy[0])},#{light_text_offset(y, xy[1])},#{tail})" }
   end
 
-  def self.light_text_shadow_color(shadow, foreground)
+  def self.light_text_edge_color(shadow, foreground)
     return shadow unless defined?(Color) && foreground.is_a?(Color) && shadow.is_a?(Color)
     # Preserve the game's palette unless bright lettering has no usable contrast.
     lum = (foreground.red * 299 + foreground.green * 587 + foreground.blue * 114) / 1000
@@ -782,10 +845,14 @@ WEAKREF
     shadow
   end
 
-  # Do not deduplicate Bitmap#draw_text globally: visually identical calls
-  # can be game UI elements that intentionally overlap. Only strip the
-  # complete, known stock Essentials effect sequences, after checking shape,
-  # leaving one offset shadow for text that originally requested an effect.
+  # A single symmetric, one-pixel contour; nothing offset down/right.
+  LIGHT_TEXT_EDGE = [[-1,0],[1,0],[0,-1],[0,1]].freeze
+  def self.light_text_edge(bitmap,x,y,w,h,text,edge,foreground,*align)
+    bitmap.font.color = light_text_edge_color(edge,foreground)
+    LIGHT_TEXT_EDGE.each { |dx,dy| bitmap.draw_text(x+dx,y+dy,w,h,text,*align) }
+  end
+
+  # Rewrite only verified stock Essentials effect sequences.
   def self.light_text_helpers(src)
     names = /pbDrawShadowText|pbDrawOutlineText|renderLineBrokenChunksWithShadow|drawSingleFormattedChar/
     return src unless src =~ /^def (?:#{names})\(/
@@ -802,10 +869,10 @@ WEAKREF
           body.sub(layer) do
             indent, color, draws = $1, $2, $3
             eol = color[-2,2] == "\r\n" ? "\r\n" : "\n"
+            # A label authored only in the effect color still needs a foreground.
             indent + "if shadowColor" + eol +
-              color.sub(/=[ \t]*shadowColor/, '= BananaScriptCompat.light_text_shadow_color(shadowColor, baseColor)') +
-              indent + "  bitmap.draw_text(x+(baseColor ? 2 : 0),y+(baseColor ? 2 : 0),width,height,string,align)" + eol +
-              eol * (draws.scan(/\n/).size - 1) + indent + "end"
+              indent + "  if baseColor; BananaScriptCompat.light_text_edge(bitmap,x,y,width,height,string,shadowColor,baseColor,align); else; bitmap.font.color = shadowColor; bitmap.draw_text(x,y,width,height,string,align); end" + eol +
+              eol * draws.scan(/\n/).size + indent + "end"
           end
         else
           body
@@ -816,9 +883,9 @@ WEAKREF
         expected = light_text_calls(LIGHT_TEXT_FORMATTED_SHADOW, 'textx', 'texty', 'width+2,height,text').join
         if match && match[1].gsub(/\s+/, '') == expected
           body.sub(layer) do |old|
-            lines = old.lines
-            shade = lines.shift.sub(/=[ \t]*shadowColor/, '= BananaScriptCompat.light_text_shadow_color(shadowColor, baseColor)')
-            shade + lines[0...-1].join.gsub(/[^\r\n]/, '') + lines.last
+            pad = old[/\A[ \t]*/]
+            eol = old.include?("\r\n") ? "\r\n" : "\n"
+            pad + "BananaScriptCompat.light_text_edge(bitmap,textx,texty,width+2,height,text,shadowColor,baseColor)" + eol * old.count("\n")
           end
         else
           body
@@ -832,19 +899,13 @@ WEAKREF
             light_text_calls(LIGHT_TEXT_FORMATTED_OUTLINE, 'ch[1]', 'ch[2]', 'ch[3]+2,ch[4],ch[0]') +
             light_text_calls(LIGHT_TEXT_FORMATTED_OUTLINE.map { |xy| [xy[0]*2, xy[1]*2] }, 'ch[1]', 'ch[2]', 'ch[3]+4,ch[4],ch[0]') +
             light_text_calls(LIGHT_TEXT_FORMATTED_SHADOW, 'ch[1]', 'ch[2]', 'ch[3]+2,ch[4],ch[0]')
-          # Leave the offset assignments, fg color, font styling, geometry and
-          # icon/underline/strikeout branches exactly as before.
-          # Keep the final (bottom-right) shadow draw of each mutually exclusive
-          # outline/shadow branch. The final foreground draw is not in this span.
-          keep = [LIGHT_TEXT_FORMATTED_OUTLINE.length,
-                  LIGHT_TEXT_FORMATTED_OUTLINE.length * 2,
-                  LIGHT_TEXT_FORMATTED_OUTLINE.length * 2 + LIGHT_TEXT_FORMATTED_SHADOW.length]
-          index = 0
           body.sub(layer) do |old|
-            old.gsub(draw) do |line|
-              index += 1
-              keep.include?(index) ? line : line.gsub(/[^\r\n]/, '')
-            end.sub(/=[ \t]*ch\[9\](?=\r?\n)/, '= BananaScriptCompat.light_text_shadow_color(ch[9], ch[8])')
+            lines = old.lines.to_a
+            pad = lines.first[/\A[ \t]*/]
+            eol = lines.first.include?("\r\n") ? "\r\n" : "\n"
+            last = lines.last =~ /^[ \t]*if bitmap\.font\.color != ch\[8\][ \t]*\r?$/ ? lines.pop : ''
+            pad + "if ch[9]; offset = (ch[16]&1)!=0 ? 1 : (ch[16]&2)!=0 ? 2 : 0; BananaScriptCompat.light_text_edge(bitmap,ch[1]+offset,ch[2]+offset,ch[3],ch[4],ch[0],ch[9],ch[8]); end" +
+              eol * lines.size + last
           end
         else
           body
@@ -858,7 +919,7 @@ WEAKREF
   def self.light_text_external_source(src, path)
     return src unless path == 'Scripts/DrawText.rb' || path == 'Scripts/SpriteWindow.rb'
     patched = light_text_helpers(src)
-    puts "[MKXP compat] One-shadow Essentials text: #{path}" if patched != src
+    puts "[MKXP compat] Thin-outline Essentials text: #{path}" if patched != src
     patched
   rescue StandardError
     src
@@ -877,7 +938,7 @@ WEAKREF
       src = section[3]
       if ['DrawText', 'SpriteWindow'].include?(section[1])
         patched = light_text_helpers(src)
-        puts "[MKXP compat] One-shadow Essentials text: #{section[1]}" if patched != src
+        puts "[MKXP compat] Thin-outline Essentials text: #{section[1]}" if patched != src
         section[3] = patched
       end
       if src.include?('Scripts/Reborn/Bootstrap.rb') && src.include?('File.read("Scripts/ScriptLoader.rb")') &&
