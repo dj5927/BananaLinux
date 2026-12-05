@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.6",
+    "draft": false,
+    "prerelease": true,
+    "body": "## 0.6.0.28.6 시험판\n\n- **Nintendo DS:** ZIP 안의 한글 롬 이름이 구형 윈도우 인코딩이어도 압축을 풀어 실행할 수 있습니다. ZIP 파일명이나 저장 위치를 바꿀 필요가 없습니다.\n- 예전 NDS 목록 설정이 ZIP만 표시하고 7z를 누락한 경우, 7z도 표시합니다.\n- 내장 저장소와 SD의 압축 롬 이름이 같아도 각각 올바른 파일을 실행합니다. 기존 세이브 경로는 변경하지 않았습니다.\n\nRG DS·RG DS Plus 시험판 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 450467840,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.6/banana-rgds-0.6.0.28.6.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.6/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 450570240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.6/banana-rgds-plus-0.6.0.28.6.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.6/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.5",
     "draft": false,
     "prerelease": true,
