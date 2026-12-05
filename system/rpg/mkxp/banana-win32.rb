@@ -98,6 +98,171 @@ module BananaWin32
   rescue StandardError
     false
   end
+  # Scalar Win32 profile APIs used by portable RGSS plugins. Limit writes to
+  # regular INI files inside the running project; never interpret a drive or
+  # network path, follow a link, or delete existing entries on nil arguments.
+  def self.ini_path(name)
+    return nil unless name.is_a?(String) && !name.include?("\0")
+    path = name.tr('\\','/')
+    path = path[2..-1] while path[0,2] == './'
+    return nil if path =~ /[:\r\n]/ || path[0,1] == '/'
+    parts = path.split('/',-1)
+    return nil if parts.empty? || parts.any? { |part| part.empty? || part == '.' || part == '..' }
+    return nil unless parts[-1] =~ /\.ini\z/i
+    result = Dir.pwd
+    parts.each_with_index do |part,index|
+      entries = Dir.entries(result)
+      if !entries.include?(part)
+        matches = entries.select { |entry| entry.downcase == part.downcase }
+        return nil if matches.length > 1 || (matches.empty? && index != parts.length-1)
+        part = matches[0] unless matches.empty?
+      end
+      result = File.join(result,part)
+      return nil if File.symlink?(result)
+    end
+    result
+  end
+
+  def self.ini_token(value, kind)
+    return nil unless value.is_a?(String) && value !~ /[\x00\r\n]/
+    return nil if kind == :section && (value.empty? || value =~ /[\[\]]/)
+    return nil if kind == :key && (value.empty? || value =~ /\A[ \t]*[;#\[]|=/)
+    value.respond_to?(:force_encoding) ? value.dup.force_encoding('ASCII-8BIT') : value
+  end
+
+  def self.ini_rows(path)
+    return [] unless path && File.file?(path)
+    raise IOError, 'INI too large' if File.size(path) > 1024*1024
+    data = File.open(path,'rb') { |f| f.read(1024*1024+1) }
+    raise IOError, 'non-ANSI INI' if data.size > 1024*1024 || data.include?("\0")
+    rows = []
+    data.each_line { |line| rows << line }
+    rows
+  end
+
+  def self.ini_location(rows, section, key)
+    active = false
+    found_section = false
+    insert = nil
+    rows.each_with_index do |line,i|
+      header = /\A[ \t]*\[([^\]\r\n]+)\]/.match(line)
+      if header
+        insert = i if active && !insert
+        active = header[1].strip.downcase == section.downcase
+        found_section ||= active
+      elsif active
+        match = /\A([ \t]*[^=;#\s][^=\r\n]*?)=(.*?)(\r?\n)?\z/.match(line)
+        return [i,match,nil] if match && match[1].strip.downcase == key.downcase
+      end
+    end
+    [nil,nil,insert || (found_section ? rows.length : nil)]
+  end
+
+  def self.ini_string(path,section,key,default,buf,size)
+    return 0 unless buf.is_a?(String)
+    size = [size.to_i,buf.size].min
+    return 0 if size <= 0
+    rows = ini_rows(path)
+    if section && key
+      section, key = ini_token(section,:section), ini_token(key,:key)
+      match = section && key && ini_location(rows,section,key)[1]
+      value = match ? match[2].strip : default.to_s
+      value = value.dup.force_encoding('ASCII-8BIT') if value.respond_to?(:force_encoding)
+      value = value.strip
+      if value.size >= 2 && ["'",'"'].include?(value[0,1]) && value[0,1] == value[-1,1]
+        value = value[1,value.size-2]
+      end
+      copy = value[0,size-1]
+      return write(buf,copy+"\0") ? copy.size : 0
+    end
+    return 0 unless size >= 2
+    section = ini_token(section,:section) if section
+    names = []
+    seen = {}
+    active = false
+    rows.each do |line|
+      name = nil
+      header = /\A[ \t]*\[([^\]\r\n]+)\]/.match(line)
+      if header
+        active = section && header[1].strip.downcase == section.downcase
+        name = header[1].strip unless section
+      else
+        name = nil
+        if active && line =~ /\A[ \t]*([^=;#\s][^=\r\n]*?)=/
+          name = $1.strip
+        end
+      end
+      if name && !seen[name.downcase]
+        names << name
+        seen[name.downcase] = true
+      end
+    end
+    joined = names.join("\0")
+    copy = joined[0,size-2]
+    return 0 unless write(buf,copy+"\0\0")
+    copy.size < joined.size ? size-2 : (names.empty? ? 0 : copy.size+1)
+  rescue IOError, SystemCallError, ArgumentError
+    0
+  end
+
+  def self.ini_number(section,key,default,name)
+    path = ini_path(name)
+    section, key = ini_token(section,:section), ini_token(key,:key)
+    return default.to_i unless path && section && key
+    match = ini_location(ini_rows(path),section,key)[1]
+    return default.to_i unless match
+    value = match[2].strip
+    return value.to_i(16) if value =~ /\A[+-]?0x[0-9a-f]/i
+    value.to_i
+  rescue IOError, SystemCallError, ArgumentError
+    default.to_i
+  end
+
+  def self.ini_write(section,key,value,name)
+    path = ini_path(name)
+    section, key, value = ini_token(section,:section), ini_token(key,:key), ini_token(value,:value)
+    return 0 unless path && section && key && value
+    return 0 if File.exist?(path) && !File.file?(path)
+    rows = ini_rows(path)
+    line, match, insert = ini_location(rows,section,key)
+    ending = rows.any? { |row| row[-2,2] == "\r\n" } ? "\r\n" : "\n"
+    if line
+      rows[line] = match[1] + '=' + value + (match[3] || '')
+    else
+      offset = insert || rows.length
+      addition = []
+      if offset > 0 && rows[offset-1][-1,1] != "\n"
+        rows[offset-1] += ending
+      end
+      addition << ('[' + section + ']' + ending) unless insert
+      addition << (key + '=' + value + ending)
+      rows[offset,0] = addition
+    end
+    content = rows.join
+    return 0 if content.size > 1024*1024
+    temp = File.join(File.dirname(path),'.mkxp-ini-' + Process.pid.to_s + '-' + rand(0x40000000).to_s)
+    owned = false
+    File.open(temp, File::WRONLY|File::CREAT|File::EXCL, 0600) do |f|
+      owned = true
+      f.binmode
+      f.write(content)
+      f.flush
+      f.fsync
+    end
+    File.chmod(File.stat(path).mode & 0777,temp) if File.file?(path)
+    File.rename(temp,path)
+    owned = false
+    1
+  rescue IOError, SystemCallError, ArgumentError
+    0
+  ensure
+    begin
+      File.unlink(temp) if owned && temp && File.file?(temp)
+    rescue SystemCallError
+      # The original file has not been replaced when writing fails.
+    end
+  end
+
   def self.invoke(dll, fn, a)
     f=fn.downcase
     case dll
@@ -149,8 +314,14 @@ module BananaWin32
         return 0 unless a[0].is_a?(String)
         write(a[0],"\0"*[[a[1].to_i,a[0].size,0x100000].min,0].max)
         return 0
+      when 'getprivateprofileint','getprivateprofileinta'
+        return ini_number(*a)
+      when 'writeprivateprofilestring','writeprivateprofilestringa'
+        return ini_write(*a)
       when 'getprivateprofilestring','getprivateprofilestringa'
         section,key,default,buf,size,path=a
+        local_path = ini_path(path)
+        return ini_string(local_path,section,key,default,buf,size) if local_path
         value=default.to_s
         begin
           current=nil

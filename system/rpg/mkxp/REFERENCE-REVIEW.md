@@ -11,3 +11,27 @@ Adopted narrow in-memory MOG visible boolean, Galv font shadow boolean, CAO froz
 Not adopted wholesale: Zeus fullscreen ports (KMS lease must stay owned by BananaOS), CRDJ/Glitchfinder/custom mouse scripts (plugin signatures, physical controller semantics, license and individual game verification needed), XP large tileset workaround (explicitly incurs extra work, only older Pokemon Essentials custom tilemaps; validate GL limits), broad Ruby method-list wrappers (actual legacy runtimes already present; modern wrappers may change behavior), INI read/write emulation (needs byte semantics and save path tests), wide script removal, Steam or subscription bypass, Windows native DLL stubs, PC AppImage/X11/NW.js tools. Further candidate-specific testing rather than generic blanket patches.
 
 Do not infer FPS gains from PC-side tests. Actual handheld input and performance need device verification.
+
+## Kawariki upstream execution compatibility audit (after 0.6.0.26)
+
+Reference: Kawariki's MKXP original, tree bb5ea9a79d5ca358c6f6bb8b3c31524beb29c7b4. RPG-Maker-Player is not the upstream baseline. The scope is getting projects to boot or to progress correctly, not FPS. The published BananaOS 0.6.0.26 runtime remains the comparison base.
+
+| Upstream rule or component | BananaOS disposition |
+| --- | --- |
+| Hime Event Trigger Labels | Adapted the exact original Windows keyboard buffer in memory. Leaves all event commands and original source files intact; it uses the existing MKXP keyboard and gameplay pad mapping rather than a raw address. |
+| Win32 INI profile APIs | String reads/enumeration, integer reads and scoped scalar writes have native implementations. Writes are limited to regular non-linked project INI files, preserve unrelated entries, and replace atomically; unsupported deletion and outside-project paths return failure. |
+| MOG Anti-Lag and Galv Event Pop-Ups | Existing targeted boolean adaptations retained. |
+| Glitchfinder Key Input | Original String-buffer input calls are already provided by the Banana Win32 adapter. Do not replace its key mappings or inject extra Input.update calls. Other revisions need a fixture. |
+| Auto Font Install | Keep BananaOS' guarded bypass only when required bundled fonts are available. |
+| Extended Music v3.5 | Do not erase the plugin or lie about unsupported codecs. Requires a matching fixture with usable assets before adapting its playback. |
+| Hime Simple Audio Encryption | Do not replace existing audio code for encoded resources. Unpacked asset detection from the upstream port needs a matching project and licensing review. |
+| Zeus fullscreen and XP CustomResolution | Do not override BananaOS DRM lease ownership, upper/lower panel layout, scaling, or hotkeys. A project can still use supported native Graphics APIs. |
+| CRDJ Input and Super Simple Mouse | Require signature-specific fixtures that prove behaviour alongside touch and pad; do not replace global Input/Scene_Map implementations blindly. |
+| Moonpearl Scene_Base redefinition | No blanket class removal: it can destroy definitions used by other plugins. Needs an exact conflicting superclass pair. |
+| Ruby 1.8 compatibility | Native older Ruby runtimes already cover legacy behaviour; skip global Object API rewrites. |
+| XP TilemapOverrideLib | Older custom tilemap workaround, not a general FPS optimization. Only introduce once a real oversized tileset is reproduced. |
+| Optional all-font-effects and Steam/X11 runtime hooks | Keep existing BananaOS policy; this change is not about appearance or performance. |
+
+No Kawariki port script is redistributed. Rules are scoped to known source or API shapes and do not use game names. Unknown scripts are unchanged.
+
+The shared compatibility preload avoids a legacy Ruby 1.8 parser error: a captured left boundary replaces the negative lookbehind in the language loader, preserving the receiver exclusion and suffix match.

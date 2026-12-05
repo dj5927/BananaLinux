@@ -629,6 +629,22 @@ WEAKREF
     source.dup.force_encoding('ASCII-8BIT')
   end
 
+  # Kawariki's upstream Event Trigger Labels replacement addresses a Windows
+  # DL pointer dependency. Keep the game's event logic; replace only the
+  # verified Windows key-state bridge with the existing in-process API.
+  def self.kawariki_event_keys(src)
+    return src unless src.include?('$imported[:TH_EventTriggerLabels] = true') &&
+      src.include?('th_any_key_pressed_check_update') &&
+      src.include?('def self.any_key_pressed?')
+    api = /^([ \t]*GetKeyboardState[ \t]*=[ \t]*Win32API\.new\("user32\.dll",[ \t]*"GetKeyboardState",[ \t]*)"I"([ \t]*,[ \t]*"I"\)[ \t]*)(?=\r?$)/
+    alloc = /^([ \t]*@state[ \t]*=[ \t]*)DL::CPtr\.new\(DL\.malloc\(256\),[ \t]*256\)(?=[ \t]*\r?$)/
+    call = /^([ \t]*GetKeyboardState\.call\()@state\.to_i(\)(?=[ \t]*\r?$))/
+    test = /^([ \t]*@any_key_pressed[ \t]*=[ \t]*Keys_To_Check\.any\?\{\|key\|[ \t]*)@state\[key\]([ \t]*&[ \t]*DOWN_STATE_MASK[ \t]*==[ \t]*DOWN_STATE_MASK[ \t]*\}(?=[ \t]*\r?$))/
+    return src unless [api, alloc, call, test].all? { |pattern| src.scan(pattern).length == 1 }
+    patched = src.sub(api, '\1"P"\2').sub(alloc, '\1[0].pack("C") * 256')
+    patched.sub(call, '\1@state\2').sub(test, '\1(@state.respond_to?(:getbyte) ? @state.getbyte(key) : @state[key])\2')
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -701,6 +717,9 @@ WEAKREF
         src=section[3]
         patched=src.dup
         rules=[]
+        keys = kawariki_event_keys(patched)
+        rules << 'Kawariki Event Trigger Labels native keyboard buffer' if keys != patched
+        patched = keys
         if cable_club_native && index < cable_club_native && windows_sockets_section?(section[1],src)
           patched=windows_only_script(patched)
           rules << 'CableClub use native MKXP socket'
@@ -815,8 +834,8 @@ WEAKREF
           end
         end
         if korean_uranium && src.include?('GlobalSettings.rxdata')
-          lang = /(?<![\w.:])pbLoadMessages\([ \t]*(LANGUAGES\[\$[A-Za-z_]\w*\.language\]\[1\])[ \t]*\)(?=[ \t]+rescue[ \t]+nil\b)/
-          n=patched.gsub!(lang, 'BananaScriptCompat.audit_language(\1) { |banana_locale_path| pbLoadMessages(banana_locale_path) }')
+          lang = /(^|[^\w.:])pbLoadMessages\([ \t]*(LANGUAGES\[\$[A-Za-z_]\w*\.language\]\[1\])[ \t]*\)(?=[ \t]+rescue[ \t]+nil\b)/
+          n=patched.gsub!(lang, '\1BananaScriptCompat.audit_language(\2) { |banana_locale_path| pbLoadMessages(banana_locale_path) }')
           rules << 'report rescued Uranium localization errors' if n
         end
         if infinity_korean && section[1] == 'Intl_Messages' &&
