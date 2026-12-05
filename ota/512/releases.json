@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.7",
+    "draft": false,
+    "prerelease": true,
+    "body": "## 0.6.0.28.7 시험판\n\n- **Azahar:** 인게임 세이브, 상태 저장, 설치한 업데이트·DLC를 `saves/3ds/azahar`에 모았습니다. 실행기와 게임별 설정, 폰트, 캐시, 로그는 `banana/emulators/azahar`로 분리했습니다.\n- **기존 사용자:** 업데이트 후 첫 부팅 때 기존 데이터가 있는 SD를 꽂아 두세요. 데이터는 복사와 검증을 마친 뒤 전환하며, 원본은 같은 저장장치의 `banana/backups/azahar`에 남깁니다. 새 위치에 기존 파일이 있으면 자동으로 덮어쓰지 않습니다.\n- **구버전으로 복귀할 때:** 먼저 새 세이브를 백업한 뒤, 보존된 `SkullAzaharSA-b2` 폴더를 예전 `saves/3ds` 위치에 복원해야 합니다.\n\nRG DS·RG DS Plus용 시험판 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 450467840,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.7/banana-rgds-0.6.0.28.7.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.7/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 450570240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.7/banana-rgds-plus-0.6.0.28.7.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.7/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.6",
     "draft": false,
     "prerelease": true,
