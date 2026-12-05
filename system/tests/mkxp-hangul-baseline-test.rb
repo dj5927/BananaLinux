@@ -46,13 +46,18 @@ if ARGV[0]
   reborn=File.read(ARGV[0])
   infinity = Zlib::Inflate.inflate(Marshal.load(File.binread(ARGV[1])).find{|x|x[1]=='DrawText'}[2]).force_encoding('UTF-8')
   verify(reborn,'PokemonEmerald','승',3)
-  verify(infinity,'PokemonInfinityKR','몸',2)
-  verify(infinity,'PokemonInfinityKRNarrow','아',3)
   hook=BananaScriptCompat.reborn_loaded_script_source(reborn,'Scripts/DrawText.rb')
   check(drawn(hook,'PokemonEmerald','승')==drawn(reborn,'PokemonEmerald','승').map{|x,y,w,h,c,k| [x,y-3,w,h,c,k]},'Loose script hook missing')
   $RGSS_SCRIPTS = [[0,'DrawText',nil,infinity]]
   BananaScriptCompat.patch_scripts
-  check(drawn($RGSS_SCRIPTS[0][3],'PokemonInfinityKR','몸')==drawn(infinity,'PokemonInfinityKR','몸').map{|x,y,w,h,c,k| [x,y-2,w,h,c,k]},'Archive hook missing')
+  ['PokemonInfinityKR','PokemonInfinityKRNarrow'].each do |font|
+    stock=drawn(infinity,font,'몸',:gray)
+    check(drawn($RGSS_SCRIPTS[0][3],font,'몸',:gray)==stock,'Infinity dialogue moved off the stock baseline')
+    stock_light=BananaScriptCompat.light_text_helpers(infinity)
+    fixed_light=BananaScriptCompat.light_text_helpers($RGSS_SCRIPTS[0][3])
+    check(drawn(fixed_light,font,'몸',:gray)==drawn(stock_light,font,'몸',:gray),'Infinity lightweight text moved')
+    check(BananaScriptCompat.formatted_hangul_y_adjustment(font,'몸')==0,'Infinity lift reintroduced')
+  end
 end
 check(BananaScriptCompat.formatted_hangul_y_adjustment('PokemonEmerald',"\xFF")==0,'Invalid text')
 check(BananaScriptCompat.formatted_hangul_y_adjustment('PokemonEmerald','。')==0,'Non-Hangul glyph')

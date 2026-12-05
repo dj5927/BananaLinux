@@ -158,9 +158,8 @@ module BananaScriptCompat
   # Give affected formatted glyphs a small amount of room at the lower edge
   # of the window without changing the original font, line metrics, or wrapping.
   NATIVE_HANGUL_LIFT = {
-    'PokemonEmerald' => 3,
-    'PokemonInfinityKR' => 2,
-    'PokemonInfinityKRNarrow' => 3
+    'PokemonEmerald' => 3
+    # The Infinity battle window handles its bitmap offset independently.
   }.freeze
   def self.formatted_hangul_y_adjustment(font, glyph)
     lift = NATIVE_HANGUL_LIFT[font]
