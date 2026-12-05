@@ -4,7 +4,7 @@ set -eu
 mkdir -p /run/banana
 export SKULL_SA_LOG_FILE=/run/banana/nintendo-3ds.log
 exec > "$SKULL_SA_LOG_FILE" 2>&1
-printf '%s\n' 'Nintendo 3DS / Azahar SA (r19) launch'
+printf '%s\n' 'Nintendo 3DS / Azahar launch'
 sa_dir=/usr/lib/banana/nintendo-3ds
 [ "$#" = 1 ] && [ -f "$1" ] || exit 64
 [ -z "${BANANA_DRM_LEASE_FD:-}" ] || { echo 'SA b3 requires both panels'; exit 69; }
@@ -16,11 +16,8 @@ for connector in /sys/class/drm/card*; do
  case "${connector##*/}" in *-"$top") top_mode=$mode;; *-DSI-*) bottom_mode=$mode;; esac
 done
 [ -n "$top_mode" ] && [ -n "$bottom_mode" ] || { echo 'SA b3: two panels were not found'; exit 69; }
-sa_data=/data/saves/3ds/SkullAzaharSA-b2
 /usr/libexec/banana/nintendo-3ds-data /data
-export SKULL_SA_DIAG_DIR="$sa_data/logs"
 export SDL_VIDEODRIVER=dummy SDL_BANANA_PANELS=stack SDL_FRAMEBUFFER_ACCELERATION=0
 export BANANA_TOP="$top" SDL_BANANA_TOP="$top" SKULL_TOP_MODE="$top_mode" SKULL_BOTTOM_MODE="$bottom_mode"
-export XDG_CONFIG_HOME="$sa_data" XDG_CACHE_HOME="$sa_data/cache"
 export SKULL_FONT=${SKULL_FONT:-/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf}
-exec /usr/bin/python3 /usr/libexec/banana/nintendo-3ds-runtime.py "$1" "$sa_data"
+exec /usr/bin/python3 /usr/libexec/banana/nintendo-3ds-runtime.py "$1" /data

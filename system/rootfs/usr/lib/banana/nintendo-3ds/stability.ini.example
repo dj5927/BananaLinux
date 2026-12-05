@@ -1,4 +1,4 @@
-; Optional file: /data/saves/3ds/SkullAzaharSA-b2/stability.ini
+; Optional file: /data/banana/emulators/azahar/stability.ini
 ; Values below match fix3 shader behavior; PanVK disk cache is isolated in fix4.
 [graphics]
 async_shader_compilation = 1

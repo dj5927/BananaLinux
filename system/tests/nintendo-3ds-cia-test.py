@@ -103,6 +103,25 @@ with tempfile.TemporaryDirectory() as d:
         (good_update).rename(good_update.parent/'.banana-cia-previous')
         h['recover'](profile)
         assert h['installed'](good_update, UPDATE).version == 54
+        # The existing native ARM installer uses PROFILE/Azahar, but commits
+        # must go to the new physical saves volume, not the tmpfs profile.
+        split = d/'split'
+        run = split/'run'
+        run.mkdir(parents=True)
+        storage = h['STORAGE']
+        with storage['engine_view'](split, run) as (app, savedata, view):
+            marker = h['title_dir'](view, UPDATE, savedata=savedata)/'data'/'must-stay'
+            marker.parent.mkdir(parents=True)
+            marker.write_bytes(b'keep split save')
+            events.clear()
+            h['perform'](testbinary, view, rom, [inbox], 'install', emit, savedata=savedata)
+            assert ('update','complete',54) in events and ('dlc','complete',10) in events, events
+            assert marker.read_bytes() == b'keep split save'
+            assert (savedata/'nand/dbs/ticket.db').is_dir()
+            assert not (app/'engine/nand').exists()
+            events.clear()
+            h['perform'](testbinary, view, rom, [inbox], 'scan', emit, savedata=savedata)
+            assert events == [('update','installed',54),('dlc','installed',10)], events
         # Invalid replacement ticket/content never damages the installed state.
         package(update, UPDATE, 55)
         with update.open('r+b') as f:

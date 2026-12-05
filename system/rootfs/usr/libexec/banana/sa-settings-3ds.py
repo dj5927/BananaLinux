@@ -6,6 +6,7 @@ import argparse
 import fcntl
 import json
 import os
+import runpy
 from pathlib import Path
 import stat
 import sys
@@ -13,7 +14,7 @@ import tempfile
 
 
 SYSTEM = 'n3ds'
-PROFILE = Path('saves/3ds/SkullAzaharSA-b2')
+STORAGE = runpy.run_path(str(Path(__file__).with_name('azahar-storage.py')))
 OFF_ON = (('0', '꺼짐'), ('1', '켜짐'))
 AUTO = (('-1', '자동'),) + OFF_ON
 RUNTIME_DEFAULT = (('-1', '런타임 기본값'),) + OFF_ON
@@ -256,7 +257,7 @@ def settings(args):
     if args.game and (not os.path.isabs(args.game) or not Path(args.game).is_file()):
         raise ValueError('A Nintendo 3DS ROM is required')
     data = Path(args.data)
-    profile = data.parent/PROFILE
+    profile = STORAGE['settings_root'](data.parent)
     default_path = data/'emulator-defaults.conf'
     scope = profile/'profiles'/(rom_profile(args.game)+'.conf') if args.game else default_path
     prefix = '' if args.game else 'n3ds.'
@@ -308,7 +309,7 @@ def settings(args):
                      'default': default, 'base': locked.get(key, base), 'current': current,
                      'own': applied_key in own and key not in locked, 'locked': key in locked,
                      'values': [list(x) for x in choices]})
-    return {'ok': True, 'system': SYSTEM, 'core': 'azahar-sa', 'core_name': 'Nintendo 3DS',
+    return {'ok': True, 'system': SYSTEM, 'core': 'azahar-sa', 'core_name': 'Azahar',
             'name': 'Nintendo 3DS', 'frontend': 'standalone', 'scope': str(scope), 'game': args.game,
             'options': rows, 'categories': {'patches': '게임 패치'},
             'modified': sum(row['own'] for row in rows)}

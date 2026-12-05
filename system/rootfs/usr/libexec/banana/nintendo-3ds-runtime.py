@@ -18,6 +18,7 @@ REQUIRED = {'azahar', 'title-overrides.ini', 'panvk/libvulkan.so.1', 'panvk/libv
             'panvk/panvk_icd.json', 'panvk/libudev.so.1', 'panvk/libcap.so.2',
             'fonts/shared_font.bin', 'fonts/bx.bin'}
 OPTIONAL = ['panvk/MESA-LICENSE.txt', 'panvk/MESA-MIT.txt', 'panvk/MESA-SGI-B-2.0.txt', 'panvk/libcap2-COPYRIGHT.txt', 'panvk/libudev1-COPYRIGHT.txt', 'panvk/libvulkan1-COPYRIGHT.txt']
+STORAGE = runpy.run_path(str(Path(__file__).with_name('azahar-storage.py')))
 NAME = 'banana-nintendo-3ds-r19.tar.gz'
 MAX_ARCHIVE = 75 * 1024**2
 MAX_RUNTIME = 80 * 1024**2
@@ -82,7 +83,7 @@ def install(data, manifest, curl='curl', bundle_dir=Path('/usr/share/banana/offl
         not isinstance(manifest['size'], int) or not 0<manifest['size']<=MAX_ARCHIVE or
         manifest['url'] != ORIGIN+'v'+asset_version+'/'+NAME):
         raise RuntimeError('invalid Nintendo 3DS firmware manifest')
-    parent=data/'banana/emulators/nintendo-3ds'
+    parent=data/'banana/emulators/azahar/runtime'
     parent.mkdir(parents=True,exist_ok=True)
     dest=parent/('r19-'+manifest['sha256'][:12])
     with (parent/'.install.lock').open('ab') as lock:
@@ -90,6 +91,14 @@ def install(data, manifest, curl='curl', bundle_dir=Path('/usr/share/banana/offl
         marker=dest/'.ready'
         if marker.is_file() and marker.read_text().strip()==manifest['sha256'] and all((dest/n).is_file() for n in REQUIRED) and (dest/'panvk/libvulkan.so').is_file() and os.access(dest/'azahar',os.X_OK):
             return dest
+        legacy = data/'banana/emulators/nintendo-3ds'/dest.name
+        if not dest.exists() and legacy.is_dir() and not legacy.is_symlink():
+            if ((legacy/'.ready').is_file() and
+                    (legacy/'.ready').read_text().strip() == manifest['sha256'] and
+                    all((legacy/n).is_file() for n in REQUIRED) and
+                    (legacy/'panvk/libvulkan.so').is_file() and os.access(legacy/'azahar', os.X_OK)):
+                os.rename(legacy, dest)
+                return dest
         with tempfile.TemporaryDirectory(prefix='.install-',dir=parent) as temp:
             temp=Path(temp)
             archive=temp/NAME
@@ -137,15 +146,19 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         os.set_inheritable(lock, True)
         cia = runpy.run_path(str(cia_path))
+        root = Path(sys.argv[2])
+        app, savedata, _ = STORAGE['prepare'](root)
         try:
-            cia['recover'](Path(sys.argv[2]))
+            cia['recover'](app, savedata=savedata)
         except cia['InstallError'] as exc:
             raise RuntimeError('Nintendo 3DS content recovery needs attention') from exc
         manifest=json.loads(Path('/usr/share/banana/nintendo-3ds/runtime.json').read_text())
-        runtime=install(Path('/data'),manifest)
+        runtime=install(root,manifest)
         launcher='/usr/lib/banana/nintendo-3ds/run-panvk.py'
-        env=dict(os.environ,SKULL_SA_PANVK_PATH=str(runtime/'panvk'))
-        os.execve('/usr/bin/python3',['/usr/bin/python3',launcher,str(runtime/'azahar'),*sys.argv[1:]],env)
+        env=dict(os.environ, SKULL_SA_PANVK_PATH=str(runtime/'panvk'), BANANA_AZAHAR_DATA_ROOT=str(root),
+                 SKULL_SA_DIAG_DIR=str(app/'logs'), XDG_CONFIG_HOME=str(app), XDG_CACHE_HOME=str(app/'cache'),
+                 SKULL_SA_DEFAULTS=str(root/'banana/emulator-defaults.conf'))
+        os.execve('/usr/bin/python3',['/usr/bin/python3',launcher,str(runtime/'azahar'),sys.argv[1],str(app)],env)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError) as exc:
         print('Nintendo 3DS:',exc,file=sys.stderr,flush=True)
         return 69

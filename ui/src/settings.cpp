@@ -1075,7 +1075,7 @@ namespace banana
 			if(nanoDsInstalled()) engine("Nintendo DS emulators","nds","nanods","Nano DS");
 			add("Nintendo DS emulators","gamepad","Banana shortcuts","Settings for the dedicated Banana hotkeys, kept separate from game button mappings.","","ds_buttons",{},{},Item::PAGE);
 			add(RB,"gamepad","Nintendo 3DS",remapHelp,"","sa_buttons.n3ds",{},{},Item::PAGE);
-			engine("Nintendo 3DS buttons","n3ds","azahar_sa","Azahar SA");
+			engine("Nintendo 3DS buttons","n3ds","azahar_sa","Azahar");
 			add(RB,"gamepad","PlayStation Portable",remapHelp,"","sa_buttons.psp",{},{},Item::PAGE);
 			engine("PlayStation Portable buttons","psp","ppsspp","EasyPSP (PPSSPP)");
 			add(RB,"gamepad","Dreamcast",remapHelp,"","sa_buttons.dreamcast",{},{},Item::PAGE);

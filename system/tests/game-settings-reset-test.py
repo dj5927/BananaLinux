@@ -42,6 +42,16 @@ class ResetTests(unittest.TestCase):
         self.reset('n3ds',game,'3ds/if.3ds');self.assertFalse(own.exists());self.assertFalse(toggle.exists())
         self.assertEqual(other.read_bytes(),b'original');self.assertEqual(nand.read_bytes(),b'original')
         self.assertEqual(stability.read_text(),'[graphics]\nasync_shader_compilation=true\n[rom:other]\nkeep=true\n')
+    def test_split_azahar_reset_leaves_guest_storage_intact(self):
+        game = str(self.root/'roms/3ds/split.3ds')
+        own = self.put('banana/emulators/azahar/profiles/'+M.fnv(game)+'.conf')
+        keep = self.put('saves/3ds/azahar/sdmc/save.dat', b'save')
+        installed = self.put('saves/3ds/azahar/nand/dbs/ticket.db/keep.tik', b'ticket')
+        self.assertEqual(self.reset('n3ds', game, '3ds/split.3ds')['changed'], 1)
+        self.assertFalse(own.exists())
+        self.assertEqual(keep.read_bytes(), b'save')
+        self.assertEqual(installed.read_bytes(), b'ticket')
+
     def test_all_platform_x_overrides_keep_global_and_other_games(self):
         for system in ['psp','dreamcast','mkxp','easyrpg','ports','psx','3ds_native','pico-8']:
             key=system+'/same';prefix=key.encode().hex()+'.'

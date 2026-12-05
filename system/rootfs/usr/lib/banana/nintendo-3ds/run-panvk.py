@@ -5,6 +5,7 @@ import configparser
 import hashlib
 import re
 import runpy
+from contextlib import ExitStack
 import os
 import signal
 import fcntl
@@ -65,7 +66,8 @@ def append_failure_details():
         if stage.is_file():
             log('last Vulkan stage='+stage.read_text(errors='replace').strip())
         if len(sys.argv)>=4:
-            core=Path(sys.argv[-1])/'Azahar/log/azahar_log.txt'
+            app = Path(sys.argv[-1])
+            core = app/('engine/log/azahar_log.txt' if app.name == 'azahar' else 'Azahar/log/azahar_log.txt')
             if core.is_file():
                 log('--- emulator core log (tail) ---')
                 print(core.read_text(errors='replace')[-32768:],file=sys.stderr,flush=True)
@@ -238,6 +240,7 @@ def main():
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, on_signal)
     rc, child, lock = 69, None, None
+    paths = ExitStack()
     try:
         lock = LOCK.open('a+b')
         try:
@@ -261,7 +264,14 @@ def main():
         log('graphics driver=panvk (Panfrost; no kernel module switch)')
         log(f'Vulkan ICD={env["VK_DRIVER_FILES"]}; output=dual DRM')
         if not cancel:
-            child = subprocess.Popen(sys.argv[1:], env=env)
+            cmd = sys.argv[1:]
+            root = env.get('BANANA_AZAHAR_DATA_ROOT')
+            if root:
+                storage = runpy.run_path(str(Path(__file__).resolve().parents[3] /
+                                             'libexec/banana/azahar-storage.py'))
+                _, _, view = paths.enter_context(storage['engine_view'](Path(root)))
+                cmd = [*cmd[:2], str(view)]
+            child = subprocess.Popen(cmd, env=env)
             while child.poll() is None and not cancel:
                 time.sleep(.08)
             rc = report_child(child)
@@ -283,6 +293,7 @@ def main():
         if child is not None and rc != 0:
             append_failure_details()
         save_log(rc)
+        paths.close()
     return rc
 
 if __name__ == '__main__':

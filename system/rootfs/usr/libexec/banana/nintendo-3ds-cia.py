@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -22,6 +23,7 @@ SD_TITLES = Path('Azahar/sdmc/Nintendo 3DS') / ZERO / ZERO / 'title'
 TICKETS = Path('Azahar/nand/dbs/ticket.db')
 TMD_LIMIT = 0x200000
 TOOL = Path('/usr/libexec/banana')
+STORAGE = runpy.run_path(str(Path(__file__).with_name('azahar-storage.py')))
 
 class InstallError(Exception):
     pass
@@ -126,12 +128,13 @@ def checked_path(root, relative):
             raise InstallError('storage')
     return result
 
-def title_dir(profile, title):
-    return checked_path(profile, SD_TITLES / f'{title >> 32:08x}' / f'{title & 0xffffffff:08x}')
+def title_dir(profile, title, *, savedata=None):
+    base, path = (profile, SD_TITLES) if savedata is None else (savedata, SD_TITLES.relative_to('Azahar'))
+    return checked_path(base, path / f'{title >> 32:08x}' / f'{title & 0xffffffff:08x}')
 
-def recover(profile):
+def recover(profile, *, savedata=None):
     try:
-        root = checked_path(profile, SD_TITLES)
+        root = checked_path(profile, SD_TITLES) if savedata is None else checked_path(savedata, SD_TITLES.relative_to('Azahar'))
     except InstallError:
         return  # older custom installs may have symlinked storage; never follow it
     for group, _ in PARTS:
@@ -192,9 +195,9 @@ def verify_staged(source, rec):
                        f'different_indices={indices_summary(different)}')
     raise InstallError('content-check')
 
-def run_install(binary, candidate, rec, profile, status):
+def run_install(binary, candidate, rec, profile, status, *, savedata=None):
     install_diagnostic('begin', rec)
-    target = title_dir(profile, rec.title)/'content'
+    target = title_dir(profile, rec.title, savedata=savedata)/'content'
     old = installed(target, rec.title)
     if target.exists() and not old:
         raise InstallError('storage')
@@ -204,9 +207,10 @@ def run_install(binary, candidate, rec, profile, status):
         raise InstallError('partial')
     if any(item[2] & 1 for item in rec.contents.values()):
         raise InstallError('encrypted')
-    if shutil.disk_usage(profile).free < sum(item[1] for item in rec.contents.values()) + 8*1024**2:
+    stage_root = profile if savedata is None else savedata
+    if shutil.disk_usage(stage_root).free < sum(item[1] for item in rec.contents.values()) + 8*1024**2:
         raise InstallError('space')
-    with tempfile.TemporaryDirectory(prefix='.azahar-cia-', dir=profile) as name:
+    with tempfile.TemporaryDirectory(prefix='.azahar-cia-', dir=stage_root) as name:
         staging = Path(name)
         with subprocess.Popen([str(binary), '--banana-install-cia', str(candidate), name],
                               stdout=subprocess.PIPE, text=True, errors='replace') as proc:
@@ -242,7 +246,7 @@ def run_install(binary, candidate, rec, profile, status):
             print_native_tail(staging)
             raise InstallError('ticket-check')
         target.parent.mkdir(parents=True, exist_ok=True)
-        tikdir = checked_path(profile, TICKETS)
+        tikdir = checked_path(profile, TICKETS) if savedata is None else checked_path(savedata, TICKETS.relative_to('Azahar'))
         tikdir.mkdir(parents=True, exist_ok=True)
         ticket = tikdir/tickets[0].name
         old_ticket, backup = staging/'prior-ticket', target.parent/'.banana-cia-previous'
@@ -271,7 +275,7 @@ def run_install(binary, candidate, rec, profile, status):
         if backup.exists():
             shutil.rmtree(backup)
 
-def perform(binary, profile, rom, inboxes, mode, emit):
+def perform(binary, profile, rom, inboxes, mode, emit, *, savedata=None):
     try:
         probe = subprocess.run([str(binary), '--banana-title-id', str(rom), str(profile)],
                                capture_output=True, text=True, timeout=10)
@@ -299,7 +303,7 @@ def perform(binary, profile, rom, inboxes, mode, emit):
                     chosen[rec.title][1].version, len(chosen[rec.title][1].contents)):
                 chosen[rec.title] = (candidate, rec)
     for title, label in wanted.items():
-        actual = installed(title_dir(profile, title)/'content', title)
+        actual = installed(title_dir(profile, title, savedata=savedata)/'content', title)
         candidate, rec = chosen.get(title, (None, None))
         if rec is None:
             emit(label, 'installed' if actual else 'absent', actual.version if actual else 0)
@@ -310,7 +314,7 @@ def perform(binary, profile, rom, inboxes, mode, emit):
         else:
             emit(label, 'progress', 0)
             try:
-                run_install(binary, candidate, rec, profile, lambda state, n: emit(label, state, n))
+                run_install(binary, candidate, rec, profile, lambda state, n: emit(label, state, n), savedata=savedata)
             except InstallError as exc:
                 install_diagnostic('failed', rec, str(exc))
                 emit(label, str(exc), rec.version)
@@ -322,28 +326,27 @@ def perform(binary, profile, rom, inboxes, mode, emit):
                 emit(label, 'complete', rec.version)
 
 def main(runtime, data, mode, rom, status_file):
-    profile = data/'saves/3ds/SkullAzaharSA-b2'
     with open(status_file, 'w', encoding='ascii', buffering=1) as status:
         def emit(label, detail, value=0):
             print(label, detail, value, file=status, flush=True)
         try:
-            profile.mkdir(parents=True, exist_ok=True)
             with open('/run/banana/nintendo-3ds-session.lock', 'ab') as lock:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     raise InstallError('busy') from None
-                recover(profile)
-                metadata = json.loads(Path('/usr/share/banana/nintendo-3ds/runtime.json').read_text())
-                binary = runtime(data, metadata, local_only=True)/'azahar'
-                inboxes = [data/'roms/3ds'/INBOX]
-                try:
-                    secondary = Path('/run/banana/sd2/roms').read_text().strip()
-                    if secondary.startswith('/'):
-                        inboxes.append(Path(secondary)/'3ds'/INBOX)
-                except OSError:
-                    pass
-                perform(binary, profile, Path(rom), dict.fromkeys(inboxes), mode, emit)
+                with STORAGE['engine_view'](data) as (_, savedata, profile):
+                    recover(profile, savedata=savedata)
+                    metadata = json.loads(Path('/usr/share/banana/nintendo-3ds/runtime.json').read_text())
+                    binary = runtime(data, metadata, local_only=True)/'azahar'
+                    inboxes = [data/'roms/3ds'/INBOX]
+                    try:
+                        secondary = Path('/run/banana/sd2/roms').read_text().strip()
+                        if secondary.startswith('/'):
+                            inboxes.append(Path(secondary)/'3ds'/INBOX)
+                    except OSError:
+                        pass
+                    perform(binary, profile, Path(rom), dict.fromkeys(inboxes), mode, emit, savedata=savedata)
             emit('job', 'done')
         except InstallError as exc:
             emit('job', str(exc))

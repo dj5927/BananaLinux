@@ -2,6 +2,7 @@
 """Reset one library game's overrides without loading an emulator or a core."""
 import argparse,fcntl,hashlib,json,os,re,stat,tempfile,time,uuid
 from pathlib import Path
+import runpy
 
 LIMIT=8*1024*1024
 # Native RetroArch profiles are scoped to display names, not IDs. Only inspect
@@ -192,7 +193,8 @@ class Reset:
         if self.system=='psx':
             self.remove(self.data/'duckstation-games'/(digest(self.game)+'.conf'))
         if self.system=='n3ds':
-            sa=self.root/'saves/3ds/SkullAzaharSA-b2';ident=fnv(self.game)
+            storage=runpy.run_path(str(Path(__file__).with_name('azahar-storage.py')))
+            sa=storage['settings_root'](self.root);ident=fnv(self.game)
             self.remove(sa/'profiles'/(ident+'.conf'))
             self.remove(sa/'profiles'/(ident+'.list-reuse.conf'))
             self.remove_unique([sa/'lizahar-games'/(self.rom.stem+'.ini')],self.rom.stem,'3ds')
