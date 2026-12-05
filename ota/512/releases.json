@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28",
+    "draft": false,
+    "prerelease": true,
+    "body": "### PSP 게임 목록\n- ISO·CSO·PBP의 게임 내장 아이콘을 상단 미리보기와 하단 게임 카드에 표시합니다.\n- 사용자가 지정한 이미지는 우선합니다. 내장 아이콘이 없거나 읽을 수 없으면 기존 기본 아이콘을 표시합니다.\n- CHD 내장 아이콘은 지원하지 않습니다. 기존 CHD 게임 실행에는 변경이 없습니다.\n\nRG DS 및 RG DS Plus용 시험 OTA입니다. 이전 MKXP 수정은 유지되고 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 445911040,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28/banana-rgds-0.6.0.28.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 446013440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28/banana-rgds-plus-0.6.0.28.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.27",
     "draft": false,
     "prerelease": true,
