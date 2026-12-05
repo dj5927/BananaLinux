@@ -2020,6 +2020,17 @@ namespace banana
 		}
 		gRpgPage=gRpgRow/(gRpgTopMenu?5:4);
 	}
+	namespace {
+		// Actions keep their original IDs; only the five-tile MKXP row is reordered.
+		constexpr int rpgPanelSlotCount(bool port,bool keyboard) { return port?3:keyboard?5:4; }
+		constexpr int rpgPanelSlotAction(int slot,bool port,bool keyboard)
+		{
+			constexpr int mkxpOrder[]={0,1,4,2,3}; // Pause, Menu, Keyboard, Restart, Quit
+			return port ? (slot>0?slot+1:slot) : keyboard ? mkxpOrder[slot] : slot;
+		}
+		constexpr int rpgPanelSlotStep(bool port,bool keyboard) { return port?204:keyboard?122:153; }
+		constexpr int rpgPanelSlotWidth(bool port,bool keyboard) { return port?196:keyboard?114:145; }
+	}
 	Settings::GameAction Settings::rpgPanelTouch(float x,float y,bool down)
 	{
 		if(saQuickPanel()) return saTouch(x,y,down);
@@ -2031,9 +2042,9 @@ namespace banana
 		int hit=-1;
 		if (x>=18 && x<622 && y>=300 && y<420) {
 			const bool port=gSysId=="ports";
-			const int step=port?204:keyboard?122:153, width=port?196:keyboard?114:145;
+			const int step=rpgPanelSlotStep(port,keyboard), width=rpgPanelSlotWidth(port,keyboard);
 			int i=int((x-18)/step);
-			if (i>=0 && i<(port?3:keyboard?5:4) && x<18+i*step+width) hit=port&&i>0?i+1:i;
+			if (i>=0 && i<rpgPanelSlotCount(port,keyboard) && x<18+i*step+width) hit=rpgPanelSlotAction(i,port,keyboard);
 		}
 		if (gRpgConfirm) {
 			if (down) return G_NONE;
@@ -2216,10 +2227,10 @@ namespace banana
 			return;
 		}
 		const bool keyboard=mkxpKeyboardAvailable();
-		for(int i=0;i<(keyboard?5:4);i++) {
-			if(port && i==1) continue;
-			float w=port?196:keyboard?114:145;
-			float x=18+(port?(i>1?i-1:i)*204:i*(keyboard?122:153));
+		for(int slot=0;slot<rpgPanelSlotCount(port,keyboard);slot++) {
+			const int i=rpgPanelSlotAction(slot,port,keyboard);
+			const float w=rpgPanelSlotWidth(port,keyboard);
+			const float x=18+slot*rpgPanelSlotStep(port,keyboard);
 			bool on=gFlash==i || (i==1 && gRpgMenu) || (i==0 && gRpgPaused);
 			box(on?"pick":"slot",on,x,300,w,120);
 			Color fg=on?p.onPick:(i==3?Color::hex(0xff8a96):p.ink);

@@ -1291,9 +1291,11 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			const float k=o.h/480.0f;
 			auto tap=[&](float x,float y){
 				settings.gameTouch(x*k,y*k,true);
-				settings.gameTouch(x*k,y*k,false);
+				return settings.gameTouch(x*k,y*k,false);
 			};
-			tap(570,350); // Open the live MKXP lower panel keyboard
+			settings.gameRender(); // Capture the title row before opening the keyboard
+			if (!save(1, o.headless+"mkxp-menu-row.png")) return 2;
+			tap(319,350); // Third tile, between Menu and Restart
 			tap(45,258);  // a
 			tap(420,416); // Space in the wide bottom row
 			tap(129,416); // Korean
@@ -1304,7 +1306,11 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			tap(590,258); // Enter with pending "글"
 			tap(580,100); // Backspace in the upper-right
 			tap(588,28);  // Close
-			logf("PASS MKXP keyboard panel touch sequence");
+			tap(441,350); // Restart tile, right of Keyboard
+			if (tap(480,390)!=Settings::G_RESET) { logf("MKXP restart misrouted"); return 2; }
+			tap(563,350); // Quit tile, last
+			if (tap(516,327)!=Settings::G_QUIT) { logf("MKXP quit misrouted"); return 2; }
+			logf("PASS MKXP keyboard panel touch sequence and restart/quit order");
 		}
 		else if (op == "rpgpanel")
 		{
