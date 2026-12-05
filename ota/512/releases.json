@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.25",
+    "draft": false,
+    "prerelease": true,
+    "body": "### MKXP\n- 포켓몬 인피니티 옵션 창에서 화면이 다시 그려질 때 게임이 지정한 글자 높이가 풀리던 문제를 수정했습니다. 기기에서 옵션 글자가 커서·볼륨 바와 맞는 것을 확인했습니다.\n- 글꼴 파일, 전투 메시지 잘림 수정, 리본 글꼴 보정은 그대로입니다.\n\nRG DS / RG DS Plus 시험판 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 445900800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.25/banana-rgds-0.6.0.25.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.25/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 446013440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.25/banana-rgds-plus-0.6.0.25.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.25/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.24",
     "draft": false,
     "prerelease": true,
