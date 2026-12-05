@@ -2,7 +2,7 @@
 
 Optional Nintendo 3DS home-menu preview for the built-in Pixel and Carts themes.
 Use Settings → Display & sound → Menu look → 3DS game banner.
-Banana banner is the default and fallback. Lower-panel lists and artwork are unchanged.
+Banana banner is the default and fallback. A readable preview fills the upper screen below its status bar without game titles or stats. Lower-panel lists and artwork are unchanged.
 
 The preview reads the common CBMD/CGFX model from unencrypted ExeFS on 3DS/CCI
 or raw NCCH images, following the existing library's format detection. No ROM

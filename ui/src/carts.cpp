@@ -837,6 +837,16 @@ namespace banana
 		float bat = src->battery();
 		if (bat >= 0) right += std::string(src->charging() ? "   Charging " : "   ") + std::to_string((int)std::lround(bat * 100)) + "%";
 		text(right, fMed, 14, 618, 16, SOFT, 1, 0, 2);
+		if (mView == rnds::UI::LIBRARY)
+		{
+			if (auto banner = src->ctrBanner())
+			{
+				be->draw(banner, 0, std::round(X(60)), std::round(X(640)),
+					std::round(X(480)) - std::round(X(60)), rnds::Color(1,1,1,1));
+				be->endScreen();
+				return;
+			}
+		}
 		// the cartridge, sliding in from the side it came from; it drops away when the game starts
 		float e = ease((float)((now - heroAt) / 280.0));
 		float dx = (1 - e) * 36 * heroDir, dy = 0, alpha = 0.35f + 0.65f * e;
@@ -882,10 +892,7 @@ namespace banana
 		bool falling = mView == rnds::UI::LAUNCH && launchAt >= 0;
 		shadow(cx, TOP_FLOOR + 8 + dy * 0.2f, footW, 0.40f * alpha * (falling ? std::max(0.0f, 1 - dy / 120) : 1));
 		shadow(cx, TOP_FLOOR + 2, footW * 0.78f, 0.55f * alpha * (falling ? std::max(0.0f, 1 - dy / 40) : 1));	// (where it touches)
-        const auto banner = mView == rnds::UI::LIBRARY ? src->ctrBanner() : rnds::TexPtr{};
-        if (banner)
-            be->draw(banner, X(cx - 130), X(155), X(260), X(156), rnds::Color(1,1,1,1));
-        else if (hero) drawCart(*hero, cx, TOP_FLOOR + dy, 0, 1, alpha, !falling);
+		if (hero) drawCart(*hero, cx, TOP_FLOOR + dy, 0, 1, alpha, !falling);
 		// the words, right of it
 		float x = 336, w = 282, y = 98;
 		text(it.eyebrow, fSemi, 13, x, y, mix(it.accent, 0xffffff, 0.45f), 1, w, 0, 1.4f, true);

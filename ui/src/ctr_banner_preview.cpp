@@ -10,7 +10,7 @@
 
 extern char** environ;
 namespace {
-constexpr int width = 320, height = 192;
+constexpr int width = 320, height = 210; // 640x420 viewport underneath the 60px status bar
 constexpr size_t frameBytes = width * height * 4;
 }
 CtrBannerPreview::~CtrBannerPreview() { stop(); }

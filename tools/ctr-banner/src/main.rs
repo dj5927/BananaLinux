@@ -5,7 +5,7 @@ use wgpu::*;
 use glam::Vec3;
 
 const WIDTH: u32 = 320;
-const HEIGHT: u32 = 192;
+const HEIGHT: u32 = 210; // Half-resolution upper panel under the 60px status bar
 const DEPTH: TextureFormat = TextureFormat::Depth24PlusStencil8;
 const COLOR: TextureFormat = TextureFormat::Rgba8UnormSrgb;
 

@@ -1657,16 +1657,6 @@ namespace rnds
 		{
 			const float cx = 163, cy = 263;		// the cover's centre at rest
             if(gm.folder){drawSprite(folderSprite(gm.box,184,184),cx-92,cy-92+ry);return;}
-            if (ui->mView == LIBRARY) {
-                if (auto banner = src->ctrBanner()) {
-                    constexpr float w = 260, h = 156;
-                    const float x = cx - w / 2, y = cy - h / 2 + ry;
-                    drawBox(coverBox(), x, y, w, h);
-                    be->draw(banner, std::round(X(x)), std::round(X(y)),
-                            std::round(X(w)), std::round(X(h)), Color(1,1,1,1));
-                    return;
-                }
-            }
 			CacheEntry* ce = coverArt(gm.box);
 			bool pending = ce == nullptr && !gm.box.empty();
 			if (ce && !ce->sp.valid()) ce = nullptr;
@@ -1852,6 +1842,18 @@ namespace rnds
 			be->beginScreen(0);
 			if (!wallTop.empty()) drawSprite(still("wall-top", wallTop, true), 0, 0);
 			drawBox(screenBox(!wallTop.empty()), 0, 0, 640, 480);
+			if (ui->mView == LIBRARY)
+			{
+				if (auto banner = src->ctrBanner())
+				{
+					drawStatus(0);
+					// Keep the status bar; replace the entire game area without drawing its title, sheet or stats.
+					be->draw(banner, 0, std::round(X(60)), std::round(X(640)),
+						std::round(X(480)) - std::round(X(60)), Color(1,1,1,1));
+					be->endScreen();
+					return;
+				}
+			}
 			float ry = rise(topAt);
 			drawStatus(ry);
 			const SysInfo& sy = sys(ui->mSys);
