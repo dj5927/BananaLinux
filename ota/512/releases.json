@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.21",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.21 시험판\n- MKXP 하단의 버튼을 **일시정지 → 메뉴 → 키보드 → 재시작 → 종료** 순서로 정리했습니다.\n- 자판 배열과 이전 인피니티 수정은 그대로입니다.\n- RG DS 및 RG DS Plus 시험판 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 470661120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.21/banana-rgds-0.6.0.21.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.21/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470763520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.21/banana-rgds-plus-0.6.0.21.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.21/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.20",
     "draft": false,
     "prerelease": true,
