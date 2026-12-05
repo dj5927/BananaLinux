@@ -6,6 +6,7 @@
 #include "native3ds_projects.h"
 #include "pinyin_initials.h"
 #include "playtime.h"
+#include "psp_icon.h"
 #include "theme.h"
 #include <algorithm>
 #include <cerrno>
@@ -25,6 +26,7 @@
 #include <unordered_map>
 #include "../rnds/RndsRaster.h"
 #include "../third_party/stb_image_write.h"
+#include "../third_party/stb_image.h"
 
 namespace banana
 {
@@ -263,6 +265,34 @@ namespace banana
 		std::string tmp = out + ".tmp";
 		if (!stbi_write_png(tmp.c_str(), size, size, 4, big.data(), size * 4) || rename(tmp.c_str(), out.c_str())) { unlink(tmp.c_str()); return ""; }
 		return out;
+	}
+	// PSP embeds a rectangular thumbnail, not a square banner. Preserve it for
+	// both renderers. Existing custom covers and cartridge art stay preferred.
+	static std::string pspIconCover(const std::string& dataDir, const std::string& rom)
+	{
+		std::string name = iconName(rom);
+		if (name.empty()) return "";
+		std::string base = dataDir + "/cache", dir = base + "/icons";
+		std::string out = dir + "/" + name + ".psp-icon-v1.png";
+		struct stat st;
+		if (!stat(out.c_str(), &st)) return st.st_size > 0 ? out : "";
+		if ((mkdir(base.c_str(), 0755) && errno != EEXIST) || (mkdir(dir.c_str(), 0755) && errno != EEXIST)) return "";
+		auto png = readPspIcon(rom);
+		if (!png.empty())
+		{
+			int w, h, n;
+			unsigned char* pixels = stbi_load_from_memory(png.data(), (int)png.size(), &w, &h, &n, 4);
+			if (!pixels) png.clear();
+			stbi_image_free(pixels);
+		}
+		std::string tmp = out + ".XXXXXX";
+		int fd = mkstemp(&tmp[0]);
+		if (fd < 0) return "";
+		FILE* f = fdopen(fd, "wb");
+		if (!f) { close(fd); unlink(tmp.c_str()); return ""; }
+		bool written = png.empty() || fwrite(png.data(), 1, png.size(), f) == png.size();
+		if (fclose(f) || !written || rename(tmp.c_str(), out.c_str())) { unlink(tmp.c_str()); return ""; }
+		return png.empty() ? "" : out;
 	}
 	static bool isDsRom(const std::string& path, const std::string& system)
 	{
@@ -1152,6 +1182,8 @@ namespace banana
 			r.resumeEyebrow = g.last > 0 ? "Last played" : "Not played yet";
 			r.resumeTitle = g.title;
 			r.resumeBox = g.box; r.resumeCart = g.cart; r.resumeLabel = g.label;
+			if (s.def.id == "psp" && g.box.empty() && g.cart.empty() && g.label.empty() && !g.bottomPicked)
+				r.resumeLabel = pspIconCover(dataDir, g.path);
 			if (g.box.empty() && g.cart.empty() && g.label.empty() && isDsRom(g.path, s.def.id))
 				r.resumeLabel = romIconCover(dataDir, g.path);	// the game's own icon on the chip's cartridge
 			else if (dsCartIcons && isDsRom(g.path, s.def.id))
@@ -1264,6 +1296,17 @@ namespace banana
 		if (g.topPicked || g.bottomPicked) r.bottomBox = g.boxBottom;
 		r.bottomPicked = g.bottomPicked;
 		const std::string& bottomBox = g.topPicked || g.bottomPicked ? g.boxBottom : g.box;
+		if (systemOf(i).id == "psp")
+		{
+			bool topFallback = r.box.empty() && !g.topPicked;
+			bool bottomFallback = bottomBox.empty() && g.cart.empty() && g.label.empty() && !g.bottomPicked;
+			if (topFallback || bottomFallback)
+			{
+				std::string icon = pspIconCover(dataDir, g.path);
+				if (topFallback) r.box = icon;
+				if (bottomFallback) r.label = icon;
+			}
+		}
 		if (r.box.empty() && isDsRom(g.path, systemOf(i).id)) r.box = romIconCover(dataDir, g.path);	// its own icon
 		std::string ext = lower(g.path.substr(g.path.rfind('.') + 1));
 		// the DS ROM's own icon on the cartridge: when there is no art (from inside a .zip too), or on every one when the
