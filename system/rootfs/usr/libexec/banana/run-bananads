@@ -24,8 +24,8 @@ done
 # ...and Swap A and B, Swap X and Y (two rows since #343): the pad's A the DS's B and so on (off: bananads.conf's
 # input.a... or the pad as printed)
 swap_env() {
-    [ "$(${NDS_BUTTONS:-/usr/libexec/banana/nds-buttons} swapab)" = on ] && export BANANADS_INPUT_A=b BANANADS_INPUT_B=a
-    [ "$(${NDS_BUTTONS:-/usr/libexec/banana/nds-buttons} swapxy)" = on ] && export BANANADS_INPUT_X=y BANANADS_INPUT_Y=x
+    [ "$("${NDS_BUTTONS:-/usr/libexec/banana/nds-buttons}" swapab)" = on ] && export BANANADS_INPUT_A=b BANANADS_INPUT_B=a
+    [ "$("${NDS_BUTTONS:-/usr/libexec/banana/nds-buttons}" swapxy)" = on ] && export BANANADS_INPUT_X=y BANANADS_INPUT_Y=x
     return 0
 }
 swap_env
@@ -218,7 +218,7 @@ G=${1##*/}; G=${G%.*}
 . /usr/libexec/banana/nds-unpack
 ROM=$1
 case "$ROM" in
-*.zip|*.ZIP|*.7z|*.7Z) ROM=$(unpacked "$ROM" run-bananads) || exit 1 ;;
+*.[zZ][iI][pP]|*.7[zZ]) ROM=$(unpacked "$ROM" run-bananads) || exit 1 ;;
 esac
 cd $D
 exec /usr/bin/bananads "$ROM"

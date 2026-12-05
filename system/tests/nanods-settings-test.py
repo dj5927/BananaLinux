@@ -28,14 +28,14 @@ with tempfile.TemporaryDirectory(prefix='nanods-settings-') as name:
     failed=subprocess.run(args+['batch','--data',str(data),'--edits','{"values":{"emu.ff_speed":"99"}}'],env=env,stdout=subprocess.PIPE)
     assert failed.returncode==1
     launch=t/'launch';launch.mkdir()
-    for file in ('run-nanods','sa-settings-nanods.py','nds-unpack'):
+    for file in ('run-nanods','sa-settings-nanods.py','nds-unpack','nds-zip.py'):
         (launch/file).write_bytes((lib/file).read_bytes());(launch/file).chmod(0o755)
     for app in ('run-bananads','run-drastic','nanods-runtime'):
         file=launch/app
         file.write_text('#!/bin/sh\nprintf "%s|%s\\n" "\u0024{0##*/}" "\u0024{BANANA_NANODS_PROFILE:-}"\n')
         file.chmod(0o755)
     engine=t/'engine';engine.touch();engine.chmod(0o755)
-    env.update(BANANA_NANODS_LAUNCHERS=str(launch),BANANA_NDS_LAUNCHERS=str(launch),BANANA_NANODS_BIN=str(engine),BANANA_NDS_CONFIG_DIR=str(data))
+    env.update(BANANA_NDS_ZIP_HELPER=str(launch/'nds-zip.py'),BANANA_NANODS_LAUNCHERS=str(launch),BANANA_NDS_LAUNCHERS=str(launch),BANANA_NANODS_BIN=str(engine),BANANA_NDS_CONFIG_DIR=str(data))
     (data/'settings.conf').write_text('nds_emulator = nanods\n')
     def start(file):return subprocess.check_output(['sh',str(lib/'run-nds'),str(file)],env=env,text=True).strip()
     assert json.loads(cmd('view',str(game)))['name']=='Nano DS'

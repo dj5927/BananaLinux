@@ -9,23 +9,40 @@ unpack() {
     rm -rf "$2"/*.nds "$2/.unzip"    # one game unpacked at a time: they are large
     mkdir -p "$2/.unzip" || return 2
     case $1 in
-    # (-p: an empty password, so an encrypted archive fails instead of waiting to be asked)
-    *.7z|*.7Z) 7zz x -y -bd -p -o"$2/.unzip" -- "$1" </dev/null >/dev/null ;;
-    *) unzip -q -o "$1" -d "$2/.unzip" ;;
-    esac || { rm -rf "$2/.unzip"; return 2; }
-    # (a DSi game's .dsi or .cia too: BananaDS tells them by their contents, not their names)
-    _e=$(find "$2/.unzip" -type f \( -iname '*.nds' -o -iname '*.dsi' -o -iname '*.cia' \) | head -n 1)
-    [ -n "$_e" ] && mv -f "$_e" "$3"; rm -rf "$2/.unzip"
+    *.7[zZ])
+        # Empty password so an encrypted archive fails instead of prompting.
+        7zz x -y -bd -p -o"$2/.unzip" -- "$1" </dev/null >/dev/null ||
+            { rm -rf "$2/.unzip"; return 2; }
+        _e=$(find "$2/.unzip" -type f \( -iname '*.nds' -o -iname '*.dsi' -o -iname '*.cia' \) | head -n 1)
+        ;;
+    *)
+        # Legacy Windows ZIP names can be CP949 bytes, which cannot be
+        # created verbatim on Unicode filesystems. Stream to a fixed name.
+        _e=$2/.unzip/rom.nds
+        python3 "${BANANA_NDS_ZIP_HELPER:-/usr/libexec/banana/nds-zip.py}" extract "$1" "$_e"
+        _status=$?
+        if [ "$_status" != 0 ]; then rm -rf "$2/.unzip"; return "$_status"; fi
+        ;;
+    esac
+    if [ -n "$_e" ]; then
+        mv -f "$_e" "$3" || { rm -rf "$2/.unzip"; return 2; }
+    fi
+    rm -rf "$2/.unzip"
     [ -f "$3" ]
 }
 # unpacked <archive> <launcher's name>: prints the unpacked game's path; fails, saying why, when there is none
 unpacked() {
     _c=${BANANA_UNPACK_DIR:-/data/bananads/unzipped}; mkdir -p "$_c"
     _n=${1##*/}; _n=$_c/${_n%.*}.nds
-    if [ ! -f "$_n" ] || [ "$1" -nt "$_n" ]; then
+    # The cache filename must keep the game's save name, but it is not
+    # the identity of the source: SD and eMMC can have the same basename.
+    _stat=$(stat -c '%d:%i:%s:%y:%z' -- "$1") || return 1
+    _source=$(printf '%s\n%s' "$_stat" "$1")
+    if [ ! -f "$_n" ] || [ "$1" -nt "$_n" ] || [ "$(cat "$_c/.source" 2>/dev/null)" != "$_source" ]; then
+        rm -f "$_c/.source"
         unpack "$1" "$_c" "$_n"
         case $? in
-        0) ;;
+        0) printf '%s\n' "$_source" > "$_c/.source" || : ;;
         2) echo "$2: $1 couldn't be unpacked (the card full, or the archive damaged?)" >&2; return 1 ;;
         *) echo "$2: no .nds, .dsi or .cia in $1" >&2; return 1 ;;
         esac

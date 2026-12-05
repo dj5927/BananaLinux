@@ -20,7 +20,7 @@ profile=$(python3 "$lib/sa-settings-nanods.py" profile --data "$data" --game "${
 case "$profile" in "$BANANA_DSCORE_DATA"/config/dsperate/games/*.ini) ;; *) exit 2;; esac
 export BANANA_NANODS_PROFILE="$profile"
 case $rom in
-*.zip|*.ZIP|*.7z|*.7Z)
+*.[zZ][iI][pP]|*.7[zZ])
     archive=$rom
     export BANANA_ROM="${BANANA_ROM:-$archive}"
     export BANANA_UNPACK_DIR="$BANANA_DSCORE_DATA/cache/unpacked"

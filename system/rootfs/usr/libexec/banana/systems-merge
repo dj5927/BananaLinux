@@ -71,6 +71,11 @@ function emit(id,    i, k, v) {
     for (i = 1; i <= nk[0, id]; i++) {
         k = keys[0, id, i]
         v = cardset(id, k) ? val[1, id, k] : val[0, id, k]
+        # Old/custom NDS lists that already enable archives must not hide 7z.
+        # Respect an empty key or a deliberate list with archives disabled.
+        if (id == "nds" && k == "ext" && tolower(v) ~ /(^|[ \t])\.?zip([ \t]|$)/ &&
+            tolower(v) !~ /(^|[ \t])\.?7z([ \t]|$)/ && val[0, id, k] ~ /(^|[ \t])7z([ \t]|$)/)
+            v = v " 7z"
         if (v != "") printf "%s = %s\n", k, v
     }
     for (i = 1; i <= nk[1, id]; i++) {

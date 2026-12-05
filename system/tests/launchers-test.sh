@@ -240,6 +240,7 @@ echo "run-nds: a DSi game goes to BananaDS whatever Settings say, zipped too"
 D=$T/nds; mkdir -p "$D/lib" "$D/banana" "$D/roms/in/sub"
 printf '#!/bin/sh\necho superdrastic\n' > "$D/lib/run-drastic"; printf '#!/bin/sh\necho bananads\n' > "$D/lib/run-bananads"; chmod +x "$D/lib/"*
 sed "s|/usr/libexec/banana/|$D/lib/|g; s|/data/banana/|$D/banana/|g" "$L/run-nds" > "$D/run-nds"
+cp "$L/nds-zip.py" "$D/lib/nds-zip.py"
 echo 'nds_emulator = superdrastic' > "$D/banana/settings.conf"
 # header <file> <unit code>: a ROM's first 512 bytes with that unit code at 0x12 (3: DSi only, 0: DS)
 header() { { head -c 18 /dev/zero; printf "\\$(printf %03o "$2")"; head -c 493 /dev/zero; } > "$1"; }
@@ -370,19 +371,21 @@ check "$(cat "$T/mid/card") $(cat "$T/mid/run" 2>/dev/null)" "$id1 $id1" "an id 
 
 echo "run-bananads: a zipped game is only kept when it unpacked whole"
 fn "$L/nds-unpack" unpack
-# a stand-in for unzip: writes the game (cut short and failing with UNZIP_FAIL set, as on a full card)
-mkdir -p "$T/bin" "$T/unz"
-cat > "$T/bin/unzip" <<'EOF'
-#!/bin/sh
-while [ $# -gt 0 ]; do case $1 in -d) d=$2; shift ;; -*) ;; *) z=$1 ;; esac; shift; done
-mkdir -p "$d/folder"
-[ -n "$UNZIP_NOGAME" ] && { echo readme > "$d/folder/readme.txt"; exit 0; }
-[ -n "$UNZIP_FAIL" ] && { head -c 100 "$z" > "$d/folder/Game.nds"; echo "unzip: write error" >&2; exit 1; }
-cat "$z" > "$d/folder/Game.nds"
+# A helper stand-in for failure paths (a full card, a damaged ZIP).
+mkdir -p "$T/unz"
+cat > "$T/unz/zip-helper.py" <<'EOF'
+import os, sys
+from pathlib import Path
+_, _, src, dst = sys.argv
+if os.environ.get("UNZIP_NOGAME"):
+    sys.exit(1)
+data = Path(src).read_bytes()
+bad = os.environ.get("UNZIP_FAIL")
+Path(dst).write_bytes(data[:100] if bad else data)
+sys.exit(2 if bad else 0)
 EOF
-chmod +x "$T/bin/unzip"
 head -c 4096 /dev/zero | tr '\0' 'g' > "$T/unz/Game.zip"
-un() { (PATH=$T/bin:$PATH; unpack "$T/unz/Game.zip" "$T/unz/cache" "$T/unz/cache/Game.nds" 2>/dev/null; echo "$? $(wc -c 2>/dev/null < "$T/unz/cache/Game.nds" | tr -d ' ') $(ls -A "$T/unz/cache" | tr '\n' ' ')"); }
+un() { (BANANA_NDS_ZIP_HELPER=$T/unz/zip-helper.py; unpack "$T/unz/Game.zip" "$T/unz/cache" "$T/unz/cache/Game.nds" 2>/dev/null; echo "$? $(wc -c 2>/dev/null < "$T/unz/cache/Game.nds" | tr -d ' ') $(ls -A "$T/unz/cache" | tr '\n' ' ')"); }
 mkdir -p "$T/unz/cache"; echo old > "$T/unz/cache/Other.nds"
 check "$(un)" "0 4096 Game.nds " "unpacked whole: the game, the one unpacked before gone, nothing else left"
 check "$(UNZIP_FAIL=1 un)" "2  " "unzip failed (a full card, a damaged zip): no cut-short game kept, 2"

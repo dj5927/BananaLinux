@@ -19,7 +19,7 @@ fi
 # still uses "$1"; a .7z's unpacked game has the same name without the extension, so its saves go by it too
 GAME=$1
 case $1 in
-*.7z|*.7Z) . /usr/libexec/banana/nds-unpack; GAME=$(unpacked "$1" run-drastic) || exit 1 ;;
+*.7[zZ]) . /usr/libexec/banana/nds-unpack; GAME=$(unpacked "$1" run-drastic) || exit 1 ;;
 esac
 cd $D
 # cfg_game <key> <value>: a game's own drastic.cfg line for this run (below), Settings' value kept beside it in
