@@ -1,6 +1,6 @@
 video	화면	video.gpu3d	3D 렌더러	true	e:false|true	소프트웨어 또는 Vulkan(libMali).
 video	화면	video.render_scale	3D 내부 해상도	2	e:1|2|3|4|5	Vulkan 전용입니다. 재실행 후 적용됩니다.
-video	화면	video.screen_composition	화면 합성	compatible	e:compatible|enhanced	호환 합성이 기본입니다. 고해상도 합성은 일부 게임에서 그래픽이 깨질 수 있습니다. 재실행 후 적용됩니다.
+video	화면	video.screen_composition	화면 합성	auto	e:auto|compatible|enhanced	자동은 화면 캡처나 하단 3D에서 원본 합성을 사용합니다. 재실행 후 적용됩니다.
 video	화면	video.adaptive	동적 3D 해상도	true	e:false|true	부하가 높을 때 해상도를 낮추는 Linux 엔진 기능입니다.
 video	화면	video.rga_scaling	RGA 스케일링	true	e:false|true	지원되는 화면 효과에서 Rockchip RGA를 사용합니다.
 video	화면	video.screen_shader	셰이더	sharp_bilinear	e:off|sharp_bilinear|bilinear|nearest	양쪽 화면에 적용합니다.

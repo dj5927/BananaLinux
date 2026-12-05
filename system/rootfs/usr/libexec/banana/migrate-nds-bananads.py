@@ -1,4 +1,4 @@
-"""Normalize retired DSCore and Nano DS selections; never open saves, states or profiles."""
+"""Normalize retired DSCore selections; never open saves, states or profiles."""
 import os
 from pathlib import Path
 import re
@@ -6,8 +6,8 @@ import stat
 import sys
 import tempfile
 
-GLOBAL = re.compile(rb'(?m)^([ \t]*nds_emulator[ \t]*=[ \t]*)(?:dscore|nanods)(?=[ \t\r]*$)')
-GAME = re.compile(rb'(?m)^(?![ \t]*[#;])([^\r\n]+[ \t]*=[ \t]*)(?:dscore|nanods)(?=[ \t\r]*$)')
+GLOBAL = re.compile(rb'(?m)^([ \t]*nds_emulator[ \t]*=[ \t]*)dscore(?=[ \t\r]*$)')
+GAME = re.compile(rb'(?m)^(?![ \t]*[#;])([^\r\n]+[ \t]*=[ \t]*)dscore(?=[ \t\r]*$)')
 
 def migrate(path, pattern):
     if not path.is_file():

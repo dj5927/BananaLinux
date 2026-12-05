@@ -8,6 +8,11 @@ export BANANA_DSCORE_DATA="$data/emulators/nanods"
 export BANANA_DSCORE_SHARE="${BANANA_NANODS_SHARE:-/usr/share/banana/nanods}"
 export BANANA_DSCORE_BIN="${BANANA_NANODS_BIN:-/usr/bin/banana-nanods}"
 export BANANA_DSCORE_LOGS="$data/logs/nanods"
+# Keep the optional database outside the system slots; never copy or ship it.
+db="$BANANA_DSCORE_DATA/usrcheat.dat"
+if [ -f "$db" ] && [ -r "$db" ] && [ "$(wc -c < "$db")" -le 33554432 ]; then
+    export BANANA_NANODS_CHEAT_DB="$db"
+fi
 export BANANA_DSCORE_GPU_SUPERVISOR="$lib/nanods-gpu.py"
 export BANANA_DSCORE_SAVES="${BANANA_NANODS_SAVE_ROOT:-/data/saves/nds/nanods}"
 export BANANA_DSCORE_STATES="${BANANA_NANODS_STATE_ROOT:-/data/states/nds/nanods}"

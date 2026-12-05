@@ -54,7 +54,7 @@ def settings(config, rom, xdg):
     return (opts.get('gpu3d','true').lower() in TRUE,
             scale if scale in ('1','2','3','4','5') else '1',
             opts.get('rga_scaling','true').lower() in TRUE,
-            ini_graphics(override or games/(p.stem+'.ini')).get('screen_composition','compatible') != 'enhanced')
+            ini_graphics(override or games/(p.stem+'.ini')).get('screen_composition','auto'))
 
 
 def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
@@ -78,10 +78,11 @@ def session(binary, rom, args, config, data='/data', run_dir='/run/banana',
             env.update(BANANA_DSCORE_SUPERVISED='1',DS_GPU3D='1' if use_mali else '0',
                        RGDS_VK_SCALE=scale)
             env.pop('BANANA_NANODS_NATIVE_COMPOSE',None)
-            if compatible:
-                env['BANANA_NANODS_NATIVE_COMPOSE']='1'
+            composition = 'compatible' if compatible is True else compatible
+            if composition in ('compatible', 'auto'):
+                env['BANANA_NANODS_NATIVE_COMPOSE'] = '1' if composition == 'compatible' else 'auto'
             if use_mali:
-                info('screen composition:', 'compatible' if compatible else 'enhanced')
+                info('screen composition:', composition)
             env.pop('BANANA_DSCORE_VK_READY',None)
             env.pop('BANANA_DSCORE_RGA',None)
             if rga:

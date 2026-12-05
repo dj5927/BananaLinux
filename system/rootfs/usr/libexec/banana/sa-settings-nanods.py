@@ -30,7 +30,7 @@ def catalog():
             values=[format(lo+i*step,'f') for i in range(int((hi-lo)/step)+1)]
         labels={v:names.get(v,v) for v in values}
         if k=='emu.ff_speed':labels={v:'무제한' if v=='0' else v+'배' for v in values}
-        if k=='video.screen_composition':labels={'compatible':'호환 합성','enhanced':'고해상도 합성'}
+        if k=='video.screen_composition':labels={'auto':'자동 (화면 깨짐 방지)','compatible':'호환 합성','enhanced':'고해상도 합성'}
         if k=='video.gpu3d':labels={'false':'소프트웨어','true':'Vulkan (libMali)'}
         if k.startswith('pad.') and k[4:] in ('a','b','x','y','l','r','up','down','left','right','start','select'):
             labels={**labels,**{v:title for v,title in zip(
