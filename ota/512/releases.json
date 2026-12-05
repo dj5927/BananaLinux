@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.9",
+    "draft": false,
+    "prerelease": true,
+    "body": "BananaOS 0.6.0.28.9 한글 시험판입니다.\n",
+    "assets": [
+      {
+        "size": 450304000,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.9/banana-rgds-0.6.0.28.9.update.tar"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.9/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 450406400,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.9/banana-rgds-plus-0.6.0.28.9.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.9/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.8",
     "draft": false,
     "prerelease": true,
