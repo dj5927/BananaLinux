@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.24",
+    "draft": false,
+    "prerelease": true,
+    "body": "## MKXP 인피니티 일반 글꼴 위치 복원\n\n- 일반 한글 글꼴의 위치를 게임 원래 값으로 되돌렸습니다.\n- 전투 메시지 잘림 수정과 타워·어나더 레드 시작 오류 수정은 유지됩니다.\n",
+    "assets": [
+      {
+        "size": 445900800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.24/banana-rgds-0.6.0.24.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.24/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 446013440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.24/banana-rgds-plus-0.6.0.24.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.24/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.23",
     "draft": false,
     "prerelease": true,
