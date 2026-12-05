@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.22",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.22 시험판\n- **어나더 레드·타워:** UTF-8이 아닌 스크립트가 섞여 있어도 게임 호환 검사 전체가 중단되지 않도록 복구했습니다.\n- **MKXP 경량:** 그림자만 있던 글자는 한 번만 그립니다. 기존 테두리가 있던 글자에만 얇은 테두리를 남깁니다.\n- **MKXP 맵:** 큰 타일 이미지의 좌표를 고정밀로 계산하도록 ARM GLES 엔진을 보정했습니다. 인피니티에서 보고된 가로줄은 휴대기기 실기 확인이 필요합니다.\n- 키보드 배열과 하단 버튼 순서는 유지됩니다. RG DS 및 RG DS Plus 시험판 OTA로만 배포합니다.\n",
+    "assets": [
+      {
+        "size": 445900800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.22/banana-rgds-0.6.0.22.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.22/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 446013440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.22/banana-rgds-plus-0.6.0.22.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.22/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.21",
     "draft": false,
     "prerelease": true,
