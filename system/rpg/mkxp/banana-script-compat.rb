@@ -506,6 +506,27 @@ WEAKREF
   # The battle message window can reuse its original bitmap (-6) or
   # allocate a new one (default -1). The game's renderer subtracts this
   # offset, so retention/reallocation can move the same word by five pixels.
+  def self.preserve_bitmap_text_offset_source(src)
+    helper = /^def pbDoEnsureBitmap\(bitmap,dwidth,dheight\)\r?\n.*?^end[ \t]*\r?$/m
+    return src unless src.scan(helper).size == 1
+    body = src[helper]
+    before = /^(    oldfont = \(bitmap && !bitmap\.disposed\?\) \? bitmap\.font : nil)(\r?\n)/
+    after = /^(    \(oldfont\) \? bitmap\.font = oldfont : pbSetSystemFont\(bitmap\))(\r?\n)/
+    return src unless body.scan(before).size == 1 && body.scan(after).size == 1 &&
+      body.include?('bitmap.dispose if bitmap') && !body.include?('banana_old_text_offset')
+    revised = body.sub(before) do
+      line, eol = $1, $2
+      line + eol +
+        '    banana_old_text_offset = bitmap.text_offset_y if oldfont && bitmap.instance_variable_defined?(:@text_offset_y) && bitmap.respond_to?(:text_offset_y)' + eol
+    end
+    revised = revised.sub(after) do
+      line, eol = $1, $2
+      line + eol +
+        '    bitmap.text_offset_y = banana_old_text_offset if !banana_old_text_offset.nil? && bitmap.respond_to?(:text_offset_y=)' + eol
+    end
+    src.sub(helper) { revised }
+  end
+
   def self.infinity_battle_window_source(name,src)
     if name == 'PokeBattle_Scene'
       return src unless src.include?('def pbSetMessageMode(mode)') && src.include?('msg = h10px(msg)')
@@ -764,6 +785,11 @@ WEAKREF
         if infinity_message_offsets
           n = infinity_battle_window_source(section[1], patched)
           rules << 'Infinity stable battle bitmap text offset' if n != patched
+          patched = n
+        end
+        if infinity_message_offsets && section[1] == 'SpriteWindow'
+          n = preserve_bitmap_text_offset_source(patched)
+          rules << 'preserve authored text offset when resizing window bitmap' if n != patched
           patched = n
         end
         if legacy_trainer_definitions
