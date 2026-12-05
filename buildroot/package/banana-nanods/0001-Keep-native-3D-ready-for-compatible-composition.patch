@@ -1,0 +1,24 @@
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -853,15 +853,18 @@
+     return m && std::strcmp(m, "1") == 0 ? 1 : m && std::strcmp(m, "auto") == 0 ? 2 : 0;
+   }();
+   safe_present_frame_ = present_mode == 1 ||
+-    (present_mode == 2 && (capture_on_ || capture_recent_ || engine[0].screen() == 1));
++    (present_mode == 2 && (capture_on_ || capture_recent_ || run_fifo_ || engine[0].screen() == 1));
+   // RGDS: capture/FIFO may become active after the line-215 skip decision.
+   // Materialize that deferred raster before taking its frame reference; the
+   // captured VRAM must contain this frame, even during fast forward.
+-  if (!skippable() || !native_defer_safe()) {
++  if (safe_present_frame_ || !skippable() || !native_defer_safe()) {
+     // ...and a deferred enhanced frame is rastered natively the same way,
+     // or derived from its GPU image when only a capture reads it.
+     Renderer3D& r3d = nds_.gpu3d.renderer();
+-    const bool derive = native_derive_safe();
++    // A native presentation consumes the exact raster even when the game
++    // does not capture it. A deferred, empty, or GPU-derived layer cannot
++    // serve as the reference for this path.
++    const bool derive = !safe_present_frame_ && native_derive_safe();
+     r3d.allow_native_defer(false);
+     r3d.allow_native_derive(derive);
+     if (!skippable() && skip_next_) nds_.gpu3d.render_frame();
