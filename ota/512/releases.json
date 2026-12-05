@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.27",
+    "draft": false,
+    "prerelease": true,
+    "body": "### MKXP 실행 호환성\n- Kawariki 원본을 기준으로 Windows 이벤트 키보드 입력과 게임 내부 INI 설정 읽기·쓰기를 보완했습니다.\n- 숫자·키패드·이동·일부 특수 키의 Win32 입력을 지원합니다. BananaOS 게임패드 설정과 기본 조작은 유지합니다.\n- Ruby 1.8에서 호환 스크립트가 로드되지 않던 구문을 고쳤고, Ruby 1.9의 초기화 설정을 보완했습니다.\n- 게임 소스, 저장 데이터, 프레임 설정은 변경하지 않습니다. KMS·화면·입력 전체를 바꾸는 플러그인 교체는 포함하지 않았습니다.\n\nRG DS 및 RG DS Plus용 시험 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 445716480,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.27/banana-rgds-0.6.0.27.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.27/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 445829120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.27/banana-rgds-plus-0.6.0.27.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.27/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.26",
     "draft": false,
     "prerelease": true,
