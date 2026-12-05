@@ -140,8 +140,6 @@ namespace banana
 		// Settings > Display & sound > Menu look > DS cartridges: "box" (the scraped box art, the game's own icon without one) or
 		// "icon" (the DS game's own icon on every cartridge, as the DSi menu shows it)
 		bool dsCartIcons = false;
-        rnds::TexPtr activeCtrBanner;
-        rnds::TexPtr ctrBanner() const override { return activeCtrBanner; }
 
 	private:
 		struct Look { std::string icon, maker; rnds::Color accent; bool hasAccent = false, app = false; };

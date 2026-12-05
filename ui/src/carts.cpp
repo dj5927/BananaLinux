@@ -837,16 +837,6 @@ namespace banana
 		float bat = src->battery();
 		if (bat >= 0) right += std::string(src->charging() ? "   Charging " : "   ") + std::to_string((int)std::lround(bat * 100)) + "%";
 		text(right, fMed, 14, 618, 16, SOFT, 1, 0, 2);
-		if (mView == rnds::UI::LIBRARY)
-		{
-			if (auto banner = src->ctrBanner())
-			{
-				be->draw(banner, 0, std::round(X(60)), std::round(X(640)),
-					std::round(X(480)) - std::round(X(60)), rnds::Color(1,1,1,1));
-				be->endScreen();
-				return;
-			}
-		}
 		// the cartridge, sliding in from the side it came from; it drops away when the game starts
 		float e = ease((float)((now - heroAt) / 280.0));
 		float dx = (1 - e) * 36 * heroDir, dy = 0, alpha = 0.35f + 0.65f * e;

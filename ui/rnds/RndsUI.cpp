@@ -1842,18 +1842,6 @@ namespace rnds
 			be->beginScreen(0);
 			if (!wallTop.empty()) drawSprite(still("wall-top", wallTop, true), 0, 0);
 			drawBox(screenBox(!wallTop.empty()), 0, 0, 640, 480);
-			if (ui->mView == LIBRARY)
-			{
-				if (auto banner = src->ctrBanner())
-				{
-					drawStatus(0);
-					// Keep the status bar; replace the entire game area without drawing its title, sheet or stats.
-					be->draw(banner, 0, std::round(X(60)), std::round(X(640)),
-						std::round(X(480)) - std::round(X(60)), Color(1,1,1,1));
-					be->endScreen();
-					return;
-				}
-			}
 			float ry = rise(topAt);
 			drawStatus(ry);
 			const SysInfo& sy = sys(ui->mSys);

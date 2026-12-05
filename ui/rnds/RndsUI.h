@@ -63,15 +63,6 @@ namespace rnds
 		bool folder = false;
 	};
 
-	struct Tex
-	{
-		virtual ~Tex() {}
-		int w = 0, h = 0;
-		bool alpha = false;
-	};
-	typedef std::shared_ptr<Tex> TexPtr;
-
-
 	class Source
 	{
 	public:
@@ -80,7 +71,6 @@ namespace rnds
 		virtual SysInfo system(int i) = 0;
 		virtual int gameCount() = 0;			// the library's list (the current system)
 		virtual GameInfo game(int i) = 0;
-        virtual TexPtr ctrBanner() const { return {}; }
 		virtual std::string clockText() = 0;	// "01:01 PM" / "13:01"
 		virtual std::string dateText() = 0;		// "10/02"
 		virtual float battery() = 0;			// 0..1, < 0 unknown
@@ -112,6 +102,13 @@ namespace rnds
 	};
 
 	// ---- drawing ------------------------------------------------------------------------------------------------------
+	struct Tex
+	{
+		virtual ~Tex() {}
+		int w = 0, h = 0;
+		bool alpha = false;
+	};
+	typedef std::shared_ptr<Tex> TexPtr;
 
 	class Backend
 	{
