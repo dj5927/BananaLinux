@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.20",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.6.0.20 시험판\n\n- **MKXP 한글 글꼴:** 리본·인피니티의 보정 대상 한글을 직전 시험판보다 1픽셀 더 올렸습니다.\n- **MKXP 경량 렌더:** 지원되는 대사의 밀린 그림자를 없애고, 글자 둘레의 얇은 1픽셀 테두리만 남겼습니다.\n- **인피니티 전투 메시지:** 글자용 버퍼가 재사용되거나 새로 만들어져도 같은 위치에 그립니다. 글꼴과 크기는 그대로입니다.\n- **인피니티 트레이너 조우:** 달의돌 오솔길 등에서 등장 음악과 접근 처리 중 발생한 Ruby 호환 오류를 수정했습니다.\n- 게임 파일, 키보드 배열, 이전 진화 오류 수정은 유지됩니다.\n- RG DS와 RG DS Plus용 시험판 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 470661120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.20/banana-rgds-0.6.0.20.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.20/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 470763520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.20/banana-rgds-plus-0.6.0.20.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.20/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.19",
     "draft": false,
     "prerelease": true,
