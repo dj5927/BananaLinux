@@ -1,0 +1,16 @@
+--- a/shader/common.h
++++ b/shader/common.h
+@@ -2,7 +2,13 @@
+ 
+ #ifdef FRAGMENT_SHADER
+ /* Only the fragment shader has no default float precision */
++/* Large RGSS XP texture atlases need sub-texel coordinates. A half float
++ * rounds the texel center into the neighbouring tile on ARM GLES. */
++#ifdef GL_FRAGMENT_PRECISION_HIGH
++precision highp float;
++#else
+ precision mediump float;
++#endif
+ #endif
+ 
+ #else

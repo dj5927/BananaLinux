@@ -6715,7 +6715,7 @@ namespace banana
 			result.push_back({PG_RPG_FONT_SCALE,"font_scale","Font size adjustment","Adjust MKXP font size relative to the game's original size.",{"Auto","90%","100%","110%","120%"},{"","90","100","110","120"}});
 			result.push_back({PG_RPG_RENDER,"render","Graphics compatibility","Use the safer shader rendering path by default. Native blitting is optional.",{"Auto","Compatible","Native blit"},{"","compat","native"}});
 			result.push_back({PG_RPG_PATCHES,"script_patches","Script compatibility patches","Apply narrowly matched fixes for known RGSS script errors in memory. Original game files stay unchanged.",{"Auto","On","Off"},{"","on","off"}});
-			result.push_back({PG_RPG_FONT_EFFECTS,"font_effects","Font effects","Lightweight replaces layered effects with a thin outline and no shadow. Text colors and styles are preserved.",{"Auto","Original","Lightweight"},{"","original","lightweight"}});
+			result.push_back({PG_RPG_FONT_EFFECTS,"font_effects","Font effects","Lightweight removes shadows and only retains a thin outline where one was present. Text colors and styles are preserved.",{"Auto","Original","Lightweight"},{"","original","lightweight"}});
 			const struct { PgRow row; const char* key; const char* label; const char* original; } bindings[]={
 				{PG_RPG_KEY_C,"key_c","Confirm (RGSS C)","A"},
 				{PG_RPG_KEY_B,"key_b","Cancel (RGSS B)","B"},

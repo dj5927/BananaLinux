@@ -549,6 +549,14 @@ WEAKREF
     end
   end
 
+  # Archive markers are ASCII. A legacy section can carry CP949/Windows
+  # bytes while labelled UTF-8. Probe a byte copy without changing source
+  # encoding or blocking the remaining (independently guarded) sections.
+  def self.archive_probe_text(source)
+    return source unless source.respond_to?(:valid_encoding?) && !source.valid_encoding?
+    source.dup.force_encoding(Encoding::BINARY)
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -562,11 +570,11 @@ WEAKREF
     end
     legacy_evolution_definition = $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[3].is_a?(String) &&
-        old[3] =~ /^def pbCheckEvolution\(pokemon,[ \t]*item[ \t]*=[ \t]*0\)[ \t]*\r?$/
+        archive_probe_text(old[3]) =~ /^def pbCheckEvolution\(pokemon,[ \t]*item[ \t]*=[ \t]*0\)[ \t]*\r?$/
     end
     has_legacy_uranium_bag=$RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'PScreen_Bag' && old[3].is_a?(String) &&
-        old[3] =~ /^class Window_PokemonBag < Window_DrawableCommand[ \t]*\r?$/
+        archive_probe_text(old[3]) =~ /^class Window_PokemonBag < Window_DrawableCommand[ \t]*\r?$/
     end
     # Enable only for archives that carry this specific Korean Uranium
     # translation and the original startup's saved-language lookup.
@@ -584,20 +592,20 @@ WEAKREF
       } &&
       $RGSS_SCRIPTS.any? { |old|
         old.is_a?(Array) && old[3].is_a?(String) &&
-          old[3] =~ /intl_korean(?:test)?[.]dat/i
+          archive_probe_text(old[3]) =~ /intl_korean(?:test)?[.]dat/i
       }
     modern_uranium_cjk = defined?(::Encoding) && (korean_uranium || loose_uranium) && $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'CJK Utilities' && old[3].is_a?(String) &&
         old[3].include?('module CJKUtils # UNOWN') && old[3].include?('PokemonUraniumKR') &&
         old[3].include?('FullWidthNumber = /(?:\\xef\\xbc[\\x90-\\x99])/') &&
-        uranium_cjk_source(old[3]) != old[3]
+        uranium_cjk_source(archive_probe_text(old[3])) != old[3]
     end
     if modern_uranium_cjk && defined?(::BananaWin32) && ::BananaWin32.respond_to?(:retain_native_rpg_pad!)
       ::BananaWin32.retain_native_rpg_pad!
     end
     uranium_fmod = modern_uranium_cjk && $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'F-mod main script' && old[3].is_a?(String) &&
-        uranium_native_audio_source(old[3]) != old[3]
+        uranium_native_audio_source(archive_probe_text(old[3])) != old[3]
     end
     infinity_fonts = $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[1] == 'MkxpzScreenFix' && old[3].is_a?(String) &&
@@ -612,7 +620,7 @@ WEAKREF
     particle_compat = defined?(::Encoding) && $RGSS_SCRIPTS.any? do |old|
       old.is_a?(Array) && old[3].is_a?(String) &&
         old[3].include?("c.to_a.pack('U')") &&
-        infinity_josa_source('hangul',old[3]) != old[3]
+        infinity_josa_source('hangul',archive_probe_text(old[3])) != old[3]
     end
     total=0
     $RGSS_SCRIPTS.each_with_index do |section,index|
@@ -870,8 +878,10 @@ WEAKREF
             indent, color, draws = $1, $2, $3
             eol = color[-2,2] == "\r\n" ? "\r\n" : "\n"
             # A label authored only in the effect color still needs a foreground.
-            indent + "if shadowColor" + eol +
-              indent + "  if baseColor; BananaScriptCompat.light_text_edge(bitmap,x,y,width,height,string,shadowColor,baseColor,align); else; bitmap.font.color = shadowColor; bitmap.draw_text(x,y,width,height,string,align); end" + eol +
+            effect = name == 'pbDrawOutlineText' ?
+              "  if baseColor; BananaScriptCompat.light_text_edge(bitmap,x,y,width,height,string,shadowColor,baseColor,align); else; bitmap.font.color = shadowColor; bitmap.draw_text(x,y,width,height,string,align); end" :
+              "  if !baseColor; bitmap.font.color = shadowColor; bitmap.draw_text(x,y,width,height,string,align); end"
+            indent + "if shadowColor" + eol + indent + effect + eol +
               eol * draws.scan(/\n/).size + indent + "end"
           end
         else
@@ -883,9 +893,7 @@ WEAKREF
         expected = light_text_calls(LIGHT_TEXT_FORMATTED_SHADOW, 'textx', 'texty', 'width+2,height,text').join
         if match && match[1].gsub(/\s+/, '') == expected
           body.sub(layer) do |old|
-            pad = old[/\A[ \t]*/]
-            eol = old.include?("\r\n") ? "\r\n" : "\n"
-            pad + "BananaScriptCompat.light_text_edge(bitmap,textx,texty,width+2,height,text,shadowColor,baseColor)" + eol * old.count("\n")
+            old.gsub(/[^\r\n]/, '') # Shadow-only text has no authored outline.
           end
         else
           body
@@ -904,7 +912,7 @@ WEAKREF
             pad = lines.first[/\A[ \t]*/]
             eol = lines.first.include?("\r\n") ? "\r\n" : "\n"
             last = lines.last =~ /^[ \t]*if bitmap\.font\.color != ch\[8\][ \t]*\r?$/ ? lines.pop : ''
-            pad + "if ch[9]; offset = (ch[16]&1)!=0 ? 1 : (ch[16]&2)!=0 ? 2 : 0; BananaScriptCompat.light_text_edge(bitmap,ch[1]+offset,ch[2]+offset,ch[3],ch[4],ch[0],ch[9],ch[8]); end" +
+            pad + "if ch[9] && (ch[16]&3)!=0; offset = (ch[16]&1)!=0 ? 1 : 2; BananaScriptCompat.light_text_edge(bitmap,ch[1]+offset,ch[2]+offset,ch[3],ch[4],ch[0],ch[9],ch[8]); end" +
               eol * lines.size + last
           end
         else

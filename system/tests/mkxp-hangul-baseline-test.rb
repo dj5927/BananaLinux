@@ -38,7 +38,7 @@ def verify(src, font, char, lift)
   check(drawn(fixed,'Unrelated',char)==drawn(src,'Unrelated',char),'Unrelated font shifted')
   old_light=BananaScriptCompat.light_text_helpers(src)
   new_light=BananaScriptCompat.light_text_helpers(fixed)
-  check(drawn(new_light,font,char,:gray).size==5,'Thin-outline mode broke')
+  check(drawn(new_light,font,char,:gray).size==1,'Shadow-only mode gained extra draws')
   check(drawn(new_light,font,char,:gray)==drawn(old_light,font,char,:gray).map{|x,y,w,h,c,k| [x,y-lift,w,h,c,k]},'Contour not aligned')
 end
 

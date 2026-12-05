@@ -82,7 +82,11 @@ def check_helper_source(src, label)
     args = [11, 20, -1, -1, '한글', 'foreground color', 'shadow color', 2]
     a,b = [orig, patched].map { |engine| capture(engine, fn, *args) }
     check(a.draws.length == count, "#{label} #{fn} original draws")
-    check_edge(b.draws, a.draws.last, args[6], "#{label} #{fn}")
+    if fn == :pbDrawShadowText
+      check(b.draws == [a.draws.last], "#{label} shadow-only path not one draw")
+    else
+      check_edge(b.draws, a.draws.last, args[6], "#{label} #{fn}")
+    end
     args[5] = nil
     b = capture(patched, fn, *args)
     check(b.draws.length == 1 && b.draws[0][1] == 'shadow color', "#{label} #{fn} shadow-only label omitted")
@@ -92,7 +96,7 @@ def check_helper_source(src, label)
     args = [2,3,[['한글',5,6,15,18], ['outside',0,99,10,18]],20, :fg, :shadow]
     a,b = [orig, patched].map { |engine| capture(engine, :renderLineBrokenChunksWithShadow, *args) }
     check(a.draws.length == 4, "#{label} wrapped original")
-    check_edge(b.draws,a.draws.last,:shadow,"#{label} wrapped")
+    check(b.draws == [a.draws.last], "#{label} wrapped text still has an effect")
   end
   if orig.respond_to?(:drawSingleFormattedChar)
     fg, shadow = Struct.new(:alpha).new(220), Struct.new(:alpha).new(120)
@@ -101,14 +105,18 @@ def check_helper_source(src, label)
       ch = ['각', 7, 13, 21, 22, false, true, true, fg, shadow, true, true, 'Korean', 19, nil, :icon_rect, offset_mode]
       a,b = [orig, patched].map { |engine| capture(engine, fn, ch) }
       check(a.draws.length == (offset_mode == 0 ? 4 : 9), "#{label} original glyph #{offset_mode}")
-      check_edge(b.draws,a.draws.last,shadow,"#{label} glyph #{offset_mode}")
+      if offset_mode == 0
+        check(b.draws == [a.draws.last], "#{label} plain glyph gained an outline")
+      else
+        check_edge(b.draws,a.draws.last,shadow,"#{label} glyph #{offset_mode}")
+      end
       check(a.fills.length == 2 && b.fills == a.fills, "#{label} color/underline/strikeout changed")
       ch[5] = true
       a,b = [orig, patched].map { |engine| capture(engine, fn, ch) }
       check(a.blits.length == 1 && b.blits == a.blits && b.draws.empty?, "#{label} inline bitmap changed")
     end
   end
-  puts "#{label}: recognized font effects reduced to a thin contour plus foreground; foreground render unchanged"
+  puts "#{label}: extra effects removed; authored outlines kept; foreground render unchanged"
 end
 
 # White text on white must keep a genuinely visible offset even if the
@@ -119,9 +127,8 @@ pale = Color.new(242, 242, 242, 40)
 dark = Color.new(32, 32, 32, 220)
 light = text_helpers(BananaScriptCompat.light_text_helpers(FIXTURE))
 drawn = capture(light, :pbDrawShadowText, 10, 20, 21, 22, '흰 글자', white, pale)
-check(drawn.draws.size == 5 && drawn.draws[0][0][0,2] == [9,20] &&
-      drawn.draws[0][1].red == 24 && drawn.draws[0][1].alpha == 255 &&
-      drawn.draws.last[1] == white, 'bright foreground with illegible shadow')
+check(drawn.draws.size == 1 && drawn.draws[0][0][0,2] == [10,20] &&
+      drawn.draws[0][1] == white, 'shadow-only mode must preserve just the foreground')
 check(BananaScriptCompat.light_text_edge_color(dark, white).equal?(dark), 'authored contrast replaced')
 check(capture(light, :pbDrawShadowText, 10, 20, 21, 22, 'plain', white, nil).draws.size == 1,
       'added a shadow to plain text')
