@@ -7,6 +7,7 @@
 #include "pinyin_initials.h"
 #include "playtime.h"
 #include "psp_icon.h"
+#include "ctr_icon.h"
 #include "theme.h"
 #include <algorithm>
 #include <cerrno>
@@ -293,6 +294,26 @@ namespace banana
 		bool written = png.empty() || fwrite(png.data(), 1, png.size(), f) == png.size();
 		if (fclose(f) || !written || rename(tmp.c_str(), out.c_str())) { unlink(tmp.c_str()); return ""; }
 		return png.empty() ? "" : out;
+	}
+	// Keep original art priority and cache by ROM identity, just like PSP.
+	static std::string ctrIconCover(const std::string& dataDir, const std::string& rom)
+	{
+		std::string ext = lower(rom.substr(rom.rfind('.') + 1));
+		if (ext != "3ds" && ext != "cci" && ext != "cxi" && ext != "app" && ext != "cia" && ext != "3dsx") return "";
+		std::string name = iconName(rom);
+		if (name.empty()) return "";
+		std::string base = dataDir + "/cache", dir = base + "/icons";
+		std::string out = dir + "/" + name + ".ctr-icon-v1.png";
+		struct stat st;
+		if (!stat(out.c_str(), &st)) return st.st_size > 0 ? out : "";
+		if ((mkdir(base.c_str(), 0755) && errno != EEXIST) || (mkdir(dir.c_str(), 0755) && errno != EEXIST)) return "";
+		auto rgba = readCtrIcon(rom);
+		std::string tmp = out + ".XXXXXX";
+		int fd = mkstemp(&tmp[0]);
+		if (fd < 0) return "";
+		if (close(fd) || (!rgba.empty() && !stbi_write_png(tmp.c_str(), 48, 48, 4, rgba.data(), 48 * 4)) ||
+		    rename(tmp.c_str(), out.c_str())) { unlink(tmp.c_str()); return ""; }
+		return rgba.empty() ? "" : out;
 	}
 	static bool isDsRom(const std::string& path, const std::string& system)
 	{
@@ -1184,6 +1205,8 @@ namespace banana
 			r.resumeBox = g.box; r.resumeCart = g.cart; r.resumeLabel = g.label;
 			if (s.def.id == "psp" && g.box.empty() && g.cart.empty() && g.label.empty() && !g.bottomPicked)
 				r.resumeLabel = pspIconCover(dataDir, g.path);
+			if (s.def.id == "n3ds" && g.box.empty() && g.cart.empty() && g.label.empty() && !g.bottomPicked)
+				r.resumeLabel = ctrIconCover(dataDir, g.path);
 			if (g.box.empty() && g.cart.empty() && g.label.empty() && isDsRom(g.path, s.def.id))
 				r.resumeLabel = romIconCover(dataDir, g.path);	// the game's own icon on the chip's cartridge
 			else if (dsCartIcons && isDsRom(g.path, s.def.id))
@@ -1296,13 +1319,14 @@ namespace banana
 		if (g.topPicked || g.bottomPicked) r.bottomBox = g.boxBottom;
 		r.bottomPicked = g.bottomPicked;
 		const std::string& bottomBox = g.topPicked || g.bottomPicked ? g.boxBottom : g.box;
-		if (systemOf(i).id == "psp")
+		bool psp = systemOf(i).id == "psp";
+		if (psp || systemOf(i).id == "n3ds")
 		{
 			bool topFallback = r.box.empty() && !g.topPicked;
 			bool bottomFallback = bottomBox.empty() && g.cart.empty() && g.label.empty() && !g.bottomPicked;
 			if (topFallback || bottomFallback)
 			{
-				std::string icon = pspIconCover(dataDir, g.path);
+				std::string icon = psp ? pspIconCover(dataDir, g.path) : ctrIconCover(dataDir, g.path);
 				if (topFallback) r.box = icon;
 				if (bottomFallback) r.label = icon;
 			}

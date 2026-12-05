@@ -37,6 +37,12 @@ FX=$OUT/fixture
 rm -rf "$OUT"; mkdir -p "$OUT"
 "$HERE/tests/fixture.sh" "$FX" >/dev/null
 fail=0
+# 3DS built-in game art: synthetic fixtures for the supported containers and their bounds.
+if ! python3 "$HERE/tests/ctr-icon-fixture.py" "$OUT/ctr-icon" ||
+   ! make -s -C "$HERE" tests/ctr-icon-test ||
+   ! "$HERE/tests/ctr-icon-test" "$OUT/ctr-icon"; then
+    echo "FAIL 3DS game art extraction"; fail=1
+fi
 # the systems list: the card's systems.conf merged over the image's per system (systems-merge), and the history of old
 # defaults it uses up to date with git (tools/systems-history.sh)
 sh "$HERE/tests/systems-merge.sh" || fail=1
