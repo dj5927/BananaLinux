@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.26",
+    "draft": false,
+    "prerelease": true,
+    "body": "### MKXP\n- 게임별 설정에 **성능 강화** 켜기/끄기를 추가했습니다. 기본은 끄기입니다. 변경은 게임을 다시 시작하면 적용됩니다.\n- 인피니티는 캐릭터 그림자·발자국을 생략하고 날씨 입자를 줄입니다. 리본은 날씨 입자만 줄입니다. 미지원 게임, 발소리, 게임 진행과 세이브는 변경하지 않습니다.\n- 인피니티 옵션창 정렬 보정을 옵션창에만 적용해 NPC 대사 잘림을 수정했습니다. 전투 메시지 수정은 유지했습니다.\n\nRG DS / RG DS Plus 시험판 OTA입니다. 정식 채널은 변경하지 않았습니다.\n",
+    "assets": [
+      {
+        "size": 445716480,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.26/banana-rgds-0.6.0.26.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.26/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 445818880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.26/banana-rgds-plus-0.6.0.26.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.26/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.25",
     "draft": false,
     "prerelease": true,
