@@ -938,6 +938,7 @@ static int ndsPresenterTest(const std::string& file, const std::string& out, boo
 	return 0;
 }
 
+static bool drawAzaharMigration(SoftBackend&, const Options&, bool);
 static int runHeadless(const Options& o, Host& lib, const std::string& variant, const std::string& theme)
 {
 	SoftBackend be(o.w, o.h);
@@ -1843,6 +1844,14 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			if (!save(0, o.headless + name + "-top.png") || !save(1, o.headless + name + "-bot.png")) { logf("can't write %s", name.c_str()); return 1; }
 			logf("shot %s (frame %.2f ms, wake %d)", name.c_str(), t1 - t0, ui.nextWake());
 		}
+		else if (op == "azahar-migration")
+		{
+			std::string name, language;
+			cs >> name >> language;
+			if (!drawAzaharMigration(be, o, language == "ko") ||
+			    !save(0, o.headless + name + "-top.png") ||
+			    !save(1, o.headless + name + "-bot.png")) return 1;
+		}
 		else if (op == "splash")
 		{
 			// splash <name> <ms> [ready]: the boot animation at that time
@@ -1994,6 +2003,60 @@ static void showFrame(Display& disp, SoftBackend& be, int sig)
 	if (disp.flipPending()) gUnsent++;
 	if (!disp.present(scr, dmg)) return;
 	waitFlips(disp, sig);
+}
+
+// A static notice owns the panels until rcS finishes moving and verifying the saves.
+static bool drawAzaharMigration(SoftBackend& be, const Options& o, bool korean)
+{
+	const std::string cjk = o.assets + "/fonts/fusion-pixel-12px-proportional-zh_hans.ttf";
+	auto font = korean ? rnds::Font::load(cjk) : nullptr;
+	if (!font)
+	{
+		korean = false;
+		font = rnds::Font::load(o.banana + "/fonts/Inter-SemiBold.ttf");
+	}
+	if (!font) return false;
+	const float W = be.width(), H = be.height(), scale = H / 480.0f;
+	const rnds::Color yellow{1.0f, 0.81f, 0.34f, 1.0f}, white{0.96f, 0.97f, 0.99f, 1.0f};
+	auto line = [&](const char* text, float y, float px, const rnds::Color& tint) {
+		rnds::TextStyle st{font, std::round(px * scale)};
+		auto layout = rnds::layoutLine(rnds::utf8to32(text), st);
+		auto glyphs = rnds::renderLine(layout, st, 1, font->ascent(st.size));
+		be.draw(be.upload(glyphs.bmp, false), std::round((W - layout.width) / 2) - glyphs.padX,
+			std::round(H / 2 + y * scale) - glyphs.padY, glyphs.bmp.w, glyphs.bmp.h, tint);
+	};
+	for (int panel = 0; panel < 2; ++panel)
+	{
+		be.beginScreen(panel);
+		be.fill(0, 0, W, H, {0.055f, 0.075f, 0.11f, 1.0f});
+		line(korean ? "업데이트 후 첫 준비" : "FIRST START AFTER UPDATE", -91, 19, yellow);
+		line(korean ? "3DS 저장 데이터를 옮기는 중입니다" : "Moving your 3DS save data", -47, 26, white);
+		be.fill(W / 2 - 42 * scale, H / 2 + 1 * scale, 84 * scale, 3 * scale, yellow);
+		line(korean ? "전원을 끄거나 SD 카드를 빼지 말아 주세요." : "Do not turn off or remove the SD card.", 28, 21, white);
+		line(korean ? "완료되면 자동으로 메뉴가 열립니다." : "The menu will open when this is done.", 65, 19, white);
+		be.endScreen();
+	}
+	return true;
+}
+
+static int azaharMigrationNotice(const Options& o)
+{
+	auto settings = readSettings(o.data);
+	const bool korean = settings["language"].empty() || settings["language"] == "ko";
+	Display disp;
+	std::string err;
+	if (!disp.open(o.top, err) || !disp.masterAtOpen) return 1;
+	SoftBackend be(disp.width(), disp.height());
+	if (!drawAzaharMigration(be, o, korean)) return 1;
+	showFrame(disp, be, -1);
+	if (disp.flipPending()) waitFlips(disp, -1);
+	if (disp.flipPending() || disp.failedSets) return 1;
+	std::puts("ready");
+	std::fflush(stdout);
+	// The parent closes this pipe on both success and failure. No idle CPU work.
+	char untilDone;
+	while (read(STDIN_FILENO, &untilDone, 1) < 0 && errno == EINTR) {}
+	return 0;
 }
 
 static Splash gSplash;
@@ -2511,6 +2574,8 @@ int main(int argc, char** argv)
 		std::string err;
 		return early.open(o.top, err) ? 0 : 1;
 	}
+	if (argc == 2 && !strcmp(argv[1], "--azahar-migration-notice"))
+		return azaharMigrationNotice(o);
 	for (int i = 1; i < argc; i++)
 	{
 		std::string a = argv[i];

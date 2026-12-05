@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One Azahar layout for boot, the launcher, settings and the CIA installer."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import errno
 import fcntl
 import hashlib
 import os
 from pathlib import Path
+import select
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 
@@ -201,7 +203,32 @@ def engine_view(data, run=RUN):
         yield app, saves, view
 
 
-def attempt(data, run=RUN):
+@contextmanager
+def boot_notice(program='/usr/bin/banana-ui'):
+    """Show before any scanning/copying. Display errors must not block boot."""
+    proc = None
+    try:
+        try:
+            proc = subprocess.Popen([program, '--azahar-migration-notice'],
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            ready, _, _ = select.select([proc.stdout], [], [], 7)
+            if not ready or os.read(proc.stdout.fileno(), 64).strip() != b'ready':
+                print('Azahar migration boot notice was not displayed', file=sys.stderr, flush=True)
+        except OSError as exc:
+            print(f'Azahar migration boot notice unavailable: {exc}', file=sys.stderr, flush=True)
+        yield
+    finally:
+        if proc is not None:
+            proc.stdin.close()
+            proc.stdout.close()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def attempt(data, run=RUN, *, notice=nullcontext):
     if (run/'data-failed').exists():
         return
     try:
@@ -209,10 +236,17 @@ def attempt(data, run=RUN):
             # An eMMC setup might not yet have mounted the card holding saves.
             if (data/'banana/emmc-install.conf').is_file() and not (run/'sd2/emmc-media').exists():
                 return
-            migrate(data)
+            old = checked(data / LEGACY)
+            if not old.is_dir():
+                return
+            saves = checked(data / SAVE)
+            if exists(saves) and (not saves.is_dir() or not (saves/MARK).is_file()):
+                raise FileExistsError(errno.EEXIST, 'Both old and new Azahar saves exist; not merging', str(saves))
+            with notice():
+                migrate(data)
     except OSError as exc:
         print(f'Azahar storage migration deferred: {exc}', file=sys.stderr, flush=True)
 
 
 if __name__ == '__main__':
-    attempt(Path(sys.argv[1]))
+    attempt(Path(sys.argv[1]), notice=boot_notice if "--boot-notice" in sys.argv[2:] else nullcontext)

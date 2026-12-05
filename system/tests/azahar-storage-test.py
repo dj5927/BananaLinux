@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Boot migration and the split paths used by the native runtime and CIA UI."""
+from contextlib import contextmanager
 import errno
 import runpy
 import tempfile
@@ -115,3 +116,51 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(migrate.__globals__, sync
     storage['attempt'](d,run)
     assert not roots(d)[2]
 print('Azahar: real paths, collision, partial recovery, missing SD, and backup passed')
+
+with tempfile.TemporaryDirectory() as temp, patch.dict(migrate.__globals__, sync_all=lambda: None):
+    temp = Path(temp)
+    d, run = temp/'data', temp/'run'
+    events = []
+
+    @contextmanager
+    def notice():
+        assert (d/legacy).is_dir() and not (d/new).exists()
+        events.append('start')
+        try:
+            yield
+        finally:
+            events.append(('close', (d/new).exists()))
+
+    attempt = storage['attempt']
+    attempt(d, run, notice=notice)  # new install: no delay
+    seed(d)
+    put(run/'data-failed')
+    attempt(d, run, notice=notice)
+    (run/'data-failed').unlink()
+    assert events == []
+    attempt(d, run, notice=notice)
+    attempt(d, run, notice=notice)  # completed migration: never display again
+    assert events == ['start', ('close', True)]
+    d = temp/'blocked'
+    seed(d)
+    put(d/new/'states/user.cst')
+    attempt(d, run, notice=notice)
+    assert len(events) == 2 and (d/legacy).exists()
+
+    d = temp/'renderer-missing'
+    seed(d)
+    attempt(d, run, notice=lambda: storage['boot_notice'](str(temp/'not-installed')))
+    assert (d/new/'states/old.cst').read_bytes() == b'state'
+
+    d = temp/'renderer'
+    seed(d)
+    helper = temp/'notice-fake'
+    helper.write_text('#!/bin/sh\n[ "$1" = "--azahar-migration-notice" ] || exit 2\nprintf "ready\\n"\nread discarded || :\nprintf released > "' + str(temp/'released') + '"\n')
+    helper.chmod(0o755)
+    def fail_copy(*_):
+        raise OSError(errno.ENOSPC, 'fixture')
+    with patch.dict(migrate.__globals__, copy_verified=fail_copy):
+        attempt(d, run, notice=lambda: storage['boot_notice'](str(helper)))
+    assert (temp/'released').read_text() == 'released'
+    assert (d/legacy).exists() and not (d/new).exists()
+print('Azahar boot notice: before copy, no repeat, absent display, and shutdown on failed migration passed')
