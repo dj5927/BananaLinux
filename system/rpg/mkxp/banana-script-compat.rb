@@ -554,7 +554,8 @@ WEAKREF
   # encoding or blocking the remaining (independently guarded) sections.
   def self.archive_probe_text(source)
     return source unless source.respond_to?(:valid_encoding?) && !source.valid_encoding?
-    source.dup.force_encoding(Encoding::BINARY)
+    # MKXP's embedded Ruby knows this encoding but may omit the BINARY alias.
+    source.dup.force_encoding('ASCII-8BIT')
   end
 
   def self.patch_scripts
