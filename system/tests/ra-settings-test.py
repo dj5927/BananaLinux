@@ -149,6 +149,46 @@ class NativeSettingsTest(unittest.TestCase):
         other=self.settings('/data/roms/pc98/다른 게임.hdi',system)
         self.assertEqual(staged(other,'bananafront'),{'font.bmp':b'shared','bios.rom':b'common'})
 
+    def test_pc98_duplicate_bios_prefers_folder_with_font(self):
+        game='/data/roms/pc98/EVE BURST ERROR.HDI'
+        setting=self.settings(game,'pc98')
+        primary=self.data.parent/'bios/np2kai'
+        sdroot=self.root/'run/sd2/bios/np2kai'
+        internal=primary/'EVE BURST ERROR'
+        sd=sdroot/'EVE BURST ERROR'
+        internal.mkdir(parents=True)
+        (primary/'font.rom').write_bytes(b'shared stock font')
+        (internal/'bios.rom').write_bytes(b'no custom font')
+        old=self.option(setting.view(),M.PC98_BIOS)['values'][2][0]
+        setting.edit(M.PC98_BIOS,old)
+        sd.mkdir(parents=True)
+        (sd/'FoNt.BmP').write_bytes(b'working patched-game font')
+        (sd/'bios.rom').write_bytes(b'sd bios')
+
+        def assert_staged(setting,backend,font,data):
+            prepared=setting.prepare(self.root/'launch',backend)
+            path=Path(prepared['stage'])/'pc98-bios/np2kai'
+            self.assertEqual((path/font).read_bytes(),data)
+            self.assertFalse((path/('font.rom' if font=='font.bmp' else 'font.bmp')).exists())
+        option=self.option(setting.view(),M.PC98_BIOS)
+        self.assertEqual([label for _,label in option['values'][2:]],['EVE BURST ERROR'])
+        self.assertIn('EVE BURST ERROR',option['values'][0][1])
+        self.assertNotEqual(option['current'],old)
+        self.assertEqual(option['current'],option['values'][2][0])
+        self.assertEqual(M.load_json(setting.scope)['values'][M.PC98_BIOS],old)
+        for backend in ('bananafront','retroarch'):
+            assert_staged(setting,backend,'font.bmp',b'working patched-game font')
+        setting.edit(M.PC98_BIOS,'auto')
+        for backend in ('bananafront','retroarch'):
+            assert_staged(setting,backend,'font.bmp',b'working patched-game font')
+        (internal/'FONT.ROM').write_bytes(b'fixed internal font')
+        assert_staged(setting,'bananafront','font.rom',b'fixed internal font')
+        sd_game=self.settings(game.replace('/data','/run/sd2',1),'pc98')
+        assert_staged(sd_game,'retroarch','font.bmp',b'working patched-game font')
+        (internal/'FONT.ROM').unlink()
+        (sd/'FoNt.BmP').unlink()
+        assert_staged(setting,'bananafront','font.rom',b'shared stock font')
+
     def test_installed_core_metadata_and_categories(self):
         s=self.settings();v=s.view()
         self.assertEqual(v['name'],'TestCore')

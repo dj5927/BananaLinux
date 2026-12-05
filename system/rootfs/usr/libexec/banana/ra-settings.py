@@ -586,41 +586,46 @@ class Settings:
     def pc98_roots(self):
         return (self.data.parent/'bios'/'np2kai', system_path('/run/sd2/bios/np2kai'))
 
-    def pc98_folders(self):
+    @staticmethod
+    def pc98_folder_name(name):
+        return unicodedata.normalize('NFC',name).casefold()
+
+    def pc98_folders(self, aliases=None):
         if not (self.game and self.system=='pc98' and self.core_id=='np2kai'): return {}
-        found={}
+        groups={}
+        game=Path(self.game)
+        sd_roms=Path('/run/sd2/roms')
+        prefer_sd=game.is_relative_to(sd_roms) or game.is_relative_to(system_path(sd_roms))
         for index,root in enumerate(self.pc98_roots()):
             try:
                 if root.is_symlink() or root.parent.is_symlink(): continue
-                choices=sorted(root.iterdir(), key=lambda p:(p.name.casefold(),p.name))
+                choices=sorted(root.iterdir(), key=lambda p:(self.pc98_folder_name(p.name),p.name))
             except OSError: continue
             for folder in choices:
-                if (folder.name.startswith('.') or any(ord(c)<32 or 0xd800<=ord(c)<=0xdfff for c in folder.name)
-                    or not self.pc98_files(folder)): continue
-                found['folder:'+digest(str(index)+'/'+folder.name)]=(folder,folder.name+(' (SD)' if index else ''))
+                if (folder.name.startswith('.') or any(ord(c)<32 or 0xd800<=ord(c)<=0xdfff for c in folder.name)):
+                    continue
+                files=self.pc98_files(folder)
+                if not files: continue
+                token='folder:'+digest(str(index)+'/'+folder.name)
+                has_font=any(name in files for name in ('font.bmp','font.rom'))
+                rank=(not has_font, index!=int(prefer_sd), folder.name!=game.stem, folder.name)
+                groups.setdefault(self.pc98_folder_name(folder.name),[]).append((rank,token,folder))
+        found={}
+        for name,entries in sorted(groups.items()):
+            _,token,folder=min(entries)
+            # Same logical folder on both storage devices appears just once. Retain the source
+            # marker for an SD-only selection, but not for a group we've collapsed.
+            sd_only=folder.parent==self.pc98_roots()[1] and len({p.parent for _,_,p in entries})==1
+            found[token]=(folder,folder.name+(' (SD)' if sd_only else ''))
+            if aliases is not None:
+                for _,old,_folder in entries:
+                    aliases[old]=token
         return found
 
     def pc98_auto_folder(self, folders):
-        """Use only a valid, immediate BIOS child matching the last-extension-free ROM filename."""
-        game=Path(self.game)
-        basename=game.stem
-        if not basename: return None
-        roots=self.pc98_roots()
-        sd_roms=Path('/run/sd2/roms')
-        if game.is_relative_to(sd_roms) or game.is_relative_to(system_path(sd_roms)):
-            roots=roots[::-1]
-
-        def folded(s):
-            return unicodedata.normalize('NFC',s).casefold()
-        target=folded(basename)
-        for root in roots:
-            matches=[(path,label) for path,label in folders.values()
-                     if path.parent==root and folded(path.name)==target]
-            for path,label in matches:
-                if path.name==basename: return path,label
-            if len(matches)==1: return matches[0]
-            if matches: return None
-        return None
+        """Use the same ranked candidate shown in the list, matched to the ROM stem."""
+        target=self.pc98_folder_name(Path(self.game).stem)
+        return next(((p,label) for p,label in folders.values() if self.pc98_folder_name(p.name)==target),None)
 
     def pc98_stage(self, stage, selected):
         # NP2kai always appends /np2kai to the frontend's system directory.
@@ -752,6 +757,10 @@ class Settings:
             if k in (PCE_CARD,PC98_BIOS):
                 base=PCE_CARD_AUTO
                 current=own.get(k,PCE_CARD_AUTO)
+                if k==PC98_BIOS and current not in (PCE_CARD_AUTO,PC98_SHARED):
+                    aliases={}
+                    self.pc98_folders(aliases)
+                    current=aliases.get(current,current)
                 # If the file is removed, show the effective default; do not expose the hash.
                 if current not in [x[0] for x in d['values']]: current=PCE_CARD_AUTO
             if k.startswith('ra.'):
@@ -832,10 +841,11 @@ class Settings:
         is_pc98=self.system=='pc98' and self.core_id=='np2kai'
         chosen98=None
         if is_pc98:
-            folders=self.pc98_folders()
+            aliases={}
+            folders=self.pc98_folders(aliases)
             selection=own.get(PC98_BIOS)
             if selection!=PC98_SHARED:
-                chosen98=folders.get(selection) or self.pc98_auto_folder(folders)
+                chosen98=folders.get(aliases.get(selection,selection)) or self.pc98_auto_folder(folders)
         if not values and chosen is None and not is_pc98: return {'ok':True,'active':False}
         run=Path(run);run.mkdir(parents=True,exist_ok=True)
         stage=Path(tempfile.mkdtemp(prefix='ra-profile-',dir=run))
