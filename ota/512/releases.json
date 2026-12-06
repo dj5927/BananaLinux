@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.10.1",
+    "draft": false,
+    "prerelease": true,
+    "body": "새턴 에뮬 테스트판 업데이트\n\n- RG DS / RG DS Plus 시험 채널 전용.\n- Yaba Sanshiro Pirry 1.6.4 SA (OpenGL ES) 추가. 게임 파일은 `roms/saturn`에 넣어 주세요.\n- 실제 기기에서의 게임 호환성과 성능은 시험 중입니다.\n\n소스: [Pirry 1.6.4 원본](https://github.com/pirrypirrypirry/yabasanshiro-pirry/tree/4b7b7721ad9de6039281390762372f364a1f30a6) · [BananaOS 패치 및 빌드 스크립트](https://github.com/dj5927/BananaLinux/tree/v0.6.0.28.10.1/tools/saturn-pirry)\n",
+    "assets": [
+      {
+        "size": 452372480,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.1/banana-rgds-0.6.0.28.10.1.update.tar"
+      },
+      {
+        "size": 452474880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.1/banana-rgds-plus-0.6.0.28.10.1.update.tar"
+      },
+      {
+        "size": 108,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.1/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.1/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.10",
     "draft": false,
     "prerelease": true,
