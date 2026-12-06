@@ -56,6 +56,7 @@ def prepare(data, run, rom, game):
                SDL_KMSDRM_FIRST=env.get("BANANA_TOP","DSI-2"), XDG_RUNTIME_DIR="/run",
                BANANA_SATURN_CONFIG=str(cfg),BANANA_SATURN_BACKUP=str(saves/"backup.bin"),
                BANANA_SATURN_READY=str(run/"ready"),BANANA_SATURN_RESET=str(run/"reset"),
+               BANANA_SATURN_FPS=str(run/"fps"),
                BANANA_SA_QUIT_FILE=str(run/"quit"),BANANA_SA_MENU_FILE=str(run/"menu"))
     args = ["-b",str(bios)] if bios and opts["bios"]!="hle" else []
     return env, args + ["-i",str(rom)]
@@ -131,6 +132,7 @@ def run(rom, data=Path("/data"), runtime=Path("/run/banana"), engine="/usr/lib/b
                         if cmd==b"QUIT": stop=True
                         elif cmd==b"MENU_TOGGLE" and ready: (work/"menu").touch()
                         elif cmd==b"RESET" and ready: (work/"reset").touch()
+                        elif cmd==b"TOGGLE_FPS" and ready: (work/"fps").touch()
                         elif ready: quick.command(cmd)
             if stop: return 0
             if not ready or child.returncode: raise RuntimeError("Saturn exited with status "+str(child.returncode))

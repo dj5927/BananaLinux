@@ -102,7 +102,7 @@ index 3bcda03..babe555 100644
    LOG("Preference: opening %s\n", this->filename.c_str() );
  
 diff --git a/yabause/src/retro_arena/main.cpp b/yabause/src/retro_arena/main.cpp
-index c4d4390..3be740b 100644
+index c4d4390..397ff0d 100644
 --- a/yabause/src/retro_arena/main.cpp
 +++ b/yabause/src/retro_arena/main.cpp
 @@ -27,6 +27,7 @@ extern "C" { extern int g_scsp_dsp_off; }       /* scsp.c */
@@ -137,7 +137,7 @@ index c4d4390..3be740b 100644
      }
  		else if(( x == "-r" || x == "--resolution_mode") && (i+1<all_args.size() ) ) {
        g_resolution_mode = std::stoi( all_args[i+1] );
-@@ -736,7 +741,52 @@ int main(int argc, char** argv)
+@@ -736,7 +741,53 @@ int main(int argc, char** argv)
    //setpriority( PRIO_PROCESS, 0, -8);
    int frame_cont = 0;
    int event_count = 0;
@@ -161,6 +161,7 @@ index c4d4390..3be740b 100644
 +      if (marker("BANANA_SA_QUIT_FILE")) event(SDL_QUIT);
 +      if (marker("BANANA_SA_MENU_FILE")) event(evToggleMenu);
 +      if (marker("BANANA_SATURN_RESET")) event(evResetMenu);
++      if (marker("BANANA_SATURN_FPS")) event(evToggleFps);
 +      const char *request = getenv("BANANA_QUICK_REQUEST");
 +      const char *result = getenv("BANANA_QUICK_RESULT");
 +      if (request && result && access(request, F_OK) == 0) {
@@ -190,7 +191,7 @@ index c4d4390..3be740b 100644
      SDL_Event e;
      event_count = 0;
      while(SDL_PollEvent(&e)) {
-@@ -916,6 +966,8 @@ int main(int argc, char** argv)
+@@ -916,6 +967,8 @@ int main(int argc, char** argv)
      }else{
        //printf("Frmae = %d \n", 0, 0, frame_cont);
        //frame_cont++;

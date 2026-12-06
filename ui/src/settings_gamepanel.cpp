@@ -1679,7 +1679,7 @@ namespace banana
 		gRpgPaused=false;
 		if(i==0) return G_SAVE;
 		if(i==1) return G_LOAD;
-		if(i==3) return G_FFWD;
+		if(i==3) return gSysId=="saturn"?G_FPS:G_FFWD;
 		return G_NONE;
 	}
 	bool Settings::saKeyEvent(const InputEvent& ev,GameAction& action)
@@ -1716,6 +1716,12 @@ namespace banana
 			}
 			if(!gRpgMenu && !gRpgConfirm) {
 				if(ev.key==Key::LEFT || ev.key==Key::RIGHT) {saSlotStep(ev.key==Key::LEFT?-1:1);return true;}
+				if(gSysId=="saturn") {
+					if(ev.code==BTN_TL2) {action=saTile(1);return true;}
+					if(ev.code==BTN_TR2) {action=saTile(0);return true;}
+					if(ev.code==BTN_TL) {action=saTile(3);return true;}
+					return false;
+				}
 				if(ev.code==BTN_TR2) {action=saTile(3);return true;}
 				if(ev.key==Key::R) {action=saTile(0);return true;}
 				if(ev.key==Key::L) {action=saTile(1);return true;}
@@ -2214,11 +2220,14 @@ namespace banana
 				Color fg=on?p.onPick:(i==4?Color::hex(0xff8a96):p.ink);
 				int k=std::max(1,int(std::lround(3*s)));
 				float ix=std::round(X(x+w/2)-6*k),iy=std::round(X(y+16));
-				for(int r=0;r<12;r++) for(int c=0;c<12;c++) if(GTILES[i].icon[r][c]=='#') be->fill(ix+c*k,iy+r*k,float(k),float(k),fg);
-				auto label=fit(lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
+				static const char* const fpsIcon[12]={"............",".........##.",".........##.",".........##.",".....##..##.",".....##..##.",".....##..##.",".##..##..##.",".##..##..##.",".##..##..##.","############","............"};
+				const bool saturn=gSysId=="saturn";
+				const auto icon=saturn&&i==3?fpsIcon:GTILES[i].icon;
+				for(int r=0;r<12;r++) for(int c=0;c<12;c++) if(icon[r][c]=='#') be->fill(ix+c*k,iy+r*k,float(k),float(k),fg);
+				auto label=fit(saturn&&i==3?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
 				float tw=text(label,true,19,0,0,fg,false,0,true);
 				text(label,true,19,x+(w-tw)/2,y+60,fg);
-				std::string keys=GTILES[i].keys;
+				std::string keys=saturn&&i==0?"F + R2":saturn&&i==1?"F + L2":saturn&&i==3?"F + L1":GTILES[i].keys;
 				float sw=text(keys,false,14,0,0,fg,false,0,true);
 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
 			}
