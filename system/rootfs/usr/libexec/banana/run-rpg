@@ -156,7 +156,7 @@ printf 'performance=%s\n' "${BANANA_MKXP_PERFORMANCE:-off}"
 # SDL button. Emit all eight logical bindings together so that unmodified
 # actions are not silently removed when a custom assignment shares a button.
 # No custom choices: leave native keyboard/controller bindings untouched.
-unset MKXP_CONTROLLER_REMAP_FILE
+unset MKXP_CONTROLLER_REMAP_FILE MKXP_GAMEPAD_PROFILE
 configure_mkxp_buttons() {
     remap_tmp=$(mktemp "$cfg/controller-remap.XXXXXX") || return 1
     custom=0
@@ -188,7 +188,13 @@ configure_mkxp_buttons() {
         printf '[MKXP] Native default controller bindings\n'
     fi
 }
-configure_mkxp_buttons || printf '[MKXP] Could not prepare controller remap; using native bindings\n'
+profile=$(get_raw pad_profile)
+if [ -n "$profile" ] && [ "$profile" != auto ] && python3 "$(dirname "$0")/mkxp-gamepad.py" "$cfg/gamepad-profile" "$profile" "$layout"; then
+    export MKXP_GAMEPAD_PROFILE="$cfg/gamepad-profile/"
+    printf '[MKXP] Using graphical gamepad profile\n'
+else
+    configure_mkxp_buttons || printf '[MKXP] Could not prepare controller remap; using native bindings\n'
+fi
 export BANANA_RPG_RESOURCE_PRELOAD="$R/mkxp/banana-filenames.rb"
 export MKXP_PORTABLE_RTP_ROOT="$D/bios/mkxp/rtp"
 [ ! -f "$R/assets/TimGM6mb.sf2" ] || export MKXP_PORTABLE_SOUNDFONT="$R/assets/TimGM6mb.sf2"

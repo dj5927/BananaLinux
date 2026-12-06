@@ -1087,6 +1087,7 @@ namespace banana
 			add(RB,"gamepad","Dreamcast",remapHelp,"","sa_buttons.dreamcast",{},{},Item::PAGE);
 			engine("Dreamcast buttons","dreamcast","flycast","EasyCast (Flycast)");
 			add(RB,"gamepad","MKXP","MKXP controller assignments are in Other systems > Buttons > MKXP.","","rpg_buttons.mkxp",{},{},Item::PAGE);
+			add("MKXP buttons","gamepad","Visual key bindings","Choose the gamepad button on the diagram.","","rpg_visual.mkxp",{},{},Item::PAGE);
 			for(auto c:rpgChoices("mkxp")) {
 				if(std::string(c.key).compare(0,4,"key_")!=0) continue;
 				c.values[0]="auto";
@@ -1661,6 +1662,7 @@ namespace banana
 			if (it.key == "ds_name") { startEntry(ENTRY_DS_NAME, "The DS's name", "10 characters at most", LIST, dsName()); return MOVED; }
 			if (it.key == "ra_account") { startEntry(ENTRY_RA_USER, "RetroAchievements", "Account name", LIST, account("ra_user")); return MOVED; }
 			if (it.key == "bt_devices") { openBluetooth(); return MOVED; }
+			if(it.key=="rpg_visual.mkxp") { openMkxpPad(LIST); return MOVED; }
 			if (const Subpage* s = subpageFrom(it.key)) {
 				pageReturns.push_back({s->section,it.section,it.key});
 				message.clear(); openSection(s->section); return MOVED;
@@ -1900,6 +1902,7 @@ namespace banana
 		if (page == NETWORKS) return pressNetworks(k);
 		if (page == BLUETOOTH) return pressBluetooth(k);
 		if (page == KEYBOARD) return pressKeyboard(k);
+		if (page == MKXP_PAD) return pressMkxpPad(k);
 		if (page == GAME) return pressGame(k);
 		if (page == RASETTINGS) return pressRaSettings(k);
 		if (page == ACHIEVEMENTS) return pressAch(k);
@@ -2282,6 +2285,7 @@ namespace banana
 		if (page == NETWORKS) return touchNetworks(cx, cy);
 		if (page == BLUETOOTH) return touchBluetooth(cx, cy);
 		if (page == KEYBOARD) return touchKeyboard(cx, cy);
+		if (page == MKXP_PAD) return touchMkxpPad(downX, downY);
 		if (page == GAME) return touchGame(cx, cy);
 		if (page == RASETTINGS) return touchRaSettings(cx, cy);
 		if (page == ACHIEVEMENTS) return touchAch(cx, cy);
@@ -3196,6 +3200,7 @@ namespace banana
 		if (page == NETWORKS) { renderNetworks(); return; }
 		if (page == BLUETOOTH) { renderBluetooth(); return; }
 		if (page == KEYBOARD) { renderKeyboard(); return; }
+		if (page == MKXP_PAD) { renderMkxpPad(); return; }
 		if (page == GAME) { renderGame(); return; }
 		if (page == RASETTINGS) { renderRaSettings(); return; }
 		if (page == ACHIEVEMENTS) { renderAch(); return; }
@@ -6963,6 +6968,7 @@ namespace banana
 		gameKey = key; gameName = name; gameSort = sort;
 		pgRows.clear();
 		loadRpgChoices(system,key);
+		if(system=="mkxp") pgRows.push_back(PG_MKXP_PAD);
 		for (const auto& c : pgRpgChoices) pgRows.push_back(c.row);
 		pg3d = pgMic = pgRes = pgTiming = pgCpu = 0;
 		{
@@ -7178,6 +7184,7 @@ namespace banana
 		}
 		case Key::A: case Key::START:
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
+			if(k==Key::A && row==PG_MKXP_PAD) { openMkxpPad(GAME); return MOVED; }
 			if(k==Key::A && row==PG_PCE_CARD) {
 				openRaSettings(pgSystem,pgPath,true);
 				raGroup="pcecd.system_card.direct";
@@ -7255,7 +7262,7 @@ namespace banana
 			float ry = 82 + (r - pgTop) * 64;
 			if (downY < ry || downY > ry + 56) continue;
 			if (r != pgRow) { pgResetArmed=false;pgRow = r; return MOVED; }
-			if (pgRows[r] == PG_RESET) return pressGame(Key::A);
+			if (pgRows[r] == PG_RESET || pgRows[r] == PG_MKXP_PAD) return pressGame(Key::A);
 			if (pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_PCE_CARD || pgRows[r] == PG_3DS_CIA || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements: its page)
 			return pressGame(downX < 320 ? Key::LEFT : Key::RIGHT);	// the value's left or right half steps it
 		}
@@ -7453,10 +7460,10 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) { if(r==PG_PCE_CARD)return pgSystem=="pc98"?(lang::current().code=="ko"?"BIOS 폴더":"BIOS folder"):(lang::current().code=="ko"?"시스템카드":"System Card"); if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+		auto label = [&](PgRow r) { if(r==PG_MKXP_PAD)return "Visual key bindings"; if(r==PG_PCE_CARD)return pgSystem=="pc98"?(lang::current().code=="ko"?"BIOS 폴더":"BIOS folder"):(lang::current().code=="ko"?"시스템카드":"System Card"); if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
 			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide" : r == PG_ART_TOP ? "Box art, top screen" : r == PG_ART_BOTTOM ? "Box art, bottom screen" : "Box art"; };
 		auto artValue = [&](int at, const std::string& of) { return at ? lang::tr(GAME_ART_NAMES[at]) : lang::tr("System") + ": " + lang::tr(of); };
-		auto value = [&](PgRow r) { if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return (r == PG_RA_SETTINGS || r == PG_PCE_CARD) ? std::string("Open") : r == PG_GBA ? gbaValue : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
+		auto value = [&](PgRow r) { if(r==PG_MKXP_PAD)return std::string("Open"); if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return (r == PG_RA_SETTINGS || r == PG_PCE_CARD) ? std::string("Open") : r == PG_GBA ? gbaValue : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
 			: r == PG_3DS_CIA ? pgCiaStatus : r == PG_NAME ? nameValue : r == PG_SORT ? sortValue : r == PG_ACH ? pgAchValue : r == PG_GUIDE ? pgGuide.substr(pgGuide.rfind('/') + 1)
 			: r == PG_ART_TOP ? artValue(pgArtTop, pgArtTopOf) : r == PG_ART_BOTTOM ? artValue(pgArtBottom, pgArtBottomOf)
 			: r == PG_DELETE ? std::string(pgDelArmed ? (pgDelAll ? "A again: the game, saves and art" : "A again: the game (saves kept)") : pgDelAll ? "With its saves, states and art" : "Keep its saves and art")
@@ -7466,7 +7473,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text((row==PG_RESET || rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS || row == PG_PCE_CARD) ? label(row) : (row == PG_EMU || row == PG_GBA) ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
+		text((row==PG_MKXP_PAD || row==PG_RESET || rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS || row == PG_PCE_CARD) ? label(row) : (row == PG_EMU || row == PG_GBA) ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);
@@ -7487,7 +7494,7 @@ namespace banana
 			float lw;
 			if (dsChoice(pgRows[r])) lw = textFit(label(pgRows[r]), true, 20, 38, y + 16, 240, c, on, false);
 			else lw = text(label(pgRows[r]), true, 20, 38, y + 16, c);
-			bool typed = pgRows[r] == PG_RESET || pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_PCE_CARD || pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE || (pgRows[r] == PG_DELETE && pgDelArmed);
+			bool typed = pgRows[r] == PG_MKXP_PAD || pgRows[r] == PG_RESET || pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_PCE_CARD || pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE || (pgRows[r] == PG_DELETE && pgDelArmed);
 			// (the value no wider than the room the label leaves: a long one, "System: TwilightBoxart", ran into a long label)
 			const float room = (typed ? 586.0f : 556.0f - std::round(13 / 2.0f + 1) - 2) - (38 + lw + 16);
 			std::string v = fit(value(pgRows[r]), true, 19, std::max(60.0f, std::min(dsChoice(pgRows[r]) ? 270.0f : typed ? 400.0f : 380.0f, room)));
@@ -7499,11 +7506,281 @@ namespace banana
 		}
 		float bw = faceWidth("B", "Back");
 		face("B", "Back", 18, bw);
-		const char* act = row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : (row == PG_RA_SETTINGS || row == PG_PCE_CARD) ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_GUIDE ? "Read" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
+		const char* act = row == PG_MKXP_PAD ? "Open" : row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : (row == PG_RA_SETTINGS || row == PG_PCE_CARD) ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_GUIDE ? "Read" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
 		float aw = faceWidth("A", act);
 		face("A", act, 622 - aw, aw);
 		be->endScreen();
 	}
+
+    namespace {
+    struct PadPick { const char* label; int x,y; int def; };
+    // Printed Nintendo layout; direction chips surround each control.
+    constexpr PadPick mkxpPicks[] = {
+        {"↑",108,142,8},{"↓",108,246,2},{"←",52,194,4},{"→",164,194,6},
+        {"A",552,194,13},{"B",496,246,12},{"X",496,142,11},{"Y",440,194,14},
+        {"L1",68,73,17},{"R1",516,73,18},{"L2",128,73,0},{"R2",576,73,0},
+        {"L3",226,306,15},{"R3",370,306,16},{"Select",263,155,0},{"Start",334,155,0},
+        {"L↑",226,266,8},{"L↓",226,346,2},{"L←",176,306,4},{"L→",276,306,6},
+        {"R↑",370,266,0},{"R↓",370,346,0},{"R←",320,306,0},{"R→",420,306,0}
+    };
+    constexpr int mkxpCodes[]={2,4,6,8,11,12,13,14,15,16,17,18,21,22,23,25,26,27,28,29};
+    constexpr const char* mkxpNames[]={"Down","Left","Right","Up","A","B","C","X","Y","Z","L","R","Shift","Ctrl","Alt","F5","F6","F7","F8","F9"};
+    constexpr int mkxpCount=24, mkxpTargets=20;
+    unsigned mkxpBit(int code) {
+        for(int j=0;j<mkxpTargets;++j) if(mkxpCodes[j]==code) return 1u<<j;
+        return 0;
+    }
+    std::vector<unsigned> mkxpDecode(const std::string& v) {
+        if(v.size()!=2+6*mkxpCount || v.compare(0,2,"v1")) return {};
+        std::vector<unsigned> values;
+        for(int i=0;i<mkxpCount;++i) {
+            auto j=2+6*i;
+            if(v[j++]!=',') return {};
+            unsigned n=0;
+            for(int k=0;k<5;++k) {
+                const char c=v[j+k];
+                if(c>='0'&&c<='9') n=n*16+c-'0';
+                else if(c>='a'&&c<='f') n=n*16+c-'a'+10;
+                else return {};
+            }
+            values.push_back(n);
+        }
+        return values;
+    }
+    // The old PC editor's keybindings.mkxpN lives beside Game.ini. Read it as
+    // data (bounded native v3 records), and never modify the project folder.
+    std::vector<unsigned> mkxpImport(const std::filesystem::path& project) {
+        if(project.empty()) return {};
+        static const int source[][3] = {
+            {2,11,0},{2,12,0},{2,13,0},{2,14,0},{2,0,0},{2,1,0},{2,2,0},{2,3,0},
+            {2,9,0},{2,10,0},{3,4,1},{3,5,1},{2,7,0},{2,8,0},{2,4,0},{2,6,0},
+            {3,1,0},{3,1,1},{3,0,0},{3,0,1},{3,3,0},{3,3,1},{3,2,0},{3,2,1}
+        };
+        std::vector<unsigned> found;
+        for(unsigned ver=1;ver<=3;++ver) {
+            auto f=project/("keybindings.mkxp"+std::to_string(ver));
+            std::error_code error;
+            auto st=std::filesystem::symlink_status(f,error);
+            if(error || !std::filesystem::is_regular_file(st)) continue;
+            auto n=std::filesystem::file_size(f,error);
+            if(error || n<12 || n>12+16*1024) continue;
+            std::ifstream file(f,std::ios::binary);
+            std::vector<unsigned char> raw(n);
+            if(!file.read(reinterpret_cast<char*>(raw.data()),raw.size())) continue;
+            auto u=[&](size_t i){ return unsigned(raw[i]) | (unsigned(raw[i+1])<<8)
+                | (unsigned(raw[i+2])<<16) | (unsigned(raw[i+3])<<24); };
+            if(u(0)!=3 || u(4)!=ver || u(8)>1024 || n!=12+16*u(8)) continue;
+            // If several valid variants are present, leave them unchanged rather than guess.
+            if(!found.empty()) return {};
+            found.assign(mkxpCount,0);
+            for(size_t i=12;i<n;i+=16)
+                for(int j=0;j<mkxpCount;++j)
+                    if(u(i)==unsigned(source[j][0]) && u(i+4)==unsigned(source[j][1])
+                        && (u(i)==2 || u(i+8)==unsigned(source[j][2])))
+                        found[j]|=mkxpBit(u(i+12));
+        }
+        return found;
+    }
+    std::string mkxpEncode(const std::vector<unsigned>& v) {
+        std::string s="v1";
+        for(auto x:v) { char b[8]; std::snprintf(b,sizeof b,",%05x",x & 0xfffff); s+=b; }
+        return s;
+    }
+    }
+
+    void Settings::openMkxpPad(Page back)
+    {
+        mkxpPadBack=back;
+        const auto path=data+"/emulator-defaults.conf";
+        auto val=back==GAME?perGame("rpg-per-game.conf",rpg::key(gameKey)+".pad_profile"):"";
+        if(val.empty() || val=="inherit") val=getConfValue(path,"mkxp.pad_profile","");
+        const auto sep=val.find(':');
+        mkxpPadMap=mkxpDecode(val.substr(0,sep));
+        mkxpHoldMap=sep==std::string::npos?std::vector<unsigned>{}:mkxpDecode(val.substr(sep+1));
+        if(mkxpHoldMap.size()!=mkxpCount) mkxpHoldMap.assign(mkxpCount,0);
+        mkxpPadLong=false;
+        if(mkxpPadMap.empty()) {
+            for(const auto& key:mkxpPicks) mkxpPadMap.push_back(mkxpBit(key.def));
+            const char* names[]={"A","B","X","Y","L1","R1","L3","R3"};
+            const int indices[]={4,5,6,7,8,9,12,13};
+            const char* keys[]={"key_c","key_b","key_a","key_x","key_l","key_r","key_y","key_z"};
+            const bool forced=getConfValue(data+"/settings.conf","face_layout","nintendo")!="individual";
+            for(int i:indices) mkxpPadMap[i]=0;
+            for(int i=0;i<8;++i) {
+                std::string legacy=back==GAME?perGame("rpg-per-game.conf",rpg::key(gameKey)+"."+keys[i]):"";
+                if(legacy.empty() || legacy=="inherit") legacy=getConfValue(path,std::string("mkxp.")+keys[i],"");
+                int to=i;
+                for(int j=0;j<8;++j) if(legacy==names[j]) to=j;
+                if(forced && (i<4 || to<4)) to=i;
+                mkxpPadMap[indices[to]]|=mkxpBit(mkxpPicks[indices[i]].def);
+            }
+        }
+        mkxpPadAt=mkxpTargetAt=0;
+        mkxpPadPicking=mkxpPadDirty=mkxpPadInherit=false;
+        mkxpPadError.clear();
+        page=MKXP_PAD;
+    }
+
+    Settings::Result Settings::pressMkxpPad(Key k)
+    {
+        if(k==Key::B) {
+            if(mkxpPadPicking) mkxpPadPicking=false;
+            else page=mkxpPadBack;
+            return MOVED;
+        }
+        if(k==Key::X && mkxpPadPicking) {
+            mkxpPadLong=!mkxpPadLong;
+            return MOVED;
+        }
+        if(k==Key::START) {
+            if(mkxpPadDirty) {
+                auto profile=mkxpPadInherit?std::string():mkxpEncode(mkxpPadMap);
+                if(!profile.empty() && std::any_of(mkxpHoldMap.begin(),mkxpHoldMap.end(),[](unsigned x){return x!=0;}))
+                    profile+=":"+mkxpEncode(mkxpHoldMap);
+                if(mkxpPadBack==GAME) {
+                    const auto key=rpg::key(gameKey)+".pad_profile";
+                    setPerGame("rpg-per-game.conf",key,profile);
+                    if(perGame("rpg-per-game.conf",key)!=profile) { mkxpPadError="Could not save"; return MOVED; }
+                    pgChanged=true;
+                } else {
+                    const auto path=data+"/emulator-defaults.conf";
+                    setConfValue(path,"mkxp.pad_profile",profile);
+                    if(getConfValue(path,"mkxp.pad_profile","")!=profile) { mkxpPadError="Could not save"; return MOVED; }
+                }
+            }
+            page=mkxpPadBack;
+            return MOVED;
+        }
+        if(k==Key::X && !mkxpPadPicking && mkxpPadBack==GAME) {
+            auto imported=mkxpImport(std::filesystem::path(pgPath).parent_path());
+            if(imported.empty()) { mkxpPadError="No single valid keybindings.mkxp file beside this game."; return MOVED; }
+            mkxpPadMap=std::move(imported);
+            mkxpPadDirty=true;
+            mkxpPadInherit=false;
+            mkxpPadError.clear();
+            return MOVED;
+        }
+        if(k==Key::Y) {
+            if(mkxpPadPicking) (mkxpPadLong?mkxpHoldMap:mkxpPadMap)[mkxpPadAt]=0;
+            else {
+                mkxpPadInherit=true;
+                mkxpPadDirty=true;
+                mkxpPadError="Press START to use inherited defaults.";
+                return MOVED;
+            }
+            mkxpPadDirty=true; mkxpPadInherit=false;
+            return MOVED;
+        }
+        if(k==Key::A) {
+            if(mkxpPadPicking) {
+                (mkxpPadLong?mkxpHoldMap:mkxpPadMap)[mkxpPadAt]^=1u<<mkxpTargetAt;
+                mkxpPadDirty=true; mkxpPadInherit=false;
+            } else { mkxpTargetAt=0; mkxpPadLong=false; mkxpPadPicking=true; }
+            return MOVED;
+        }
+        if(k==Key::LEFT || k==Key::RIGHT || k==Key::UP || k==Key::DOWN) {
+            if(mkxpPadPicking) {
+                int step=k==Key::LEFT?-1:k==Key::RIGHT?1:k==Key::UP?-5:5;
+                mkxpTargetAt=(mkxpTargetAt+mkxpTargets+step)%mkxpTargets;
+            } else {
+                const auto& a=mkxpPicks[mkxpPadAt];
+                int best=0, pick=mkxpPadAt;
+                for(int i=0;i<mkxpCount;i++) {
+                    int x=mkxpPicks[i].x-a.x,y=mkxpPicks[i].y-a.y;
+                    int f=k==Key::LEFT?-x:k==Key::RIGHT?x:k==Key::UP?-y:y;
+                    if(f<=0) continue;
+                    int cross=(k==Key::LEFT||k==Key::RIGHT)?y:x;
+                    int score=f*f+4*cross*cross;
+                    if(!best || score<best) {best=score;pick=i;}
+                }
+                mkxpPadAt=pick;
+            }
+            return MOVED;
+        }
+        return NONE;
+    }
+
+    Settings::Result Settings::touchMkxpPad(float x,float y)
+    {
+        if(mkxpPadPicking && y>=53 && y<=91) {
+            mkxpPadLong=x>=320; return MOVED;
+        }
+        if(!mkxpPadPicking && mkxpPadBack==GAME && x>=468 && y>=8 && y<=50)
+            return pressMkxpPad(Key::X);
+        if(y>=420) return pressMkxpPad(x<220?Key::B:x<410?Key::Y:Key::START);
+        if(mkxpPadPicking) {
+            for(int j=0;j<mkxpTargets;++j)
+                if(x>=20+(j%5)*120 && x<132+(j%5)*120 && y>=95+(j/5)*67 && y<151+(j/5)*67) {
+                    mkxpTargetAt=j;return pressMkxpPad(Key::A);
+                }
+        } else {
+            for(int i=0;i<mkxpCount;++i) {
+                const auto& b=mkxpPicks[i];
+                if(std::abs(x-b.x)<(i==14||i==15?33:23) && std::abs(y-b.y)<20) {
+                    mkxpPadAt=i;return pressMkxpPad(Key::A);
+                }
+            }
+        }
+        return NONE;
+    }
+
+    void Settings::renderMkxpPad()
+    {
+        const SPal p=pal(light);
+        const auto& b=mkxpPicks[mkxpPadAt];
+        const auto mask=(mkxpPadLong?mkxpHoldMap:mkxpPadMap)[mkxpPadAt];
+        std::string summary;
+        for(int i=0;i<mkxpTargets;++i) if(mask&(1u<<i)) {
+            if(!summary.empty()) summary+=" + ";
+            summary+=lang::tr(mkxpNames[i]);
+        }
+        be->beginScreen(0);
+        box("screen",false,0,0,640,480); box("hero",false,18,20,604,436);
+        icon("gamepad",50,HEAD_ICON_Y,3);
+        text("Visual key bindings",true,17,170,HEAD_SECTION_Y,p.muted);
+        textFit(mkxpPadBack==GAME?pgTitle:std::string("MKXP"),true,30,170,HEAD_LABEL_Y,420,p.ink,true);
+        textFit(std::string(b.label)+"  ·  "+(summary.empty()?lang::tr("Unassigned"):summary),true,22,170,HEAD_VALUE_Y,420,p.accent,true);
+        helpText(mkxpPadError.empty()?"Select a button, then toggle one or more RGSS inputs. Applies next launch.":mkxpPadError,HELP_TOP,HELP_BOTTOM,p.muted);
+        be->endScreen();
+        be->beginScreen(1);
+        box("screen",false,0,0,640,480);
+        text(mkxpPadPicking?"RGSS inputs":"Visual key bindings",true,22,24,16,p.ink);
+        if(!mkxpPadPicking && mkxpPadBack==GAME) {
+            box("bubble",false,468,8,150,42);
+            text("X  "+lang::tr("Import"),true,17,484,20,p.ink);
+        }
+        if(mkxpPadPicking) {
+            box(mkxpPadLong?"slot":"pick",!mkxpPadLong,20,53,286,34);
+            box(mkxpPadLong?"pick":"slot",mkxpPadLong,330,53,286,34);
+            text("Short press",true,16,34,59,mkxpPadLong?p.muted:p.onPick);
+            text("Long press (0.5 s)",true,16,344,59,mkxpPadLong?p.onPick:p.muted);
+            for(int j=0;j<mkxpTargets;++j) {
+                float x=20+(j%5)*120,y=95+(j/5)*67;
+                bool on=j==mkxpTargetAt, set=mask&(1u<<j);
+                box(on?"pick":"slot",on,x,y,112,56);
+                text(std::string(set?"+ ":"")+lang::tr(mkxpNames[j]),true,17,x+12,y+17,on?p.onPick:set?p.accent:p.ink);
+            }
+        } else {
+            box("hero",false,22,108,596,281); // dual-screen device silhouette
+            box("bubble",false,192,177,224,76);
+            box("slot",false,85,131,46,138);
+            box("slot",false,28,172,160,45);
+            for(int i=0;i<mkxpCount;i++) {
+                const auto& q=mkxpPicks[i]; bool on=i==mkxpPadAt;
+                float w=(i==14||i==15)?67:46;
+                box(on?"pick":"slot",on,q.x-w/2,q.y-18,w,36);
+                const auto ink=on?p.onPick:(mkxpPadMap[i]||mkxpHoldMap[i])?p.accent:p.muted;
+                float tw=text(q.label,true,15,0,0,ink,false,0,true);
+                text(q.label,true,15,q.x-tw/2,q.y-10,ink);
+            }
+        }
+        face("B","Back",20,faceWidth("B","Back"));
+        const char* middle=mkxpPadPicking?"Clear":"Use defaults";
+        face("Y",middle,220,faceWidth("Y",middle));
+        float save=faceWidth("START","Save");
+        face("START","Save",620-save,save);
+        be->endScreen();
+    }
 
 	// ---- the keyboard's purposes, and the accounts file -------------------------------------------------------
 	void Settings::startEntry(Entry e, const std::string& title, const std::string& sub, Page back, const std::string& start)

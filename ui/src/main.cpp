@@ -1281,6 +1281,40 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				if (const char* snd = touchSound(before, sysBefore, gameBefore, ui.view(), ui.systemIndex(), ui.gameIndex())) logf("touch sound: %s", snd);
 			}
 		}
+
+        else if(op=="mkxppadcheck")
+        {
+            auto key=std::string("mkxp/PadFixture/Game.ini");
+            auto tap=[&](float x,float y) {
+                const float k=o.h/480.0f;
+                settings.touch(x*k,y*k,true);
+                return settings.touch(x*k,y*k,false);
+            };
+            settings.openGame("Pad Fixture","Game.ini",false,key,"","","","", "mkxp");
+            settings.press(Key::A); // open the first row: Visual key bindings
+            settings.render();
+            if(!save(1,o.headless+"mkxp-pad.png")) return 2;
+            if(tap(552,194)!=Settings::MOVED) return 2;
+            settings.render();
+            if(!save(1,o.headless+"mkxp-bindings.png")) return 2;
+            tap(245,255); // third line, second cell: R, in addition to existing C
+            tap(365,255); // third line, third cell: Shift
+            tap(470,70); // Long press tab
+            tap(125,320); // F5 as an independent hold action
+            settings.render();
+            if(!save(1,o.headless+"mkxp-hold.png")) return 2;
+            settings.press(Key::START);
+            auto v=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(key)+".pad_profile","");
+            if(v.size()!=293 || v[146]!=':' || v.substr(2+6*4+1,5)!="01840" ||
+               v.substr(147+2+6*4+1,5)!="08000") return 2;
+            settings.press(Key::A);
+            tap(552,194);
+            settings.press(Key::Y); // clear in picker, then cancel whole edit
+            settings.press(Key::B);
+            settings.press(Key::B);
+            if(getConfValue(o.data+"/rpg-per-game.conf",rpg::key(key)+".pad_profile","")!=v) return 2;
+            logf("PASS MKXP diagram, tap targets, multi-binding, save and discard");
+        }
 		else if (op == "mkxpkeyboardcheck")
 		{
 			const char* fd=getenv("BANANA_TEST_MKXP_TEXT_FD");

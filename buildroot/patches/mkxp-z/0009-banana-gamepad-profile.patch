@@ -1,0 +1,182 @@
+--- a/src/input/keybindings.cpp
++++ b/src/input/keybindings.cpp
+@@ -444,6 +444,33 @@
+ 	if (!readBindings(d, conf.customDataPath, conf.rgssVersion))
+         d = genDefaultBindings(conf);
+ 
++    // BananaOS's visual editor supplies the existing native v3 record format.
++    // Only replace controller entries: keyboard, text input and global F shortcuts are separate.
++    const char *padProfile = getenv("MKXP_GAMEPAD_PROFILE");
++    BDescVec custom;
++    if (padProfile && *padProfile && readBindings(custom, padProfile, conf.rgssVersion))
++    {
++        BDescVec merged;
++        for (const auto &entry : d)
++            if (entry.src.type != CButton && entry.src.type != CAxis)
++                merged.push_back(entry);
++        for (const auto &entry : custom)
++            if ((entry.src.type == CButton && entry.src.d.cb >= 0
++                    && entry.src.d.cb < SDL_CONTROLLER_BUTTON_MAX)
++                || (entry.src.type == CAxis && entry.src.d.ca.axis >= 0
++                    && entry.src.d.ca.axis < SDL_CONTROLLER_AXIS_MAX))
++                merged.push_back(entry);
++        return merged;
++    }
+     applyControllerRemaps(d);
+     return d;
+ }
++
++BDescVec loadHoldBindings(const Config &conf)
++{
++    BDescVec d;
++    const char *profile = getenv("MKXP_GAMEPAD_PROFILE");
++    if (profile && *profile && !readBindings(d, std::string(profile)+"hold-", conf.rgssVersion))
++        d.clear();
++    return d;
++}
+--- a/src/input/keybindings.h
++++ b/src/input/keybindings.h
+@@ -105,5 +105,6 @@
+ 
+ void storeBindings(const BDescVec &d, const Config &conf);
+ BDescVec loadBindings(const Config &conf);
++BDescVec loadHoldBindings(const Config &conf);
+ 
+ #endif // KEYBINDINGS_H
+--- a/src/input/input.cpp
++++ b/src/input/input.cpp
+@@ -29,6 +29,7 @@
+ 
+ #include <SDL_scancode.h>
+ #include <SDL_keyboard.h>
++#include <SDL_timer.h>
+ #include <SDL_mouse.h>
+ #include <SDL_clipboard.h>
+ 
+@@ -538,12 +539,28 @@
+     SDL_Scancode source;
+ };
+ 
++struct BananaGesture {
++    bool down=false, held=false, tap=false;
++    Uint32 at=0;
++    void update(bool next,Uint32 now) {
++        tap=false;
++        if(next) {
++            if(!down) { at=now; held=false; }
++            else if(Uint32(now-at)>=500) held=true;
++        } else {
++            tap=down && !held && Uint32(now-at)<500;
++            held=false;
++        }
++        down=next;
++    }
++};
+ struct CtrlButtonBinding : public Binding
+ {
+     CtrlButtonBinding() {}
+     
+     bool sourceActive() const
+     {
++        if(gesture) return longPress?gesture->held:gesture->tap;
+         return EventThread::controllerState.buttons[source];
+     }
+     
+@@ -553,6 +570,8 @@
+     }
+     
+     SDL_GameControllerButton source;
++    const BananaGesture *gesture=nullptr;
++    bool longPress=false;
+ };
+ 
+ struct CtrlAxisBinding : public Binding
+@@ -564,6 +583,7 @@
+     
+     bool sourceActive() const
+     {
++        if(gesture) return longPress?gesture->held:gesture->tap;
+         float val = EventThread::controllerState.axes[source];
+         
+         if (dir == Negative)
+@@ -578,6 +598,8 @@
+     
+     uint8_t source;
+     AxisDir dir;
++    const BananaGesture *gesture=nullptr;
++    bool longPress=false;
+ };
+ 
+ /* Mouse button binding */
+@@ -677,6 +699,11 @@
+     std::vector<KbBinding> kbBindings;
+     std::vector<CtrlAxisBinding> ctrlABindings;
+     std::vector<CtrlButtonBinding> ctrlBBindings;
++    std::vector<CtrlAxisBinding> ctrlHoldAxes;
++    std::vector<CtrlButtonBinding> ctrlHoldButtons;
++    BDescVec holdDesc;
++    BananaGesture buttonGestures[SDL_CONTROLLER_BUTTON_MAX];
++    BananaGesture axisGestures[SDL_CONTROLLER_AXIS_MAX][2];
+     std::vector<MsBinding> msBindings;
+     
+     /* Collective binding array */
+@@ -757,6 +784,7 @@
+         initStaticKbBindings();
+         initMsBindings();
+         
++        holdDesc=loadHoldBindings(rtData.config);
+         /* Main thread should have these posted by now */
+         checkBindingChange(rtData);
+         
+@@ -969,6 +997,25 @@
+             }
+         }
+         
++        ctrlHoldAxes.clear();
++        ctrlHoldButtons.clear();
++        for(const auto &desc:holdDesc) {
++            if(desc.target==Input::None) continue;
++            if(desc.src.type==CButton && desc.src.d.cb>=0 && desc.src.d.cb<SDL_CONTROLLER_BUTTON_MAX) {
++                CtrlButtonBinding b;
++                b.target=desc.target; b.source=desc.src.d.cb;
++                b.gesture=&buttonGestures[b.source]; b.longPress=true;
++                for(auto &tap:ctrlBBindings)
++                    if(tap.source==b.source) tap.gesture=b.gesture;
++                ctrlHoldButtons.push_back(b);
++            } else if(desc.src.type==CAxis && desc.src.d.ca.axis>=0 && desc.src.d.ca.axis<SDL_CONTROLLER_AXIS_MAX) {
++                CtrlAxisBinding b(desc.src.d.ca.axis,desc.src.d.ca.dir,desc.target);
++                b.gesture=&axisGestures[b.source][b.dir]; b.longPress=true;
++                for(auto &tap:ctrlABindings)
++                    if(tap.source==b.source && tap.dir==b.dir) tap.gesture=b.gesture;
++                ctrlHoldAxes.push_back(b);
++            }
++        }
+         bindings.clear();
+         
+         appendBindings(kbStatBindings);
+@@ -977,6 +1024,8 @@
+         appendBindings(kbBindings);
+         appendBindings(ctrlABindings);
+         appendBindings(ctrlBBindings);
++        appendBindings(ctrlHoldAxes);
++        appendBindings(ctrlHoldButtons);
+     }
+     
+     void initStaticKbBindings()
+@@ -1001,6 +1050,16 @@
+     
+     void pollBindings(Input::ButtonCode &repeatCand)
+     {
++        if(!ctrlHoldButtons.empty() || !ctrlHoldAxes.empty()) {
++            const Uint32 now=SDL_GetTicks();
++            for(int i=0;i<SDL_CONTROLLER_BUTTON_MAX;++i)
++                buttonGestures[i].update(EventThread::controllerState.buttons[i],now);
++            for(int i=0;i<SDL_CONTROLLER_AXIS_MAX;++i) {
++                const int val=EventThread::controllerState.axes[i];
++                axisGestures[i][Negative].update(val < -JAXIS_THRESHOLD,now);
++                axisGestures[i][Positive].update(val > JAXIS_THRESHOLD,now);
++            }
++        }
+         for (Binding *bind : bindings) {
+             // Get all binding states
+             pollBindingPriv(*bind, repeatCand);
