@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.29",
+    "draft": false,
+    "prerelease": true,
+    "body": "### MKXP 실행 오류 수정\r\n- 이전 0.6.0.28.10.6의 긴 버전 번호 때문에 런타임 설치가 차단되던 문제를 수정했습니다.\r\n- MKXP 그림형 키 설정, L2/R2, 짧게·길게 누르기 설정은 그대로입니다.\r\n- 기존 세이브, 게임별 설정, 정식 채널과 개인판 스컬3DS는 변경하지 않습니다.\r\n- 전역·게임별 메뉴의 중복된 키 설정은 제거하고 새 키 설정하기로 통합했습니다. 기존 매핑은 유지됩니다.\r\n",
+    "assets": [
+      {
+        "size": 452792320,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29/banana-rgds-0.6.0.29.update.tar"
+      },
+      {
+        "size": 452894720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29/banana-rgds-plus-0.6.0.29.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.10.5",
     "draft": false,
     "prerelease": true,
