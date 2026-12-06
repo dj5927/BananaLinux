@@ -15,3 +15,7 @@
 | `roms/nes/일반정리/게임.nes` | NES 목록에 게임을 바로 표시 |
 
 즐겨찾기·최근 실행·전체 검색에서는 폴더 안의 게임도 기존처럼 직접 표시합니다.
+
+## Sega Saturn
+
+Keep a multi-disc game’s .m3u playlist at the Saturn root or directly in an underscore-prefixed category. Its disc files may live in an ordinary subfolder next to the playlist; those files are not listed separately. For example, put Game.m3u beside Game/Disc 1.chd and put Game/Disc 1.chd on the first line of the playlist. Standalone disc files at the root or directly in underscore-prefixed categories are still listed.
