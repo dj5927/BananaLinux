@@ -49,6 +49,133 @@ index a47b6d9..d370b10 100644
  endif()
  
  set(ZLIB_HEADERS
+diff --git a/yabause/src/memory.c b/yabause/src/memory.c
+index e65f368..41ca406 100644
+--- a/yabause/src/memory.c
++++ b/yabause/src/memory.c
+@@ -1469,7 +1469,10 @@ int YabSaveState(const char *filename)
+    ScspLockThread();
+    status = YabSaveStateStream(fp);
+    ScspUnLockThread();
+-   fclose(fp);
++   if (ferror(fp) && status == 0)
++      status = -1;
++   if (fclose(fp) != 0 && status == 0)
++      status = -1;
+ 
+    return status;
+ }
+diff --git a/yabause/src/nanovg/nanovg_osdcore.c b/yabause/src/nanovg/nanovg_osdcore.c
+index f5e9fee..c9a9db9 100644
+--- a/yabause/src/nanovg/nanovg_osdcore.c
++++ b/yabause/src/nanovg/nanovg_osdcore.c
+@@ -78,6 +78,9 @@ OSD_struct OSDNnovg = {
+ 
+ static NVGcontext* vg = NULL;
+ static int fontNormal, fontBold;
++#if defined(__RETORO_ARENA__)
++static int banana_state_font = -1;
++#endif
+ 
+ #define MAX_HISTORY 4
+ #define MAX_PROFILE_CNT 32
+@@ -123,6 +126,10 @@ int OSDNanovgInit(void)
+     return -1;
+   }
+ 
++#if defined(__RETORO_ARENA__)
++  const char *font = getenv("BANANA_SATURN_OSD_KOREAN_FONT");
++  banana_state_font = font ? nvgCreateFont(vg, "banana-state-ko", font) : -1;
++#endif
+   memset(frameinfo_histroy, 0, sizeof(FrameProfileInfo)*MAX_HISTORY);
+   current_history_index = 0;
+   profile_index = 0;
+@@ -381,6 +388,57 @@ void OSDNanovgDisplayMessage(OSDMessage_struct * message, pixel_t * buffer, int
+ int RA_GetOverlayText(char *out, int maxlen);
+ int RA_GetIndicatorText(char *out, int maxlen);
+ 
++/* Publish from the control thread; only the render thread owns the visible toast. */
++static int banana_state_pending;
++
++void BananaSaturnShowStateResult(int result)
++{
++  __atomic_store_n(&banana_state_pending, result, __ATOMIC_RELAXED);
++}
++
++static int bananaStateToast(void)
++{
++  static int result;
++  static time_t until_s;
++  static long until_ns;
++  int next = __atomic_exchange_n(&banana_state_pending, 0, __ATOMIC_RELAXED);
++  if (!next && !result) return 0;
++  struct timespec now;
++  if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
++  if (next) {
++    result = next;
++    until_s = now.tv_sec + 2;
++    until_ns = now.tv_nsec;
++  }
++  if (now.tv_sec > until_s || (now.tv_sec == until_s && now.tv_nsec >= until_ns))
++    result = 0;
++  return result;
++}
++
++static void bananaDrawStateToast(int result, int width, int height)
++{
++  const char *text = result == BANANA_STATE_SAVED ? "State saved" : "State loaded";
++  float x = 8.0f, y = OSDIsVisible(OSDMSG_FPS) ? 36.0f : 8.0f;
++  float bounds[4];
++  if (width < 96 || height < y + 30.0f) return;
++  if (banana_state_font >= 0) {
++    nvgFontFaceId(vg, banana_state_font);
++    text = result == BANANA_STATE_SAVED ? "\xec\xa0\x80\xec\x9e\xa5 \xec\x99\x84\xeb\xa3\x8c" :
++                                        "\xeb\xb6\x88\xeb\x9f\xac\xec\x98\xa4\xea\xb8\xb0 \xec\x99\x84\xeb\xa3\x8c";
++  } else {
++    nvgFontFace(vg, "sans");
++  }
++  nvgFontSize(vg, 18.0f);
++  nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
++  nvgTextBounds(vg, 0.0f, 0.0f, text, NULL, bounds);
++  nvgBeginPath(vg);
++  nvgRoundedRect(vg, x, y, bounds[2] - bounds[0] + 24.0f, 30.0f, 5.0f);
++  nvgFillColor(vg, nvgRGBA(8, 8, 8, 205));
++  nvgFill(vg);
++  nvgFillColor(vg, nvgRGBA(255, 255, 255, 255));
++  nvgText(vg, x + 12.0f, y + 15.0f, text, NULL);
++}
++
+ /* Top right box, one line each: leaderboard trackers, challenge and progress indicators. */
+ static void OSDNanovgDrawRAIndicators(const char *text, int vidwidth)
+ {
+@@ -429,11 +487,13 @@ void OSDNanovgDrawRAOverlay(void)
+   if (vg == NULL) return;
+   has_msg = RA_GetOverlayText(text, sizeof(text));
+   has_ind = RA_GetIndicatorText(ind, sizeof(ind));
+-  if (!has_msg && !has_ind) return;
++  int state_toast = bananaStateToast();
++  if (!has_msg && !has_ind && !state_toast) return;
+ 
+   VIDCore->GetGlSize(&vidwidth, &vidheight);
+ 
+   nvgBeginFrame(vg, vidwidth, vidheight, 1.0f);
++  if (state_toast) bananaDrawStateToast(state_toast, vidwidth, vidheight);
+   if (has_ind) OSDNanovgDrawRAIndicators(ind, vidwidth);
+   if (!has_msg) { nvgEndFrame(vg); return; }
+   nvgFontFace(vg, "sans");
+diff --git a/yabause/src/nanovg/nanovg_osdcore.h b/yabause/src/nanovg/nanovg_osdcore.h
+index 7a1bc59..c58b59d 100644
+--- a/yabause/src/nanovg/nanovg_osdcore.h
++++ b/yabause/src/nanovg/nanovg_osdcore.h
+@@ -27,6 +27,8 @@ extern "C" {
+ 
+   extern OSD_struct OSDNnovg;
+   extern OSD_struct OSDNnovgVulkan;
++  enum { BANANA_STATE_SAVED = 1, BANANA_STATE_LOADED = 2 };
++  void BananaSaturnShowStateResult(int result);
+ 
+ #ifdef __cplusplus
+ }
 diff --git a/yabause/src/retro_arena/CMakeLists.txt b/yabause/src/retro_arena/CMakeLists.txt
 index fcb3e9f..bc24b82 100644
 --- a/yabause/src/retro_arena/CMakeLists.txt
@@ -102,7 +229,7 @@ index 3bcda03..babe555 100644
    LOG("Preference: opening %s\n", this->filename.c_str() );
  
 diff --git a/yabause/src/retro_arena/main.cpp b/yabause/src/retro_arena/main.cpp
-index c4d4390..397ff0d 100644
+index c4d4390..b6b6544 100644
 --- a/yabause/src/retro_arena/main.cpp
 +++ b/yabause/src/retro_arena/main.cpp
 @@ -27,6 +27,7 @@ extern "C" { extern int g_scsp_dsp_off; }       /* scsp.c */
@@ -137,7 +264,7 @@ index c4d4390..397ff0d 100644
      }
  		else if(( x == "-r" || x == "--resolution_mode") && (i+1<all_args.size() ) ) {
        g_resolution_mode = std::stoi( all_args[i+1] );
-@@ -736,7 +741,53 @@ int main(int argc, char** argv)
+@@ -736,7 +741,56 @@ int main(int argc, char** argv)
    //setpriority( PRIO_PROCESS, 0, -8);
    int frame_cont = 0;
    int event_count = 0;
@@ -178,7 +305,10 @@ index c4d4390..397ff0d 100644
 +                VdpRevoke();
 +                int ret = op == "save" ? YabSaveState(filename) : YabLoadState(filename);
 +                VdpResume();
-+                if (ret == 0) answer = "ok";
++                if (ret == 0) {
++                  answer = "ok";
++                  BananaSaturnShowStateResult(op == "save" ? BANANA_STATE_SAVED : BANANA_STATE_LOADED);
++                }
 +              } else answer = "blocked";
 +            }
 +          } else answer = "blocked";
@@ -191,7 +321,23 @@ index c4d4390..397ff0d 100644
      SDL_Event e;
      event_count = 0;
      while(SDL_PollEvent(&e)) {
-@@ -916,6 +967,8 @@ int main(int argc, char** argv)
+@@ -857,6 +911,7 @@ int main(int argc, char** argv)
+         snprintf(last_state_filename, 256, "%s/%s_%d.yss", s_savepath, cdip->itemnum, e.user.code);
+         ret = YabSaveState(last_state_filename);
+         if( ret == 0 ){
++          BananaSaturnShowStateResult(BANANA_STATE_SAVED);
+           char pngname[256];
+           snprintf(pngname,256,"%s/%s_%d.png", s_savepath, cdip->itemnum, e.user.code);
+           fs::copy(tmpfilename, pngname, fs::copy_options::overwrite_existing );
+@@ -876,6 +931,7 @@ int main(int argc, char** argv)
+           rtn = YabLoadState(last_state_filename);
+           switch(rtn){
+             case 0:
++            BananaSaturnShowStateResult(BANANA_STATE_LOADED);
+             YUI_LOG("Load State: OK");
+             break;
+           case -1:
+@@ -916,6 +972,8 @@ int main(int argc, char** argv)
      }else{
        //printf("Frmae = %d \n", 0, 0, frame_cont);
        //frame_cont++;

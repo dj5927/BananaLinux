@@ -58,6 +58,15 @@ def prepare(data, run, rom, game):
                BANANA_SATURN_READY=str(run/"ready"),BANANA_SATURN_RESET=str(run/"reset"),
                BANANA_SATURN_FPS=str(run/"fps"),
                BANANA_SA_QUIT_FILE=str(run/"quit"),BANANA_SA_MENU_FILE=str(run/"menu"))
+    # Use Banana's installed Hangul font, independent of the Saturn BIOS language.
+    try:
+        settings = (data/"banana/settings.conf").read_text(encoding="utf-8",errors="replace")
+    except OSError:
+        settings = ""
+    langs = re.findall(r"^\s*language[ \t]*=[ \t]*([^\s#]+)",settings,re.MULTILINE)
+    env.pop("BANANA_SATURN_OSD_KOREAN_FONT",None)
+    if not langs or langs[-1] == "ko":
+        env["BANANA_SATURN_OSD_KOREAN_FONT"] = "/usr/share/banana/rnds/fonts/fusion-pixel-12px-proportional-zh_hans.ttf"
     args = ["-b",str(bios)] if bios and opts["bios"]!="hle" else []
     return env, args + ["-i",str(rom)]
 
