@@ -5,31 +5,91 @@
 # doesn't matter. The card the system runs from (the one /data is on) is never the second card.
 #   sd2 scan     mount or unmount to match the slot, and update /run/banana/sd2
 mkdir -p /run/banana
-# All callers, including direct UI scans, serialize with whole-card formatting.
-[ "${1:-}" = --locked ] || exec flock -o /run/banana/sd-media.lock "$0" --locked
 M=/run/sd2
 S=/run/banana/sd2
-mkdir -p $M $S
-data_disk=$(sed -n 's|^/dev/\(mmcblk[0-9]*\)p[0-9]* /data .*|\1|p' /proc/mounts | head -n 1)
-# is there a second slot at all (the RG DS has one, the Plus two): a card reader with card detection (cd-gpios) that
-# isn't the one the system's card is in. $S/slot tells Settings to offer the second card.
-data_host=$(readlink -f /sys/class/block/$data_disk/device 2>/dev/null | sed -n 's|.*/\(mmc[0-9]*\)/mmc[0-9]*:[^/]*$|\1|p')
+mkdir -p "$M" "$S"
+
+# /run/banana/disk identifies the boot disk even before all card nodes settle.
+# Never select it as removable data, including when /data fell back to tmpfs.
+read -r boot_disk < /run/banana/disk || exit 0
+data_disk=${boot_disk##*/}
+case "$data_disk" in mmcblk[0-9]*) ;; *) exit 0;; esac
+[ ! -e /run/banana/data-failed ] || exit 0
+
+get_card() {
+    card= generation=
+    for d in /sys/class/block/mmcblk[0-9]*; do
+        [ -e "$d" ] || continue
+        n=${d##*/}
+        case "$n" in *[!0-9a-z]*|*p[0-9]*) continue;; esac
+        [ "$n" != "$data_disk" ] || continue
+        read -r type 2>/dev/null < "$d/device/type" || continue
+        [ "$type" = SD ] || continue
+        # A new gendisk gets a new diskseq even if the same card goes back
+        # into the same slot and the kernel reuses mmcblkN and its device ID.
+        read -r seq 2>/dev/null < "$d/diskseq" || seq=
+        read -r cid 2>/dev/null < "$d/device/cid" || cid=
+        read -r dev 2>/dev/null < "$d/dev" || continue
+        card=$n
+        generation="$n:$seq:$dev:$cid"
+        break
+    done
+}
+current_mount() {
+    mounted=$(sed -n "s|^/dev/\([^ ]*\) $M .*|\1|p" /proc/mounts | tail -n 1)
+}
+
+if [ "${1:-}" = watch ]; then
+    exec flock -n -o /run/banana/sd2-watch.lock "$0" --watch-locked
+fi
+if [ "${1:-}" = --watch-locked ]; then
+    # Catch a late boot enumeration or a missed card event. No periodic
+    # rescans when the current generation and its mount are already good.
+    # Back off on cards with unsupported or damaged filesystems.
+    previous= tries=0
+    while sleep 4; do
+        get_card
+        active=
+        [ ! -f "$S/card-generation" ] || read -r active < "$S/card-generation" || :
+        if [ "$previous" != "$generation" ]; then previous=$generation; tries=0; fi
+        if [ "$active" != "$generation" ] || [ -e "$S/error" ] ||
+           { [ -n "$generation" ] && ! mountpoint -q "$M"; } ||
+           { [ -z "$generation" ] && mountpoint -q "$M"; }; then
+            tries=$((tries + 1))
+            if [ "$tries" -le 4 ] || [ $((tries % 8)) -eq 0 ]; then
+                flock -n -o /run/banana/sd2.lock "$0" scan || :
+            fi
+        else
+            tries=0
+        fi
+    done
+    exit 0
+fi
+
+# All callers, including direct UI scans, serialize with whole-card formatting.
+[ "${1:-}" = --locked ] || exec flock -o /run/banana/sd-media.lock "$0" --locked
+
+data_host=$(readlink -f "/sys/class/block/$data_disk/device" 2>/dev/null | sed -n 's|.*/\(mmc[0-9]*\)/mmc[0-9]*:[^/]*$|\1|p')
 slot=
 for h in /sys/class/mmc_host/mmc*; do
     [ -e "$h/device/of_node/cd-gpios" ] && [ "${h##*/}" != "$data_host" ] && { slot=1; break; }
 done
-if [ -n "$slot" ]; then : > $S/slot; else rm -f $S/slot; fi
-card=
-for d in /sys/class/block/mmcblk[0-9]; do
-    [ -e "$d" ] || continue
-    n=${d##*/}
-    [ "$n" = "$data_disk" ] && continue
-    [ "$(cat $d/device/type 2>/dev/null)" = SD ] || continue      # an SD card (not the eMMC, not Wi-Fi)
-    card=$n; break
-done
-mounted=$(sed -n "s|^/dev/\([^ ]*\) $M .*|\1|p" /proc/mounts | head -n 1)
+if [ -n "$slot" ]; then
+    [ -e "$S/slot" ] || : > "$S/slot"
+else
+    rm -f "$S/slot"
+fi
+get_card
+current_mount
+active=
+[ ! -f "$S/card-generation" ] || read -r active < "$S/card-generation" || :
 if [ -z "$card" ]; then
-    /usr/libexec/banana/emmc-media detach
+    if ! /usr/libexec/banana/emmc-media detach; then
+        # Never bind a new card over a partially detached set of saves.
+        echo 'Could not detach the old SD game data' > "$S/error"
+        rm -f "$S/roms"
+        exit 1
+    fi
     if [ -n "$mounted" ]; then
         # file sharing stopped first (a computer with a file open on \\<address>\sd2 kept the card busy), then up
         # again without the card's share
@@ -38,12 +98,21 @@ if [ -z "$card" ]; then
         umount $M 2>/dev/null || umount -l $M
         [ -n "$on" ] && /usr/libexec/banana/share up
     fi
-    rm -f $S/roms
+    rm -f "$S/roms" "$S/card-generation" "$S/error"
     exit 0
 fi
-if [ -z "$mounted" ] || [ "${mounted%p[0-9]*}" != "$card" ]; then
-    /usr/libexec/banana/emmc-media detach
-    [ -n "$mounted" ] && { umount $M 2>/dev/null || umount -l $M; }
+if [ -z "$mounted" ] || [ "${mounted%p[0-9]*}" != "$card" ] ||
+   [ "$active" != "$generation" ]; then
+    rm -f "$S/roms" "$S/card-generation"
+    if ! /usr/libexec/banana/emmc-media detach; then
+        # Never bind a new card over a partially detached set of saves.
+        echo 'Could not detach the old SD game data' > "$S/error"
+        rm -f "$S/roms"
+        exit 1
+    fi
+    if [ -n "$mounted" ]; then
+        umount "$M" 2>/dev/null || umount -l "$M" || exit 1
+    fi
     # the menu says the card is being read while this runs (a large card's mount, and its games coming after the
     # menu's first list, looked like an empty library)
     : > $S/busy; trap 'rm -f $S/busy' EXIT
@@ -56,6 +125,15 @@ if [ -z "$mounted" ] || [ "${mounted%p[0-9]*}" != "$card" ]; then
         mount -t vfat -o rw,noatime,fmask=0000,dmask=0000,utf8=1 $part $M 2>/dev/null ||
         /usr/libexec/banana/ntfs-mount "$part" "$M" 2>/dev/null ||
         { echo 'SD 읽기·쓰기 실패: FAT32, exFAT 또는 NTFS 카드인지 확인하세요. NTFS는 Windows에서 드라이브 검사 후 정상 종료하고 다시 넣으세요.' > "$S/error"; rm -f $S/roms; logger -t sd2 "cannot mount $part read-write: FAT32/exFAT/NTFS; check filesystem and Windows shutdown state"; exit 1; }
+    # A card can be pulled while mount is probing its filesystem. Do not
+    # expose or bind anything unless the mounted generation is still present.
+    expected=$generation
+    get_card
+    if [ "$generation" != "$expected" ]; then
+        umount "$M" 2>/dev/null || umount -l "$M"
+        exit 1
+    fi
+    printf '%s\n' "$generation" > "$S/card-generation"
     logger -t sd2 "the second slot's card ($part) is at $M"
     /usr/libexec/banana/share restart        # (file sharing on: the card as \\<address>\sd2 too)
 fi
@@ -66,6 +144,10 @@ fi
 }
 rm -f "$S/error"
 if [ -e /data/banana/emmc-install.conf ]; then
+    if [ -e "$S/emmc-media" ] && mountpoint -q /data/roms &&
+       [ "$(cat "$S/roms" 2>/dev/null)" = /data/roms ]; then
+        exit 0
+    fi
     /usr/libexec/banana/emmc-media attach || {
         echo 'Could not attach SD game data' > "$S/error"
         rm -f "$S/roms"

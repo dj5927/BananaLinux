@@ -655,6 +655,7 @@ namespace banana
 			items.back().hints = { "The DS's own size: the lightest.", "Twice the DS's size: sharper 3D, at full speed." };
 			add(SD, "nds", "Threaded 3D", "How the DS's 3D is drawn alongside the game.",
 				dcfg, "threaded_3d", { "On", "Off" }, { "1", "0" });
+			items.back().def = "0"; // fresh SuperDrastic settings: opt into threaded 3D
 			items.back().hints = { "Drawn beside the game: the faster way.", "Drawn in step with the game. For a game whose 3D shows on the wrong screen or a frame late (the Dragon Quest games)." };
 			add(SD, "nds", "CPU clock", "How fast the processor runs in DS games.",
 				sd, "DSFLIP_CPUGOV", { "Saves battery", "Always full" }, { "1", "0" });

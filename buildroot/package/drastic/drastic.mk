@@ -22,7 +22,7 @@ endef
 define DRASTIC_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/share/drastic/config
 	cp -a $(@D)/drastic_aarch64/. $(TARGET_DIR)/usr/share/drastic/
-	sed -e 's/^hires_3d = .*/hires_3d = 1/' -e 's/^threaded_3d = .*/threaded_3d = 1/' \
+	sed -e 's/^hires_3d = .*/hires_3d = 1/' \
 		-e 's/^controls_a\[CONTROL_INDEX_HINGE\] = .*/controls_a[CONTROL_INDEX_HINGE] = 328/' \
 		$(BR2_EXTERNAL_BANANA_PATH)/board/rgds/drastic.cfg > $(TARGET_DIR)/usr/share/drastic/config/drastic.cfg
 endef
