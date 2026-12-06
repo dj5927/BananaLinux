@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.10.5",
+    "draft": false,
+    "prerelease": true,
+    "body": "새턴 테스트판입니다.\n\n- 빠른 저장(F+R2)과 빠른 불러오기(F+L2)가 성공하면 상단 왼쪽에 완료 메시지를 2초간 표시합니다.\n- 프레임스킵과 에뮬레이션 타이밍은 변경하지 않았습니다.\n\n[BananaOS 패치 및 빌드 스크립트](https://github.com/dj5927/BananaLinux/tree/v0.6.0.28.10.5/tools/saturn-pirry) · [Pirry 1.6.4 원본](https://github.com/pirrypirrypirry/yabasanshiro-pirry/tree/4b7b7721ad9de6039281390762372f364a1f30a6)",
+    "assets": [
+      {
+        "size": 452372480,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.5/banana-rgds-0.6.0.28.10.5.update.tar"
+      },
+      {
+        "size": 452474880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.5/banana-rgds-plus-0.6.0.28.10.5.update.tar"
+      },
+      {
+        "size": 108,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.5/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.5/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.10.4",
     "draft": false,
     "prerelease": true,
