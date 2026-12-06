@@ -7,19 +7,19 @@
     "assets": [
       {
         "size": 452792320,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/untagged-287916308f986a0f4d40/banana-rgds-0.6.0.28.10.6.update.tar"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.6/banana-rgds-0.6.0.28.10.6.update.tar"
       },
       {
         "size": 452894720,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/untagged-287916308f986a0f4d40/banana-rgds-plus-0.6.0.28.10.6.update.tar"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.6/banana-rgds-plus-0.6.0.28.10.6.update.tar"
       },
       {
         "size": 108,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/untagged-287916308f986a0f4d40/SHA256SUMS-512-rgds-plus.txt"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.6/SHA256SUMS-512-rgds-plus.txt"
       },
       {
         "size": 103,
-        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/untagged-287916308f986a0f4d40/SHA256SUMS-512-rgds.txt"
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.6/SHA256SUMS-512-rgds.txt"
       }
     ]
   },
