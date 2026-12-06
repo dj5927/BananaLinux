@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.28.10.4",
+    "draft": false,
+    "prerelease": true,
+    "body": "새턴 전용 단축키를 변경했습니다. F+L2 불러오기, F+R2 저장, F+L1 FPS 켜기/끄기. 셀렉트 원본 메뉴 호출은 비활성 상태로 유지합니다.",
+    "assets": [
+      {
+        "size": 452372480,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.4/banana-rgds-0.6.0.28.10.4.update.tar"
+      },
+      {
+        "size": 452474880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.4/banana-rgds-plus-0.6.0.28.10.4.update.tar"
+      },
+      {
+        "size": 108,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.4/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.28.10.4/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.28.10.3",
     "draft": false,
     "prerelease": true,
