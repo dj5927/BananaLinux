@@ -1088,11 +1088,6 @@ namespace banana
 			engine("Dreamcast buttons","dreamcast","flycast","EasyCast (Flycast)");
 			add(RB,"gamepad","MKXP","MKXP controller assignments are in Other systems > Buttons > MKXP.","","rpg_buttons.mkxp",{},{},Item::PAGE);
 			add("MKXP buttons","gamepad","Visual key bindings","Choose the gamepad button on the diagram.","","rpg_visual.mkxp",{},{},Item::PAGE);
-			for(auto c:rpgChoices("mkxp")) {
-				if(std::string(c.key).compare(0,4,"key_")!=0) continue;
-				c.values[0]="auto";
-				add("MKXP buttons","gamepad",c.label,c.help,data+"/emulator-defaults.conf",(std::string("mkxp.")+c.key).c_str(),std::move(c.names),std::move(c.values));
-			}
 			const std::vector<std::string> names = { "Game's own", "Fast-forward", "Save state", "Load state", "Menu", "Pause", "Screenshot", "Nothing" };
 			const std::vector<std::string> values = { "game", "ff", "save", "load", "menu", "pause", "screenshot", "none" };
 			for (const auto& sys : RA_SYSTEMS)
@@ -3109,8 +3104,7 @@ namespace banana
 			if(!c || c->values.size()<3 || c->values[0]!="" || c->values[1]!="auto" || pgRpg[PG_RPG_FILENAME_ENCODING]!=0) return false;
 			log("PASS "+sys+" saved CP949 default and inherited game setting");
 		}
-		// Verify the actual global and library per-game controls, not just
-		// the option catalogue. Auto explicitly cancels a global remap.
+		// Verify the visual entry replaces the old UI without removing saved legacy bindings.
 		const std::string sec="MKXP buttons";
 		openSection("Other systems buttons");
 		for(size_t i=0;i<items.size();++i) if(items[i].section=="Other systems buttons" && items[i].key=="face_layout") sel=int(i);
@@ -3121,19 +3115,21 @@ namespace banana
 		if(press(Key::RIGHT)!=CHANGED || getConfValue(data+"/settings.conf","face_layout","")!="nintendo") return false;
 		log("PASS global button layout saves Nintendo and Xbox");
 		for(const auto& it:items) if(it.section==emulatorDefaultsSection("MKXP") && it.key.compare(0,9,"mkxp.key_")==0) return false;
-		openSection(sec);
-		for(size_t i=0;i<items.size();++i) if(items[i].section==sec && items[i].key=="mkxp.key_c") sel=int(i);
-		if(items[sel].key!="mkxp.key_c") return false;
-		items[sel].at=2; // B; Right selects X.
-		if(press(Key::RIGHT)!=CHANGED || getConfValue(data+"/emulator-defaults.conf","mkxp.key_c","")!="X") return false;
-		openGame("QA","Game.ini",false,"mkxp/QA","","","","","mkxp");
-		auto row=std::find(pgRows.begin(),pgRows.end(),PG_RPG_KEY_C);
-		const auto* c=rpgChoice(PG_RPG_KEY_C);
-		if(row==pgRows.end() || !c || pgRpg[PG_RPG_KEY_C]!=0 || c->names[0].find("(X)")==std::string::npos) return false;
-		pgRow=int(row-pgRows.begin());
-		if(pressGame(Key::RIGHT)!=MOVED || perGame("rpg-per-game.conf",rpg::key("mkxp/QA")+".key_c")!="auto") return false;
-		if(pressGame(Key::RIGHT)!=MOVED || perGame("rpg-per-game.conf",rpg::key("mkxp/QA")+".key_c")!="A") return false;
-		log("PASS MKXP global key C=X, inherited X, explicit Auto and game override A");
+        openSection(sec);
+        int visual=0;
+        for(const auto& it:items) if(it.section==sec) {
+            if(it.key.compare(0,9,"mkxp.key_")==0) return false;
+            if(it.key=="rpg_visual.mkxp") ++visual;
+        }
+        if(visual!=1) return false;
+        setConfValue(data+"/emulator-defaults.conf","mkxp.key_c","X");
+        setPerGame("rpg-per-game.conf",rpg::key("mkxp/QA")+".key_c","A");
+        openGame("QA","Game.ini",false,"mkxp/QA","","","","","mkxp");
+        if(std::count(pgRows.begin(),pgRows.end(),PG_MKXP_PAD)!=1) return false;
+        for(const auto row:pgRows) if(row>=PG_RPG_KEY_A && row<=PG_RPG_KEY_R) return false;
+        if(getConfValue(data+"/emulator-defaults.conf","mkxp.key_c","")!="X" ||
+           perGame("rpg-per-game.conf",rpg::key("mkxp/QA")+".key_c")!="A") return false;
+        log("PASS MKXP only visual bindings exposed globally and per game; old bindings preserved");
 		openSection("Emulators");
 		return true;
 	}
@@ -6727,20 +6723,6 @@ namespace banana
 			result.push_back({PG_RPG_RENDER,"render","Graphics compatibility","Use the safer shader rendering path by default. Native blitting is optional.",{"Auto","Compatible","Native blit"},{"","compat","native"}});
 			result.push_back({PG_RPG_PATCHES,"script_patches","Script compatibility patches","Apply narrowly matched fixes for known RGSS script errors in memory. Original game files stay unchanged.",{"Auto","On","Off"},{"","on","off"}});
 			result.push_back({PG_RPG_FONT_EFFECTS,"font_effects","Font effects","Lightweight removes shadows and only retains a thin outline where one was present. Text colors and styles are preserved.",{"Auto","Original","Lightweight"},{"","original","lightweight"}});
-			const struct { PgRow row; const char* key; const char* label; const char* original; } bindings[]={
-				{PG_RPG_KEY_C,"key_c","Confirm (RGSS C)","A"},
-				{PG_RPG_KEY_B,"key_b","Cancel (RGSS B)","B"},
-				{PG_RPG_KEY_A,"key_a","Dash / auxiliary (RGSS A)","X"},
-				{PG_RPG_KEY_X,"key_x","Game button (RGSS X)","Y"},
-				{PG_RPG_KEY_Y,"key_y","Game button (RGSS Y)","L3"},
-				{PG_RPG_KEY_Z,"key_z","Game button (RGSS Z)","R3"},
-				{PG_RPG_KEY_L,"key_l","Page left (RGSS L)","L1"},
-				{PG_RPG_KEY_R,"key_r","Page right (RGSS R)","R1"}
-			};
-			for (const auto& b:bindings) {
-				RpgChoice c{b.row,b.key,b.label,"Choose the physical controller button for this RGSS action. Shared buttons may trigger multiple actions. Directions and function shortcuts are unchanged. Restart to apply.",{"Auto ("+std::string(b.original)+")","A","B","X","Y","L1","R1","L3","R3"},{"","A","B","X","Y","L1","R1","L3","R3"}};
-				result.push_back(std::move(c));
-			}
 		}
 		if (!mkxp) {
 			files(PG_RPG_FONT1,"font1","Game font 1",bios+"/easyrpg-player/Font",false);
