@@ -73,6 +73,20 @@ index fcb3e9f..bc24b82 100644
  yab_port_success(yabause-retro-arena)
  set_target_properties(yabause-retro-arena PROPERTIES OUTPUT_NAME yabasanshiro)
  
+diff --git a/yabause/src/retro_arena/InputManager.cpp b/yabause/src/retro_arena/InputManager.cpp
+index 3edde4b..ecc5208 100644
+--- a/yabause/src/retro_arena/InputManager.cpp
++++ b/yabause/src/retro_arena/InputManager.cpp
+@@ -1208,6 +1208,9 @@ bool InputManager::parseEvent(const SDL_Event& ev)
+   switch(ev.type)
+   {
+   case SDL_JOYBUTTONUP:{
++    // On BananaOS the standalone supervisor owns menu/quit hotkeys.
++    // A physical Select must not trigger the upstream menu or its quit chord.
++    if (getenv("BANANA_SA_MENU_FILE")) return true;
+     for( int i=0; i<menu_inputs_.size(); i++  ){
+          if( ev.jbutton.button == menu_inputs_[i].select_button_ && 
+              ev.jbutton.which == menu_inputs_[i].select_device_ ){
 diff --git a/yabause/src/retro_arena/Preference.cpp b/yabause/src/retro_arena/Preference.cpp
 index 3bcda03..babe555 100644
 --- a/yabause/src/retro_arena/Preference.cpp
