@@ -452,7 +452,7 @@ namespace banana
 	}
 	std::string Settings::standaloneSettings(const std::string& system) const {
 		if(system=="n3ds") return "3ds";
-		if(system=="psp" || system=="dreamcast" || system=="scummvm") return system;
+		if(system=="psp" || system=="dreamcast" || system=="scummvm" || system=="saturn") return system;
 		if(system=="psx") {
 			const auto own=getConfValue(data+"/settings.conf","core.psx","");
 			const auto effective=own.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):own;
@@ -838,6 +838,11 @@ namespace banana
 					c.values[0]="auto";
 					add(sec.c_str(),"gamepad",c.label,c.help,df,(p.first+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
 				}
+			}
+			if(access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0) {
+				page("saturn","Sega Saturn");
+				auto sec=emulatorDefaultsSection("Sega Saturn");
+				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","","standalone_settings.saturn",{},{},Item::PAGE);
 			}
 			page("n3ds","Nintendo 3DS");
 			page("gameandwatch","Game & Watch");

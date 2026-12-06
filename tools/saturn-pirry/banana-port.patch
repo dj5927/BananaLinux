@@ -1,0 +1,187 @@
+diff --git a/yabause/CMake/Packages/external_libchdr.cmake b/yabause/CMake/Packages/external_libchdr.cmake
+index f6a8db6..df3047a 100644
+--- a/yabause/CMake/Packages/external_libchdr.cmake
++++ b/yabause/CMake/Packages/external_libchdr.cmake
+@@ -24,7 +24,11 @@ elseif(IOS)
+   )
+ 
+ else()
+-  set(ADDITIONAL_CMAKE_ARGS "")
++  set(ADDITIONAL_CMAKE_ARGS
++    -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
++    -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
++    -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
++    -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR})
+ endif()
+ 
+ ExternalProject_Add(
+diff --git a/yabause/CMake/Packages/external_libpng.cmake b/yabause/CMake/Packages/external_libpng.cmake
+index eb73090..0d1ff5d 100644
+--- a/yabause/CMake/Packages/external_libpng.cmake
++++ b/yabause/CMake/Packages/external_libpng.cmake
+@@ -47,7 +47,11 @@ set( ADDITIONAL_CMAKE_ARGS
+ )
+ 
+ else()
+-  set(ADDITIONAL_CMAKE_ARGS "")
++  set(ADDITIONAL_CMAKE_ARGS
++    -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
++    -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
++    -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
++    -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR})
+ endif()
+ 
+ 
+diff --git a/yabause/CMake/Packages/external_zlib.cmake b/yabause/CMake/Packages/external_zlib.cmake
+index a47b6d9..d370b10 100644
+--- a/yabause/CMake/Packages/external_zlib.cmake
++++ b/yabause/CMake/Packages/external_zlib.cmake
+@@ -49,7 +49,11 @@ elseif(IOS)
+   )
+ 
+ else()
+-  set(ADDITIONAL_CMAKE_ARGS "")
++  set(ADDITIONAL_CMAKE_ARGS
++    -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
++    -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
++    -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
++    -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR})
+ endif()
+ 
+ set(ZLIB_HEADERS
+diff --git a/yabause/src/retro_arena/CMakeLists.txt b/yabause/src/retro_arena/CMakeLists.txt
+index fcb3e9f..bc24b82 100644
+--- a/yabause/src/retro_arena/CMakeLists.txt
++++ b/yabause/src/retro_arena/CMakeLists.txt
+@@ -21,7 +21,9 @@ add_subdirectory(pugixml)
+ add_subdirectory(nanogui-sdl)
+ 
+ #include( ../glfw/external_zlib.cmake )
+-include( ${CMAKE_SOURCE_DIR}/CMake/Packages/external_libpng.cmake )
++find_package(PNG REQUIRED)
++set(png_INCLUDE_DIR "${PNG_INCLUDE_DIRS}")
++set(png_STATIC_LIBRARIES PNG::PNG)
+ 
+ #------------------------------------------------------------------------------
+ # nlohmann/json
+@@ -98,7 +100,7 @@ target_link_libraries(yabause-retro-arena yabause  pugixml ${YABAUSE_LIBRARIES}
+ target_link_libraries( yabause-retro-arena ${LIBCHDR_LIBRARIES} )
+ target_link_libraries( yabause-retro-arena ${zlib_STATIC_LIBRARIES} )
+ target_link_libraries( yabause-retro-arena dl pthread )   # RetroAchievements: libcurl via dlopen, login thread
+-add_dependencies(yabause-retro-arena Json png zlib libchdr )
++add_dependencies(yabause-retro-arena Json zlib libchdr )
+ yab_port_success(yabause-retro-arena)
+ set_target_properties(yabause-retro-arena PROPERTIES OUTPUT_NAME yabasanshiro)
+ 
+diff --git a/yabause/src/retro_arena/Preference.cpp b/yabause/src/retro_arena/Preference.cpp
+index 3bcda03..babe555 100644
+--- a/yabause/src/retro_arena/Preference.cpp
++++ b/yabause/src/retro_arena/Preference.cpp
+@@ -31,7 +31,8 @@ Preference::Preference( const std::string & filename ){
+   std::string home_dir = getenv("HOME");
+   home_dir += "/.yabasanshiro/";
+ 
+-  this->filename = home_dir + input_trace_filename + ".config";
++  const char *banana_config = getenv("BANANA_SATURN_CONFIG");
++  this->filename = banana_config ? banana_config : home_dir + input_trace_filename + ".config";
+ 
+   LOG("Preference: opening %s\n", this->filename.c_str() );
+ 
+diff --git a/yabause/src/retro_arena/main.cpp b/yabause/src/retro_arena/main.cpp
+index c4d4390..3be740b 100644
+--- a/yabause/src/retro_arena/main.cpp
++++ b/yabause/src/retro_arena/main.cpp
+@@ -27,6 +27,7 @@ extern "C" { extern int g_scsp_dsp_off; }       /* scsp.c */
+ extern "C" { extern int g_interlace_half_menu; }   /* vidogl.c */
+ #include <exception>
+ #include <functional>
++#include <fstream>
+ #include <string>
+ #include <algorithm>   /* std::transform */
+ #include <vector>
+@@ -486,6 +487,8 @@ int main(int argc, char** argv)
+     mkdir(home_dir.c_str(), 0700);
+   }  
+   std::string bckup_dir = home_dir + "backup.bin";
++  if (const char *save = getenv("BANANA_SATURN_BACKUP")) bckup_dir = save;
++  if (bckup_dir.size() >= sizeof(buppath) || home_dir.size() >= sizeof(s_savepath)) return 2;
+   strcpy( buppath, bckup_dir.c_str() );
+   strcpy( s_savepath, home_dir.c_str() );
+   g_keymap_filename = home_dir + "keymapv2.json";
+@@ -514,10 +517,12 @@ int main(int argc, char** argv)
+     string x = all_args[i];
+ 		if(( x == "-b" || x == "--bios") && (i+1<all_args.size() ) ) {
+       g_emulated_bios = 0;
+-      strncpy(biospath, all_args[i+1].c_str(), 256);
++      if (all_args[i+1].size() >= sizeof(biospath)) return 2;
++      strcpy(biospath, all_args[++i].c_str());
+     }
+ 		else if(( x == "-i" || x == "--iso") && (i+1<all_args.size() ) ) {
+-      strncpy(cdpath, all_args[i+1].c_str(), 256);
++      if (all_args[i+1].size() >= sizeof(cdpath)) return 2;
++      strcpy(cdpath, all_args[++i].c_str());
+     }
+ 		else if(( x == "-r" || x == "--resolution_mode") && (i+1<all_args.size() ) ) {
+       g_resolution_mode = std::stoi( all_args[i+1] );
+@@ -736,7 +741,52 @@ int main(int argc, char** argv)
+   //setpriority( PRIO_PROCESS, 0, -8);
+   int frame_cont = 0;
+   int event_count = 0;
++  auto marker = [](const char *key) {
++    const char *name = getenv(key);
++    return name && unlink(name) == 0;
++  };
++  if (const char *ready = getenv("BANANA_SATURN_READY")) {
++    std::ofstream out(ready);
++    out << "ready\n";
++  }
++  auto event = [](Uint32 type) {
++    SDL_Event e{};
++    e.type = type;
++    SDL_PushEvent(&e);
++  };
++  Uint32 last_check = SDL_GetTicks() - 16;
+   while(true) {
++    if (SDL_GetTicks() - last_check >= 16) {
++      last_check = SDL_GetTicks();
++      if (marker("BANANA_SA_QUIT_FILE")) event(SDL_QUIT);
++      if (marker("BANANA_SA_MENU_FILE")) event(evToggleMenu);
++      if (marker("BANANA_SATURN_RESET")) event(evResetMenu);
++      const char *request = getenv("BANANA_QUICK_REQUEST");
++      const char *result = getenv("BANANA_QUICK_RESULT");
++      if (request && result && access(request, F_OK) == 0) {
++        std::ifstream in(request);
++        unsigned seq; int slot; std::string op;
++        if (in >> seq >> op >> slot && unlink(request) == 0) {
++          const char *answer = "failed";
++          if (slot >= 1 && slot <= 5 && cdip && !menu_show && !RA_HardcoreActive()) {
++            char filename[256];
++            int n = snprintf(filename, sizeof(filename), "%s/%s_%d.yss", s_savepath, cdip->itemnum, slot - 1);
++            if (n > 0 && (size_t)n < sizeof(filename)) {
++              if (op == "load" && access(filename,F_OK) != 0) answer = "empty";
++              else if (op == "save" || op == "load") {
++                VdpRevoke();
++                int ret = op == "save" ? YabSaveState(filename) : YabLoadState(filename);
++                VdpResume();
++                if (ret == 0) answer = "ok";
++              } else answer = "blocked";
++            }
++          } else answer = "blocked";
++          std::string tmp = std::string(result) + ".new";
++          { std::ofstream out(tmp); out << seq << ' ' << answer << '\n'; }
++          rename(tmp.c_str(), result);
++        }
++      }
++    }
+     SDL_Event e;
+     event_count = 0;
+     while(SDL_PollEvent(&e)) {
+@@ -916,6 +966,8 @@ int main(int argc, char** argv)
+     }else{
+       //printf("Frmae = %d \n", 0, 0, frame_cont);
+       //frame_cont++;
++      const char *pause = getenv("BANANA_SA_PAUSE_FILE");
++      if (pause && access(pause,F_OK) == 0) { SDL_Delay(10); continue; }
+       YabauseExec(); // exec one frame
+       RA_DoFrame();
+     }

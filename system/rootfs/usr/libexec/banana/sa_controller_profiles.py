@@ -11,7 +11,7 @@ import shutil
 import tempfile
 
 
-SYSTEM_NAMES = {"psp": "EasyPSP (PPSSPP)", "dreamcast": "EasyCast (Flycast)", "scummvm": "ScummVM (SA)"}
+SYSTEM_NAMES = {"saturn": "Yaba Sanshiro (Pirry)", "psp": "EasyPSP (PPSSPP)", "dreamcast": "EasyCast (Flycast)", "scummvm": "ScummVM (SA)"}
 AUTO = ("auto", "Auto")
 ON_OFF = (AUTO, ("on", "On"), ("off", "Off"))
 PANEL = (AUTO, ("on", "Game panel"), ("off", "Off"))
@@ -46,6 +46,20 @@ NEXT_HELP = "Changes apply the next time this game is started."
 
 
 def rows_for(system):
+    if system == "saturn":
+        b = (("off", "Off"), ("on", "On"))
+        volume = tuple((str(x), f"{x}%") for x in range(0,151,25))
+        return [
+            ("resolution", "Internal resolution", "screen", "3", (("3", "Original"), ("2", "2x"), ("1", "4x")), NEXT_HELP),
+            ("aspect", "Aspect ratio", "screen", "0", (("0", "Original"), ("1", "4:3"), ("2", "16:9")), NEXT_HELP),
+            ("interlace", "Half-height interlaced backgrounds", "screen", "off", b, NEXT_HELP),
+            ("frameskip", "Frame skipping", "run", "off", b, NEXT_HELP),
+            ("compute", "Use compute shader", "run", "on", b, NEXT_HELP),
+            ("dsp", "Sound DSP", "audio", "off", b, NEXT_HELP),
+            ("cdda", "CD Music", "audio", "100", volume, NEXT_HELP),
+            ("effects", "Sound Effects", "audio", "100", volume, NEXT_HELP),
+            ("bios", "Saturn BIOS", "advanced", "auto", (AUTO, ("hle", "Emulated BIOS"), ("real", "BIOS file")), NEXT_HELP),
+        ]
     if system == "scummvm":
         return [
             ("computer_panel", "Bottom screen at startup", "screen", "menu",

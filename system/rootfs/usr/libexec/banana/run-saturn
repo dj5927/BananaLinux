@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+[ "$#" = 1 ] || exit 2
+export LANG=C.UTF-8 LC_CTYPE=C.UTF-8
+[ -x /usr/lib/banana/saturn/yabasanshiro ] || { echo "Saturn SA runtime unavailable" >&2; exit 127; }
+exec /usr/bin/python3 /usr/libexec/banana/saturn-supervisor.py "$1"

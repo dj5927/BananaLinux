@@ -1318,7 +1318,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			std::string sys, key;
 			cs >> sys;
 			std::getline(cs >> std::ws, key);
-			if (sys != "mkxp" && sys != "easyrpg" && sys!="ports" && sys!="psp" && sys!="dreamcast" && sys!="duckstation") return 2;
+			if (sys != "mkxp" && sys != "easyrpg" && sys!="ports" && sys!="psp" && sys!="dreamcast" && sys!="duckstation" && sys!="saturn") return 2;
 			settings.gameClose();
 			settings.companion = nullptr; settings.gameComp = nullptr; settings.link = nullptr;
 			settings.gameSystem(sys);
@@ -3117,7 +3117,7 @@ int main(int argc, char** argv)
 		const int panelScreen = 1 - gameScreen;
 		const bool nativeRpg=gameSysId=="mkxp" || gameSysId=="easyrpg";
 		const bool nativePort=gameSysId=="ports";
-		const bool nativeEasy=gameSysId=="psp" || gameSysId=="dreamcast" || gameSysId=="duckstation";
+		const bool nativeEasy=gameSysId=="psp" || gameSysId=="dreamcast" || gameSysId=="duckstation" || gameSysId=="saturn";
 		const bool nativeControl=nativeRpg || nativePort || nativeEasy;
 		const bool scummPanel=gameSysId=="scummvm";
 		bool scummPaused=false;
@@ -3615,7 +3615,7 @@ syncRpgPause();
 		const auto effectivePSCore=psCore.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):psCore;
 		const bool nativeDuck=sd.id=="psx" && effectivePSCore=="duckstation_sa" &&
 			access("/usr/lib/banana/duckstation/duckstation-nogui",X_OK)==0;
-		const bool nativeEasy = sd.id == "psp" || sd.id == "dreamcast" || nativeDuck;
+		const bool nativeEasy = sd.id == "psp" || sd.id == "dreamcast" || sd.id == "saturn" || nativeDuck;
 		if(nativeDuck) { gameSysId="duckstation"; ra=false; }
 		const bool wantsSwan=sd.id=="psx" &&
 			effectivePSCore=="swanstation" &&
@@ -3625,6 +3625,7 @@ syncRpgPause();
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
 		auto easyPanel=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(lib.gameKey(game))+".panel","");
 		if(easyPanel.empty()) easyPanel=emulatorDefault("panel","auto");
+		if(sd.id=="saturn") easyPanel="on";
 		if(nativeDuck) {
 			easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
 			const std::string cmd="/usr/bin/python3 /usr/libexec/banana/sa-settings-duck.py get --system psx --key panel --data "+
