@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.29.1",
+    "draft": false,
+    "prerelease": true,
+    "body": "# GB쨌GBC쨌GBA ?붾㈃ ?뚮몢由??쒗뿕??r\n- BananaFront쨌RetroArch??湲곗〈 **湲고? 寃뚯엫湲????붾㈃ 諛??뚮━ ???붾㈃ ?뚮몢由?*?먯꽌 Perfect Overlays瑜?吏?먰빀?덈떎.\r\n- ?뺤닔 諛곗쑉: RG DS??GB쨌GBC 3諛?/ GBA 2諛? RG DS Plus??5諛?/ 4諛?\r\n- ?⑹씠 ?놁쑝硫?湲곗〈 ?뚮몢由ш? 洹몃?濡??쒖떆?⑸땲??\r\n\r\n## ?곸슜\r\n1. ?쒗뿕 OTA濡??낅뜲?댄듃?⑸땲??\r\n2. ?꾨옒 **Perfect-Overlays-Windows-Importer.zip**??Windows?먯꽌 ?怨?`Get-PerfectOverlays.cmd`瑜??ㅽ뻾?⑸땲??\r\n3. ?앹꽦??`BananaOS-Overlay-Output.zip`??寃뚯엫湲??곗씠???뚰떚??留??꾩뿉 ?怨??붾㈃ ?뚮몢由щ? 耳?땲??\r\n\r\n洹몃┝? OTA???ы븿?섏? ?딆븯?듬땲?? ?꾧뎄媛 [?쒖옉???먮낯](https://github.com/ourigen/perfect_overlays)??吏곸젒 ?대젮諛쏆븘 ?붾㈃ ?ш린??留욎떠 蹂?섑빀?덈떎. 洹몃┝ 異쒖쿂: ourigen / 1playerinsertcoin / drkhrse / N4riN4ri.\r\n\r\n## ?깅뒫 ?쒕낫\r\nFPS ?쒖떆? ?곗씠?붾? ???곹깭?먯꽌 媛숈? 寃뚯엫쨌媛숈? ?λ㈃???뚮몢由???耳ъ쓣 鍮꾧탳??二쇱꽭?? FPS ?쒖떆瑜?耳??뚮쭔 ?먮젮吏?붿????뚮젮二쇱떆硫??꾩????⑸땲??\r\n\r\nIf Windows blocks a downloaded script under RemoteSigned, unblock the ZIP in Properties before extracting. No change to the system execution policy is needed.\r\n",
+    "assets": [
+      {
+        "size": 452792320,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29.1/banana-rgds-0.6.0.29.1.update.tar"
+      },
+      {
+        "size": 452894720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29.1/banana-rgds-plus-0.6.0.29.1.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29.1/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.29.1/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.29",
     "draft": false,
     "prerelease": true,
