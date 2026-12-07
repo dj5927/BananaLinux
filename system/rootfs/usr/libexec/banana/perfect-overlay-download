@@ -1,0 +1,102 @@
+#!/usr/bin/python3
+"""Install optional user-requested artwork directly from the pinned public originals."""
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+COMMIT = "46eaa5ffc38bb7bcd4372b0c976a5430f5287825"
+BASE = f"https://raw.githubusercontent.com/ourigen/perfect_overlays/{COMMIT}/"
+FILES = {
+    "gb": ("GB/drkhrse/Perfect_DMG-EX.png", "eecaf7a4fcd44e94ffacfdbe21b48075c27cdb3b54dd772805dfab1504db84de"),
+    "gbp": ("GB/drkhrse/Perfect_GBP-EX.png", "2f4a8d6bc0cf046dc43353372990cd6e1997dfac95303c998f1d48bd7d040154"),
+    "gbc": ("GBC/drkhrse/Perfect_GBC.png", "4181450a43727825a97815400ce9baeb73aeb7aa69f5519cc99bdd9ab2a3acb2"),
+    "gba": ("GBA/drkhrse/Perfect_GBA.png", "b1884d7d6770055e55ef252242d96aabe84449a4a3393ecf0a0de7352e61b44f"),
+    "gba-sp": ("misc/Perfect_GBA-SP.png", "9aed073ff8f4e2044f9d04efa855e39534cbd234b871400afbfdf8faa1ebaa9e"),
+}
+MODES = ("640x480", "1024x768")
+NOTICE = ("Perfect Overlays: ourigen, 1playerinsertcoin, mugwomp_93, drkhrse and contributors.\n"
+          "Source: https://github.com/ourigen/perfect_overlays/tree/" + COMMIT + "\n"
+          "Locally adapted by BananaOS for both panel sizes.\n")
+
+def fetch(url, output):
+    return subprocess.run(["/usr/bin/curl","-q","--proto","=https","--proto-redir","=https",
+                           "--max-time","18","--connect-timeout","6","--max-filesize","2097152",
+                           "-fsSL",url,"-o",str(output)], check=True, timeout=22,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def convert(src, dst, mode, name):
+    subprocess.run(["/usr/libexec/banana/perfect-overlay-fit", str(src), str(dst), mode, name],
+                   check=True, timeout=12, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+def installed(dest):
+    try:
+        if (dest / ".revision").read_text() != COMMIT + "\n":
+            return False
+        return all((dest/mode/(name+suffix)).stat().st_size > 0 
+                   for mode in MODES for name in FILES for suffix in (".png",".cfg"))
+    except OSError:
+        return False
+
+def install(root, download=fetch, fit=convert):
+    # Store installed artwork separately from any previously imported user files.
+    root.mkdir(parents=True, exist_ok=True)
+    dest = root / ("downloaded-" + COMMIT[:12])
+    with (root / ".perfect-download.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:
+            return "busy"
+        if installed(dest):
+            return "already"
+        if dest.exists() or dest.is_symlink():
+            return "storage"
+        with tempfile.TemporaryDirectory(prefix=".download-", dir=root) as tmp:
+            w = Path(tmp)
+            stage = w / "install"
+            for mode in MODES:
+                (stage/mode).mkdir(parents=True)
+            for name,(location, expected) in FILES.items():
+                raw = w / (name+".png")
+                try:
+                    download(BASE+location, raw)
+                except (OSError, subprocess.SubprocessError):
+                    return "network"
+                with raw.open("rb") as f:
+                    if hashlib.file_digest(f,"sha256").hexdigest() != expected:
+                        return "integrity"
+                for mode in MODES:
+                    try:
+                        fit(raw, stage/mode/(name+".png"), mode, name)
+                    except (OSError, subprocess.SubprocessError):
+                        return "convert"
+                    cfg='overlays = 1\noverlay0_overlay = "' + name + '.png"\noverlay0_full_screen = true\noverlay0_normalized = true\noverlay0_descs = 0\n'
+                    (stage/mode/(name+".cfg")).write_text(cfg,encoding="ascii")
+            (stage/"SOURCE.txt").write_text(NOTICE,encoding="utf-8")
+            (stage/".revision").write_text(COMMIT+"\n",encoding="ascii")
+            for f in stage.rglob("*"):
+                fd = os.open(f, os.O_RDONLY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            staged_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(staged_fd)
+            finally:
+                os.close(staged_fd)
+            os.rename(stage, dest)
+            fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        return "ok"
+
+if __name__=="__main__":
+    try:
+        print(install(Path("/data/banana/borders/perfect")))
+    except (OSError, ValueError):
+        print("storage")

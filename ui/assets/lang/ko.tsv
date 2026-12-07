@@ -3871,3 +3871,14 @@ settings		Press START to use inherited defaults.	START를 누르면 기본 설�
 settings		Short press	짧게 누르기
 settings		Long press (0.5 s)	길게 누르기 (0.5초)
 settings		Import	가져오기
+settings		Download Perfect Overlays	Perfect Overlays 받기
+settings		Get GB, GBC and GBA borders from the original project over Wi-Fi. Existing borders stay.	Wi-Fi로 GB·GBC·GBA 테두리를 받습니다. 기존 테두리는 그대로 둡니다.
+settings		Downloading overlays...	테두리 받는 중…
+settings		Perfect Overlays	Perfect Overlays
+settings		Overlay download	테두리 받기
+settings		Overlays installed. Turn on Screen border to use them.	설치 완료. 사용하려면 화면 테두리를 켜세요.
+settings		Perfect Overlays are already installed.	이미 설치되어 있어요.
+settings		An overlay download is already running.	이미 다운로드 중이에요.
+settings		Download failed. Check Wi-Fi and try again.	다운로드 실패. Wi-Fi를 확인하고 다시 시도하세요.
+settings		Download did not match the original files. Nothing was installed.	원본 파일과 달라 설치하지 않았습니다.
+settings		Could not install overlays. Check available storage.	설치 실패. 저장 공간을 확인하고 다시 시도하세요.

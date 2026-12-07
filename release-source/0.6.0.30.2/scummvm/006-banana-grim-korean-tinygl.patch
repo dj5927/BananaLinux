@@ -1,0 +1,16 @@
+--- a/engines/grim/grim.cpp
++++ b/engines/grim/grim.cpp
+@@ -274,10 +274,11 @@
+ #endif
+ 			0;
+ 
+-	// For Grim Fandango, Korean fan translation can only use OpenGL renderer
++	// Korean TTF is supported by classic OpenGL and TinyGL, not the shader font atlas.
+ 	if (getGameType() == GType_GRIM && g_grim->getGameLanguage() == Common::KO_KOR) {
+ 		availableRendererTypes &= ~Graphics::kRendererTypeOpenGLShaders;
+-		availableRendererTypes &= ~Graphics::kRendererTypeTinyGL;
++		if (availableRendererTypes & Graphics::kRendererTypeOpenGL)
++			availableRendererTypes &= ~Graphics::kRendererTypeTinyGL;
+ 	}
+ 
+ 	// For Grim Fandango, OpenGL renderer without shaders is preferred if available

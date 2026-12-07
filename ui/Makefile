@@ -150,7 +150,11 @@ tests/playtime-test: tests/playtime-test.cpp src/playtime.h
 tests/away-test: tests/away-test.cpp src/away.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/away-test.cpp
 
+perfect-overlay-fit: src/perfect-overlay-fit.c
+	$(CC) $(CFLAGS) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags libpng) -O2 -o $@ $< $(shell $(PKG_CONFIG) --libs libpng)
+
 install:
+	install -D -m 755 perfect-overlay-fit $(DESTDIR)/usr/libexec/banana/perfect-overlay-fit
 	install -D -m 755 libbanana-port-audio.so $(DESTDIR)/usr/lib/banana/ports/libbanana-port-audio.so
 	install -D -m 755 banana-ui $(DESTDIR)/usr/bin/banana-ui
 	install -D -m 755 banana-leaseshim.so $(DESTDIR)/usr/lib/banana/banana-leaseshim.so

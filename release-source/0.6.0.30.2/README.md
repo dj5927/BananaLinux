@@ -1,0 +1,3 @@
+# BananaOS 0.6.0.30.2 source inputs
+
+The binary OTA is component-staged on the verified 0.6.0.29.1 firmware base. For the exact upstream sources, Korean ScummVM build scripts, and applied changes, use [BananaOS-0.6.0.30.2-Emulator-Source.tar.gz](https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.2/BananaOS-0.6.0.30.2-Emulator-Source.tar.gz) (SHA-256 36fcf44dc8d6708ec6762baf7d7dd57b96610c3cc6ab4f07d1377ce31d2e9702). The stock Buildroot recipe alone does not produce the Korean release build; see the ScummVM instructions in the archive. Original overlay images, game data, and Lizahar3DSEN are not bundled.

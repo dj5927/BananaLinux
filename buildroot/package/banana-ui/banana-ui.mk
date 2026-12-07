@@ -9,12 +9,12 @@ BANANA_UI_SITE = $(BR2_EXTERNAL_BANANA_PATH)/../ui
 BANANA_UI_SITE_METHOD = local
 BANANA_UI_LICENSE = MIT
 BANANA_UI_LICENSE_FILES = ../LICENSE
-BANANA_UI_DEPENDENCIES = freetype libdrm alsa-lib zlib host-pkgconf libcurl openssl libssh2 libsmb2
+BANANA_UI_DEPENDENCIES = freetype libdrm alsa-lib zlib host-pkgconf libcurl openssl libssh2 libsmb2 libpng
 
 define BANANA_UI_BUILD_CMDS
 	# (CC too: banana-ui links rcheevos' rhash, C built with CC - the host's cc otherwise)
 	$(TARGET_MAKE_ENV) $(MAKE) -B -C $(@D) CXX="$(TARGET_CXX)" CC="$(TARGET_CC)" CFLAGS="$(TARGET_CFLAGS)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" \
-		CXXFLAGS="$(TARGET_CXXFLAGS) -O2" LDFLAGS="$(TARGET_LDFLAGS)" banana-ui banana-scrape banana-sync banana-bshare banana-fetch
+		CXXFLAGS="$(TARGET_CXXFLAGS) -O2" LDFLAGS="$(TARGET_LDFLAGS)" banana-ui banana-scrape banana-sync banana-bshare banana-fetch perfect-overlay-fit
 	$(TARGET_MAKE_ENV) $(MAKE) -B -C $(@D) CC="$(TARGET_CC)" PKG_CONFIG="$(PKG_CONFIG_HOST_BINARY)" CFLAGS="$(TARGET_CFLAGS)" \
 		LDFLAGS="$(TARGET_LDFLAGS)" banana-leaseshim.so libasound_module_pcm_banana_eq.so libbanana-port-audio.so
 	# Activity (store/apps/activity, #213): built here from its source, not the prebuilt binary beside it

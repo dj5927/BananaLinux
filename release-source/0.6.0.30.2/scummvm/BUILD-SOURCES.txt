@@ -1,0 +1,5 @@
+ScummVM source: https://downloads.scummvm.org/frs/scummvm/2026.4.0/
+Apply 0001-BananaOS-lower-panel-control.patch to the pristine ScummVM tar.
+Korean patches 001-005 are from aleksei74/ROCKNIX commit b6008170801bbb1eaaa3d2f74abc60fa388ddd5e, projects/ROCKNIX/packages/emulators/standalone/scummvmsa/patches. Apply as in prepare-incremental.sh (003 rebases the SCI detection table); use git apply to preserve the binary ultima8.dat patch.
+Apply local 006-banana-grim-korean-tinygl.patch once; build-korean-final.sh describes the equivalent edit, cross-compiler flags, compilation and SDL2 options.
+Build libmad from the included Debian upstream archive and Buildroot patches using build-mad.sh (as a static library). The script uses the BananaOS RG DS Buildroot cross toolchain and an isolated prefix; their locations may be adjusted to match your build setup.

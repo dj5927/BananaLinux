@@ -331,6 +331,8 @@ namespace banana
 		std::set<std::string> raRemoved;
 		int raTab=0,raSel=0,raTop=0,raModified=0;
 		wifi::Job raJob;
+		wifi::Job perfectOverlayJob;
+		bool perfectOverlayBusy = false;
 		bool raSettingsAvailable(const std::string& system) const;
 		std::string standaloneSettings(const std::string& system) const;
 		void openRaSettings(const std::string& system,const std::string& game,bool fromGame,const std::string& standalone="",const std::string& core="",bool controls=false);

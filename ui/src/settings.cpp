@@ -532,6 +532,7 @@ namespace banana
 		add(D, "picture", "Bottom brightness", "How bright the bottom screen is. F + volume changes both screens anywhere, in games too.", "", "bottom",
 			{ "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "100", "200", "300", "400", "500", "600", "700", "800", "900", "1000" }, Item::BRIGHTNESS);
 		add(D, "picture", "Screen colours", "", "", "colors", {}, {}, Item::PAGE);
+		add(D, "picture", "Download Perfect Overlays", "Get GB, GBC and GBA borders from the original project over Wi-Fi. Existing borders stay.", "", "perfect_overlays_download", {}, {}, Item::ACTION);
 		add(D, "music", "Volume", "The speakers or the headphones, whichever is playing. The volume keys change it anywhere.", "", "",
 			{ "0%", "10%", "20%", "30%", "40%", "50%", "60%", "70%", "80%", "90%", "100%" }, { "0", "10", "20", "30", "40", "50", "60", "70", "80", "90", "100" }, Item::VOLUME);
 		add(D, "music", "Menu sounds", "The menu's clicks, and the cartridge sound when a game starts.", menu, "sounds", { "On", "Off" }, { "on", "off" });
@@ -1170,7 +1171,7 @@ namespace banana
 			{ "", { "Nintendo DS", "Other systems", "Display & sound", "Network", "Sleep & power", "System" } },	// the tiles
 			{ "Nintendo DS", { "Emulator", "Buttons", "SuperDrastic", "BananaDS", "Quick resume", "DS language", "DS name" } },
 			{ "Other systems", { "Buttons", "Picture & sound", "Quick resume", "Screen", "Second screen", "Emulators", "Frontend", "RetroAchievements", "Reset RetroArch" } },
-			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Menu look", "Text on accent" } },
+			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Download Perfect Overlays", "Menu look", "Text on accent" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
 			{ "System", { "Updates", "Language", "Time zone", "Box art", "RetroAchievements account", "Hotkeys", "Gamepad test", "Current system", "About", "Credits", "First-time setup", "Apps in play time", "Reset system settings", "Reset emulator settings", "Back up settings to SD", "Restore settings from SD" } },
@@ -1695,6 +1696,16 @@ namespace banana
 		if (it.kind == Item::ACTION)
 		{
 			if (dir <= 0) { armed = -1; return MOVED; }
+			if (it.key == "perfect_overlays_download")
+			{
+				armed = -1;
+				if (!perfectOverlayBusy)
+				{
+					perfectOverlayBusy = true;
+					perfectOverlayJob.start("/usr/libexec/banana/perfect-overlay-download 2>/dev/null");
+				}
+				return MOVED;
+			}
 			if (it.key == "dev_hide" && armed == sel)
 			{
 				armed = -1;
@@ -3305,7 +3316,7 @@ namespace banana
 			std::string v;
 			bool nameValue = false;	// (the value is a network's or the DS's name: as it is)
 			if (it.kind == Item::CHOICE || it.kind == Item::BRIGHTNESS || it.kind == Item::VOLUME) v = it.names[it.at];
-			else if (it.kind == Item::ACTION) v = armed == i ? "Press A again" : "";
+			else if (it.kind == Item::ACTION) v = it.key == "perfect_overlays_download" && perfectOverlayBusy ? "Downloading overlays..." : (armed == i ? "Press A again" : "");
 			else if (it.kind == Item::INFO && !it.mirror.empty())	// (a hotkeys page's L2 to R3: its Buttons row's job now)
 			{
 				if (const Item* b = itemByKey(it.mirror); b && b->at < (int)b->names.size()) v = b->names[b->at];
@@ -3420,6 +3431,21 @@ namespace banana
 		scrapeChanged |= pollPickGames();
 		bool changed0 = pollGameCia();
 		changed0 |= pollRaJob();
+		std::string overlayStatus;
+		if (perfectOverlayBusy && perfectOverlayJob.take(overlayStatus))
+		{
+			perfectOverlayBusy = false;
+			overlayStatus = trim(overlayStatus);
+			const bool ok = overlayStatus == "ok" || overlayStatus == "already";
+			const char* line = overlayStatus == "ok" ? "Overlays installed. Turn on Screen border to use them." :
+				overlayStatus == "already" ? "Perfect Overlays are already installed." :
+				overlayStatus == "busy" ? "An overlay download is already running." :
+				overlayStatus == "network" ? "Download failed. Check Wi-Fi and try again." :
+				overlayStatus == "integrity" ? "Download did not match the original files. Nothing was installed." :
+				"Could not install overlays. Check available storage.";
+			toast(ok ? "Perfect Overlays" : "Overlay download", line, ok ? 0x6ad07a : 0xff7a4a, ok ? 1 : 2, 6500);
+			changed0 = true;
+		}
 		changed0 |= pollGameReset();
 		changed0 |= page == GAMEPAD && updateGamepad(t);
 		if (raCheck)
