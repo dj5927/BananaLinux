@@ -37,7 +37,18 @@ int main(int argc,char **argv) {
         if(a<0 || b<0) { memset(pixel,0,3);pixel[3]=255; }
         else memcpy(pixel,ip+((size_t)b*640+a)*4,4);
         const int inside=i>=x && i<x+iw && j>=y && j<y+ih;
-        if(inside) glass|=pixel[3]<255;
+        if(inside) {
+            /* The artwork is 640x480 but its LCD pattern is not an integer-scaled
+             * grid. Draw the grid in output coordinates, one cell per game pixel.
+             * Keep the single-pixel seams subtle so the panel remains readable. */
+            const int scale = iw / ((gba || sp) ? 240 : 160);
+            const int right = (i - x) % scale == scale - 1;
+            const int bottom = (j - y) % scale == scale - 1;
+            memset(pixel, 0, 3);
+            pixel[3] = bottom ? ((gba || sp) ? 34 : 46)
+                              : right ? ((gba || sp) ? 22 : 32) : 0;
+            glass=1;
+        }
         else {
             frame|=pixel[3]==255 && (pixel[0]||pixel[1]||pixel[2]);
             for(int k=0;k<3;k++) pixel[k]=pixel[k]*pixel[3]/255;

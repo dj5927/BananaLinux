@@ -20,10 +20,16 @@ perfect_border() {
     pb_root=$3
     pb_dir=$pb_root/$1
     if ! { [ -s "$pb_dir/$pb_name.png" ] && [ -s "$pb_dir/$pb_name.cfg" ]; }; then
-        pb_root=$3/downloaded-46eaa5ffc38b
-        [ "$(cat "$pb_root/.revision" 2>/dev/null)" = 46eaa5ffc38bb7bcd4372b0c976a5430f5287825 ] || return 1
+        # Keep manual art first and prefer corrected managed art only after a complete install.
+        pb_root=$3/downloaded-46eaa5ffc38b-pixel-grid-v2
         pb_dir=$pb_root/$1
-        [ -s "$pb_dir/$pb_name.png" ] && [ -s "$pb_dir/$pb_name.cfg" ] || return 1
+        if ! { [ "$(cat "$pb_root/.revision" 2>/dev/null)" = 46eaa5ffc38bb7bcd4372b0c976a5430f5287825:pixel-grid-v2 ] &&
+            [ -s "$pb_dir/$pb_name.png" ] && [ -s "$pb_dir/$pb_name.cfg" ]; }; then
+            pb_root=$3/downloaded-46eaa5ffc38b
+            [ "$(cat "$pb_root/.revision" 2>/dev/null)" = 46eaa5ffc38bb7bcd4372b0c976a5430f5287825 ] || return 1
+            pb_dir=$pb_root/$1
+            [ -s "$pb_dir/$pb_name.png" ] && [ -s "$pb_dir/$pb_name.cfg" ] || return 1
+        fi
     fi
     if [ "$pb_output" = path ]; then
         printf '%s %s %s %s %s %s\n' "$4" "$5" "$6" "$7" "$pb_name" "$pb_root"

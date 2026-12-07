@@ -16,6 +16,8 @@ FILES = {
     "gba": ("GBA/drkhrse/Perfect_GBA.png", "b1884d7d6770055e55ef252242d96aabe84449a4a3393ecf0a0de7352e61b44f"),
     "gba-sp": ("misc/Perfect_GBA-SP.png", "9aed073ff8f4e2044f9d04efa855e39534cbd234b871400afbfdf8faa1ebaa9e"),
 }
+FORMAT = "pixel-grid-v2"
+REVISION = COMMIT + ":" + FORMAT
 MODES = ("640x480", "1024x768")
 NOTICE = ("Perfect Overlays: ourigen, 1playerinsertcoin, mugwomp_93, drkhrse and contributors.\n"
           "Source: https://github.com/ourigen/perfect_overlays/tree/" + COMMIT + "\n"
@@ -33,7 +35,7 @@ def convert(src, dst, mode, name):
 
 def installed(dest):
     try:
-        if (dest / ".revision").read_text() != COMMIT + "\n":
+        if (dest / ".revision").read_text() != REVISION + "\n":
             return False
         return all((dest/mode/(name+suffix)).stat().st_size > 0 
                    for mode in MODES for name in FILES for suffix in (".png",".cfg"))
@@ -43,7 +45,7 @@ def installed(dest):
 def install(root, download=fetch, fit=convert):
     # Store installed artwork separately from any previously imported user files.
     root.mkdir(parents=True, exist_ok=True)
-    dest = root / ("downloaded-" + COMMIT[:12])
+    dest = root / ("downloaded-" + COMMIT[:12] + "-" + FORMAT)
     with (root / ".perfect-download.lock").open("a") as lock:
         try:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -75,7 +77,7 @@ def install(root, download=fetch, fit=convert):
                     cfg='overlays = 1\noverlay0_overlay = "' + name + '.png"\noverlay0_full_screen = true\noverlay0_normalized = true\noverlay0_descs = 0\n'
                     (stage/mode/(name+".cfg")).write_text(cfg,encoding="ascii")
             (stage/"SOURCE.txt").write_text(NOTICE,encoding="utf-8")
-            (stage/".revision").write_text(COMMIT+"\n",encoding="ascii")
+            (stage/".revision").write_text(REVISION+"\n",encoding="ascii")
             for f in stage.rglob("*"):
                 fd = os.open(f, os.O_RDONLY)
                 try:
