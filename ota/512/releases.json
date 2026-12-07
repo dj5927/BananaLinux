@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.30.3",
+    "draft": false,
+    "prerelease": true,
+    "body": "## SD 카드 인식 개선\n- RG DS Plus: TF1으로 부팅한 뒤 TF2 롬 카드가 늦게 잡혀도 게임 목록을 자동 갱신하도록 수정했습니다. 카드를 다시 포맷할 필요는 없습니다.\n- RG DS Plus: SD 포맷은 TF2 롬 카드만 대상으로 합니다. TF1 부팅 카드는 제외되며, eMMC 설치·재설치는 일반 RG DS에서만 제공됩니다.\n- 일반 RG DS: 기존 eMMC 설치와 SD 카드 기능을 유지합니다.\n\n**시험 OTA:** RG DS와 RG DS Plus에 모두 제공됩니다. 기기에서 시험판 업데이트를 켠 뒤 업데이트를 확인해 주세요. TF2 목록 인식은 먼저 카드를 그대로 둔 채 전원을 완전히 껐다 켜서 확인해 주세요. 포맷하면 TF2의 데이터가 지워집니다.\n\n[기존 에뮬레이터 구성 요소 소스 (0.6.0.30.2와 동일)](https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.2/BananaOS-0.6.0.30.2-Emulator-Source.tar.gz)\n",
+    "assets": [
+      {
+        "size": 472053760,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.3/banana-rgds-0.6.0.30.3.update.tar"
+      },
+      {
+        "size": 472145920,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.3/banana-rgds-plus-0.6.0.30.3.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.3/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.3/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.30.2",
     "draft": false,
     "prerelease": true,
