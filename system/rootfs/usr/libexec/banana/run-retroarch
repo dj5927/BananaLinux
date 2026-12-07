@@ -408,6 +408,15 @@ EOF
     *) th=dark ;;
     esac
     OV=$BD/$MODE/$th/$BANANA_SYSTEM.cfg
+    . /usr/libexec/banana/perfect-border.sh
+    PBROOT=/data/banana/borders/perfect
+    if PB=$(perfect_border "$MODE" "$BANANA_SYSTEM" "$PBROOT"); then
+        read BX BY BW BH PBN <<EOF
+$PB
+EOF
+        th=perfect
+        OV=$PBROOT/$MODE/$PBN.cfg
+    fi
     if [ -n "$BH" ] && [ -f "$OV" ]; then
         {
             # (RetroArch 1.22 places a custom viewport by video_viewport_bias_x/y as well as by custom_viewport_x/y:

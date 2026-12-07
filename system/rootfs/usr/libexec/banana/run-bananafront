@@ -133,6 +133,15 @@ EOF
     *) th=dark ;;
     esac
     PNG=$BD/$MODE/$th/$BANANA_SYSTEM.png
+    . /usr/libexec/banana/perfect-border.sh
+    PBROOT=/data/banana/borders/perfect
+    if PB=$(perfect_border "$MODE" "$BANANA_SYSTEM" "$PBROOT"); then
+        read BX BY BW BH PBN <<EOF
+$PB
+EOF
+        th=perfect
+        PNG=$PBROOT/$MODE/$PBN.png
+    fi
     [ -n "$BH" ] && [ -f "$PNG" ] && set -- --border "$PNG" --border-rect "$BX,$BY,$BW,$BH" "$@"
 fi
 # the picture's size as RetroArch's (Integer scale in its menu); else the core's aspect, as large as fits

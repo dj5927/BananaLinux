@@ -1,0 +1,22 @@
+#!/bin/sh
+# Optional user-installed Perfect Overlays artwork. Called only when borders are enabled.
+# Print a fixed viewport and a whitelisted basename, never shell or RetroArch settings.
+perfect_border() {
+    case "$1:$2" in
+        640x480:gb|640x480:gbc) set -- "$@" 80 24 480 432 ;;
+        640x480:gba) set -- "$@" 80 80 480 320 ;;
+        1024x768:gb|1024x768:gbc) set -- "$@" 112 24 800 720 ;;
+        1024x768:gba) set -- "$@" 32 64 960 640 ;;
+        *) return 1 ;;
+    esac
+    pb_name=$2
+    pb_style=$(cat "$3/$2.style" 2>/dev/null) || pb_style=
+    case "$2:$pb_style" in
+        gb:pocket) pb_name=gbp ;;
+        gba:sp) pb_name=gba-sp ;;
+        *:original) return 1 ;;
+    esac
+    pb_dir=$3/$1
+    [ -s "$pb_dir/$pb_name.png" ] && [ -s "$pb_dir/$pb_name.cfg" ] || return 1
+    printf '%s %s %s %s %s\n' "$4" "$5" "$6" "$7" "$pb_name"
+}
