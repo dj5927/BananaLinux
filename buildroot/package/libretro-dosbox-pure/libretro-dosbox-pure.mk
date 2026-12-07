@@ -4,8 +4,8 @@
 #
 ################################################################################
 
-# 1.0-preview7 (libretro's mirror; upstream moved to codeberg.org/schelling/dosbox-pure)
-LIBRETRO_DOSBOX_PURE_VERSION = cdaea10ce8cac231bc341ca05d4c5e4e5fe0fbd5
+# 1.0-preview8 (libretro's mirror; upstream moved to codeberg.org/schelling/dosbox-pure)
+LIBRETRO_DOSBOX_PURE_VERSION = e39497e7c2a32c67c26e6598dd14f6d58c384bfd
 LIBRETRO_DOSBOX_PURE_SITE = $(call github,libretro,dosbox-pure,$(LIBRETRO_DOSBOX_PURE_VERSION))
 LIBRETRO_DOSBOX_PURE_LICENSE = GPL-2.0+
 LIBRETRO_DOSBOX_PURE_LICENSE_FILES = LICENSE

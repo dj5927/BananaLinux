@@ -1,7 +1,7 @@
 ################################################################################
 # Native ScummVM (i.e. not the libretro engine).
 ################################################################################
-BANANA_SCUMMVM_VERSION = 2.9.1
+BANANA_SCUMMVM_VERSION = 2026.4.0
 BANANA_SCUMMVM_SITE = https://downloads.scummvm.org/frs/scummvm/$(BANANA_SCUMMVM_VERSION)
 BANANA_SCUMMVM_SOURCE = scummvm-$(BANANA_SCUMMVM_VERSION).tar.xz
 BANANA_SCUMMVM_LICENSE = GPL-3.0+
@@ -26,7 +26,7 @@ define BANANA_SCUMMVM_CONFIGURE_CMDS
 		./configure --host=$(GNU_TARGET_NAME) --backend=sdl --with-sdl-prefix=$(@D) \
 			--prefix=/usr --disable-debug --disable-opengl-game --opengl-mode=none \
 			--disable-detection-full --disable-sndio --disable-flac --disable-mad \
-			--disable-updates --disable-cloud --disable-sdlnet --disable-fluidsynth
+			--disable-updates --disable-cloud --disable-sdlnet --disable-fluidsynth --disable-imgui
 endef
 
 # ScummVM's configure accepts SDL_CONFIG basename and searches prefix/bin.

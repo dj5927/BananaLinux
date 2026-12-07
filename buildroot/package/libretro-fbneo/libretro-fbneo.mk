@@ -1,8 +1,8 @@
 ################################################################################
-# FBNeo: aleksei74/FBNeo feature/cv1000-arm64-v11, pinned for reproducibility.
+# FBNeo: aleksei74/FBNeo low-spec, pinned for reproducibility.
 ################################################################################
 
-LIBRETRO_FBNEO_VERSION = 0b3e902f9bde356d2651e27d21017f07921d854f
+LIBRETRO_FBNEO_VERSION = f53208ac524528353ba818252e0bcd312c856b7e
 LIBRETRO_FBNEO_SITE = $(call github,aleksei74,FBNeo,$(LIBRETRO_FBNEO_VERSION))
 LIBRETRO_FBNEO_LICENSE = LicenseRef-FBNeo-NonCommercial
 LIBRETRO_FBNEO_LICENSE_FILES = src/license.txt LICENSE.md
@@ -14,7 +14,7 @@ define LIBRETRO_FBNEO_BUILD_CMDS
 	# AArch64 has Advanced SIMD; HAVE_NEON=1 adds an ARM32-only GCC flag.
 	$(TARGET_MAKE_ENV) CFLAGS="$(TARGET_CFLAGS)" CXXFLAGS="$(TARGET_CXXFLAGS)" \
 		$(MAKE) -C $(@D)/src/burner/libretro platform=unix CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" \
-		AR="$(TARGET_AR)" USE_CYCLONE=0 HAVE_NEON=0 profile=performance GIT_VERSION=0b3e902f9b
+		AR="$(TARGET_AR)" USE_CYCLONE=0 HAVE_NEON=0 profile=performance GIT_VERSION=f53208ac5
 endef
 
 define LIBRETRO_FBNEO_INSTALL_TARGET_CMDS

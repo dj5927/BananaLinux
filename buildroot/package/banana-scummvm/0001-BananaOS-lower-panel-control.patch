@@ -1,5 +1,5 @@
---- a/backends/events/sdl/sdl-events.cpp
-+++ b/backends/events/sdl/sdl-events.cpp
+--- a/backends/events/sdl/sdl2-events.cpp
++++ b/backends/events/sdl/sdl2-events.cpp
 @@ -19,6 +19,13 @@
   *
   */
@@ -14,9 +14,9 @@
  #include "common/scummsys.h"
  
  #if defined(SDL_BACKEND)
-@@ -709,7 +716,186 @@
+@@ -629,7 +636,186 @@
+ 	}
  }
- #endif
  
 +#if defined(__linux__) && SDL_VERSION_ATLEAST(2, 0, 0)
 +// In a BananaOS session, lower-panel taps are owned by Banana UI. Its
@@ -198,10 +198,10 @@
 +		return true;
 +#endif
 +
- #if SDL_VERSION_ATLEAST(2, 0, 0)
  	finishSimulatedMouseClicks();
  
-@@ -738,6 +924,13 @@
+ 	// In case we still need to send a key up event for a key down from a
+@@ -663,6 +849,13 @@
  
  	SDL_Event ev;
  	while (SDL_PollEvent(&ev)) {
@@ -214,4 +214,4 @@
 +#endif
  		preprocessEvents(&ev);
  
- #if SDL_VERSION_ATLEAST(2, 0, 0)
+ 		// Supported touch gestures:

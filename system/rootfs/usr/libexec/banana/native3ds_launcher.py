@@ -18,13 +18,66 @@ class LaunchError(Exception):
 # helper together. Old folders and new kits can use different code ABIs.
 LEGACY_RUNTIME = Path('/usr/lib/banana/3ds-native')
 KIT_RUNTIME = Path('/usr/share/pocket-native-banana-menu')
+REFRESH_RUNTIME = Path('/usr/lib/banana/3ds-native-066')
 
 def is_kit(platform):
     return platform.name.casefold() == 'pocket-native'
 
-def runtime_for(platform):
+def recomp_abi(path):
+    # Read the exported constant from ELF, never dlopen or execute the converted game.
+    try:
+        size = path.stat().st_size
+        with path.open('rb') as f:
+            def read_at(off, count):
+                if off > size or count > size - off:
+                    raise ValueError('truncated ELF')
+                f.seek(off)
+                result = f.read(count)
+                if len(result) != count:
+                    raise ValueError('truncated ELF')
+                return result
+
+            h = read_at(0, 64)
+            if h[:7] != b'\x7fELF\x02\x01\x01' or struct.unpack_from('<HH', h, 16) != (3, 183):
+                return None
+            shoff = struct.unpack_from('<Q', h, 40)[0]
+            shsize, shcount = struct.unpack_from('<HH', h, 58)
+            if not shoff or shsize != 64 or not 1 <= shcount <= 4096:
+                return None
+            fmt = '<IIQQQQIIQQ'
+            sections = tuple(struct.iter_unpack(fmt, read_at(shoff, shsize * shcount)))
+            for _, typ, _, _, offset, count, link, _, _, width in sections:
+                if typ != 11 or link >= len(sections) or width != 24 or count > 16 * 1024 * 1024 or count % 24:
+                    continue
+                _, stype, _, _, stroff, strlen, *_ = sections[link]
+                if stype != 3 or strlen > 4 * 1024 * 1024:
+                    continue
+                strings = read_at(stroff, strlen)
+                name = strings.find(b'\0recomp_abi\0') + 1
+                if not name:
+                    continue
+                for st_name, info, _, section, address, length in struct.iter_unpack('<IBBHQQ', read_at(offset, count)):
+                    if st_name != name or info & 15 != 1 or length != 4 or not 0 < section < len(sections):
+                        continue
+                    _, kind, _, base, start, extent, *_ = sections[section]
+                    if kind == 1 and base <= address and address + 4 <= base + extent:
+                        return struct.unpack('<I', read_at(start + address - base, 4))[0]
+    except (OSError, ValueError, struct.error):
+        return None
+    return None
+
+
+def runtime_for(platform, code=None):
+    override = os.environ.get('BANANA_NATIVE_RUNTIME')
+    if override:
+        return Path(override)
     default = KIT_RUNTIME if is_kit(platform) else LEGACY_RUNTIME
-    return Path(os.environ.get('BANANA_NATIVE_RUNTIME', default))
+    abi = recomp_abi(code) if code is not None else None
+    if abi == 8 and os.access(REFRESH_RUNTIME/'pocket-native', os.X_OK):
+        return REFRESH_RUNTIME
+    if abi == 7 and os.access(KIT_RUNTIME/'pocket-native', os.X_OK):
+        return KIT_RUNTIME
+    return default
 
 def one_file(folder, wanted):
     matches=[p for p in folder.iterdir() if p.name.casefold()==wanted.casefold()]
@@ -193,8 +246,8 @@ def main(argv):
     try:
         folder,platform,rom,code,needed=inspect(argv[0])
         kit=is_kit(platform)
-        runtime=runtime_for(platform)
-        version='0.6.1' if kit else '0.6.5'
+        runtime=runtime_for(platform,code)
+        version={REFRESH_RUNTIME:'0.6.6',KIT_RUNTIME:'0.6.1',LEGACY_RUNTIME:'0.6.5'}.get(runtime,'0.6.1' if kit else '0.6.5')
         binary=runtime/'pocket-native'
         if not binary.is_file() or not os.access(binary,os.X_OK):
             raise LaunchError('3DS_NATIVE 실행 파일이 없습니다. 설치 패키지를 다시 적용하세요.')

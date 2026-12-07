@@ -36,4 +36,18 @@ endef
 POCKET_NATIVE_POST_INSTALL_TARGET_HOOKS += POCKET_NATIVE_INSTALL_BANANA_MENU
 endif
 
+# Optional cross-build handoff for the newer official Pocket Native ABI.
+# The legacy /usr/lib/banana/3ds-native is installed by banana-native3ds.
+# Keep the branded 0.6.1 ABI-7 helper above; never replace its executable.
+POCKET_NATIVE_BANANA_REFRESH_DIR ?=
+ifneq ($(strip $(POCKET_NATIVE_BANANA_REFRESH_DIR)),)
+define POCKET_NATIVE_INSTALL_REFRESH
+	test "$$(cat "$(POCKET_NATIVE_BANANA_REFRESH_DIR)/VERSION")" = 0.6.6
+	test -x "$(POCKET_NATIVE_BANANA_REFRESH_DIR)/pocket-native"
+	$(INSTALL) -d "$(TARGET_DIR)/usr/lib/banana/3ds-native-066"
+	cp -a "$(POCKET_NATIVE_BANANA_REFRESH_DIR)/." "$(TARGET_DIR)/usr/lib/banana/3ds-native-066/"
+endef
+POCKET_NATIVE_POST_INSTALL_TARGET_HOOKS += POCKET_NATIVE_INSTALL_REFRESH
+endif
+
 $(eval $(generic-package))
