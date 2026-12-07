@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.30.2",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS와 RG DS Plus용 시험 OTA입니다. 안정판은 그대로입니다.\n\n- **ScummVM 2026.4.0:** Alyosha(알로샤) ROCKNIX 포크의 한글패치 호환 변경을 적용했습니다. 기존 바나나 하단 메뉴와 터치 입력은 그대로입니다.\n- **GB·GBC·GBA 테두리:** Wi-Fi 연결 후 **설정 → 화면 및 소리 → Perfect Overlays 받기**를 선택하세요. PC에서 ZIP을 풀 필요 없이 [원본 프로젝트](https://github.com/ourigen/perfect_overlays)에서 직접 받습니다. 설치 후 화면 테두리를 켜면 됩니다. 기존 사용자 테두리는 덮어쓰지 않습니다.\n- **Pocket Native 0.6.6:** 호환되는 새 변환 게임을 지원하고, 기존 변환 게임·한글 메뉴·BX/UX 선택은 유지합니다.\n- **코어:** FBNeo는 알로샤 저사양 브랜치로 갱신했습니다. 롬셋이 맞지 않으면 첨부 DAT를 확인하세요. FCEUmm, Gambatte, Snes9x, PCSX-ReARMed, DOSBox Pure, VICE도 갱신했고, SwanStation의 라이브러리 의존성 문제를 수정했습니다.\n- 기존 3DS 에뮬레이터는 유지했습니다. Lizahar3DSEN은 이번 배포에 포함되지 않습니다.\n\n양 기종 패키지를 검증했고, 에뮬레이션 환경에서 AGS 한글 번역과 글꼴 파일의 로딩을 확인했습니다. 실기에서 문제가 있으면 기종, 게임명·판본, 멈춘 화면을 알려주세요.\n",
+    "assets": [
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.2/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.2/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 471859200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.2/banana-rgds-0.6.0.30.2.update.tar"
+      },
+      {
+        "size": 471961600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.2/banana-rgds-plus-0.6.0.30.2.update.tar"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.29.1",
     "draft": false,
     "prerelease": true,
