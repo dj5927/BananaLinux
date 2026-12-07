@@ -26,6 +26,7 @@ with tempfile.TemporaryDirectory(prefix='banana-reinstall-',dir='/tmp') as tmp:
  def reject_preflight():
   try:m.preflight();raise AssertionError('unsafe target accepted')
   except RuntimeError:pass
+ put(m.ETC/'board','rgds-plus');reject_preflight();put(m.ETC/'board','rgds')
  put(block/'device/type','SD');reject_preflight();put(block/'device/type','MMC')
  put(m.RUN/'slot','b');reject_preflight();put(m.RUN/'slot','a')
  put(m.BOOT/'extlinux/extlinux.conf','DEFAULT b\nLABEL a\nLABEL b\n');reject_preflight();put(m.BOOT/'extlinux/extlinux.conf','DEFAULT a\nLABEL a\nLABEL b\n')

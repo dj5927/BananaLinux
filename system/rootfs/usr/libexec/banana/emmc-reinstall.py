@@ -37,7 +37,7 @@ def status(text):
 
 def preflight():
     board=(ETC/'board').read_text().strip();version=(ETC/'version').read_text().strip()
-    if board not in ('rgds','rgds-plus') or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){2,5}(?:-[A-Za-z0-9.-]+)?',version):
+    if board != 'rgds' or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){2,5}(?:-[A-Za-z0-9.-]+)?',version):
         raise RuntimeError('지원하지 않는 기기 또는 버전입니다.')
     disk=(RUN/'disk').read_text().strip();slot=(RUN/'slot').read_text().strip()
     if not re.fullmatch(r'/dev/mmcblk[0-9]+',disk) or slot not in ('a','b'):

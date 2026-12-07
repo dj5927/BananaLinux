@@ -40,27 +40,56 @@ def identity(disk):
                 dev=(p/'dev').read_text().strip(),size=int((p/'size').read_text()),
                 seq=(p/'diskseq').read_text().strip())
 
+def card_host(disk):
+    return (disk/'device').resolve().parent.name
+
+def plus_tf2_host(boot):
+    # Match the same card-detect criterion as sd2, but require one unique
+    # non-boot reader and match its actual sysfs host, not the disk number.
+    boot_host=card_host(boot)
+    if not re.fullmatch(r'mmc[0-9]+',boot_host):
+        raise RuntimeError('Could not identify the TF1 boot SD host.')
+    # RG DS Plus DTB: inherited RG DS TF1 is fe2b0000; the added
+    # removable SD controller is fe2c0000. Do not infer physical slot
+    # order from Linux disk numbers or from the opposite slot alone.
+    boot_node=Path('/sys/class/mmc_host/'+boot_host+'/device/of_node')
+    if not boot_node.is_dir() or boot_node.resolve().name!='mmc@fe2b0000':
+        raise RuntimeError('The system must be running from the physical TF1 slot.')
+    hosts=[h.name for h in Path('/sys/class/mmc_host').glob('mmc*')
+           if re.fullmatch(r'mmc[0-9]+',h.name) and h.name!=boot_host
+           and (h/'device/of_node/cd-gpios').exists()
+           and (h/'device/of_node').resolve().name=='mmc@fe2c0000']
+    if len(hosts)!=1:raise RuntimeError('Could not uniquely identify the TF2 slot.')
+    return hosts[0]
+
 def probe():
     if os.geteuid()!=0:raise RuntimeError('root is required')
-    if Path('/etc/banana/board').read_text().strip() not in ('rgds','rgds-plus'):
-        raise RuntimeError('unsupported handheld')
+    board=Path('/etc/banana/board').read_text().strip()
+    if board not in ('rgds','rgds-plus'):raise RuntimeError('unsupported handheld')
+    plus=board=='rgds-plus'
     root=(RUN/'disk').read_text().strip()
     if not re.fullmatch(r'/dev/mmcblk[0-9]+',root):raise RuntimeError('unknown system disk')
     rootname=root[5:]
-    if Path('/sys/class/block/'+rootname+'/device/type').read_text().strip()!='MMC':
-        raise RuntimeError('Boot from internal eMMC without the boot SD, then insert the SD to format.')
-    if not Path('/data/banana/emmc-install.conf').is_file():raise RuntimeError('eMMC media setup is unavailable')
+    boot=Path('/sys/class/block/'+rootname)
+    if (boot/'device/type').read_text().strip()!=('SD' if plus else 'MMC'):
+        raise RuntimeError('Boot from TF1 before formatting TF2.' if plus else
+                           'Boot from internal eMMC without the boot SD, then insert the SD to format.')
+    if not plus and not Path('/data/banana/emmc-install.conf').is_file():
+        raise RuntimeError('eMMC media setup is unavailable')
     mi=mounts()
     roots=[device(r[2]) for r in mi if r[4]=='/']
-    if not roots or roots[-1] not in (rootname+'p2',rootname+'p3'):raise RuntimeError('system root does not match eMMC')
+    if not roots or roots[-1] not in (rootname+'p2',rootname+'p3'):
+        raise RuntimeError('system root does not match the recorded boot disk')
     data=[device(r[2]) for r in mi if r[4]=='/data']
-    if data!=[rootname+'p4']:raise RuntimeError('internal settings mount does not match eMMC')
+    if data!=[rootname+'p4']:raise RuntimeError('settings mount does not match boot disk')
+    host=plus_tf2_host(boot) if plus else None
     cards=[p for p in Path('/sys/class/block').glob('mmcblk[0-9]*')
-           if re.fullmatch(r'mmcblk[0-9]+',p.name) and (p/'device/type').is_file()
-           and (p/'device/type').read_text().strip()=='SD']
-    if len(cards)!=1:raise RuntimeError('Insert exactly one SD card to format. Remove any other SD card.')
+           if re.fullmatch(r'mmcblk[0-9]+',p.name) and p.name!=rootname
+           and (p/'device/type').is_file() and (p/'device/type').read_text().strip()=='SD'
+           and (not plus or card_host(p)==host)]
+    if len(cards)!=1:raise RuntimeError('Insert the TF2 ROM SD card.' if plus else
+                                       'Insert exactly one SD card to format. Remove any other SD card.')
     card=cards[0];name=card.name
-    if name==rootname:raise RuntimeError('system disk cannot be formatted')
     if (card/'ro').read_text().strip()!='0':raise RuntimeError('SD card is read-only')
     ident=identity(name)
     if not ident['cid'] or not ident['seq']:raise RuntimeError('SD identity is unavailable')
@@ -68,7 +97,8 @@ def probe():
     for p in (card,*card.glob(name+'p*')):
         if (p/'holders').is_dir() and list((p/'holders').iterdir()):raise RuntimeError('SD device is busy')
     allowed={'/run/sd2'}
-    for pair in media_map():allowed.add('/data/'+pair.split(':')[1])
+    if not plus:
+        for pair in media_map():allowed.add('/data/'+pair.split(':')[1])
     for r in mi:
         if belongs(device(r[2]),name) and r[4] not in allowed:
             raise RuntimeError('SD has another mounted volume; unmount it first')
@@ -81,7 +111,7 @@ def probe():
         raise RuntimeError('Turn off file sharing before formatting the SD.')
     for tool in ('sfdisk','partx','mkfs.fat','mkfs.exfat','mount','umount','blockdev','sync'):
         if shutil.which(tool) is None:raise RuntimeError('missing tool: '+tool)
-    return dict(card=ident,root=identity(rootname))
+    return dict(card=ident,root=identity(rootname),board=board,host=host)
 
 def media_map():
     # Keep the exact native-engine bind list shared with emmc-media.
@@ -145,11 +175,14 @@ def format_card(plan,fs):
         except (OSError,subprocess.CalledProcessError) as e:
             raise RuntimeError('NTFS formatter is unavailable; no data was erased.') from e
     # Never use lazy/forced unmount: an open game/save/file must block erasure.
-    cmd(str(TOOLS/'emmc-media'),'detach-strict')
+    plus=plan['board']=='rgds-plus'
+    if not plus:cmd(str(TOOLS/'emmc-media'),'detach-strict')
     mi=mounts();name=plan['card']['name']
     for r in sorted(mi,key=lambda r:len(r[4]),reverse=True):
         if belongs(device(r[2]),name):cmd('umount',r[4])
     if any(belongs(device(r[2]),name) for r in mounts()):raise RuntimeError('SD is still mounted')
+    if plus:
+        for marker in ('roms','card-generation'):(RUN/'sd2'/marker).unlink(missing_ok=True)
     part=reset_layout(plan,fs)
     require_same(plan)
     status('writing 75%')
@@ -165,11 +198,12 @@ def format_card(plan,fs):
         cmd(str(TOOLS/'ntfs-mount'),part,str(MEDIA))
     if check.read_text()!='SD format write/read check\n':raise RuntimeError('SD write/read verification failed')
     check.unlink();cmd('sync')
-    cmd(str(TOOLS/'emmc-media'),'attach')
-    status('done '+fs)
+    if plus:cmd('umount',str(MEDIA))
+    else:cmd(str(TOOLS/'emmc-media'),'attach')
 
 def main():
     RUN.mkdir(parents=True,exist_ok=True)
+    finished=None
     with open(RUN/'update-apply.lock','a') as update,open(RUN/'sd-media.lock','a') as media:
         fcntl.flock(update,fcntl.LOCK_EX|fcntl.LOCK_NB)
         fcntl.flock(media,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -188,9 +222,14 @@ def main():
             try:
                 status('checking')
                 format_card(saved['plan'],args[1])
+                finished=(saved['plan']['board'],args[1])
             finally:
                 if (RUN/'awake.pid').read_text().strip()==str(os.getpid()):(RUN/'awake.pid').unlink()
         else:raise RuntimeError('explicit whole-card confirmation is required')
+    if finished:
+        # sd2 takes sd-media.lock itself, so ask for a rescan only after release.
+        if finished[0]=='rgds-plus':cmd(str(TOOLS/'sd2'),'scan')
+        status('done '+finished[1])
 
 if __name__=='__main__':
     try:main()

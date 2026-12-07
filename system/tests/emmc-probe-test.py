@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-probe-',dir='/tmp') as tmp:
   assert m.installed_info()==''
   # CONFIG_SWAP=n omits /proc/swaps entirely on production firmware.
   (t/'proc/swaps').unlink()
-  for board in ('rgds','rgds-plus'):
+  for board in ('rgds',):
    write('/etc/banana/board',board)
    assert m.probe()['target']=='/dev/mmcblk0'
   write('/proc/swaps','Filename Type Size Used Priority\n')
@@ -76,11 +76,17 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-probe-',dir='/tmp') as tmp:
   write('/sys/class/block/mmcblk1/device/type','MMC');reject();write('/sys/class/block/mmcblk1/device/type','SD')
   write('/proc/mounts','tmpfs /data tmpfs rw 0 0\n');reject();write('/proc/mounts',mounts)
   write('/etc/banana/board','other');reject();write('/etc/banana/board','rgds-plus')
-  assert m.probe()['target']=='/dev/mmcblk0'
+  reject()
+  for action in (['probe'], ['install','ERASE-INTERNAL-EMMC']):
+   with patch.object(m,'install',side_effect=AssertionError('Plus reached installer')),patch.object(m.sys,'argv',['emmc-install']+action):
+    try:m.main()
+    except RuntimeError as e:assert 'unsupported handheld' in str(e)
+    else:raise AssertionError('Plus command accepted')
+  write('/etc/banana/board','rgds')
   # Preview internal boot without touching/probing an installation target.
   (m.RUN/'disk').write_text('/dev/mmcblk0\n')
   f=t/'sys/dev/block/179:34';f.unlink();f.symlink_to(t/'mmcblk0p2')
-  for board in ('rgds','rgds-plus'):
+  for board in ('rgds',):
    write('/etc/banana/board',board)
    with patch.object(m,'probe',side_effect=AssertionError('internal preview probed a write target')),patch.object(m,'install',side_effect=AssertionError('internal preview installed')),patch.object(m.sys,'argv',['emmc-install','probe']):m.main()
    assert (m.RUN/'emmc-status').read_text().strip()=='internal 0.5.3.6.46 /dev/mmcblk0'
@@ -93,4 +99,4 @@ with tempfile.TemporaryDirectory(prefix='banana-emmc-probe-',dir='/tmp') as tmp:
   try:m.installed_info()
   except RuntimeError as e:assert 'does not match internal' in str(e)
   else:raise AssertionError('mismatched internal root accepted')
-print('EMMC_PREFLIGHT_BOTH_BOARDS_NO_SWAP_AND_UNSAFE_TARGET_REJECTIONS_PASS')
+print('EMMC_PREFLIGHT_RGDS_ONLY_NO_SWAP_AND_UNSAFE_TARGET_REJECTIONS_PASS')

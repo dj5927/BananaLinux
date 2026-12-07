@@ -27,8 +27,7 @@ with tempfile.TemporaryDirectory(prefix='banana-sd-probe-',dir='/tmp') as tmp:
  m.PLAN=m.RUN/'plan.json';m.TOKEN=m.RUN/'token'
  with patch.object(m,'Path',mapped),patch.object(m,'media_map',return_value=['roms:roms']),patch.object(m.shutil,'which',return_value='/fixture/tool'),patch.object(m.subprocess,'run') as run:
   run.return_value.returncode=1
-  for b in ('rgds','rgds-plus'):
-   write('/etc/banana/board',b);assert m.probe()['card']['name']=='mmcblk1'
+  write('/etc/banana/board','rgds');assert m.probe()['card']['name']=='mmcblk1'
   # CONFIG_SWAP=n: file intentionally absent.
   write('/sys/class/block/mmcblk0/device/type','SD');reject();write('/sys/class/block/mmcblk0/device/type','MMC')
   write('/proc/self/mountinfo',info.replace('179:2','179:33',1));reject();write('/proc/self/mountinfo',info)
@@ -72,4 +71,4 @@ with tempfile.TemporaryDirectory(prefix='banana-sd-probe-',dir='/tmp') as tmp:
     try:m.main()
     except RuntimeError:pass
     else:raise AssertionError('wrong token accepted')
-print('SD_FORMAT_BOTH_BOARDS_SYSTEM_PROTECTION_BUSY_SWAP_REPLACED_CARD_AND_TOKEN_PASS')
+print('SD_FORMAT_RGDS_SYSTEM_PROTECTION_BUSY_SWAP_REPLACED_CARD_AND_TOKEN_PASS')

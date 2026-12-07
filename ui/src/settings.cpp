@@ -929,8 +929,12 @@ namespace banana
 		}
         add(S, "gear", "Back up settings to SD", "Saves user themes, system, emulator and Store app settings to the game SD. Built-in themes stay on eMMC.", "", "userdata_backup", {}, {}, Item::PAGE);
         add(S, "gear", "Restore settings from SD", "Restores the latest verified settings backup after restarting. Backed-up files replace current settings; games and saves stay.", "", "userdata_restore", {}, {}, Item::PAGE);
-		add(S, "gear", "Format SD card", "Boot from eMMC, then insert one SD. Erases ALL SD partitions and creates game folders.", "", "sd_format", {}, {}, Item::PAGE);
-		add(S, "gear", "Install to eMMC", "Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32, exFAT or NTFS data SD.", "", "emmc_install", {}, {}, Item::PAGE);
+        if (board_() == "rgds" || board_() == "rgds-plus")
+            add(S, "gear", "Format SD card", board_() == "rgds-plus"
+                ? "Second SD card" : "Boot from eMMC, then insert one SD. Erases ALL SD partitions and creates game folders.",
+                "", "sd_format", {}, {}, Item::PAGE);
+		if (board_() == "rgds")
+		    add(S, "gear", "Install to eMMC", "Erases internal storage. Boot from SD first. ROMs, BIOS and saves use a FAT32, exFAT or NTFS data SD.", "", "emmc_install", {}, {}, Item::PAGE);
 		// (#348: the Store, Activity, Banana Player, PortMaster's own entry... left out of the play time: playtime.h)
 		add(S, "gear", "Apps in play time", "Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.",
 			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
@@ -976,7 +980,7 @@ namespace banana
 				"", "igdb_account", {}, {}, Item::PAGE);
 		}
 		if (access("/run/banana/sd2/slot", F_OK) == 0) {
-            const bool internal = diskType(readLine("/run/banana/disk")) == "MMC";
+            const bool internal = board_() == "rgds" && diskType(readLine("/run/banana/disk")) == "MMC";
             add(S, "gear", internal ? "Game SD card" : "Second SD card", internal
                 ? "ROMs, BIOS and saves use the SD automatically. Insert it after eMMC has booted. Format SD card prepares an old OS card."
                 : "Games on the card in the second slot.", menu, "sd2_roms", { "Show its games", "Off" }, { "on", "off" }, internal ? Item::INFO : Item::CHOICE);
@@ -1676,6 +1680,7 @@ namespace banana
                 return MOVED;
             }
 			if (it.key == "sd_format") {
+                if (board_() != "rgds" && board_() != "rgds-plus") return NONE;
                 openUpdates(); sdFormatMode = true; sdFormatFs = 1; sdFormatStage = 0;
                 sdFormatToken.clear(); emmcConsent = false; installView = true; applying = true;
                 ustatus = "checking"; nextStatus2 = now + 500;
@@ -1684,6 +1689,7 @@ namespace banana
                 return MOVED;
             }
 			if (it.key == "emmc_install") {
+                if (board_() != "rgds") return NONE;
                 openUpdates(); refreshInfo(); emmcMode = true; emmcConsent = false; installView = true; applying = true;
                 ustatus = "checking"; nextStatus2 = now + 500;
                 unlink((runDir + "/emmc-status").c_str());
@@ -2992,8 +2998,8 @@ namespace banana
 		if ((cur.key == "switch" || cur.key == "ra_reset" || cur.key.compare(0, 10, "nds-reset-") == 0) && !message.empty()) help = message;
         if (cur.key == "boot_storage") {
             help = lang::tr("Running system") + ": " + version + " / " + lang::tr(bootMedia) + " / " + bootDisk + " / " + slot + ". ";
-            help += lang::tr("An OS SD can start an older system at power-on. To use internal eMMC, remove that SD before powering on, then insert it after boot.");
-            if (bootMedia == "eMMC" && bootOsSd) help += " " + lang::tr("A BananaOS boot SD is inserted. Remove it before the next power-on, or format it as a data card after eMMC boot.");
+            if (board_() == "rgds") help += lang::tr("An OS SD can start an older system at power-on. To use internal eMMC, remove that SD before powering on, then insert it after boot.");
+            if (board_() == "rgds" && bootMedia == "eMMC" && bootOsSd) help += " " + lang::tr("A BananaOS boot SD is inserted. Remove it before the next power-on, or format it as a data card after eMMC boot.");
         }
 		if (cur.key == "colors")
 		{
@@ -6249,6 +6255,7 @@ namespace banana
 	// gone): what it is doing, a bar, and only what can be pressed when it is over; the top panel says the same in short
     void Settings::openReinstall()
     {
+        if (board_() != "rgds") return;
         openUpdates(); reinstallMode = true; reinstallToken.clear(); emmcConsent = false;
         installView = true; applying = true; ustatus = "checking"; nextStatus2 = now + 500;
         unlink((runDir + "/emmc-reinstall-status").c_str());
@@ -6327,7 +6334,8 @@ namespace banana
         const bool ready = ustatus.compare(0, 6, "ready ") == 0;
         const bool failed = ustatus.compare(0, 6, "failed") == 0;
         be->beginScreen(0); box("screen", false, 0, 0, 640, 480);
-        wrapped("Format SD card", 30, 40, 150, 560, 2, p.ink);
+        wrapped("Format SD card", 30, 40, 135, 560, 2, p.ink);
+        if (board_() == "rgds-plus") wrapped("Second SD card", 19, 40, 183, 560, 1, p.muted);
         if (ready) wrapped(ustatus.substr(6), 24, 40, 220, 560, 2, p.ink);
         wrapped("All old SD partitions are removed. The whole card becomes one data partition.", 20, 40, 285, 560, 3, p.muted);
         be->endScreen();

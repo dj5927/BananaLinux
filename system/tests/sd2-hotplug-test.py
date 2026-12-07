@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-SOURCE = Path(__file__).resolve().parents[1] / 'rootfs/usr/libexec/banana/sd2'
+SOURCE = Path(__file__).with_name('sd2')
 PATHS = re.compile(r'/(?:sys/class|proc/mounts|run/(?:banana|sd2)|data/(?:banana|roms)|etc/banana|usr/libexec/banana|dev/(?!null))')
 MOCK = r'''#!/bin/sh
 s=$FIX/run/banana/sd2
@@ -48,7 +48,13 @@ case "$0" in
         exit 1
     fi
     ;;
-*/share|*/logger) : ;;
+*/share)
+    if [ -n "$SHARE_ON" ] && [ "$1" = restart ]; then
+        if [ -f "$s/roms" ]; then echo "share after roms" >> "$FIX/events"
+        else echo "share before roms" >> "$FIX/events"; fi
+    fi
+    ;;
+*/logger) : ;;
 */pidof) exit 1 ;;
 */flock) while [ "${1#-}" != "$1" ]; do shift; done; shift; exec "$@" ;;
 */sleep)
@@ -71,6 +77,7 @@ class SlotTest(unittest.TestCase):
         self.put('events', '')
         self.put('etc/banana/settings.conf', 'sd2_roms = on\n')
         self.card(0)
+        self.put('etc/banana/board', 'rgds\n')
         for n in ('mount', 'umount', 'mountpoint', 'sleep', 'flock', 'pidof', 'logger'):
             self.put('bin/'+n, MOCK).chmod(0o755)
         for n in ('emmc-media', 'media-layout', 'share', 'ntfs-mount'):
@@ -127,6 +134,64 @@ class SlotTest(unittest.TestCase):
         self.put('data/banana/settings.conf','sd2_roms = on\n')
         self.assertEqual(self.scan(),[])
         self.assertEqual(self.state('roms'),'/run/sd2/roms')
+
+    def test_boot_mount_without_roms_announcement_is_repaired(self):
+        self.card(1)
+        self.scan()
+        (self.root / 'run/banana/sd2/roms').unlink()
+        self.assertEqual(self.scan('watch', TICKS='2'), [])
+        self.assertEqual(self.state('roms'), '/run/sd2/roms')
+
+    def test_watch_respects_off_with_crlf_settings(self):
+        self.card(1)
+        self.put('data/banana/settings.conf', '  sd2_roms = off\r\n')
+        self.scan()
+        self.assertIsNone(self.state('roms'))
+        self.assertEqual(self.scan('watch', TICKS='3'), [])
+        self.assertIsNone(self.state('roms'))
+
+    def test_partitionless_exfat_publishes_roms_before_smb_restart(self):
+        self.card(1, partition=False)
+        events = self.scan(SHARE_ON='1')
+        self.assertIn('mount exfat /dev/mmcblk1', events)
+        self.assertIn('share after roms', events)
+        self.assertEqual(self.state('roms'), '/run/sd2/roms')
+
+    def test_plus_ignores_emmc_receipt_on_boot_sd(self):
+        self.card(1)
+        self.put('data/banana/emmc-install.conf', 'fixture')
+        events = self.scan(DETACHFAIL='1', BINDFAIL='1')
+        self.assertEqual(events, ['mount exfat /dev/mmcblk1p1'])
+        self.assertEqual(self.state('roms'), '/run/sd2/roms')
+        self.assertEqual(self.scan('watch', TICKS='3'), [])
+        self.assertIsNone(self.state('emmc-media'))
+        self.put('data/banana/settings.conf', 'sd2_roms = off\n')
+        self.scan()
+        self.assertIsNone(self.state('roms'))
+
+    def test_plus_keeps_existing_roms_if_optional_folders_fail(self):
+        self.card(1)
+        self.put('run/sd2/roms/nds/Game.nds', '')
+        self.scan(LAYOUTFAIL='1')
+        self.assertEqual(self.state('roms'), '/run/sd2/roms')
+        self.assertIsNone(self.state('error'))
+
+    def test_plus_skips_tf1_if_numbering_changes(self):
+        self.card(1)
+        self.put('run/banana/disk', '/dev/mmcblk1\n')
+        self.assertEqual(self.scan(), ['mount exfat /dev/mmcblk0p1'] if
+                         (self.root/'dev/mmcblk0p1').exists()
+                         else ['mount exfat /dev/mmcblk0'])
+        self.assertEqual(self.state('roms'), '/run/sd2/roms')
+
+    def test_plus_never_uses_internal_branch(self):
+        self.put('etc/banana/board', 'rgds-plus\n')
+        self.put('data/banana/emmc-install.conf', 'stale')
+        self.card(0, 'MMC')
+        self.card(1, 'SD')
+        self.assertEqual(self.scan(DETACHFAIL='1', BINDFAIL='1'),
+                         ['mount exfat /dev/mmcblk1p1'])
+        self.assertEqual(self.state('roms'), '/run/sd2/roms')
 
     def test_emmc_remove_and_reinsert_rebind(self):
         self.card(0,'MMC')

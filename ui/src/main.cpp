@@ -2747,6 +2747,10 @@ int main(int argc, char** argv)
 		if (isLayoutTheme(layout)) { applyTheme(theme, settings["accent"]); return new LayoutMenu(&lib, &be, layout, sc, o.assets + "/fonts", o.banana + "/fonts"); }
 		return new RndsMenu(&lib, &be, o.assets, sc, applyTheme(theme, settings["accent"]) == "light" ? "light" : "dark");
 	};
+	// Watch the slot announcement before the loader's first library scan.
+	// Events between the scan and boot animation completion must stay queued.
+	RomWatch roms;
+	roms.watch({"/run/banana/sd2"});
 	std::atomic<bool> ready{ false };
 	std::thread loader([&]
 	{
@@ -2874,7 +2878,6 @@ int main(int argc, char** argv)
 	// it would hold the sleep (bananad) and the queue until a reboot
 	nas::pauseRunner(fetch::Paths::fromEnv(o.data), false);
 	bool batteryDue = true;
-	RomWatch roms;
 	roms.watch(lib.watchDirs());
 	// the systems' "changed" commands once at the start, now that the folders are watched: what was copied while the
 	// menu wasn't running, and the second card when it was mounted before this (one mounted after is a change)

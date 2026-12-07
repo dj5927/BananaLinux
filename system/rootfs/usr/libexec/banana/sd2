@@ -16,6 +16,14 @@ data_disk=${boot_disk##*/}
 case "$data_disk" in mmcblk[0-9]*) ;; *) exit 0;; esac
 [ ! -e /run/banana/data-failed ] || exit 0
 
+# An install receipt is not enough to identify internal boot: it could
+# be on a cloned TF1. Only the actual eMMC-booted data volume may use binds.
+emmc_boot() {
+    [ "$(cat /etc/banana/board 2>/dev/null)" = rgds ] &&
+        [ -e /data/banana/emmc-install.conf ] &&
+        [ "$(cat "/sys/class/block/$data_disk/device/type" 2>/dev/null)" = MMC ]
+}
+
 get_card() {
     card= generation=
     for d in /sys/class/block/mmcblk[0-9]*; do
@@ -39,6 +47,27 @@ current_mount() {
     mounted=$(sed -n "s|^/dev/\([^ ]*\) $M .*|\1|p" /proc/mounts | tail -n 1)
 }
 
+roms_enabled() {
+    on=$(sed -n 's/^[[:space:]]*sd2_roms[[:space:]]*=[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' /data/banana/settings.conf 2>/dev/null | tail -n 1)
+    [ -n "$on" ] || on=$(sed -n 's/^[[:space:]]*sd2_roms[[:space:]]*=[[:space:]]*\([^[:space:]]*\)[[:space:]]*$/\1/p' /etc/banana/settings.conf 2>/dev/null | tail -n 1)
+    [ "$on" != off ]
+}
+# The games-ready state is separate from the filesystem mount. Recover if
+# the root announcement was lost, without re-mounting an already ready card.
+roms_out_of_sync() {
+    expected_root=
+    [ -n "$generation" ] || { [ -e "$S/roms" ]; return; }
+    if emmc_boot; then
+        [ -e "$S/emmc-media" ] && mountpoint -q /data/roms || return 0
+        expected_root=/data/roms
+    elif [ -e "$S/roms" ] || [ -d "$M/roms" ]; then
+        if roms_enabled; then expected_root="$M/roms"; fi
+    else
+        return 0
+    fi
+    [ "$(cat "$S/roms" 2>/dev/null)" != "$expected_root" ]
+}
+
 if [ "${1:-}" = watch ]; then
     exec flock -n -o /run/banana/sd2-watch.lock "$0" --watch-locked
 fi
@@ -52,7 +81,7 @@ if [ "${1:-}" = --watch-locked ]; then
         active=
         [ ! -f "$S/card-generation" ] || read -r active < "$S/card-generation" || :
         if [ "$previous" != "$generation" ]; then previous=$generation; tries=0; fi
-        if [ "$active" != "$generation" ] || [ -e "$S/error" ] ||
+        if [ "$active" != "$generation" ] || [ -e "$S/error" ] || roms_out_of_sync ||
            { [ -n "$generation" ] && ! mountpoint -q "$M"; } ||
            { [ -z "$generation" ] && mountpoint -q "$M"; }; then
             tries=$((tries + 1))
@@ -84,7 +113,7 @@ current_mount
 active=
 [ ! -f "$S/card-generation" ] || read -r active < "$S/card-generation" || :
 if [ -z "$card" ]; then
-    if ! /usr/libexec/banana/emmc-media detach; then
+    if emmc_boot && ! /usr/libexec/banana/emmc-media detach; then
         # Never bind a new card over a partially detached set of saves.
         echo 'Could not detach the old SD game data' > "$S/error"
         rm -f "$S/roms"
@@ -101,10 +130,11 @@ if [ -z "$card" ]; then
     rm -f "$S/roms" "$S/card-generation" "$S/error"
     exit 0
 fi
+new_mount=
 if [ -z "$mounted" ] || [ "${mounted%p[0-9]*}" != "$card" ] ||
    [ "$active" != "$generation" ]; then
     rm -f "$S/roms" "$S/card-generation"
-    if ! /usr/libexec/banana/emmc-media detach; then
+    if emmc_boot && ! /usr/libexec/banana/emmc-media detach; then
         # Never bind a new card over a partially detached set of saves.
         echo 'Could not detach the old SD game data' > "$S/error"
         rm -f "$S/roms"
@@ -135,15 +165,25 @@ if [ -z "$mounted" ] || [ "${mounted%p[0-9]*}" != "$card" ] ||
     fi
     printf '%s\n' "$generation" > "$S/card-generation"
     logger -t sd2 "the second slot's card ($part) is at $M"
-    /usr/libexec/banana/share restart        # (file sharing on: the card as \\<address>\sd2 too)
+    new_mount=1
 fi
-/usr/libexec/banana/media-layout "$M" /etc/banana/systems.conf || {
-    echo 'Could not create SD folders (card full or read-only)' > "$S/error"
-    rm -f "$S/roms"
-    exit 1
+refresh_share() {
+    # Publish the usable ROM root before restarting SMB, which can take time.
+    [ -z "$new_mount" ] || /usr/libexec/banana/share restart
+    return 0
 }
+if ! /usr/libexec/banana/media-layout "$M" /etc/banana/systems.conf; then
+    # TF2 only supplies ROMs on SD boot. Failure to create unrelated
+    # folders must not hide a ROM tree that the upstream UI could read.
+    if emmc_boot || [ ! -d "$M/roms" ]; then
+        echo 'Could not create SD folders (card full or read-only)' > "$S/error"
+        rm -f "$S/roms"
+        exit 1
+    fi
+    logger -t sd2 "could not create optional folders; using existing ROM tree"
+fi
 rm -f "$S/error"
-if [ -e /data/banana/emmc-install.conf ]; then
+if emmc_boot; then
     if [ -e "$S/emmc-media" ] && mountpoint -q /data/roms &&
        [ "$(cat "$S/roms" 2>/dev/null)" = /data/roms ]; then
         exit 0
@@ -153,12 +193,20 @@ if [ -e /data/banana/emmc-install.conf ]; then
         rm -f "$S/roms"
         exit 1
     }
+    refresh_share
     exit 0
 fi
-on=$(sed -n 's/^sd2_roms *= *//p' /data/banana/settings.conf 2>/dev/null | tail -n 1)
-[ -n "$on" ] || on=$(sed -n 's/^sd2_roms *= *//p' /etc/banana/settings.conf 2>/dev/null | tail -n 1)
-if [ "$on" != off ] && [ -d $M/roms ]; then
-    [ "$(cat $S/roms 2>/dev/null)" = "$M/roms" ] || echo "$M/roms" > $S/roms
+if roms_enabled && [ -d "$M/roms" ]; then
+    if [ "$(cat "$S/roms" 2>/dev/null)" != "$M/roms" ]; then
+        # Publish only a complete path; IN_MOVED_TO is the ready signal.
+        t=$(mktemp "$S/.roms.XXXXXX") || exit 1
+        if ! printf '%s\n' "$M/roms" > "$t" || ! mv -f "$t" "$S/roms"; then
+            rm -f "$t"
+            exit 1
+        fi
+        logger -t sd2 "second-card ROM library ready at $M/roms"
+    fi
 else
-    rm -f $S/roms
+    rm -f "$S/roms"
 fi
+refresh_share

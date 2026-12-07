@@ -4,6 +4,7 @@
 set -eu
 M=/run/sd2
 S=/run/banana/sd2
+[ "$(cat /etc/banana/board 2>/dev/null)" = rgds ] || exit 0
 ROOT=$(cat /run/banana/disk 2>/dev/null || :)
 MAP='roms:roms bios:bios saves:saves states:states screenshots:screenshots store:store saves/nds:drastic/backup states/nds:drastic/savestates saves/psx:banana/duckstation/memcards states/psx:banana/duckstation/savestates bios/psx:banana/duckstation/bios saves/psp:banana/easyemu/userdata/psp/config/ppsspp/PSP/SAVEDATA states/psp:banana/easyemu/userdata/psp/config/ppsspp/PSP/PPSSPP_STATE saves/dreamcast:banana/easyemu/userdata/dreamcast/data bios/dc:banana/easyemu/userdata/dreamcast/bios'
 [ "$(cat "/sys/class/block/${ROOT##*/}/device/type" 2>/dev/null)" = MMC ] || exit 0

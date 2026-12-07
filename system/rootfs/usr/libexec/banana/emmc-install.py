@@ -76,7 +76,7 @@ def status(text):
 def installed_info():
     """Read-only preview. Installation itself still requires an SD root."""
     if os.geteuid()!=0:raise RuntimeError('root is required')
-    if Path('/etc/banana/board').read_text().strip() not in ('rgds','rgds-plus'):raise RuntimeError('unsupported handheld')
+    if Path('/etc/banana/board').read_text().strip() != 'rgds':raise RuntimeError('unsupported handheld')
     source=(RUN/'disk').read_text().strip()
     if not source.startswith('/dev/mmcblk') or not source[11:].isdigit():return ''
     if Path('/sys/class/block/'+source[5:]+'/device/type').read_text().strip()!='MMC':return ''
@@ -158,7 +158,7 @@ def partition_plan(src, capacity):
 def probe():
     if os.geteuid() != 0: raise RuntimeError('root is required')
     board = Path('/etc/banana/board').read_text().strip()
-    if board not in ('rgds', 'rgds-plus'): raise RuntimeError('unsupported handheld')
+    if board != 'rgds': raise RuntimeError('unsupported handheld')
     source = (RUN / 'disk').read_text().strip()
     if not source.startswith('/dev/mmcblk') or not source[11:].isdigit():
         raise RuntimeError('boot from a BananaOS SD card first')
