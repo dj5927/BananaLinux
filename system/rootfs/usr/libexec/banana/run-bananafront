@@ -116,7 +116,9 @@ SH=${BANANAFRONT_SHADER-$SH}    # (tests: another shader, or "" for none)
 [ -n "$SH" ] && [ -d /usr/lib/superdrastic/shaders ] && { export DSFLIP_SHADER_DIR=/usr/lib/superdrastic/shaders; set -- --shader $SH "$@"; }
 # Settings > Other systems > Screen border (ra_border): the same borders as run-retroarch (the theme's, else its base
 # palette's), on an overlay plane over the panel, the picture in the border's hole (borders.conf)
-if [ "${BANANAFRONT_BORDER:-$(setting ra_border)}" = on ] && [ -n "$BANANA_SYSTEM" ]; then    # (tests: BANANAFRONT_BORDER)
+case "$BANANA_SYSTEM" in gb|gbc|gba) quick_border=1 ;; *) quick_border=0 ;; esac
+border_on=${BANANAFRONT_BORDER:-$(setting ra_border)}
+if { [ "$border_on" = on ] || [ "$quick_border" = 1 ]; } && [ -n "$BANANA_SYSTEM" ]; then    # (tests: BANANAFRONT_BORDER)
     BD=/usr/share/banana/borders
     MODE=$(cat /sys/class/drm/card0-*/modes 2>/dev/null | head -n 1)
     read BX BY BW BH <<EOF
@@ -135,14 +137,43 @@ EOF
     PNG=$BD/$MODE/$th/$BANANA_SYSTEM.png
     . /usr/libexec/banana/perfect-border.sh
     PBROOT=/data/banana/borders/perfect
-    if PB=$(perfect_border "$MODE" "$BANANA_SYSTEM" "$PBROOT" path); then
+    if [ "$quick_border" = 1 ]; then
+        unset BANANA_BORDER_A BANANA_BORDER_B BANANA_BORDER_C BANANA_BORDER_START
+        [ -n "$BH" ] && [ -r "$PNG" ] && export BANANA_BORDER_A="$BX $BY $BW $BH $PNG"
+        for letter in B C; do
+            case "$letter:$BANANA_SYSTEM" in
+                B:*) variant=standard ;;
+                C:gb) variant=pocket ;;
+                C:gba) variant=sp ;;
+                *) continue ;;
+            esac
+            if entry=$(perfect_border "$MODE" "$BANANA_SYSTEM" "$PBROOT" path "$variant"); then
+                read px py pw ph pname proot <<EOF
+$entry
+EOF
+                case "$letter" in
+                    B) export BANANA_BORDER_B="$px $py $pw $ph $proot/$MODE/$pname.png" ;;
+                    C) export BANANA_BORDER_C="$px $py $pw $ph $proot/$MODE/$pname.png" ;;
+                esac
+            fi
+        done
+        if [ "$border_on" = on ]; then
+            start=A
+            if [ -n "${BANANA_BORDER_B:-}" ]; then start=B; fi
+            case "$(cat "$PBROOT/$BANANA_SYSTEM.style" 2>/dev/null)" in
+                original) start=A ;;
+                sp|pocket) [ -z "${BANANA_BORDER_C:-}" ] || start=C ;;
+            esac
+            export BANANA_BORDER_START=$start
+        fi
+    elif PB=$(perfect_border "$MODE" "$BANANA_SYSTEM" "$PBROOT" path); then
         read BX BY BW BH PBN PBROOT <<EOF
 $PB
 EOF
         th=perfect
         PNG=$PBROOT/$MODE/$PBN.png
     fi
-    [ -n "$BH" ] && [ -f "$PNG" ] && set -- --border "$PNG" --border-rect "$BX,$BY,$BW,$BH" "$@"
+    [ "$quick_border" = 0 ] && [ -n "$BH" ] && [ -f "$PNG" ] && set -- --border "$PNG" --border-rect "$BX,$BY,$BW,$BH" "$@"
 fi
 # the picture's size as RetroArch's (Integer scale in its menu); else the core's aspect, as large as fits
 [ "$(ra_cfg video_scale_integer)" = true ] && set -- --scale integer "$@"

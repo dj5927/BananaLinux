@@ -3,6 +3,8 @@
 # Print a fixed viewport and a whitelisted basename, never shell or RetroArch settings.
 perfect_border() {
     pb_output=${4:-}
+    if [ "$#" -ge 5 ]; then pb_style=$5
+    else pb_style=$(cat "$3/$2.style" 2>/dev/null) || pb_style=; fi
     case "$1:$2" in
         640x480:gb|640x480:gbc) set -- "$1" "$2" "$3" 80 24 480 432 ;;
         640x480:gba) set -- "$1" "$2" "$3" 80 80 480 320 ;;
@@ -11,7 +13,6 @@ perfect_border() {
         *) return 1 ;;
     esac
     pb_name=$2
-    pb_style=$(cat "$3/$2.style" 2>/dev/null) || pb_style=
     case "$2:$pb_style" in
         gb:pocket) pb_name=gbp ;;
         gba:sp) pb_name=gba-sp ;;

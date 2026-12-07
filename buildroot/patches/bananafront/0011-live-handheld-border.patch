@@ -1,0 +1,173 @@
+diff --git a/src/frontend.c b/src/frontend.c
+index 56e149c..d49afe6 100644
+--- a/src/frontend.c
++++ b/src/frontend.c
+@@ -204,21 +204,35 @@ static bool ov_up, show_fps;
+ static uint32_t* border;
+ static int border_w, border_h;
+ static bool border_shown;
++static pthread_mutex_t compose_mu = PTHREAD_MUTEX_INITIALIZER;
+ extern uint32_t* bf_png_argb(const char* path, int* w, int* h);
+-void frontend_border(const char* png, int x, int y, int w, int h)
++bool frontend_border(const char* png, int x, int y, int w, int h)
+ {
+-    int W = 0, H = 0;
++    int W = 0, H = 0, tw = 0, th = 0;
+     bf_video_size(&W, &H);
+-    if (!bf_video_has_overlay()) { bf_log("border: no overlay plane, none drawn"); return; }
+-    border = bf_png_argb(png, &border_w, &border_h);
+-    if (!border || border_w != W || border_h != H) {
+-        bf_log("border: %s %s", png, border ? "isn't the panel's size" : "can't be read");
+-        free(border);
+-        border = NULL;
+-        return;
++    if (!bf_video_has_overlay()) return false;
++    uint32_t* next = NULL;
++    if (png && *png) {
++        if (x < 0 || y < 0 || w <= 0 || h <= 0 || x > W || y > H ||
++            w > W - x || h > H - y) return false;
++        next = bf_png_argb(png, &tw, &th);
++        if (!next || tw != W || th != H) {
++            bf_log("border: %s %s", png, next ? "isn't the panel's size" : "can't be read");
++            free(next);
++            return false;
++        }
+     }
+-    bf_video_fixed_rect(x, y, w, h);
+-    bf_log("border: %s, the picture at %d,%d %dx%d", png, x, y, w, h);
++    pthread_mutex_lock(&compose_mu);
++    free(border);
++    border = next;
++    border_w = tw;
++    border_h = th;
++    border_shown = false;
++    if (next) bf_video_fixed_rect(x, y, w, h);
++    else bf_video_fixed_rect(0, 0, 0, 0);
++    pthread_mutex_unlock(&compose_mu);
++    bf_log("border: %s, the picture at %d,%d %dx%d", next ? png : "off", x, y, w, h);
++    return true;
+ }
+ 
+ void frontend_menu_closed(void) { border_shown = false; }  // (the menu took the panel: the border goes up again)
+@@ -280,7 +294,6 @@ static void overlay_frame(void)
+ // start with RetroAchievements: 37 fps and 115 underruns in the first 10 s)
+ static pthread_t ov_thr;
+ static pthread_mutex_t ov_mu = PTHREAD_MUTEX_INITIALIZER;       // the wake-up flags only (held for nanoseconds)
+-static pthread_mutex_t compose_mu = PTHREAD_MUTEX_INITIALIZER;  // held while drawing (the menu waits on it, main never)
+ static pthread_cond_t ov_cv = PTHREAD_COND_INITIALIZER;
+ static bool ov_tick, ov_stop, ov_paused, ov_started;
+ static void* overlay_thread(void* a)
+diff --git a/src/frontend.h b/src/frontend.h
+index 085fc43..92a7ec2 100644
+--- a/src/frontend.h
++++ b/src/frontend.h
+@@ -16,8 +16,9 @@ void frontend_core_frame(void);  // after each retro_run (RetroAchievements eval
+ void frontend_paused(void);      // while paused or in the menu, a few times a second
+ void frontend_mmap_changed(void);
+ void frontend_quit(void);
+-void frontend_border(const char* png, int x, int y, int w, int h);
++bool frontend_border(const char* png, int x, int y, int w, int h);
+ void frontend_menu_closed(void);
++void bf_border_menu_init(void);
+ void frontend_overlay_pause(bool p);        // before the core is closed
+ void frontend_menu(void);        // F + X, MENU_TOGGLE
+ void frontend_screenshot(void);
+diff --git a/src/main.c b/src/main.c
+index 33feffa..8ca6cf6 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -815,6 +815,7 @@ int main(int argc, char** argv)
+     load_jobs();
+     frontend_init(A.system, A.rom);
+     if (A.border && A.brect[2] > 0) frontend_border(A.border, A.brect[0], A.brect[1], A.brect[2], A.brect[3]);
++    bf_border_menu_init();
+ 
+     // the command pipe: stdin when it's a pipe/FIFO (run-bananafront: < $BANANA_RA_CMD)
+     if (isatty(0) == 0) {
+diff --git a/src/menu.c b/src/menu.c
+index af97a82..b21514d 100644
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -990,7 +990,9 @@ static void draw_bottom(void) {
+         case ROW_MIC: help = "A live meter of the mic, and a blow for games that ask for one"; break;
+         case ROW_CHEAT: help = "Action Replay codes for this game: A to see them"; break;
+         case ROW_GAME_SETTINGS: help = "Changes apply the next time a game starts."; break;
+-        default: help = "Left / right to change: it applies at once, and stays for the next game"; break;
++        default: help = rows[sel_set] >= ROW_OPT && H.opt_label &&
++            !strcmp(H.opt_label(H.ctx, rows[sel_set] - ROW_OPT), "Screen border") ?
++            "Left / right to change" : "Left / right to change: it applies at once, and stays for the next game"; break;
+         }
+         text(c, &F_REG, help, gx0 + S(4), y + S(6), S(16), C_GREY, gx1 - gx0, 0);
+     }
+diff --git a/src/menu_host.c b/src/menu_host.c
+index bacaced..3ba9b0e 100644
+--- a/src/menu_host.c
++++ b/src/menu_host.c
+@@ -230,21 +230,54 @@ extern bool bf_arcade_picture_enabled(void);
+ extern int bf_arcade_picture_get(void);
+ extern void bf_arcade_picture_set(int value);
+ static const char* PIC_LABEL[] = { "Portrait (top)", "Landscape", "Both (relaunch)" };
+-static int opt_count(void* ctx) { (void)ctx; return bf_arcade_picture_enabled() ? 3 : 2; }
++/* Keep renderer changes on its own game thread, not the overlay worker. */
++static const char* const BORDER_ENV[] = { "BANANA_BORDER_A", "BANANA_BORDER_B", "BANANA_BORDER_C" };
++static const char* const BORDER_LABEL[] = { "Off", "A", "B", "C" };
++static int border_entries[4], border_count, border_index;
++static bool apply_border_style(int style)
++{
++    if (style == 0) return frontend_border(NULL, 0, 0, 0, 0);
++    const char* meta = getenv(BORDER_ENV[style - 1]);
++    int x, y, w, h, offset = 0;
++    if (!meta || sscanf(meta, "%d %d %d %d %n", &x, &y, &w, &h, &offset) != 4 ||
++        !offset || meta[offset] != '/') return false;
++    return frontend_border(meta + offset, x, y, w, h);
++}
++void bf_border_menu_init(void)
++{
++    const char* sys = bf_system();
++    if (!sys || (strcmp(sys, "gb") && strcmp(sys, "gbc") && strcmp(sys, "gba")) ||
++        !bf_video_has_overlay()) return;
++    const char* start = getenv("BANANA_BORDER_START");
++    border_count = 1;
++    for (int style = 1; style <= 3; ++style) {
++        const char* meta = getenv(BORDER_ENV[style - 1]);
++        if (!meta || !*meta) continue;
++        border_entries[border_count] = style;
++        if (start && start[0] == 'A' + style - 1 && !start[1] && apply_border_style(style))
++            border_index = border_count;
++        ++border_count;
++    }
++}
++static bool border_row(int i) { return i == 2 && border_count > 1; }
++static int opt_count(void* ctx) { (void)ctx; return (bf_arcade_picture_enabled() || border_count > 1) ? 3 : 2; }
+ static const char* opt_label(void* ctx, int i)
+ {
+     (void)ctx;
++    if (border_row(i)) return "Screen border";
+     return i == 2 ? "Display mode" : i == 0 ? "Shader" : "Picture size";
+ }
+-static int opt_values(void* ctx, int i) { (void)ctx; return i == 0 ? 4 : 3; }
++static int opt_values(void* ctx, int i) { (void)ctx; return border_row(i) ? border_count : i == 0 ? 4 : 3; }
+ static const char* opt_value_name(void* ctx, int i, int v)
+ {
+     (void)ctx;
++    if (border_row(i)) return BORDER_LABEL[border_entries[v % border_count]];
+     return i == 2 ? PIC_LABEL[v % 3] : i == 0 ? SH_LABEL[v & 3] : SC_LABEL[v % 3];
+ }
+ static int opt_get(void* ctx, int i)
+ {
+     (void)ctx;
++    if (border_row(i)) return border_index;
+     if (i == 2) return bf_arcade_picture_get();
+     if (i == 1) return (int)bf_video_get_scale();
+     const char* n = bf_video_shader_name();
+@@ -254,6 +287,10 @@ static int opt_get(void* ctx, int i)
+ static void opt_set(void* ctx, int i, int v)
+ {
+     (void)ctx;
++    if (border_row(i)) {
++        if (v >= 0 && v < border_count && apply_border_style(border_entries[v])) border_index = v;
++        return;
++    }
+     if (i == 2) { bf_arcade_picture_set(v % 3); return; }
+     if (i == 1) {
+         bf_video_set_scale((enum bf_scale)(v % 3));
