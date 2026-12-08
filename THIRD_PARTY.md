@@ -36,6 +36,11 @@ Downloaded at build time, not kept here: RetroArch (GPL-3.0) and its cores (gpSP
 Mupen64Plus-Next: GPL-2.0; mGBA: MPL-2.0; libretro's GLSL shaders: per shader, mostly GPL/public domain; RGUI's bitmap fonts from libretro/retroarch-assets rgui/font (CC BY 4.0; the Chinese/Japanese ones from PixelMPlus, free licence; the Korean one Galmuri, SIL OFL 1.1); Snes9x and PicoDrive: non-commercial licences), MAME 0.289 built with only its Game & Watch driver (mame-gnw: GPL-2.0+; Banana's patches to it in buildroot/patches/mame-gnw under the same licence), libudev-zero (ISC), for Files' servers libsmb2 (LGPL-2.1+), libssh2 (BSD-3-Clause), libcurl (curl) and 7-Zip's 7zz (LGPL-2.1+ with the unRAR restriction for its RAR codecs; BSD for its LZFSE, Zstandard and xxHash parts, see its DOC/License.txt), Linux, U-Boot, Buildroot and its packages, SuperDrastic (MIT) and DraStic
 (proprietary freeware by Exophase, the build ROCKNIX packages; not redistributed by this repository).
 
+Optional core choices include [Nestopia UE](https://github.com/libretro/nestopia) and
+[Mesen](https://github.com/libretro/Mesen) for NES, and [Genesis Plus GX](https://github.com/libretro/Genesis-Plus-GX)
+for Mega Drive. Genesis Plus GX is non-commercial and its upstream license notices must be kept.
+The corresponding sources, licenses and build parameters are pinned under `buildroot/package/libretro-*`.
+
 The additional libretro system cores use [Beetle PCE Fast](https://github.com/libretro/beetle-pce-fast-libretro),
 [Beetle WonderSwan](https://github.com/libretro/beetle-wswan-libretro) and [Beetle NeoPop](https://github.com/libretro/beetle-ngp-libretro)
 (GPL-2.0; see each COPYING), plus [blueMSX](https://github.com/libretro/blueMSX-libretro) (BSD-like and GPL components;

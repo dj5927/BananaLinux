@@ -37,12 +37,19 @@ def prepare(root, schema, native_menu):
     ra = root/"retroarch/config/SwanStation"
     opt, cfg = ra/"SwanStation.opt", ra/"SwanStation.cfg"
     selected = read_config(data/"swanstation.conf")
+    # A previous core opt may contain a resolution set in RetroArch.
+    # Preserve it when Banana's own setting is unset, since we cannot tell
+    # old generated values apart from choices made by the user.
+    retroarch_options = read_config(opt)
     core, front = {}, {}
     for row in schema.read_text(encoding="utf-8").splitlines():
         if not row.strip(): continue
         key, default, label, help_, allowed, names = row.split("\t")
-        val = selected.get(key,default)
-        if val not in allowed.split("|"):
+        values = allowed.split("|")
+        val = selected.get(key)
+        if key == "swanstation_GPU_ResolutionScale" and val not in values:
+            val = retroarch_options.get(key)
+        if val not in values:
             val = default
         (core if key.startswith("swanstation_") else front)[key] = val
     # Back up existing user choices once. Keep all unmanaged options.

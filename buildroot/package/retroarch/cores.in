@@ -39,6 +39,21 @@ config BR2_PACKAGE_LIBRETRO_BANANANES
 	  NES and Famicom: BananaNES, a fork of FCEUmm tuned for the RG DS and RG DS Plus (same saves, states and
 	  core options as FCEUmm). Chosen per system in Settings > Other systems; the default after the device checks.
 
+config BR2_PACKAGE_LIBRETRO_NESTOPIA
+	bool "libretro-nestopia"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+	help
+	  Nestopia UE for NES, Famicom and Famicom Disk System.
+
+config BR2_PACKAGE_LIBRETRO_MESEN
+	bool "libretro-mesen"
+	default y
+	depends on BR2_INSTALL_LIBSTDCPP
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  Mesen for NES and Famicom (the original NES libretro core).
+
 config BR2_PACKAGE_LIBRETRO_SNES9X
 	bool "libretro-snes9x"
 	default y
@@ -56,6 +71,12 @@ config BR2_PACKAGE_LIBRETRO_PICODRIVE
 	default y
 	help
 	  Mega Drive, Master System, Mega CD and 32X.
+
+config BR2_PACKAGE_LIBRETRO_GENESIS_PLUS_GX
+	bool "libretro-genesis-plus-gx (non-commercial)"
+	default y
+	help
+	  Mega Drive alternative. Non-commercial distribution only.
 
 config BR2_PACKAGE_LIBRETRO_BEETLE_PCE_FAST
 	bool "libretro-beetle-pce-fast"

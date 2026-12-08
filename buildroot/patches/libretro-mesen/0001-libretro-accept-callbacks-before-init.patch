@@ -1,0 +1,62 @@
+Subject: [PATCH] libretro: accept callbacks before initialization
+
+--- a/Libretro/libretro.cpp
++++ b/Libretro/libretro.cpp
+@@ -48,6 +48,12 @@
+ static bool _hdPacksEnabled = false;
+ static string _mesenVersion = "";
+ static int32_t _saveStateSize = -1;
++// Some libretro frontends register callbacks before retro_init(), before the
++// renderer, mixer and key manager exist. Retain and install them on init.
++static retro_video_refresh_t _videoCallback = nullptr;
++static retro_audio_sample_batch_t _audioBatchCallback = nullptr;
++static retro_input_poll_t _inputPollCallback = nullptr;
++static retro_input_state_t _inputStateCallback = nullptr;
+ static bool _shiftButtonsClockwise = false;
+ static int32_t _audioSampleRate = 48000;
+ 
+@@ -120,6 +126,10 @@
+ 
+ 		_keyManager.reset(new LibretroKeyManager(_console));
+ 		_messageManager.reset(new LibretroMessageManager(logCallback, env_cb));
++		if(_videoCallback) _console->GetVideoRenderer()->SetVideoCallback(_videoCallback);
++		if(_audioBatchCallback) _console->GetSoundMixer()->SetSendAudioSample(_audioBatchCallback);
++		if(_inputPollCallback) _keyManager->SetPollInput(_inputPollCallback);
++		if(_inputStateCallback) _keyManager->SetGetInputState(_inputStateCallback);
+ 
+ 		std::stringstream databaseData;
+ 		databaseData.write((const char*)MesenDatabase, sizeof(MesenDatabase));
+@@ -257,7 +267,8 @@
+ 
+ 	RETRO_API void retro_set_video_refresh(retro_video_refresh_t sendFrame)
+ 	{
+-		_console->GetVideoRenderer()->SetVideoCallback(sendFrame);
++		_videoCallback = sendFrame;
++		if(_console) _console->GetVideoRenderer()->SetVideoCallback(sendFrame);
+ 	}
+ 
+ 	RETRO_API void retro_set_audio_sample(retro_audio_sample_t sendAudioSample)
+@@ -266,17 +277,20 @@
+ 
+ 	RETRO_API void retro_set_audio_sample_batch(retro_audio_sample_batch_t audioSampleBatch)
+ 	{
+-		_console->GetSoundMixer()->SetSendAudioSample(audioSampleBatch);
++		_audioBatchCallback = audioSampleBatch;
++		if(_console) _console->GetSoundMixer()->SetSendAudioSample(audioSampleBatch);
+ 	}
+ 
+ 	RETRO_API void retro_set_input_poll(retro_input_poll_t pollInput)
+ 	{	
+-		_keyManager->SetPollInput(pollInput);
++		_inputPollCallback = pollInput;
++		if(_keyManager) _keyManager->SetPollInput(pollInput);
+ 	}
+ 
+ 	RETRO_API void retro_set_input_state(retro_input_state_t getInputState)
+ 	{
+-		_keyManager->SetGetInputState(getInputState);
++		_inputStateCallback = getInputState;
++		if(_keyManager) _keyManager->SetGetInputState(getInputState);
+ 	}
+ 
+ 	RETRO_API void retro_reset()

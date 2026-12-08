@@ -6,7 +6,7 @@
 # Core selection uses the same PlayStation setting as run-retroarch.
 # Give SwanStation its own config without modifying the ReARMed overrides.
 . "$(dirname "$0")/emulator-defaults"
-selected=$(emu_override core.psx)
+selected=${BANANA_GAME_CORE:-$(emu_override core.psx)}
 [ -n "$selected" ] || selected=$(sed -n '/^ *core\.psx *= */{s///;h};${x;p}' /data/banana/settings.conf 2>/dev/null)
 [ -n "$selected" ] || selected=$(sed -n '/^ *core\.psx *= */{s///;h};${x;p}' /etc/banana/settings.conf 2>/dev/null)
 if [ "$selected" = duckstation_sa ]; then

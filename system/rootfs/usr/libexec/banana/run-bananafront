@@ -24,7 +24,8 @@ setting() {
 }
 # the core Settings > Other systems picked for the system (as run-retroarch: the image's, then the card's)
 if [ -n "$BANANA_SYSTEM" ] && [ "${1#/}" = "$1" ]; then
-    c=$(setting "core.$BANANA_SYSTEM")
+    c=${BANANA_GAME_CORE:-$(setting "core.$BANANA_SYSTEM")}
+    case "$c" in *[!a-z0-9_-]*) c= ;; esac
     for d in /usr/lib/libretro /data/retroarch/cores; do
         [ -n "$c" ] && [ -f $d/${c}_libretro.so ] && { CORE=$d/${c}_libretro.so; break; }
     done

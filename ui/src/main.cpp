@@ -3652,7 +3652,9 @@ syncRpgPause();
 		const bool nativeScumm = sd.id == "scummvm" && run.find("run-scummvm") != std::string::npos;
 		const bool nativePort = sd.id == "ports";
 		const auto psCore=getConfValue(o.data+"/settings.conf","core.psx","");
-		const auto effectivePSCore=psCore.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):psCore;
+		const auto gameCore=settingsView.gameCoreOverride(sd.id,rom);
+		const auto effectivePSCore=!gameCore.empty()?gameCore:
+			psCore.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):psCore;
 		const bool nativeDuck=sd.id=="psx" && effectivePSCore=="duckstation_sa" &&
 			access("/usr/lib/banana/duckstation/duckstation-nogui",X_OK)==0;
 		const bool nativeEasy = sd.id == "psp" || sd.id == "dreamcast" || sd.id == "saturn" || nativeDuck;
@@ -3899,6 +3901,8 @@ syncRpgPause();
 			sigemptyset(&none);
 			sigprocmask(SIG_SETMASK, &none, nullptr);
 			setenv("BANANA_ROM", rom.c_str(), 1);
+			if(!gameCore.empty()) setenv("BANANA_GAME_CORE",gameCore.c_str(),1);
+			else unsetenv("BANANA_GAME_CORE");
 			setenv("BANANA_SYSTEM", sd.id.c_str(), 1);
 			if (fbneoDual) setenv("BANANA_FBNEO_DUAL", "1", 1);
 			else unsetenv("BANANA_FBNEO_DUAL");

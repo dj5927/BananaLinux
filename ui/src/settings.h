@@ -224,6 +224,7 @@ namespace banana
 		// Same per-game settings/storage as the library X menu, without file/library actions during gameplay.
 		bool openRunningGameSettings(const std::string& title,const std::string& romPath,
 			const std::string& libraryKey,const std::string& system,const std::string& activeEngine = "",bool direct = false);
+		std::string gameCoreOverride(const std::string& system,const std::string& path);
 		bool runningGameSettingsOpen() const { return mOpen && pgRunning; }
 		void closeRunningGameSettings() { if (runningGameSettingsOpen()) close(); }
 		std::string gameKey, gameName, gameSort;
@@ -405,6 +406,7 @@ namespace banana
 		static constexpr PgRow PG_RESET=static_cast<PgRow>(int(PG_GBA)+2);
 		static constexpr PgRow PG_PCE_CARD=static_cast<PgRow>(int(PG_GBA)+3);
 		static constexpr PgRow PG_BANANADS_SOUND=static_cast<PgRow>(int(PG_GBA)+4);
+		static constexpr PgRow PG_CORE=static_cast<PgRow>(int(PG_GBA)+5);
 		bool bananaDsGameSound(std::string& current, std::string& base, const char* value = nullptr);
 	public:
 		bool bananaDsSoundCheck(const std::function<void(const std::string&)>& log);
@@ -437,6 +439,8 @@ namespace banana
 		std::string pgScraped;	// the game's title without its own name (the page's name compares with it)
 		bool pgRunning = false, pgRunningDirect = false;
 		std::string pgActiveEngine;
+		std::vector<std::string> pgCoreNames, pgCoreValues;
+		int pgCore=0;
 		std::string pgSystem;	// the game's system id (the Achievements row's console)
 		std::string pgAchValue;	// the Achievements row's value: "12 / 40" from the card's cache, else "Show the list"
 		// the game's guide (#203): a text file beside it with its name (<name>.txt or .md), read in the reader; "" none

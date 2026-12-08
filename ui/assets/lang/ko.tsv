@@ -3883,3 +3883,5 @@ settings		Download failed. Check Wi-Fi and try again.	다운로드 실패. Wi-Fi
 settings		Download did not match the original files. Nothing was installed.	원본 파일과 달라 설치하지 않았습니다.
 settings		Could not install overlays. Check available storage.	설치 실패. 저장 공간을 확인하고 다시 시도하세요.
 bananads		Screen border	화면 테두리
+settings		Choose this game's emulator. Applies on the next launch.	이 게임에 사용할 에뮬레이터를 선택합니다. 다음 실행부터 적용됩니다.
+settings		1x is the performance default; higher values may exceed GPU limits. Software stays at 1x.	성능 우선 기본값은 1배입니다. 높은 배율은 GPU 부하가 커집니다. 소프트웨어 렌더링은 1배입니다.

@@ -1,18 +1,18 @@
 ################################################################################
-# SwanStation (libretro PS1); pinned source, ARM64 cross-build.
+# SwanStation: official libretro engine, ARM64 Makefile build.
 ################################################################################
-
 LIBRETRO_SWANSTATION_VERSION = 631f0fb31b809e0f889d7c551fe695788e39c1d3
 LIBRETRO_SWANSTATION_SITE = $(call github,libretro,swanstation,$(LIBRETRO_SWANSTATION_VERSION))
 LIBRETRO_SWANSTATION_LICENSE = GPL-3.0
 LIBRETRO_SWANSTATION_LICENSE_FILES = LICENSE
-LIBRETRO_SWANSTATION_DEPENDENCIES = zlib
-LIBRETRO_SWANSTATION_CONF_OPTS = -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release -DGIT_VERSION=631f0fb -DGIT_HASH=631f0fb
-LIBRETRO_SWANSTATION_INSTALL_STAGING = NO
+
+define LIBRETRO_SWANSTATION_BUILD_CMDS
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(@D) -f Makefile.libretro platform=unix CPU_ARCH=aarch64 CC="$(TARGET_CC)" CXX="$(TARGET_CXX)" GIT_VERSION=631f0fb GIT_HASH=631f0fb
+endef
 
 define LIBRETRO_SWANSTATION_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0644 $(@D)/swanstation_libretro.so $(TARGET_DIR)/usr/lib/libretro/swanstation_libretro.so
 	$(INSTALL) -D -m 0644 $(@D)/LICENSE $(TARGET_DIR)/usr/share/licenses/swanstation/LICENSE
 endef
 
-$(eval $(cmake-package))
+$(eval $(generic-package))

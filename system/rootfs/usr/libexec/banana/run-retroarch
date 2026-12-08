@@ -83,7 +83,8 @@ esac
 # installed core instead of systems.conf's, e.g. mGBA for the Game Boy Advance (RetroAchievements), or one downloaded
 # with RetroArch's Core Downloader; one not installed is ignored
 if [ -n "$BANANA_SYSTEM" ]; then
-    c=$(setting "core.$BANANA_SYSTEM")
+    c=${BANANA_GAME_CORE:-$(setting "core.$BANANA_SYSTEM")}
+    case "$c" in *[!a-z0-9_-]*) c= ;; esac
     # (the image's cores, then the ones RetroArch's Core Downloader put on the card)
     for d in /usr/lib/libretro /data/retroarch/cores; do
         [ -n "$c" ] && [ -f $d/${c}_libretro.so ] && { CORE=$d/${c}_libretro.so; break; }

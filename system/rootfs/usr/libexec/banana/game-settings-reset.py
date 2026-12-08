@@ -157,6 +157,9 @@ class Reset:
     def plan(self):
         # Full-path identities; remove every installed/previous core's scope, even
         # malformed JSON or a missing core, without touching platform defaults.
+        if self.system in ("nes", "megadrive", "psx"):
+            identity=self.system+":"+os.fsencode(self.game).hex()
+            self.filter_lines(self.data/"ra-game-cores.conf",lambda k:k==identity)
         profiles=self.data/'ra-settings/games'/self.system
         self.guard(profiles)
         for p in profiles.glob('*/'+digest(self.game)+'.json'):self.remove(p)
