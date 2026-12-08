@@ -1605,7 +1605,7 @@ namespace banana
 				v.push_back({raButtonsKey(sys),raButtonsSection(sys)});
 				v.push_back({emulatorDefaultsKey(sys.id),emulatorDefaultsSection(sys.label)});
 			}
-			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"}})
+			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"saturn","Sega Saturn"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"}})
 				v.push_back({emulatorDefaultsKey(p.first),emulatorDefaultsSection(p.second)});
 			return v;
 		}();
@@ -3097,13 +3097,23 @@ namespace banana
 		openSection("Emulators");
 		std::vector<std::string> keys;
 		for(const auto& it:items) if(it.section=="Emulators" && it.kind==Item::PAGE) keys.push_back(it.key);
-		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+8) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
+		const bool saturnAvailable=access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0;
+		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+8+size_t(saturnAvailable)) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
 		for(const auto& key:keys) {
 			if (key == emulatorDefaultsKey("n3ds")) continue; // exercised by the staged standalone settings check
 			openSection("Emulators");
 			for(size_t i=0;i<items.size();++i) if(items[i].section=="Emulators"&&items[i].key==key) sel=int(i);
 			const auto* page=subpageFrom(key);
 			if(!page || press(Key::A)!=MOVED || items[sel].section!=page->section) return false;
+			if (key == emulatorDefaultsKey("saturn")) {
+				if (!selectHeadlessSetting("standalone_settings.saturn") || press(Key::A)!=MOVED || this->page!=RASETTINGS || raStandalone!="saturn") return false;
+				for (int j=0; j<100 && raBusy; ++j) {pollRaJob(); if(raBusy) usleep(10000);}
+				if(raBusy || !raError.empty() || raOptions.empty()) return false;
+				if (press(Key::B)!=MOVED || items[sel].section!=page->section) return false;
+				if (press(Key::B)!=MOVED || items[sel].section!="Emulators" || items[sel].key!=key) return false;
+				log("PASS Sega Saturn defaults open standalone settings and return to Emulators");
+				continue;
+			}
 			int choices=0;
 			for(const auto& it:items) if(it.section==page->section&&it.kind==Item::CHOICE) {
 				if(it.names.empty() || it.names.size()!=it.values.size() || it.at<0 || it.at>=int(it.values.size())) return false;

@@ -1,0 +1,119 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Route Lizahar's virtual SD and XDG NAND to the existing BananaOS 3DS data."""
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import runpy
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+STORAGE = runpy.run_path(str(HERE / "azahar-storage.py"))
+ASSETS = Path("/usr/lib/banana/lizahar3dsen")
+DATA = Path("/data")
+RUN = Path("/run/banana")
+PLAN = Path("banana/emulators/lizahar3dsen")
+
+
+def directory(path):
+    path = STORAGE["checked"](path)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def seed(source, dest):
+    dest = STORAGE["checked"](dest)
+    if os.path.lexists(dest):
+        if not stat.S_ISREG(dest.lstat().st_mode):
+            raise OSError("Lizahar INI is not an ordinary file")
+        return
+    with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".new-", delete=False) as tmp:
+        stage = Path(tmp.name)
+        try:
+            with source.open("rb") as template:
+                shutil.copyfileobj(template, tmp)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            if not os.path.lexists(dest):
+                stage.replace(dest)
+        finally:
+            stage.unlink(missing_ok=True)
+
+
+@contextmanager
+def session_view(data=DATA, run=RUN, assets=ASSETS):
+    """Use tmpfs indirection, since FAT/exFAT data volumes don't support symlinks."""
+    data, run, assets = map(Path, (data, run, assets))
+    with STORAGE["session"](run):
+        oldapp, saves, legacy = STORAGE["roots"](data)
+        oldengine = saves if legacy else oldapp / "engine"
+        app = directory(data / PLAN)
+        seed(assets / "a3ds.ini", app / "a3ds.ini")
+        for path in ("games", "user-rf", "cache", "config", "shaders", "logs"):
+            directory(app / path)
+        # Never read a private Lizahar installation. Prefer the same authoritative
+        # old/canonical root which the preceding stock Azahar used.
+        with tempfile.TemporaryDirectory(prefix="lizahar-session-", dir=run) as tmp:
+            view = Path(tmp)
+            xdg = view / "share" / "azahar-emu"
+            xdg.mkdir(parents=True)
+            for name, path in {
+                "nand": saves / "nand",
+                "sysdata": oldengine / "sysdata",
+                "shaders": app / "shaders",
+                "log": app / "logs",
+            }.items():
+                (xdg / name).symlink_to(directory(path), target_is_directory=True)
+            content = view / "data"
+            content.mkdir()
+            for name, path in {
+                "sdmc": saves / "sdmc",
+                # Old state files are deliberately left in the old folder.
+                "states": saves / "lizahar-states",
+                "cheats": oldengine / "cheats",
+                "dump": oldengine / "dump",
+                "load": oldengine / "load",
+            }.items():
+                (content / name).symlink_to(directory(path), target_is_directory=True)
+            env = dict(os.environ)
+            env.update(XDG_DATA_HOME=str(view / "share"),
+                       XDG_CONFIG_HOME=str(app / "config"),
+                       XDG_CACHE_HOME=str(app / "cache"),
+                       BANANA_LIZAHAR_APP=str(app),
+                       BANANA_LIZAHAR_ASSETS=str(assets),
+                       BANANA_LIZAHAR_DATA=str(content))
+            yield env
+
+
+def main():
+    if len(sys.argv) != 2 or not Path(sys.argv[1]).is_file():
+        return 64
+    if not (ASSETS / "bin/lizahar3dsen").is_file():
+        print("Lizahar3DSEN package is not installed", file=sys.stderr)
+        return 69
+    try:
+        with session_view() as env:
+            lease = env.get("BANANA_DRM_LEASE_FD", "")
+            if lease and (not lease.isdecimal() or int(lease) < 3):
+                raise OSError("Invalid DRM lease descriptor")
+            pass_fds = (int(lease),) if lease else ()
+            for fd in pass_fds:
+                os.fstat(fd)
+            proc = subprocess.Popen(["/bin/sh", str(ASSETS / "run-3ds.sh"), sys.argv[1]],
+                                    env=env, pass_fds=pass_fds)
+            for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+                signal.signal(sig, lambda n, _frame: proc.send_signal(n))
+            return proc.wait()
+    except OSError as exc:
+        print(f"Lizahar3DSEN storage not available: {exc}", file=sys.stderr)
+        return 69
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

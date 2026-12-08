@@ -821,6 +821,7 @@ class Settings:
         defaults={**self.managed_platform_values(),**self.profile(self.base_scope).get('values',{})}
         own=self.profile(self.scope).get('values',{}) if self.game else {}
         allowed={o['key']:o for o in self.options()}
+        swan=(backend=='retroarch' and self.system=='psx' and self.core_id=='swanstation')
         values={}
         for profile in [defaults,own]:
             profile=dict(profile)
@@ -846,7 +847,7 @@ class Settings:
             selection=own.get(PC98_BIOS)
             if selection!=PC98_SHARED:
                 chosen98=folders.get(aliases.get(selection,selection)) or self.pc98_auto_folder(folders)
-        if not values and chosen is None and not is_pc98: return {'ok':True,'active':False}
+        if not values and chosen is None and not (is_pc98 or swan): return {'ok':True,'active':False}
         run=Path(run);run.mkdir(parents=True,exist_ok=True)
         stage=Path(tempfile.mkdtemp(prefix='ra-profile-',dir=run))
         config=stage/'config';config.mkdir()
@@ -871,6 +872,16 @@ class Settings:
         # Both frontends use this native per-core/game .opt directory.
         front={k[3:]:v for k,v in values.items() if k.startswith('ra.') and k not in ('ra.ra_shader','ra.ra_border')}
         if bios: front['system_directory']=str(bios)
+        if swan:
+            # Use the stock lightweight menu as the fallback. When a leased
+            # panel supplies Banana's menu, never open a competing RA menu
+            # from an old per-game or directory override.
+            front['menu_driver']='rgui'
+            if os.environ.get('BANANA_SWAN_MENU')=='1' and os.environ.get('BANANA_DRM_LEASE_FD'):
+                front.update(input_menu_toggle_btn='31', input_menu_toggle_axis='nul',
+                             input_menu_toggle_mbtn='nul', input_menu_toggle='nul',
+                             input_menu_toggle_gamepad_combo='0', input_desktop_menu_toggle='nul',
+                             input_desktop_menu_toggle_btn='31', input_desktop_menu_toggle_axis='nul')
         if 'ra.ra_shader' in values:
             shader={'sharp':'interpolation/sharp-bilinear-simple','lcd':'handheld/zfast-lcd','crt':'crt/zfast-crt'}.get(values['ra.ra_shader'])
             front['video_shader_enable']='true' if shader else 'false'
@@ -960,7 +971,9 @@ def main():
             store=Path(a.data)/'ra-settings'
             game=os.path.normpath(a.game) if a.game else ''
             # PC-98 selects its BIOS/font even when the user has never saved a profile.
-            needed=(a.system=='pc98' and a.core=='np2kai' and bool(game))
+            needed=bool(game) and (
+                (a.system=='pc98' and a.core=='np2kai') or
+                (a.system=='psx' and a.core=='swanstation' and a.frontend=='retroarch'))
             profiles=[store/'defaults'/a.system/(a.core+'.json')]
             if game:profiles.append(store/'games'/a.system/a.core/(digest(game)+'.json'))
             for p in profiles:

@@ -1,0 +1,76 @@
+# lizahar3dsen 한국어 게임 이름표 (게임 목록 만들 때 롬의 제목보다 먼저 쓴다)
+# 한 줄: <롬 안의 영어 또는 일본어 제목, 파일 이름, 또는 게임 ID 16자리> TAB <메뉴에 보일 이름>
+# 제목은 대소문자 · 띄어쓰기 · 문장부호 · ™ 를 무시하고 맞춘다. 직접 줄을 더해도 된다.
+# 바꾼 이름이 메뉴에 나오게 하려면 roms/3ds/gamelist.xml 에서 그 게임의 <game> 칸을 지우면 다음에 다시 만든다.
+Fire Emblem Awakening	파이어 엠블렘 각성
+ファイアーエムブレム 覚醒	파이어 엠블렘 각성
+Fire Emblem Fates	파이어 엠블렘 if
+Fire Emblem Fates: Birthright	파이어 엠블렘 if 백야왕국
+Fire Emblem Fates: Conquest	파이어 엠블렘 if 암야왕국
+Fire Emblem Fates: Revelation	파이어 엠블렘 if 인연의 길
+ファイアーエムブレムif	파이어 엠블렘 if
+Fire Emblem IF	파이어 엠블렘 if
+Fire Emblem Echoes: Shadows of Valentia	파이어 엠블렘 에코즈 또 하나의 영웅왕
+ファイアーエムブレム Echoes もうひとりの英雄王	파이어 엠블렘 에코즈 또 하나의 영웅왕
+Kirby's Extra Epic Yarn	털실의 커비 플러스
+毛糸のカービィ プラス	털실의 커비 플러스
+LAYTON'S MYSTERY JOURNEY	레이튼 미스터리 저니 카트리에와 대부호의 음모
+LAYTON'S MYSTERY JOURNEY - Katrielle and the Millionaires' Conspiracy	레이튼 미스터리 저니 카트리에와 대부호의 음모
+レイトン ミステリージャーニー	레이튼 미스터리 저니 카트리에와 대부호의 음모
+Pokémon Ultra Sun	포켓몬스터 울트라썬
+Pokémon Ultra Moon	포켓몬스터 울트라문
+Pokemon Ultra Sun	포켓몬스터 울트라썬
+Pokemon Ultra Moon	포켓몬스터 울트라문
+ポケットモンスター ウルトラサン	포켓몬스터 울트라썬
+ポケットモンスター ウルトラムーン	포켓몬스터 울트라문
+Pokémon Sun	포켓몬스터 썬
+Pokémon Moon	포켓몬스터 문
+Pokémon X	포켓몬스터 X
+Pokémon Y	포켓몬스터 Y
+Pokémon Omega Ruby	포켓몬스터 오메가루비
+Pokémon Alpha Sapphire	포켓몬스터 알파사파이어
+PROJECT X ZONE	프로젝트 크로스 존
+PROJECT X ZONE 2	프로젝트 크로스 존 2
+プロジェクト クロスゾーン	프로젝트 크로스 존
+Radiant Historia: Perfect Chronology	래디언트 히스토리아 퍼펙트 크로놀로지
+Radiant Historia	래디언트 히스토리아 퍼펙트 크로놀로지
+ラジアントヒストリア パーフェクトクロノロジー	래디언트 히스토리아 퍼펙트 크로놀로지
+The Legend of Zelda: A Link Between Worlds	젤다의 전설 신들의 트라이포스 2
+ゼルダの伝説 神々のトライフォース2	젤다의 전설 신들의 트라이포스 2
+The Legend of Zelda: Majora's Mask 3D	젤다의 전설 무쥬라의 가면 3D
+ゼルダの伝説 ムジュラの仮面 3D	젤다의 전설 무쥬라의 가면 3D
+The Legend of Zelda: Ocarina of Time 3D	젤다의 전설 시간의 오카리나 3D
+ゼルダの伝説 時のオカリナ 3D	젤다의 전설 시간의 오카리나 3D
+The Legend of Zelda: Tri Force Heroes	젤다의 전설 트라이포스 삼총사
+ゼルダの伝説 トライフォース3銃士	젤다의 전설 트라이포스 삼총사
+Super Mario 3D Land	슈퍼 마리오 3D 랜드
+Mario Kart 7	마리오 카트 7
+New Super Mario Bros. 2	New 슈퍼 마리오브라더스 2
+Animal Crossing: New Leaf	튀어나와요 동물의 숲
+Animal Crossing: New Leaf - Welcome amiibo	튀어나와요 동물의 숲 amiibo+
+Luigi's Mansion: Dark Moon	루이지 맨션 2
+Luigi's Mansion	루이지 맨션
+Kirby: Planet Robobot	별의 커비 로보보 플래닛
+Kirby: Triple Deluxe	별의 커비 트리플 디럭스
+Super Smash Bros. for Nintendo 3DS	대난투 스매시브라더스 for Nintendo 3DS
+Mario & Luigi: Dream Team	마리오&루이지 RPG 4 드림 어드벤처
+Paper Mario: Sticker Star	종이 마리오 스티커 스타
+Donkey Kong Country Returns 3D	동키콩 리턴즈 3D
+Star Fox 64 3D	스타폭스 64 3D
+Metroid: Samus Returns	메트로이드 사무스 리턴즈
+Xenoblade Chronicles 3D	제노블레이드
+Monster Hunter 4 Ultimate	몬스터 헌터 4G
+Monster Hunter Generations	몬스터 헌터 크로스
+Monster Hunter Generations Ultimate	몬스터 헌터 더블 크로스
+Dragon Quest VII: Fragments of the Forgotten Past	드래곤 퀘스트 VII 에덴의 전사들
+Dragon Quest VIII: Journey of the Cursed King	드래곤 퀘스트 VIII 하늘과 바다와 대지와 저주받은 공주
+Phoenix Wright: Ace Attorney - Dual Destinies	역전재판 5
+Phoenix Wright: Ace Attorney - Spirit of Justice	역전재판 6
+Professor Layton and the Azran Legacy	레이튼 교수와 초문명 A의 유산
+Professor Layton and the Miracle Mask	레이튼 교수와 기적의 가면
+Professor Layton vs. Phoenix Wright: Ace Attorney	레이튼 교수 VS 역전재판
+Persona Q: Shadow of the Labyrinth	페르소나 Q 섀도 오브 더 래버린스
+Shin Megami Tensei IV	진 여신전생 IV
+Yo-kai Watch	요괴워치
+Bravely Default	브레이블리 디폴트 플라잉 페어리
+Tomodachi Life	친구모아 아파트

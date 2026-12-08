@@ -6,6 +6,9 @@
 #include <vector>
 
 namespace banana {
+inline bool swanBananaMenu(const std::string& frontend) {
+    return frontend!="retroarch";
+}
 struct SwanOption {
     std::string key, def, label, help;
     std::vector<std::string> values, names;

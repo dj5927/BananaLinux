@@ -3662,6 +3662,11 @@ syncRpgPause();
 		const bool wantsSwan=sd.id=="psx" &&
 			effectivePSCore=="swanstation" &&
 			(access("/usr/lib/libretro/swanstation_libretro.so",R_OK)==0 || access("/data/retroarch/cores/swanstation_libretro.so",R_OK)==0);
+		// SwanStation's hardware context still comes from RetroArch; Auto/BananaFront
+		// use Banana's own controls and menu on the other panel.
+		const auto psFrontend=emulatorDefault("ra_frontend", getConfValue(o.data+"/settings.conf","ra_frontend",
+			getConfValue("/etc/banana/settings.conf","ra_frontend","auto")));
+		const bool wantsSwanPanel=wantsSwan && swanBananaMenu(psFrontend);
 		const bool portManager = nativePort && rom.substr(rom.rfind('/')+1)=="PortMaster.sh";
 		const bool portPanel = nativePort && !forcePortSingle && !portManager && getConfValue(o.data+"/settings.conf","ports_panel","panel")!="off" &&
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
@@ -3702,7 +3707,7 @@ syncRpgPause();
 			(fbneoFrontend=="bananafront" || (fbneoFrontend!="retroarch" &&
 			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
 			fbneoLayout=="2";
-		bool panel = !fbneoDual && ((ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
+		bool panel = !fbneoDual && ((ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || wantsSwanPanel || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
 		const char* OUT = "/run/banana/retroarch.out";	// RetroArch's stdout, for the Pokémon companion
 		if (panel)
@@ -3773,7 +3778,7 @@ syncRpgPause();
         // BananaFront signals its paused Quick Settings from the same stdout
         // pipe as the companion. No lease/panel means no bridge capability.
         const bool settingsBridge=panel && ra && !nativeRpg && !nativeScumm && !nativeEasy && !wantsSwan;
-		if (pkOn || gcOn || (wantsSwan && panel) || settingsBridge)
+		if (pkOn || gcOn || (wantsSwanPanel && panel) || settingsBridge)
 		{
 			unlink(OUT);
 			if (mkfifo(OUT, 0600) == 0) outFd = ::open(OUT, O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -3781,7 +3786,8 @@ syncRpgPause();
 			else if (pkOn) logf("pokemon companion: %s", companion.game()->name);
 			else if(gcOn) logf("game companion: %s (%s)", gameComp.game()->title.c_str(), gameComp.game()->file.c_str());
 		}
-		const bool swanNative=panel && (nativeScumm || (wantsSwan && outFd>=0));
+		const bool swanNative=panel && (nativeScumm || (wantsSwanPanel && outFd>=0));
+		if(wantsSwan) logf("SwanStation: OpenGL via RetroArch, %s menu",swanNative?"Banana":"RetroArch RGUI");
 		// the DS Pokémon companion (alpha; settings.conf nds_companion): no panel of its own beside a DS game, so its
 		// pages go to BananaDS through the companion overlay (nds/overlay.h), which BananaDS shows on the bottom screen
 		// when its icon is tapped. test: the overlay's test page for any DS game (the overlay's own checks and cost

@@ -75,6 +75,34 @@ class NativeSettingsTest(unittest.TestCase):
     @staticmethod
     def option(view,key):return next(x for x in view['options'] if x['key']==key)
 
+    def test_swan_launch_uses_one_menu_without_overwriting_old_overrides(self):
+        rom='/data/roms/psx/Old game.cue'
+        for kind in ('TestCore','psx','Old game'):
+            dest=self.ra/'config/TestCore'/f'{kind}.cfg'
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_text('menu_driver = "ozone"\ninput_menu_toggle_btn = "2"\n')
+        originals={p:p.read_bytes() for p in (self.ra/'config/TestCore').iterdir()}
+        for native in (True,False):
+            with patch.dict(os.environ, {'BANANA_SWAN_MENU':'1' if native else '',
+                                         'BANANA_DRM_LEASE_FD':'9' if native else ''}):
+                env=subprocess.check_output([
+                    os.sys.executable,str(HELPER),'prepare','--shell','--data',str(self.data),
+                    '--system','psx','--core','swanstation','--game',rom,'--frontend','retroarch',
+                    '--run',str(self.root/'launch')],text=True).strip()
+            self.assertTrue(env)
+            stage=Path(env).parent
+            append=M.read_cfg(stage/'frontend.cfg')
+            final=M.read_cfg(stage/'config/TestCore/Old game.cfg')
+            self.assertEqual(append['menu_driver'],'rgui')
+            self.assertEqual(final['menu_driver'],'rgui')
+            self.assertEqual(final['input_menu_toggle_btn'],'31' if native else '2')
+            if native:
+                self.assertEqual(final['input_menu_toggle_gamepad_combo'],'0')
+                self.assertEqual(final['input_desktop_menu_toggle'],'nul')
+                self.assertEqual(final['stdin_cmd_enable'],'true')
+        self.assertEqual({p:p.read_bytes() for p in originals},originals)
+        self.assertFalse((self.data/'ra-settings').exists())
+
     def test_pc98_font_profiles(self):
         system='pc98'
         game='/data/roms/pc98/shared.hdi'
