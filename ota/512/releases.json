@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.6.0.30.6",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·RG DS Plus용 시험 OTA입니다. 안정판은 그대로입니다.\n\n- **NES:** Nestopia UE와 Mesen 추가.\n- **메가드라이브:** Genesis Plus GX 추가. 이 코어는 비상업적 용도로만 배포합니다.\n- **PS1:** SwanStation ARM64 빌드 교체. 새 설정은 1배로 시작하고 기존 설정은 유지합니다. 실기 속도 향상은 아직 확인되지 않았습니다.\n- **PC엔진·CD:** 공식 Beetle PCE FAST와 게임별 CD 시스템카드 설정 유지.\n- **코어 선택:** 기본 코어는 기타 게임기 → 에뮬레이터, 게임별 코어는 NES·메가드라이브·PS1 게임 목록의 X → 에뮬레이터.\n\n[이번 버전 소스](https://github.com/dj5927/BananaLinux/tree/5fb6b323b33c549a3f557d873046530db7514876) · [기존 에뮬레이터 구성 요소 소스](https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.2/BananaOS-0.6.0.30.2-Emulator-Source.tar.gz)\n",
+    "assets": [
+      {
+        "size": 476989440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.6/banana-rgds-0.6.0.30.6.update.tar"
+      },
+      {
+        "size": 477081600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.6/banana-rgds-plus-0.6.0.30.6.update.tar"
+      },
+      {
+        "size": 105,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.6/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 100,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.6.0.30.6/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.6.0.30.5",
     "draft": false,
     "prerelease": true,
