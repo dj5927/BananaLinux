@@ -91,6 +91,17 @@ if [ -n "$BANANA_SYSTEM" ]; then
     done
 fi
 [ -f "$CORE" ] || { echo "no core $1" >&2; exit 1; }
+# The N64 test frontend is explicit, separate from the global Auto/2D policy.
+# Only the firmware-tested core and an inherited game-panel lease are eligible.
+if [ "${BANANA_SYSTEM:-}" = n64 ] &&
+   [ "$CORE" = /usr/lib/libretro/mupen64plus_next_libretro.so ] &&
+   [ "$(emu_override n64_frontend)" = bananafront ] &&
+   [ -x /usr/libexec/banana/run-n64-bananafront ]; then
+    if /usr/libexec/banana/run-n64-bananafront --eligible; then
+        exec /usr/libexec/banana/run-n64-bananafront "$CORE" "$2"
+    fi
+fi
+
 # the core that really runs, in banana-ui's log (its "starting" line names systems.conf's)
 c=${CORE##*/}; c=${c%_libretro.so}
 [ "$c" != "$1" ] && echo "run-retroarch: core $c (Settings > Other systems), not $1" >&2 || echo "run-retroarch: core $c" >&2

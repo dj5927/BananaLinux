@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+if [ "${1:-}" = --eligible ]; then
+    [ "${BANANA_SYSTEM:-}" = n64 ]
+    case "${BANANA_DRM_LEASE_FD:-}" in ''|*[!0-9]*) exit 1 ;; esac
+    [ "$BANANA_DRM_LEASE_FD" -ge 3 ] && [ -e "/proc/$$/fd/$BANANA_DRM_LEASE_FD" ] || exit 1
+    [ -x /usr/libexec/banana/bananafront-n64 ]
+    [ -r /usr/share/banana/n64-gles.opt ]
+    ! grep -Eq '^[[:space:]]*cheevos_hardcore_mode_enable[[:space:]]*=[[:space:]]*"?true"?' /data/retroarch/retroarch.cfg /data/retroarch/config/Mupen64Plus-Next/*.cfg 2>/dev/null
+    exit
+fi
+[ "$#" = 2 ] && [ "$1" = /usr/lib/libretro/mupen64plus_next_libretro.so ] && [ -f "$2" ]
+"$0" --eligible
+export BANANAFRONT_BIN=/usr/libexec/banana/bananafront-n64
+export BANANAFRONT_EXPERIMENTAL_N64_GLES=1
+export BANANAFRONT_OPTIONS=/usr/share/banana/n64-gles.opt
+export BANANAFRONT_STRICT_SAVE_SIZE=1
+exec /usr/libexec/banana/run-bananafront "$@"

@@ -803,6 +803,8 @@ namespace banana
 				if(id=="pico-8") {
 					add(sec.c_str(),"gamepad","PICO-8 engine","Auto uses official PICO-8 if installed, otherwise Fake-08. Other settings below apply to Fake-08.",df,(id+".pico_engine").c_str(),{"Auto","Fake-08"},{"auto","fake08"});
 				}
+				if(id=="n64")
+					add(sec.c_str(),"gamepad","Frontend","BananaFront GLES is experimental and only supports the included Mupen64Plus-Next core.",df,"n64.n64_frontend",{"RetroArch","BananaFront GLES (test)"},{"retroarch","bananafront"});
 				if(id!="n64" && id!="psx")
 					option("Frontend","Choose the frontend for this system.", "ra_frontend",{"Auto","BananaFront","RetroArch"},{"auto","bananafront","retroarch"});
 				if (id == "dos") {

@@ -4,7 +4,7 @@
 emu_override() {
     case "${BANANA_SYSTEM:-}" in ''|*[!a-z0-9_-]*) return 0 ;; esac
     case "$1" in
-        ra_frontend|ra_shader|ra_border|ra_audio_latency|ra_vsync|video_monitor_index|retroarch_panel|video_scale_integer|savestate_auto_save|pico_engine|artwork|audio|aspect|filtering|subtitles) ;;
+        ra_frontend|n64_frontend|ra_shader|ra_border|ra_audio_latency|ra_vsync|video_monitor_index|retroarch_panel|video_scale_integer|savestate_auto_save|pico_engine|artwork|audio|aspect|filtering|subtitles) ;;
         *) return 0 ;;
     esac
     awk -v k="${BANANA_SYSTEM}.$1" 'index($0,k " = ")==1 {v=substr($0,length(k)+4)} END{if(v!="inherit")print v}' "${BANANA_DEFAULTS_FILE:-/data/banana/emulator-defaults.conf}" 2>/dev/null || :

@@ -1,0 +1,3 @@
+mupen64plus-ThreadedRenderer = "True"
+mupen64plus-EnableNativeResFactor = "1"
+mupen64plus-rdp-plugin = "gliden64"
