@@ -107,6 +107,50 @@ class NativeSettingsTest(unittest.TestCase):
         s.edit(changes={M.PC98_BIOS:'auto'})
         self.assertNotIn(M.PC98_BIOS,M.load_json(s.scope)['values'])
 
+    def test_launch_cli_applies_pc98_auto_without_saved_settings(self):
+        import wave
+        game='/data/roms/pc98/한글 게임.hdi'
+        stock=self.data.parent/'bios/np2kai'
+        internal=stock/'한글 게임'
+        removable=self.root/'run/sd2/bios/np2kai/한글 게임'
+        samples=('bd','sd','top','hh','tom','rim')
+        for label,folder in enumerate((internal,removable,stock),1):
+            folder.mkdir(parents=True,exist_ok=True)
+            (folder/'font.bmp').write_bytes((b'internal',b'removable',b'shared')[label-1])
+            for instrument in samples:
+                # Linux is case sensitive; the launch copy must use the core's lowercase names.
+                with wave.open(str(folder/f'2608_{instrument.upper()}.WAV'),'wb') as sample:
+                    sample.setparams((1,2,44100,0,'NONE','not compressed'))
+                    sample.writeframes(bytes((label,0))*8)
+
+        def prepare(system,core,rom,backend):
+            return subprocess.check_output([
+                os.sys.executable,str(HELPER),'prepare','--shell','--data',str(self.data),
+                '--system',system,'--core',core,'--game',rom,'--frontend',backend,
+                '--run',str(self.root/'launch')],text=True).strip()
+
+        for backend in ('bananafront','retroarch'):
+            for rom,expected in ((game,b'internal'),(game.replace('/data','/run/sd2'),b'removable'),
+                                 ('/data/roms/pc98/no match.hdi',b'shared')):
+                with self.subTest(backend=backend,rom=rom):
+                    env_file=prepare('pc98','np2kai',rom,backend)
+                    self.assertTrue(env_file,'PC-98 launcher did not stage its BIOS')
+                    stage=Path(env_file).parent
+                    bios=Path(M.read_cfg(stage/'frontend.cfg')['system_directory'])
+                    self.assertEqual((bios/'np2kai/font.bmp').read_bytes(),expected)
+                    source,sample_id={b'internal':(internal,1),b'removable':(removable,2),b'shared':(stock,3)}[expected]
+                    for instrument in samples:
+                        name=f'2608_{instrument}.wav'
+                        staged=bios/'np2kai'/name
+                        self.assertEqual(staged.read_bytes(),(source/f'2608_{instrument.upper()}.WAV').read_bytes())
+                        with wave.open(str(staged),'rb') as sample:
+                            self.assertEqual(sample.readframes(8),bytes((sample_id,0))*8)
+                    if backend=='bananafront':
+                        env=Path(env_file).read_text()
+                        self.assertIn('BANANA_RA_PROFILE_BIOS='+str(bios),env)
+        self.assertFalse((self.data/'ra-settings').exists())
+        self.assertEqual(prepare('snes','snes9x',self.game,'bananafront'),'')
+
     def test_pc98_automatic_font_folder_priority(self):
         import unicodedata
         system='pc98'

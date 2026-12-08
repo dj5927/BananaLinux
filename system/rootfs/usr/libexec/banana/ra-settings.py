@@ -959,6 +959,8 @@ def main():
         if a.command=='prepare':
             store=Path(a.data)/'ra-settings'
             game=os.path.normpath(a.game) if a.game else ''
+            # PC-98 selects its BIOS/font even when the user has never saved a profile.
+            needed=(a.system=='pc98' and a.core=='np2kai' and bool(game))
             profiles=[store/'defaults'/a.system/(a.core+'.json')]
             if game:profiles.append(store/'games'/a.system/a.core/(digest(game)+'.json'))
             for p in profiles:
