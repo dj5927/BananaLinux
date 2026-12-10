@@ -5,6 +5,11 @@
 cd "$(dirname "$0")/../.." || exit 1
 T=$(mktemp -d) || exit 1
 trap 'rm -rf "$T"' EXIT
+# Test the metadata phase only, with no external emulator payloads or downloads.
+mkdir -p "$T/metadata/buildroot/board/rgds" || exit 1
+cp VERSION "$T/metadata/VERSION" || exit 1
+META="$T/metadata/buildroot/board/rgds/post-build.sh"
+sed '/^# The immutable archives/,$d' buildroot/board/rgds/post-build.sh > "$META" || exit 1
 passed=0 failed=0
 check() {
     if [ "$1" = "$2" ]; then
@@ -21,7 +26,7 @@ target() {
 echo "post-build: the build id, when the build names itself"
 R=$T/root
 target root
-BANANA_BUILD_ID=0.6.0.1-candidate-test sh buildroot/board/rgds/post-build.sh "$R" rgds
+BANANA_BUILD_ID=0.6.0.1-candidate-test sh "$META" "$R" rgds || exit 1
 check "$(cat "$R/etc/banana/build" 2>/dev/null)" "0.6.0.1-candidate-test" "/etc/banana/build holds the build id"
 # (2>/dev/null first: a shell that cannot open the file says so on its own stderr, before the later redirect applies)
 check "$(wc -l 2>/dev/null < "$R/etc/banana/build" | tr -d ' ')" 1 "as one line"
@@ -32,16 +37,16 @@ check "$(grep -c '^ID=bananaos$' "$R/usr/lib/os-release")" 1 "os-release is stil
 
 echo "post-build: no build id, no stamp"
 # the same target again, without an id: a stamp from the build before must not stay and be read as this build's
-sh buildroot/board/rgds/post-build.sh "$R" rgds-plus
+sh "$META" "$R" rgds-plus || exit 1
 check "$([ -e "$R/etc/banana/build" ] && echo left)" "" "a build that names no id leaves no /etc/banana/build"
 check "$(cat "$R/etc/banana/board")" rgds-plus "the board argument is still used"
 # an id that is set but empty is no id
-BANANA_BUILD_ID= sh buildroot/board/rgds/post-build.sh "$R" rgds
+BANANA_BUILD_ID= sh "$META" "$R" rgds || exit 1
 check "$([ -e "$R/etc/banana/build" ] && echo left)" "" "an empty build id writes no stamp"
 # and a target that never had one
 R2=$T/fresh
 target fresh
-sh buildroot/board/rgds/post-build.sh "$R2" rgds
+sh "$META" "$R2" rgds || exit 1
 check "$([ -e "$R2/etc/banana/build" ] && echo left)" "" "a fresh target gets no stamp either"
 check "$(cat "$R2/etc/banana/board")" rgds "and is still set up"
 
