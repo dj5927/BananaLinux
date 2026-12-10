@@ -858,6 +858,16 @@ namespace banana
 				add(sec.c_str(),"gamepad","Emulator","Standalone emulator using the Mali Vulkan graphics stack.","",(p.first+".engine_info").c_str(),{p.first=="psp"?"EasyPSP (PPSSPP)":"EasyCast (Flycast)"},{""},Item::INFO);
 				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","",("standalone_settings."+p.first).c_str(),{},{},Item::PAGE);
 				add(sec.c_str(),"gamepad","Buttons","Choose an installed core or standalone emulator. Changes affect games using that emulator.","",("sa_buttons."+p.first).c_str(),{},{},Item::PAGE);
+				if (p.first == "psp") {
+					const auto legacy = getConfValue(data + "/easypsp-trial.conf", "mode", "off");
+					add(sec.c_str(),"gamepad","EasyPSP 2.0 trial","Choose the version that opens PSP games directly.",
+						df,"psp.easypsp_trial",{"Off","On"},{"off","on"});
+					items.back().def = legacy == "on" || legacy == "firmware" || legacy == "xmb" ? "on" : "off";
+					add(sec.c_str(),"gear","Install PSP firmware","Put the official 6.61 EBOOT.PBP in bios/psp, then open the installer.",
+						"","psp_firmware",{},{},Item::ACTION);
+					add(sec.c_str(),"gamepad","Launch PSP XMB","Open the real PSP home screen without starting a game.",
+						"","psp_xmb",{},{},Item::ACTION);
+				}
 				for(auto c:rpgChoices(p.first)) {
 					c.values[0]="auto";
 					add(sec.c_str(),"gamepad",c.label,c.help,df,(p.first+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
@@ -1725,6 +1735,10 @@ namespace banana
 		if (it.kind == Item::ACTION)
 		{
 			if (dir <= 0) { armed = -1; return MOVED; }
+			if (it.key == "psp_firmware" || it.key == "psp_xmb") {
+				armed = -1;
+				return it.key == "psp_firmware" ? PSP_FIRMWARE : PSP_XMB;
+			}
 			if (it.key == "perfect_overlays_download")
 			{
 				armed = -1;
@@ -3115,6 +3129,15 @@ namespace banana
 				if (press(Key::B)!=MOVED || items[sel].section!="Emulators" || items[sel].key!=key) return false;
 				log("PASS Sega Saturn defaults open standalone settings and return to Emulators");
 				continue;
+			}
+			if (key == emulatorDefaultsKey("psp")) {
+				if (!selectHeadlessSetting("psp.easypsp_trial") || items[sel].values != std::vector<std::string>{"off", "on"}
+					|| !selectHeadlessSetting("psp_firmware") || press(Key::A) != PSP_FIRMWARE
+					|| !selectHeadlessSetting("psp_xmb") || press(Key::A) != PSP_XMB) {
+					log("FAIL PSP firmware menu actions");
+					return false;
+				}
+				log("PASS PSP firmware and XMB launch are independent actions");
 			}
 			int choices=0;
 			for(const auto& it:items) if(it.section==page->section&&it.kind==Item::CHOICE) {

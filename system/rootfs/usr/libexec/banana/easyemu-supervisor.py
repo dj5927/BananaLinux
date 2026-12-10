@@ -388,9 +388,21 @@ def configure(runtime, user, system, opts, leased):
     return env, [str(runtime / "dreamcast/flycast")], runtime / "dreamcast"
 
 
+PSP_TOOLS = {"--firmware": "firmware", "--xmb": "xmb"}
+
+
+def psp_game_mode(data):
+    """The UI choice takes priority over the old test-only file."""
+    selected = read_conf(data / "banana/emulator-defaults.conf").get("psp.easypsp_trial")
+    if selected in ("on", "off"):
+        return selected
+    legacy = read_conf(data / "banana/easypsp-trial.conf").get("mode", "")
+    return "on" if legacy in ("on", "firmware", "xmb") else "off"
+
+
 def psp_trial_launch(data, runtime, opts, lease, mode=None):
     """Use a separate memory stick and configuration for the 2.0 trial."""
-    version = mode if mode is not None else read_conf(data / "banana/easypsp-trial.conf").get("mode", "")
+    version = mode if mode is not None else psp_game_mode(data)
     root = Path("/usr/share/banana/easypsp-2.0")
     if version not in ("on", "firmware", "xmb") or not (root / "psp/PPSSPPSDL").is_file():
         return None
@@ -498,6 +510,9 @@ def run(system, rom, data, key, log, logf):
     try:
         fcntl.flock(lockfd, fcntl.LOCK_EX|fcntl.LOCK_NB)
         log("system=" + system + " rom=" + rom)
+        psp_tool = PSP_TOOLS.get(rom) if system == "psp" else None
+        if psp_tool and not Path("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL").is_file():
+            raise RuntimeError("EasyPSP 2.0 trial is not installed")
         cmd = os.environ.get("BANANA_RA_CMD")
         if cmd:
             fd = os.open(cmd, os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
@@ -534,7 +549,9 @@ def run(system, rom, data, key, log, logf):
         user = data / "banana/easyemu/userdata" / system
         opts = settings(data, system, key)
         log("settings=" + json.dumps(opts) + " lease=" + str(bool(lease)))
-        trial = psp_trial_launch(data, runtime, opts, bool(lease)) if system == "psp" else None
+        trial = psp_trial_launch(data, runtime, opts, bool(lease), psp_tool) if system == "psp" else None
+        if psp_tool and not trial:
+            raise RuntimeError("EasyPSP 2.0 trial is not installed")
         trial_mode = ""
         if trial:
             env, args, cwd, user, trial_mode = trial

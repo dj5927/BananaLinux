@@ -2915,6 +2915,7 @@ int main(int argc, char** argv)
 		else settingsView.drawToast(t);	// (only while Settings is open: the account check's result)
 	};
 
+	Settings::Result pendingPspTool = Settings::NONE;
 	// what a change on the settings screen means for the menu (called with uiLock held)
 	auto applySettings = [&](Settings::Result r)
 	{
@@ -2969,6 +2970,11 @@ int main(int argc, char** argv)
 			sound.play("select");
 			break;
 		}
+		case Settings::PSP_FIRMWARE:
+		case Settings::PSP_XMB:
+			pendingPspTool = r;
+			sound.play("select");
+			break;
 		case Settings::ACTED: sound.play("select"); break;	// (Files: a copy, a rename... no setting changed)
 		case Settings::SEARCH:
 		{
@@ -3603,10 +3609,19 @@ syncRpgPause();
 		}
 	};
 
-	auto runGameOnce = [&](int game,bool forcePortSingle)
+	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
 	{
-		const SystemDef& sd = lib.systemOf(game);
-		std::string rom = lib.gameAt(game).path;
+		// PSP tools use the same display/input handoff as PSP games, without a ROM,
+		// play history, or a requirement that a PSP game be indexed.
+		SystemDef toolSystem;
+		toolSystem.id = "psp";
+		toolSystem.name = "PlayStation Portable";
+		toolSystem.run = "/usr/libexec/banana/run-easyemu psp %ROM%";
+		const SystemDef& sd = pspTool ? toolSystem : lib.systemOf(game);
+		const std::string rom = pspTool ? pspTool : lib.gameAt(game).path;
+		const std::string gameKey = pspTool ? "psp/" + rom : lib.gameKey(game);
+		const std::string gameTitle = pspTool ? (rom == "--xmb" ? "XMB" : "PSP firmware") : lib.gameAt(game).title;
+		const std::string gameBox = pspTool ? "" : lib.gameAt(game).box;
 		gameRomPath = rom;
 		gameSysId = sd.id;
 		const std::string run = sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
@@ -3617,11 +3632,13 @@ syncRpgPause();
 			// the recorder: the game, its system, how it's run (the launcher's name: run-retroarch, run-nds...)
 			std::string how = run.substr(0, run.find(' '));
 			how = how.substr(how.rfind('/') + 1);
-			recordEvent("game", "start: %s (%s, %s)", lib.gameAt(game).title.c_str(), sd.id.c_str(), how.c_str());
+			recordEvent("game", "start: %s (%s, %s)", gameTitle.c_str(), sd.id.c_str(), how.c_str());
 		}
 		{
-			std::ofstream f(o.data + "/last-system");
-			f << ui->systemIndex() << "\n";
+			if (!pspTool) {
+				std::ofstream f(o.data + "/last-system");
+				f << ui->systemIndex() << "\n";
+			}
 		}
 		// everything the game wants goes back to the system: the panels, the buttons, the sound device. A RetroArch
 		// game with the game panel on (settings.conf retroarch_panel) gets only its own panel, through a DRM lease
@@ -3670,7 +3687,7 @@ syncRpgPause();
 		const bool portManager = nativePort && rom.substr(rom.rfind('/')+1)=="PortMaster.sh";
 		const bool portPanel = nativePort && !forcePortSingle && !portManager && getConfValue(o.data+"/settings.conf","ports_panel","panel")!="off" &&
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
-		auto easyPanel=getConfValue(o.data+"/rpg-per-game.conf",rpg::key(lib.gameKey(game))+".panel","");
+		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",rpg::key(gameKey)+".panel","");
 		if(easyPanel.empty()) easyPanel=emulatorDefault("panel","auto");
 		if(sd.id=="saturn") easyPanel="on";
 		if(nativeDuck) {
@@ -3912,7 +3929,7 @@ syncRpgPause();
 			setenv("BANANA_SYSTEM", sd.id.c_str(), 1);
 			if (fbneoDual) setenv("BANANA_FBNEO_DUAL", "1", 1);
 			else unsetenv("BANANA_FBNEO_DUAL");
-			setenv("BANANA_GAME_KEY", lib.gameKey(game).c_str(), 1);
+			setenv("BANANA_GAME_KEY", gameKey.c_str(), 1);
 			if(swanNative && wantsSwan) setenv("BANANA_SWAN_MENU","1",1);
 			else unsetenv("BANANA_SWAN_MENU");
 			if ((nativeRpg && panel) || nativePort || nativeEasy) {
@@ -3974,7 +3991,7 @@ syncRpgPause();
 			}
 			if (panel || nativePort || nativeEasy)
 			{
-				gamePanel(pid, status, gameScreen, cmdFd, outFd, lib.gameAt(game).title, sd.name, lib.gameKey(game), panel, lib.gameAt(game).box, swanNative, settingsBridge && outFd>=0);
+				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0);
 			}
 			else if (ndsPage)
 			{
@@ -4082,13 +4099,13 @@ syncRpgPause();
 		input.open(o.touch, disp.width(), disp.height());
 		bottomIdle.setOwned(false, nowMs());	// the game session is over: the menu keeps the bottom screen awake
 		std::lock_guard<std::mutex> l(worker.uiLock);
-		{
+		if (!pspTool) {
 			int achA = -1, achB = 0;
 			std::ifstream(PROGRESS) >> achA >> achB;
 			recordPlay(lib, o.data, game, secs, achA, achB);	// (a start that failed straight away isn't a play)
 		}
 		ui->dataChanged();
-		backFromGame(lib, *ui, game);
+		if (!pspTool) backFromGame(lib, *ui, game);
 		if (disp.isOpen()) irisFromGame(disp, be, *ui);
 		if (!forceStorm && stormIrqs >= 0 && disp.isOpen())
 		{
@@ -4109,7 +4126,7 @@ syncRpgPause();
 		gameEnded = nowMs();
 		// Settings > Network > Home server > Auto sync: the saves to the server now the game has let go of them
 		// (banana-sync reads the setting too, and does nothing unpaired or while another sync runs)
-		if (settings["homesync_auto"] == "quit" || settings["homesync_auto"] == "both")
+		if (!pspTool && (settings["homesync_auto"] == "quit" || settings["homesync_auto"] == "both"))
 		{
 			const char* tool = getenv("BANANA_SYNC") ? getenv("BANANA_SYNC") : "/usr/bin/banana-sync";
 			if (access(tool, X_OK) == 0)
@@ -4257,6 +4274,18 @@ syncRpgPause();
 		{
 			if (launchPath(lib, launchLater)) { logf("launch file: %s started after the rescan", launchLater.c_str()); launchLater.clear(); }
 			else if (now > launchLaterUntil) { logf("launch file: no game at %s (20 s)", launchLater.c_str()); launchLater.clear(); }
+		}
+		if (pendingPspTool != Settings::NONE) {
+			const bool xmb = pendingPspTool == Settings::PSP_XMB;
+			pendingPspTool = Settings::NONE;
+			if (access("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL", X_OK) != 0) {
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				settingsView.popup("EasyPSP 2.0 trial", "EasyPSP 2.0 is not installed.");
+			} else {
+				runGameOnce(-1, false, xmb ? "--xmb" : "--firmware");
+			}
+			dirty = true;
+			continue;
 		}
 		int g = lib.pendingLaunch();
 		if (g >= 0)
