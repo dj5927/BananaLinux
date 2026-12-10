@@ -21,6 +21,7 @@ import tarfile
 import tempfile
 import time
 from pathlib import Path
+from psp_shared_data import share
 
 
 def read_conf(path):
@@ -426,6 +427,7 @@ def install_psp_firmware(data, root=PSP_TRIAL_ROOT, lock=Path("/run/banana/easye
                     out.write((str(message) + "\n").encode("utf-8", "replace"))
                     out.flush()
                 try:
+                    share(data, record)
                     runtime = get_runtime(data, record)
                 except (OSError, ValueError, RuntimeError, tarfile.TarError) as error:
                     record(error)
@@ -717,6 +719,7 @@ def run(system, rom, data, key, log, logf):
         restarts = 0
         buf = b""
         from sa_controller_profiles import launch_options, stage_easy_pad
+        shared_psp = share(data, log) if system == "psp" else None
         launch_count = 0
         while not stopping:
             menu.unlink(missing_ok=True); quitfile.unlink(missing_ok=True)
@@ -742,11 +745,13 @@ def run(system, rom, data, key, log, logf):
             if system == "psp" and trial_mode:
                 layout, mapping = psp_trial_pad_mapping(data, mapping, xmb=trial_mode == "xmb")
                 child_env["BANANA_EASYPSP20_FACE_LAYOUT"] = layout
-            if mapping:
+            if mapping or shared_psp is not None:
                 try:
                     pad_stage = tempfile.TemporaryDirectory(prefix="easyemu-gamepad-", dir="/run/banana")
-                    child_env["XDG_CONFIG_HOME"] = str(stage_easy_pad(user,system,mapping,Path(pad_stage.name),ini_set))
+                    child_env["XDG_CONFIG_HOME"] = str(stage_easy_pad(user,system,mapping,Path(pad_stage.name),ini_set,shared_psp=shared_psp))
                 except (OSError, ValueError, configparser.Error) as error:
+                    if shared_psp is not None:
+                        raise RuntimeError("PSP shared data view could not be prepared") from error
                     log("gamepad profile skipped: " + str(error))
                     if pad_stage is not None:
                         pad_stage.cleanup()

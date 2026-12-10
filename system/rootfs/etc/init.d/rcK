@@ -62,6 +62,7 @@ if [ -f /usr/share/banana/rpg/runtime.json ]; then
     )
 fi
 sync
+[ ! -f /run/banana/psp-bios-bind ] || umount /data/bios/psp/PSP 2>/dev/null
 umount /data 2>/dev/null || mount -o remount,ro /data
 sync
 # the LEDs off: switched off, the handheld shows nothing (bananad stopped above, so it doesn't put them back)

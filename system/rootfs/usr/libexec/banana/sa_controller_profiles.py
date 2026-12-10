@@ -279,7 +279,7 @@ def shadow(source, target, copied, excluded=()):
             dst.symlink_to(child.absolute(), target_is_directory=child.is_dir())
 
 
-def stage_easy_pad(user, system, mapping, session, ini_set):
+def stage_easy_pad(user, system, mapping, session, ini_set, shared_psp=None):
     """Use temporary controller files, never the player's native originals."""
     config = user / "config"
     target = session / "config"
@@ -287,12 +287,18 @@ def stage_easy_pad(user, system, mapping, session, ini_set):
         persistent = config / "ppsspp/PSP"
         # These paths may be absent on a clean installation; create them on
         # the original storage before constructing the overlay, not under /run.
-        for name in ("SAVEDATA", "PPSSPP_STATE", "SCREENSHOT", "Cheats", "TEXTURES", "GAME"):
-            (persistent/name).mkdir(parents=True, exist_ok=True)
+        if shared_psp is None:
+            for name in ("SAVEDATA", "PPSSPP_STATE", "SCREENSHOT", "Cheats", "TEXTURES", "GAME"):
+                (persistent/name).mkdir(parents=True, exist_ok=True)
         shadow(config, target, lambda p: False, ("ppsspp",))
         shadow(config/"ppsspp", target/"ppsspp", lambda p: False, ("PSP",))
-        shadow(persistent, target/"ppsspp/PSP", lambda p: False, ("SYSTEM",))
+        backing = shared_psp if shared_psp is not None else persistent
+        shadow(backing, target/"ppsspp/PSP", lambda p: False, tuple(p.name for p in backing.iterdir() if p.name.casefold() == "system"))
         ctrl = target/"ppsspp/PSP/SYSTEM"
+        if not mapping and shared_psp is not None:
+            # Individual mode with no override uses the native SYSTEM directly.
+            ctrl.symlink_to((persistent/"SYSTEM").absolute(), target_is_directory=True)
+            return target
         shadow(persistent/"SYSTEM", ctrl, lambda p: p.name == "controls.ini" or p.name.endswith("_ppsspp.ini"))
         psp_mapping(ctrl/"controls.ini", mapping, ini_set)
         for p in ctrl.glob("*_ppsspp.ini"):
