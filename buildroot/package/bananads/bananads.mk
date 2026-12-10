@@ -38,7 +38,10 @@ BANANADS_POST_PATCH_HOOKS += BANANADS_MELONDS_PATCH
 
 # The handhelds' build (BananaDS's docs/BANANALINUX.md, B1): melonDS's JIT, no SDL window, ALSA, the KMS frontend,
 # no LAN play (libenet), tuned for the Cortex-A55 with link-time optimization
+# GCC can crash on the bundled profiles with a mismatched build tree. Keep A55 and LTO, and opt in with matching profiles.
+BANANA_HANDHELD_PGO ?= off
 BANANADS_CONF_OPTS = \
+	-DBANANADS_PGO=$(BANANA_HANDHELD_PGO) \
 	-DBANANADS_MELONDS_DIR=$(@D)/melonds \
 	-DBANANADS_MELONDS_PATCHES=OFF \
 	-DBANANADS_JIT=melonds \
