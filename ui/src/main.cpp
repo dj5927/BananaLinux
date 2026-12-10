@@ -615,7 +615,7 @@ struct BshareNotice
 	{
 		if (what == "left")
 			show(minutes == 1 ? "1 minute of play left" : std::to_string(minutes) + " minutes of play left",
-				"Then the game is saved and closed until tomorrow.", 2, 0xffb340, now);
+				"The game closes when time is up.", 2, 0xffb340, now);
 		else show("Play time is up for today", "Play can resume tomorrow.", 2, 0xffb340, now);
 		until = now + 6000;
 	}
@@ -3720,6 +3720,7 @@ syncRpgPause();
 							swanReply.erase(0,nl+1);
                             constexpr const char* bridgeOpen="BANANA_GAME_SETTINGS_OPEN ";
                             if(settingsBridge && line.rfind(bridgeOpen,0)==0) {
+                                if (parental::on(o.data)) { swanSend("BANANA_GAME_SETTINGS_CLOSE\n"); continue; }
                                 const auto core=line.substr(std::strlen(bridgeOpen));
                                 if(!core.empty() && core.size()<=63 &&
                                     core.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-")==std::string::npos) {

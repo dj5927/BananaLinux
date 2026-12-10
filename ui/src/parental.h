@@ -1,6 +1,6 @@
 #pragma once
 // banana-ui: System > Parental controls. While on, the menu shows only the games a parent allowed, and Settings and a
-// game's own page (X) ask for the PIN first; the volume and brightness keys stay. Kept on the card:
+// game's own page (X) is unavailable; the volume and brightness keys stay. Kept on the card:
 //   settings.conf     parental = on | off
 //   parental.conf     pin = <SHA-256 of salt and PIN, hex>, salt = <hex> (never the PIN itself: it may be one used elsewhere)
 //   parental-games.txt  the games allowed, "<system>/<rel>" a line (the favourites' keys)

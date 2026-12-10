@@ -1567,7 +1567,7 @@ namespace banana
 		// first, as the bar keeps the hints that fit in order: in Russian SELECT's came first and START's was left out
 		// (bug hunt 0.5.1.1 BUG-ui-10), and a player who can't find Settings can't find anything else either
 		if (!library) r.push_back({ "START", "Settings" });
-		if (library && game >= 0 && game < gameCount() && !isFolder(game)) r.push_back({ "X", "Options" });	// (the game page: a DS game's emulator and shader, any game's name)
+		if (!kids && library && game >= 0 && game < gameCount() && !isFolder(game)) r.push_back({ "X", "Options" });	// (the game page: a DS game's emulator and shader, any game's name)
 		r.push_back({ "SELECT", "Search" });
 		return r;
 	}
