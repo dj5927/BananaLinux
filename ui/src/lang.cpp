@@ -257,6 +257,12 @@ namespace banana::lang
 		return true;
 	}
 
+	const std::vector<std::string>& uiParts()
+	{
+		static const std::vector<std::string> parts{ "menu", "settings", "systems", "files" };
+		return parts;
+	}
+
 	const Info& current() { return cur; }
 	bool active() { return cur.code != "en"; }
 

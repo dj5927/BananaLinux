@@ -2754,7 +2754,7 @@ int main(int argc, char** argv)
 		settings["language"] = "ko";
 		// This is an in-memory default, not a user setting migration.
 	}
-	if (lang::load(langDir, settings["language"], { "menu", "settings", "systems" }) && lang::active())
+	if (lang::load(langDir, settings["language"], lang::uiParts()) && lang::active())
 	{
 		lang::missingLog(envOr("BANANA_LANG_MISSING", "/run/banana/lang-missing.txt"));
 		rnds::setTranslator(lang::tr32);
