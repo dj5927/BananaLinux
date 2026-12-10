@@ -1229,7 +1229,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				logf("game page title: %s", lib.gameAt(ui.gameIndex()).title.c_str());
 				continue;
 			}
-			if (!settings.isOpen() && (it->second == Key::A || it->second == Key::X) && ui.view() == rnds::UI::HOME && ui.systemIndex() >= 0 &&
+			if (!lib.parentalOn() && !settings.isOpen() && (it->second == Key::A || it->second == Key::X) && ui.view() == rnds::UI::HOME && ui.systemIndex() >= 0 &&
 				ui.systemIndex() < lib.systemCount() && openPage(settings, internalPage(lib.shelf(ui.systemIndex()).def)))
 			{
 				logf("press %s: %s open", b.c_str(), lib.shelf(ui.systemIndex()).def.run.c_str());
@@ -2153,7 +2153,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			recordEvent("game", "start: %s (%s)", lib.gameAt(g).title.c_str(), lib.systemOf(g).id.c_str());
 			lib.clearLaunch();
 			// (an internal page's entry first: in a test there is no .app file for it, so no game at g)
-			if (openPage(settings, internalPage(lib.systemOf(g)))) { ui.setHome(lib.currentShelf()); logf("launch %d: %s open", g, lib.systemOf(g).run.c_str()); }
+			if (!lib.parentalOn() && openPage(settings, internalPage(lib.systemOf(g)))) { ui.setHome(lib.currentShelf()); logf("launch %d: %s open", g, lib.systemOf(g).run.c_str()); }
 			else if (parental::playLeft(o.data) == 0) logf("launch refused: today's play time is up");
 			else { logf("launch %d: %s (system %s)", g, lib.gameAt(g).path.c_str(), lib.systemOf(g).id.c_str()); lastLaunch = g; }
 		}
@@ -3348,7 +3348,7 @@ int main(int argc, char** argv)
 			// A or X on an internal page's tile (Files): its page
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			int s = ui->systemIndex();
-			if (ui->view() == rnds::UI::HOME && s >= 0 && s < lib.systemCount() && !internalPage(lib.shelf(s).def).empty())
+			if (!lib.parentalOn() && ui->view() == rnds::UI::HOME && s >= 0 && s < lib.systemCount() && !internalPage(lib.shelf(s).def).empty())
 			{
 				ui->touchCancel();
 				settingsView.setVariant(settings["theme"]);
@@ -3886,6 +3886,12 @@ syncRpgPause();
 	{
 		if (parental::on(o.data) && (pspTool || !parental::games(o.data).count(lib.gameKey(game))))
 		{
+			std::lock_guard<std::mutex> l(worker.uiLock);
+			if (!pspTool) {
+				ui->setHome(lib.currentShelf());
+				unlink("/run/banana/resume-once");
+			}
+			dirty = true;
 			logf("launch refused: outside parental allowlist");
 			return false;
 		}
@@ -3894,7 +3900,10 @@ syncRpgPause();
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			bsNotice.showPlaytime("up", 0, nowMs());
-			ui->setLibrary(lib.currentShelf(), game);	// (back from the ready screen's "Starting...": no game comes)
+			if (!pspTool) {
+				ui->setLibrary(lib.currentShelf(), game);	// back from "Starting..."
+				unlink("/run/banana/resume-once");
+			}
 			sound.play("notify");
 			dirty = true;
 			logf("launch refused: today's play time is up");
@@ -4627,7 +4636,7 @@ syncRpgPause();
 				std::lock_guard<std::mutex> l(worker.uiLock);
 				ui->setHome(lib.currentShelf());
 				settingsView.setVariant(settings["theme"]);
-				if (openPage(settingsView, page)) { rep.key = Key::NONE; dirty = true; }
+				if (!parental::on(o.data) && openPage(settingsView, page)) { rep.key = Key::NONE; dirty = true; }
 				else logf("launch: no page %s", page.c_str());
 				continue;
 			}

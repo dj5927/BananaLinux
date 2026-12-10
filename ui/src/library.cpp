@@ -967,8 +967,9 @@ namespace banana
 					auto st = stats.find(key);
 					if (st != stats.end()) { g.plays = st->second.plays; g.seconds = st->second.seconds; g.last = st->second.last; g.achA = st->second.achA; g.achB = st->second.achB; }
 					g.fav = favGames.count(key) > 0;
-					everything.push_back({ def.name, key, g.title });
-					if (kids && !kidsGames.count(key)) continue;	// (Parental controls: not one of the allowed games)
+					const bool kioskGame = def.run.compare(0, 7, "banana:") != 0 && !playtimeApp(def.id, g.rel);
+					if (kioskGame) everything.push_back({ def.name, key, g.title });
+					if (kids && (!kioskGame || !kidsGames.count(key))) continue;	// only allowed games, never management apps
 					sh.games.push_back(g);
 				}
 			}
