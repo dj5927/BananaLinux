@@ -17,10 +17,10 @@
              }
          }
 -        // muted (fast-forward): faded over ~5 ms each way, so neither end clicks
--        const float target = a->mute.load(std::memory_order_relaxed) || refill ? 0.f : 1.f;
+-        const float target = muted || refill ? 0.f : 1.f;
 +        // Long gaps (menu, state load) and fast-forward fade only the game layer, over ~5 ms.
 +        const bool out_of_samples = held_frames >= hold_limit;
 +        held_frames = std::min(hold_limit, held_frames + n - got);
-+        const float target = a->mute.load(std::memory_order_relaxed) || refill || out_of_samples ? 0.f : 1.f;
++        const float target = muted || refill || out_of_samples ? 0.f : 1.f;
          if (gain != target || target == 0.f)
              for (int i = 0; i < n; i++) {
