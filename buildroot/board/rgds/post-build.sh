@@ -16,6 +16,12 @@ if [ "${2:-rgds}" = rgds-plus ]; then
         rm -f -- "$T/usr/libexec/banana/$tool"
     done
 fi
+# Optional build provenance; do not change the fork's OTA version or channel.
+if [ -n "${BANANA_BUILD_ID:-}" ]; then
+    printf '%s\n' "$BANANA_BUILD_ID" > "$T/etc/banana/build"
+else
+    rm -f "$T/etc/banana/build"
+fi
 # who we are, for programs that ask (PortMaster names the firmware from it)
 V=$(cat "$(dirname "$0")/../../../VERSION")
 printf 'NAME=BananaOS\nID=bananaos\nID_LIKE=buildroot\nVERSION="%s"\nVERSION_ID=%s\nPRETTY_NAME="BananaOS %s"\nHOME_URL="https://github.com/dj5927/BananaLinux"\n' \
