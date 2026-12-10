@@ -2916,6 +2916,7 @@ int main(int argc, char** argv)
 	};
 
 	Settings::Result pendingPspTool = Settings::NONE;
+	std::future<int> pspInstall;
 	// what a change on the settings screen means for the menu (called with uiLock held)
 	auto applySettings = [&](Settings::Result r)
 	{
@@ -4275,14 +4276,50 @@ syncRpgPause();
 			if (launchPath(lib, launchLater)) { logf("launch file: %s started after the rescan", launchLater.c_str()); launchLater.clear(); }
 			else if (now > launchLaterUntil) { logf("launch file: no game at %s (20 s)", launchLater.c_str()); launchLater.clear(); }
 		}
+		if (pspInstall.valid() && pspInstall.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+			const int result = pspInstall.get();
+			const char *title = "PSP firmware installation failed";
+			const char *detail = "See /data/banana/logs/easyemu/psp-firmware.log.";
+			switch (result) {
+			case 0: title = "PSP firmware installed"; detail = "PSP 6.61 is ready. Choose Launch PSP XMB to start it."; break;
+			case 20: detail = "Put the official 6.61 EBOOT.PBP in bios/psp and try again."; break;
+			case 21: detail = "This file is not a PSP 6.61 updater. Check EBOOT.PBP."; break;
+			case 23: detail = "Close the running emulator and try again."; break;
+			case 24: title = "PSP firmware kept"; detail = "The installed firmware is newer. It was not replaced."; break;
+			case 25: title = "PSP firmware already installed"; detail = "PSP 6.61 is ready. Choose Launch PSP XMB to start it."; break;
+			case 26: detail = "EasyPSP 2.0 is not installed."; break;
+			}
+			logf("PSP firmware installation result: %d", result);
+			std::lock_guard<std::mutex> l(worker.uiLock);
+			settingsView.pspFirmwareNotice(title, detail, result == 0 || result == 25 ? 2 : 0);
+			dirty = true;
+		}
 		if (pendingPspTool != Settings::NONE) {
 			const bool xmb = pendingPspTool == Settings::PSP_XMB;
 			pendingPspTool = Settings::NONE;
-			if (access("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL", X_OK) != 0) {
+			if (pspInstall.valid()) {
 				std::lock_guard<std::mutex> l(worker.uiLock);
-				settingsView.popup("EasyPSP 2.0 trial", "EasyPSP 2.0 is not installed.");
+				settingsView.pspFirmwareNotice("Installing PSP firmware", "Please wait for installation to finish.");
+			} else if (access("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL", X_OK) != 0) {
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				settingsView.pspFirmwareNotice("EasyPSP 2.0 trial", "EasyPSP 2.0 is not installed.");
+			} else if (xmb) {
+				const std::string vsh = o.data + "/easyemu/userdata/psp-2.0-trial/config/ppsspp/PSP/NAND/flash0/vsh/module/vshmain.prx";
+				if (access(vsh.c_str(), R_OK) == 0) {
+					runGameOnce(-1, false, "--xmb");
+				} else {
+					std::lock_guard<std::mutex> l(worker.uiLock);
+					settingsView.pspFirmwareNotice("PSP firmware not installed", "Put the official 6.61 EBOOT.PBP in bios/psp and choose Install PSP firmware.");
+				}
 			} else {
-				runGameOnce(-1, false, xmb ? "--xmb" : "--firmware");
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				settingsView.pspFirmwareNotice("Installing PSP firmware", "Please wait for installation to finish.");
+				pspInstall = std::async(std::launch::async, [wake = worker.wakeFd] {
+					const int status = std::system("/usr/libexec/banana/run-easyemu psp --firmware");
+					uint64_t one = 1;
+					if (write(wake, &one, sizeof(one)) < 0) {}
+					return status >= 0 && WIFEXITED(status) ? WEXITSTATUS(status) : 22;
+				});
 			}
 			dirty = true;
 			continue;

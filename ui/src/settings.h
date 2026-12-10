@@ -275,6 +275,7 @@ namespace banana
 		std::string thumbArgs;
 		// the same pop-up for the menu (Settings closed): the host's own message ("i" sign, the accent colour)
 		void popup(const std::string& l1, const std::string& l2);
+		void pspFirmwareNotice(const std::string& title, const std::string& detail, int icon = 0);
 
 	private:
 		struct Item

@@ -2,6 +2,9 @@
 # The same launcher's FIFO and DRM lease are used by both standalone engines.
 case "$1" in psp|dreamcast) ;; *) exit 2 ;; esac
 [ "$#" = 2 ] || exit 2
+if [ "$1" = psp ] && [ "$2" = --firmware ]; then
+    exec /usr/bin/python3 /usr/libexec/banana/easyemu-supervisor.py "$1" "$2"
+fi
 export BANANA_SYSTEM="$1"
 . /usr/libexec/banana/emulator-defaults
 face_sdl_mapping "$(face_layout)"

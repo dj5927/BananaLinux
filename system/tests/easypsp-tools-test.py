@@ -3,6 +3,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import hashlib
+import fcntl
 
 supervisor = Path(__file__).resolve().parent.parent / "rootfs/usr/libexec/banana/easyemu-supervisor.py"
 with TemporaryDirectory() as td:
@@ -30,8 +31,8 @@ with TemporaryDirectory() as td:
     defaults = data / "banana/emulator-defaults.conf"
     defaults.write_text("psp.easypsp_trial = off\n")
     assert route(data, runtime, opts, True) is None
-    assert ns["PSP_TOOLS"] == {"--firmware": "firmware", "--xmb": "xmb"}
-    for tool, arg in (("--firmware", "--start-screen=firmware"), ("--xmb", "--vsh")):
+    assert ns["PSP_TOOLS"] == {"--xmb": "xmb"}
+    for tool, arg in (("--xmb", "--vsh"),):
         mode = ns["PSP_TOOLS"][tool]
         env, args, cwd, user, selected = route(data, runtime, opts, True, mode)
         assert selected == mode and cwd == stage / "psp"
@@ -42,7 +43,21 @@ with TemporaryDirectory() as td:
         assert route(data, runtime, opts, True) is None  # tool never changes default
     defaults.write_text("psp.easypsp_trial=on\n")
     assert route(data, runtime, opts, True)[1] == [str(stage / "psp/PPSSPPSDL"), "--fullscreen"]
-    (stage / "psp/PPSSPPSDL").unlink()
+    # The menu's direct installer must not launch a graphics menu or point at the legacy NAND.
+    exe = stage / "psp/PPSSPPSDL"
+    exe.write_text('#!/bin/sh\nprintf "%s\\n" "$XDG_CONFIG_HOME" "$LD_LIBRARY_PATH" "$@"\nexit 21\n')
+    exe.chmod(0o755)
+    install = ns["install_psp_firmware"]
+    lock = data / "gpu.lock"
+    assert install(data, stage, lock, lambda data, log: runtime) == 21
+    result = (data / "banana/logs/easyemu/psp-firmware.log").read_text().splitlines()
+    assert result == [str(data / ns["PSP_TRIAL_CONFIG"]), f"{stage / 'lib'}:{runtime / 'lib'}",
+                      "--banana-install-firmware", str(data / "bios/psp/EBOOT.PBP")], result
+    with lock.open("rb") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert install(data, stage, lock) == 23
+    exe.unlink()
+    assert install(data, stage, lock) == 26
     assert route(data, runtime, opts, True, "xmb") is None
     assert hashlib.sha256(legacy_save.read_bytes()).digest() == checksum
 print("PASS EasyPSP direct play, firmware menu, XMB, restart and save isolation")

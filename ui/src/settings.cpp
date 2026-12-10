@@ -863,7 +863,7 @@ namespace banana
 					add(sec.c_str(),"gamepad","EasyPSP 2.0 trial","Choose the version that opens PSP games directly.",
 						df,"psp.easypsp_trial",{"Off","On"},{"off","on"});
 					items.back().def = legacy == "on" || legacy == "firmware" || legacy == "xmb" ? "on" : "off";
-					add(sec.c_str(),"gear","Install PSP firmware","Put the official 6.61 EBOOT.PBP in bios/psp, then open the installer.",
+					add(sec.c_str(),"gear","Install PSP firmware","Install the official 6.61 EBOOT.PBP directly from bios/psp.",
 						"","psp_firmware",{},{},Item::ACTION);
 					add(sec.c_str(),"gamepad","Launch PSP XMB","Open the real PSP home screen without starting a game.",
 						"","psp_xmb",{},{},Item::ACTION);
@@ -8226,6 +8226,11 @@ namespace banana
 		toast1 = l1; toast2 = l2; toastAccent = rnds::accent.base; toastIcon = 0;
 		drawPopup();
 		toast1 = s1; toast2 = s2; toastAccent = a; toastIcon = ic;
+	}
+
+	void Settings::pspFirmwareNotice(const std::string& title, const std::string& detail, int icon)
+	{
+		toast(title, detail, rnds::accent.base, icon, 5500);
 	}
 
 	void Settings::drawToast(double t)

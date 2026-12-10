@@ -3891,7 +3891,21 @@ settings		BananaFront GLES is experimental and only supports the included Mupen6
 settings		EasyPSP 2.0 trial	EasyPSP 2.0 시험판
 settings		Choose the version that opens PSP games directly.	PSP 게임을 바로 실행할 때 사용할 버전을 선택합니다.
 settings		Install PSP firmware	PSP 펌웨어 설치
-settings		Put the official 6.61 EBOOT.PBP in bios/psp, then open the installer.	bios/psp 폴더에 공식 6.61 EBOOT.PBP를 넣고 설치 화면을 엽니다.
 settings		Launch PSP XMB	PSP XMB 실행
 settings		Open the real PSP home screen without starting a game.	게임을 시작하지 않고 실제 PSP 홈 화면을 엽니다.
 settings		EasyPSP 2.0 is not installed.	EasyPSP 2.0 시험판이 설치되어 있지 않습니다.
+settings		Install the official 6.61 EBOOT.PBP directly from bios/psp.	bios/psp 폴더에 넣은 공식 6.61 EBOOT.PBP를 바로 설치합니다.
+settings		Installing PSP firmware	PSP 펌웨어 설치 중
+settings		Please wait for installation to finish.	설치가 끝날 때까지 잠시 기다려 주세요.
+settings		PSP firmware installed	PSP 펌웨어 설치 완료
+settings		PSP 6.61 is ready. Choose Launch PSP XMB to start it.	PSP 6.61이 준비됐습니다. ‘PSP XMB 실행’을 선택하세요.
+settings		PSP firmware installation failed	PSP 펌웨어 설치 실패
+settings		See /data/banana/logs/easyemu/psp-firmware.log.	자세한 내용은 /data/banana/logs/easyemu/psp-firmware.log를 확인하세요.
+settings		Put the official 6.61 EBOOT.PBP in bios/psp and try again.	bios/psp 폴더에 공식 6.61 EBOOT.PBP를 넣고 다시 시도하세요.
+settings		This file is not a PSP 6.61 updater. Check EBOOT.PBP.	PSP 6.61 업데이트 파일이 아닙니다. EBOOT.PBP를 확인하세요.
+settings		Close the running emulator and try again.	실행 중인 에뮬레이터를 종료한 다음 다시 시도하세요.
+settings		PSP firmware kept	기존 PSP 펌웨어 유지
+settings		The installed firmware is newer. It was not replaced.	이미 더 최신 펌웨어가 설치돼 있어 변경하지 않았습니다.
+settings		PSP firmware already installed	PSP 펌웨어가 이미 설치됨
+settings		PSP firmware not installed	PSP 펌웨어가 설치되지 않음
+settings		Put the official 6.61 EBOOT.PBP in bios/psp and choose Install PSP firmware.	bios/psp 폴더에 공식 6.61 EBOOT.PBP를 넣고 ‘PSP 펌웨어 설치’를 선택하세요.

@@ -106,7 +106,7 @@ def recover_bundle_from_ota(data, manifest, archive, log, cancelled, progress):
 
 
 def install_bundle(data, manifest, log, cancelled=lambda: False, progress=lambda phase, detail: None,
-                   bundle_dir=Path('/usr/share/banana/offline-runtimes')):
+                   bundle_dir=Path('/usr/share/banana/offline-runtimes'), allow_download=True):
     version = manifest["version"]
     digest = manifest["sha256"]
     size = manifest["size"]
@@ -132,6 +132,8 @@ def install_bundle(data, manifest, log, cancelled=lambda: False, progress=lambda
     elif not archive_ok(archive):
         recover_bundle_from_ota(data, manifest, archive, log, cancelled, progress)
     if archive != bundled and not archive_ok(archive):
+        if not allow_download:
+            raise RuntimeError("offline EasyPSP runtime missing")
         log("runtime missing; downloading pinned bundle " + version)
         temp = archive.with_suffix(".part")
         temp.unlink(missing_ok=True)
@@ -388,7 +390,53 @@ def configure(runtime, user, system, opts, leased):
     return env, [str(runtime / "dreamcast/flycast")], runtime / "dreamcast"
 
 
-PSP_TOOLS = {"--firmware": "firmware", "--xmb": "xmb"}
+PSP_TOOLS = {"--xmb": "xmb"}
+PSP_TRIAL_ROOT = Path("/usr/share/banana/easypsp-2.0")
+PSP_TRIAL_CONFIG = "banana/easyemu/userdata/psp-2.0-trial/config"
+
+
+def psp_firmware_runtime(data, log):
+    manifest = json.loads(Path("/usr/share/banana/easyemu/bundle.json").read_text())
+    return install_bundle(data, manifest, log, allow_download=False)
+
+
+def install_psp_firmware(data, root=PSP_TRIAL_ROOT, lock=Path("/run/banana/easyemu-gpu.lock"),
+                         get_runtime=psp_firmware_runtime):
+    """Install locally without launching SDL or taking a DRM lease."""
+    binary = root / "psp/PPSSPPSDL"
+    if not os.access(binary, os.X_OK):
+        return 26
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return 23
+            env = os.environ.copy()
+            env["XDG_CONFIG_HOME"] = str(data / PSP_TRIAL_CONFIG)
+            env.pop("LD_PRELOAD", None)
+            log = data / "banana/logs/easyemu/psp-firmware.log"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open("wb") as out:
+                def record(message):
+                    out.write((str(message) + "\n").encode("utf-8", "replace"))
+                    out.flush()
+                try:
+                    runtime = get_runtime(data, record)
+                except (OSError, ValueError, RuntimeError, tarfile.TarError) as error:
+                    record(error)
+                    return 22
+                env["LD_LIBRARY_PATH"] = f"{root / 'lib'}:{runtime / 'lib'}"
+                return subprocess.run(
+                    [str(binary), "--banana-install-firmware", str(data / "bios/psp/EBOOT.PBP")],
+                    cwd=root / "psp", env=env, stdout=out, stderr=subprocess.STDOUT,
+                ).returncode
+        finally:
+            os.close(fd)
+    except OSError as error:
+        print(f"PSP firmware: {error}", file=sys.stderr)
+        return 22
 
 
 def psp_game_mode(data):
@@ -403,16 +451,14 @@ def psp_game_mode(data):
 def psp_trial_launch(data, runtime, opts, lease, mode=None):
     """Use a separate memory stick and configuration for the 2.0 trial."""
     version = mode if mode is not None else psp_game_mode(data)
-    root = Path("/usr/share/banana/easypsp-2.0")
-    if version not in ("on", "firmware", "xmb") or not (root / "psp/PPSSPPSDL").is_file():
+    root = PSP_TRIAL_ROOT
+    if version not in ("on", "xmb") or not (root / "psp/PPSSPPSDL").is_file():
         return None
     user = data / "banana/easyemu/userdata/psp-2.0-trial"
     env, args, _ = configure(runtime, user, "psp", opts, lease)
     env["LD_LIBRARY_PATH"] = str(root / "lib") + ":" + env["LD_LIBRARY_PATH"]
     args[0] = str(root / "psp/PPSSPPSDL")
-    if version == "firmware":
-        args += ["--start-screen=firmware"]
-    elif version == "xmb":
+    if version == "xmb":
         args += ["--vsh"]
     return env, args, root / "psp", user, version
 
@@ -422,6 +468,8 @@ def main():
     if system not in ("psp", "dreamcast"):
         return 2
     data = Path("/data")
+    if system == "psp" and rom == "--firmware":
+        return install_psp_firmware(data)
     key = os.environ.get("BANANA_GAME_KEY", system + "/" + Path(rom).name)
     folder = data / "banana/logs/easyemu"
     folder.mkdir(parents=True, exist_ok=True)
@@ -601,7 +649,7 @@ def run(system, rom, data, key, log, logf):
                 pad_stage = None
             child_env = env.copy()
             mapping, extra_args = launch_options(data / "banana", system, key)
-            if mapping and trial_mode not in ("firmware", "xmb"):
+            if mapping and trial_mode != "xmb":
                 try:
                     pad_stage = tempfile.TemporaryDirectory(prefix="easyemu-gamepad-", dir="/run/banana")
                     child_env["XDG_CONFIG_HOME"] = str(stage_easy_pad(user,system,mapping,Path(pad_stage.name),ini_set))
@@ -611,7 +659,7 @@ def run(system, rom, data, key, log, logf):
                         pad_stage.cleanup()
                         pad_stage = None
             offset = os.fstat(logf.fileno()).st_size
-            boot_args = [] if trial_mode in ("firmware", "xmb") else extra_args + [rom]
+            boot_args = [] if trial_mode == "xmb" else extra_args + [rom]
             child = subprocess.Popen(args + boot_args, cwd=cwd, env=child_env, stdout=logf,
                                      stderr=subprocess.STDOUT, start_new_session=True, pass_fds=passfds)
             log("started pid=" + str(child.pid))
