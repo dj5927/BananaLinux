@@ -388,6 +388,23 @@ def configure(runtime, user, system, opts, leased):
     return env, [str(runtime / "dreamcast/flycast")], runtime / "dreamcast"
 
 
+def psp_trial_launch(data, runtime, opts, lease, mode=None):
+    """Use a separate memory stick and configuration for the 2.0 trial."""
+    version = mode if mode is not None else read_conf(data / "banana/easypsp-trial.conf").get("mode", "")
+    root = Path("/usr/share/banana/easypsp-2.0")
+    if version not in ("on", "firmware", "xmb") or not (root / "psp/PPSSPPSDL").is_file():
+        return None
+    user = data / "banana/easyemu/userdata/psp-2.0-trial"
+    env, args, _ = configure(runtime, user, "psp", opts, lease)
+    env["LD_LIBRARY_PATH"] = str(root / "lib") + ":" + env["LD_LIBRARY_PATH"]
+    args[0] = str(root / "psp/PPSSPPSDL")
+    if version == "firmware":
+        args += ["--start-screen=firmware"]
+    elif version == "xmb":
+        args += ["--vsh"]
+    return env, args, root / "psp", user, version
+
+
 def main():
     system, rom = sys.argv[1:]
     if system not in ("psp", "dreamcast"):
@@ -517,7 +534,13 @@ def run(system, rom, data, key, log, logf):
         user = data / "banana/easyemu/userdata" / system
         opts = settings(data, system, key)
         log("settings=" + json.dumps(opts) + " lease=" + str(bool(lease)))
-        env, args, cwd = configure(runtime, user, system, opts, bool(lease))
+        trial = psp_trial_launch(data, runtime, opts, bool(lease)) if system == "psp" else None
+        trial_mode = ""
+        if trial:
+            env, args, cwd, user, trial_mode = trial
+            log("EasyPSP 2.0 trial: " + trial_mode)
+        else:
+            env, args, cwd = configure(runtime, user, system, opts, bool(lease))
         env.update(BANANA_SA_MENU_FILE=str(menu), BANANA_SA_QUIT_FILE=str(quitfile))
         from sa_quick import QuickBridge
         quick=QuickBridge("/run/banana",lambda detail: progress("running",detail),log)
@@ -547,7 +570,10 @@ def run(system, rom, data, key, log, logf):
                 # RESET uses the same launcher process, but settings may have
                 # changed in BananaOS while the child was paused.
                 opts = settings(data, system, key)
-                env, args, cwd = configure(runtime, user, system, opts, bool(lease))
+                if trial_mode:
+                    env, args, cwd, user, _ = psp_trial_launch(data, runtime, opts, bool(lease), trial_mode) or trial
+                else:
+                    env, args, cwd = configure(runtime, user, system, opts, bool(lease))
                 env.update(BANANA_SA_MENU_FILE=str(menu), BANANA_SA_QUIT_FILE=str(quitfile))
                 env.update(quick.env())
             launch_count += 1
@@ -558,7 +584,7 @@ def run(system, rom, data, key, log, logf):
                 pad_stage = None
             child_env = env.copy()
             mapping, extra_args = launch_options(data / "banana", system, key)
-            if mapping:
+            if mapping and trial_mode not in ("firmware", "xmb"):
                 try:
                     pad_stage = tempfile.TemporaryDirectory(prefix="easyemu-gamepad-", dir="/run/banana")
                     child_env["XDG_CONFIG_HOME"] = str(stage_easy_pad(user,system,mapping,Path(pad_stage.name),ini_set))
@@ -568,7 +594,8 @@ def run(system, rom, data, key, log, logf):
                         pad_stage.cleanup()
                         pad_stage = None
             offset = os.fstat(logf.fileno()).st_size
-            child = subprocess.Popen(args + extra_args + [rom], cwd=cwd, env=child_env, stdout=logf,
+            boot_args = [] if trial_mode in ("firmware", "xmb") else extra_args + [rom]
+            child = subprocess.Popen(args + boot_args, cwd=cwd, env=child_env, stdout=logf,
                                      stderr=subprocess.STDOUT, start_new_session=True, pass_fds=passfds)
             log("started pid=" + str(child.pid))
             progress("running", "")
