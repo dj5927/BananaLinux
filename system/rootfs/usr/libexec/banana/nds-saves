@@ -15,13 +15,19 @@ DATA=${BANANA_ROOT:-/data}
 G=${1##*/}; G=${G%.*}
 DSV="$DATA/drastic/backup/$G.dsv"
 SAV="$DATA/saves/nds/$G.sav"
-mkdir -p "$DATA/drastic/backup" "$DATA/saves/nds"
+failed() { printf 'nds-saves: %s: write error: %s; existing saves left in place\n' "$G" "$1" >&2; exit 2; }
+mkdir -p "$DATA/drastic/backup" "$DATA/saves/nds" || failed "save directory unavailable"
 # a save from ROCKNIX, beside the game (roms/nds/<game>.dsv, on either card, #25): taken when Banana has no save for
 # the game yet, so a copy of the old file can never write over a game played here since; the file beside the game
 # stays as it is
 R="${1%.*}.dsv"
 if [ -s "$R" ] && [ ! -f "$DSV" ] && [ ! -f "$SAV" ]; then
-    cp -p "$R" "$DSV" && echo "nds-saves: $G: the save beside the game (ROCKNIX's) taken"
+    SEED=$(mktemp "$DSV.seed.XXXXXX") || failed "out of space for the imported save"
+    if ! cp -p "$R" "$SEED" || ! cmp -s "$R" "$SEED" || ! mv -f "$SEED" "$DSV"; then
+        rm -f "$SEED"
+        failed "could not import the save beside the game"
+    fi
+    echo "nds-saves: $G: the save beside the game (ROCKNIX's) taken"
 fi
 # size <file>: its bytes, 0 when there is none
 size() { wc -c 2>/dev/null < "$1" || echo 0; }
@@ -49,7 +55,7 @@ elif [ -f "$SAV" ] && { [ ! -f "$DSV" ] || [ "$SAV" -nt "$DSV" ]; }; then TO=dsv
 # the newer one empty (a game quit before it wrote, a file made and never filled: SM64DS in SuperDrastic, #96) and
 # the older one a save: the older one is kept and goes over the empty one instead
 if [ "$TO" = sav ] && [ "$(size "$SAV")" -gt 0 ]; then
-    raw_of_dsv "$DSV" "$SAV.new" || exit 0
+    raw_of_dsv "$DSV" "$SAV.new" || { rm -f "$SAV.new"; failed "could not read or stage DraStic save"; }
     n=$(size "$SAV.new"); rm -f "$SAV.new"
     [ "$n" -lt 512 ] && { echo "nds-saves: $G: DraStic's save is newer but empty ($n bytes): BananaDS's kept, DraStic takes it"; TO=dsv WHY=kept; }
 elif [ "$TO" = dsv ] && [ "$(size "$SAV")" -lt 512 ] && [ "$(size "$DSV")" -gt 0 ]; then
@@ -57,19 +63,21 @@ elif [ "$TO" = dsv ] && [ "$(size "$SAV")" -lt 512 ] && [ "$(size "$DSV")" -gt 0
 fi
 
 if [ "$TO" = sav ]; then
-    raw_of_dsv "$DSV" "$SAV.new" || { rm -f "$SAV.new"; echo "nds-saves: $G: DraStic's save couldn't be copied (card full?): BananaDS's left as it is" >&2; exit 0; }
+    raw_of_dsv "$DSV" "$SAV.new" || { rm -f "$SAV.new"; echo "nds-saves: $G: DraStic's save couldn't be copied (card full?): BananaDS's left as it is" >&2; exit 2; }
     if [ -f "$SAV" ] && cmp -s "$SAV.new" "$SAV"; then rm -f "$SAV.new"; exit 0; fi
     if [ -f "$SAV" ] && ! keep "$SAV"; then rm -f "$SAV.new"; echo "nds-saves: $G: no room for a backup of BananaDS's save: left as it is" >&2; exit 0; fi
-    mv -f "$SAV.new" "$SAV" && touch -r "$DSV" "$SAV"
+    mv -f "$SAV.new" "$SAV" || { rm -f "$SAV.new"; failed "could not commit synchronized save"; }
+    touch -r "$DSV" "$SAV" || echo "nds-saves: $G: could not preserve timestamp" >&2
     echo "nds-saves: $G: DraStic's save is $WHY: BananaDS takes it ($(wc -c < "$SAV") bytes)"
 elif [ "$TO" = dsv ]; then
     if [ -f "$DSV" ]; then
         raw_of_dsv "$DSV" "$DSV.cmp.$$" && cmp -s "$DSV.cmp.$$" "$SAV" && { rm -f "$DSV.cmp.$$"; exit 0; }
         rm -f "$DSV.cmp.$$"
-        keep "$DSV" || { echo "nds-saves: $G: no room for a backup of DraStic's save: left as it is" >&2; exit 0; }
+        keep "$DSV" || { echo "nds-saves: $G: no room for a backup of DraStic's save: left as it is" >&2; exit 2; }
     fi
-    { cat "$SAV" > "$DSV.new" && [ "$(size "$DSV.new")" = "$(size "$SAV")" ]; } || { rm -f "$DSV.new"; echo "nds-saves: $G: BananaDS's save couldn't be copied (card full?): DraStic's left as it is" >&2; exit 0; }
-    mv -f "$DSV.new" "$DSV" && touch -r "$SAV" "$DSV"
+    { cat "$SAV" > "$DSV.new" && [ "$(size "$DSV.new")" = "$(size "$SAV")" ]; } || { rm -f "$DSV.new"; echo "nds-saves: $G: BananaDS's save couldn't be copied (card full?): DraStic's left as it is" >&2; exit 2; }
+    mv -f "$DSV.new" "$DSV" || { rm -f "$DSV.new"; failed "could not commit synchronized save"; }
+    touch -r "$SAV" "$DSV" || echo "nds-saves: $G: could not preserve timestamp" >&2
     echo "nds-saves: $G: BananaDS's save is $WHY: DraStic takes it ($(wc -c < "$DSV") bytes)"
 fi
 exit 0

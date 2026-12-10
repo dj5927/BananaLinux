@@ -3911,3 +3911,5 @@ settings		PSP firmware not installed	PSP 펌웨어가 설치되지 않음
 settings		Put the official 6.61 EBOOT.PBP in bios/psp and choose Install PSP firmware.	bios/psp 폴더에 공식 6.61 EBOOT.PBP를 넣고 ‘PSP 펌웨어 설치’를 선택하세요.
 
 systems		Randomizer	랜덤 게임
+
+settings		Display appropriate	기종에 맞게

@@ -210,7 +210,7 @@ case ${BANANADS_MIC_DEVICE:-} in
 esac
 # the in-game save as DraStic left it, when it played the game last (nds-saves: the two emulators share saves); a
 # quick resume state older than the save is dropped, as run-drastic does: loading it would put an older save back
-/usr/libexec/banana/nds-saves "$1"
+/usr/libexec/banana/nds-saves "$1" || { echo "DS save sync failed; game not started to protect the newer save" >&2; exit 1; }
 G=${1##*/}; G=${G%.*}
 [ -f "/data/states/nds/$G.resume.mst" ] && [ -f "/data/saves/nds/$G.sav" ] && [ "/data/saves/nds/$G.sav" -nt "/data/states/nds/$G.resume.mst" ] &&
     rm -f "/data/states/nds/$G.resume.mst"

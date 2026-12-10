@@ -111,7 +111,7 @@ ll=$(sed -n '/^ *DSFLIP_LOWLAT *= */{s///;h};${x;p}' /data/banana/superdrastic.c
 if [ "$ll" = 1 ]; then echo "run-drastic: low latency (experimental): no frame queue" >&2
 else export DSFLIP_QUEUE=${DSFLIP_QUEUE:-2}; fi
 # the in-game save as BananaDS left it, when it played the game last (nds-saves: the two emulators share saves)
-/usr/libexec/banana/nds-saves "$1"
+/usr/libexec/banana/nds-saves "$1" || { echo "DS save sync failed; game not started to protect the newer save" >&2; exit 1; }
 # Quit game (the menu) and a shutdown while playing save the spot to a resume state, loaded once at the next start of
 # the game. One older than the game's own save is dropped: loading it would put back an older in-game save too.
 # Only with Settings > Nintendo DS > Quick resume on (settings.conf's quick_resume); off, a quit ends the game. The
