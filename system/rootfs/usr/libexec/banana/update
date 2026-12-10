@@ -367,6 +367,11 @@ check)
     fi
     # the releases' names, assets and notes, newest first. grep -o takes each wanted "key": value pair out of the
     # JSON as it comes, whatever its layout: a quote inside a string is \" there, so the notes can't fake a key
+    # JSON object members have no defined order. Normalize asset size before
+    # its URL for the legacy token reader; keep the existing on-device fallback.
+    if [ -r /usr/libexec/banana/update-feed-order.py ] && command -v python3 >/dev/null 2>&1; then
+        python3 /usr/libexec/banana/update-feed-order.py "$feed" > "$feed.ordered" 2>/dev/null && mv -f "$feed.ordered" "$feed"
+    fi
     grep -oE '"(tag_name|draft|prerelease|size|browser_download_url|body)": *("([^"\\]|\\.)*"|true|false|[0-9]+)' "$feed" |
     awk -v board="$BOARD" -v sums_prefix="$SUMS_PREFIX" -v min_ota="$MIN_OTA" -v cur="${VERSION:-0}" -v pre="$pre" -v now="$now" -v fetched="$fetched" -v chan=$CHANNEL -v preset="$(conf_get update_prerelease on)" '
     # versions as 0.4.10 > 0.4.9, and 0.5.0-beta.1 < 0.5.0
@@ -503,7 +508,7 @@ download)
     fi
     got=$(size_of "$T"); got=${got:-0}
     [ "$TOTAL" = 0 ] || [ "$got" = "$TOTAL" ] ||
-        dfail "the download stopped at $(( got / 1048576 )) of $(( TOTAL / 1048576 )) MB: Download again carries on from there"
+        dfail "the download stopped at $(( got / 1048576 )) of $(( TOTAL / 1048576 )) MB ($got / $TOTAL bytes): Download again carries on from there"
     dl verifying
     if [ "$(hash_of "$T")" != "$sum" ]; then
         rm -f "$T"
