@@ -153,6 +153,10 @@ tests/away-test: tests/away-test.cpp src/away.h
 perfect-overlay-fit: src/perfect-overlay-fit.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags libpng) -O2 -o $@ $< $(shell $(PKG_CONFIG) --libs libpng)
 
+# PICO-8 cart artwork and cover precedence
+tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/library.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp -lpthread
+
 install:
 	install -D -m 755 perfect-overlay-fit $(DESTDIR)/usr/libexec/banana/perfect-overlay-fit
 	install -D -m 755 libbanana-port-audio.so $(DESTDIR)/usr/lib/banana/ports/libbanana-port-audio.so
