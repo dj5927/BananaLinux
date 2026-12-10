@@ -81,3 +81,5 @@ directory also contains its license and resource notices.
 and [Banana SA integration overlays](https://github.com/dj5927/BananaLinux/releases/download/v0.5.3.6.31/banana-sa-quick-0.5.3.6.31-sources.tar.gz)
 are available separately. The repository's `system/duckstation` directory
 contains build instructions and the Banana-specific changes.
+
+Randomizer uses Pixelify Sans glyphs (SIL OFL 1.1) and stb_image (public domain / MIT); see store/apps/randomizer/README.md.
