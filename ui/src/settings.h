@@ -450,6 +450,7 @@ namespace banana
 		bool pollGameReset();
 		struct RpgChoice { PgRow row; const char* key; const char* label; const char* help; std::vector<std::string> names, values; };
 		std::vector<RpgChoice> rpgChoices(const std::string& system);
+		bool psp20Settings() const;
 		void loadRpgChoices(const std::string& system, const std::string& key);
 		std::vector<RpgChoice> pgRpgChoices;
 		std::vector<RpgChoice> pgDsChoices;

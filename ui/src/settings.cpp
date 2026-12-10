@@ -872,22 +872,24 @@ namespace banana
 			for(const auto& p:std::vector<std::pair<std::string,std::string>>{{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"}}) {
 				const auto sec=emulatorDefaultsSection(p.second);
 				page(p.first,p.second);
-				add(sec.c_str(),"gamepad","Emulator","Standalone emulator using the Mali Vulkan graphics stack.","",(p.first+".engine_info").c_str(),{p.first=="psp"?"EasyPSP (PPSSPP)":"EasyCast (Flycast)"},{""},Item::INFO);
+				if (p.first == "psp") {
+					const auto legacy = getConfValue(data + "/easypsp-trial.conf", "mode", "off");
+					add(sec.c_str(),"gamepad","Emulator","Choose the version that opens PSP games directly.",
+						df,"psp.easypsp_trial",{"EasyPSP Old","EasyPSP 2.0"},{"off","on"});
+					items.back().def = legacy == "on" || legacy == "firmware" || legacy == "xmb" ? "on" : "off";
+				} else {
+					add(sec.c_str(),"gamepad","Emulator","Standalone emulator using the Mali Vulkan graphics stack.","","dreamcast.engine_info",{"EasyCast (Flycast)"},{""},Item::INFO);
+				}
 				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","",("standalone_settings."+p.first).c_str(),{},{},Item::PAGE);
 				add(sec.c_str(),"gamepad","Buttons","Choose an installed core or standalone emulator. Changes affect games using that emulator.","",("sa_buttons."+p.first).c_str(),{},{},Item::PAGE);
 				if (p.first == "psp") {
-					const auto legacy = getConfValue(data + "/easypsp-trial.conf", "mode", "off");
-					add(sec.c_str(),"gamepad","EasyPSP 2.0 trial","Choose the version that opens PSP games directly.",
-						df,"psp.easypsp_trial",{"Off","On"},{"off","on"});
-					items.back().def = legacy == "on" || legacy == "firmware" || legacy == "xmb" ? "on" : "off";
 					add(sec.c_str(),"gear","Install PSP firmware","Install the official 6.61 EBOOT.PBP directly from bios/psp.",
 						"","psp_firmware",{},{},Item::ACTION);
-					add(sec.c_str(),"gamepad","Launch PSP XMB","Open the real PSP home screen without starting a game.",
-						"","psp_xmb",{},{},Item::ACTION);
+
 				}
 				for(auto c:rpgChoices(p.first)) {
 					c.values[0]="auto";
-					add(sec.c_str(),"gamepad",c.label,c.help,df,(p.first+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
+					add(sec.c_str(),"gamepad",c.label,c.help,df,((p.first == "psp" && psp20Settings() ? "psp20" : p.first)+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
 				}
 			}
 			if(access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0) {
@@ -1911,6 +1913,13 @@ namespace banana
 		}
 		it.at = at;
 		save(it);
+		if (it.key == "psp.easypsp_trial") {
+			items.clear(); build();
+			for (auto &row : items) load(row);
+			for (size_t i = 0; i < items.size(); ++i)
+				if (items[i].key == "psp.easypsp_trial") { sel = (int)i; break; }
+			return CHANGED;
+		}
 		if (it.key == "parental") return SHELVES;	// (the home row read again: only the allowed games, or all of them)
 		if (it.key == "language") return LANGUAGE;	// (saved above; the menu starts again in it)
 		if (it.key.compare(0, 6, "shelf.") == 0) return SHELVES;	// (the home row read again)
@@ -3415,8 +3424,7 @@ namespace banana
 			}
 			if (key == emulatorDefaultsKey("psp")) {
 				if (!selectHeadlessSetting("psp.easypsp_trial") || items[sel].values != std::vector<std::string>{"off", "on"}
-					|| !selectHeadlessSetting("psp_firmware") || press(Key::A) != PSP_FIRMWARE
-					|| !selectHeadlessSetting("psp_xmb") || press(Key::A) != PSP_XMB) {
+					|| !selectHeadlessSetting("psp_firmware") || press(Key::A) != PSP_FIRMWARE) {
 					log("FAIL PSP firmware menu actions");
 					return false;
 				}
@@ -7173,6 +7181,11 @@ namespace banana
 		files(PG_RPG_MIDI,"soundfont","MIDI SoundFont",mkxp?bios+"/mkxp/soundfonts":bios+"/easyrpg-player/Soundfont",true);
 		return result;
 	}
+	bool Settings::psp20Settings() const {
+		const auto legacy = getConfValue(data+"/easypsp-trial.conf","mode","off");
+		const auto fallback = legacy=="on"||legacy=="firmware"||legacy=="xmb" ? "on":"off";
+		return getConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial",fallback)=="on";
+	}
 	void Settings::loadRpgChoices(const std::string& system, const std::string& key)
 	{
 		pgRpg.clear();
@@ -7188,10 +7201,11 @@ namespace banana
 			c.values[0]="auto";
 			c.names.insert(c.names.begin(),"As in Settings");
 			c.values.insert(c.values.begin(),"");
-			const auto effective=getConfValue(data+"/emulator-defaults.conf",system+"."+c.key,"auto");
+			const bool psp20 = system=="psp" && psp20Settings();
+			const auto effective=getConfValue(data+"/emulator-defaults.conf",(psp20?"psp20":system)+"."+c.key,"auto");
 			auto d=std::find(c.values.begin()+1,c.values.end(),effective);
 			if(d!=c.values.end()) c.names[0]=lang::tr("As in Settings")+" ("+lang::tr(c.names[d-c.values.begin()])+")";
-			const auto v=perGame("rpg-per-game.conf",rpg::key(key)+"."+c.key);
+			const auto v=perGame("rpg-per-game.conf",rpg::key(key)+(psp20?".psp20.":".")+c.key);
 			auto it=std::find(c.values.begin(),c.values.end(),v);
 			pgRpg[c.row]=it==c.values.end()?0:int(it-c.values.begin());
 		}
@@ -7546,7 +7560,7 @@ namespace banana
 				int n = (int)c->values.size();
 				int& v = pgRpg[row];
 				v = (v + d + n) % n;
-				setPerGame("rpg-per-game.conf", rpg::key(gameKey) + "." + c->key, c->values[v]);
+				setPerGame("rpg-per-game.conf", rpg::key(gameKey) + (pgSystem=="psp" && psp20Settings()?".psp20.":".") + c->key, c->values[v]);
 				pgChanged = true;
 				return MOVED;
 			}

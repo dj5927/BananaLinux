@@ -35,10 +35,13 @@ def read_conf(path):
     return out
 
 
-def settings(data, system, key):
+def settings(data, system, key, *, psp20=False):
     defaults = read_conf(data / "banana/emulator-defaults.conf")
     games = read_conf(data / "banana/rpg-per-game.conf")
     prefix = key.encode("utf-8", "surrogateescape").hex() + "."
+    if psp20:
+        prefix += "psp20."
+        system = "psp20"
     def get(k):
         return games.get(prefix + k) or defaults.get(system + "." + k) or "auto"
     return {k: get(k) for k in ("resolution", "frameskip", "fast_loading", "vsync", "filter", "sound", "fps")}
@@ -448,6 +451,40 @@ def psp_game_mode(data):
     return "on" if legacy in ("on", "firmware", "xmb") else "off"
 
 
+def repair_psp_trial_controls(runtime, user):
+    """Recover the 2.0 trial profile written with Pause only; leave custom maps alone."""
+    ctrl = user / "config/ppsspp/PSP/SYSTEM/controls.ini"
+    template = runtime / "psp/controls.ini"
+    def read(path):
+        cfg = configparser.ConfigParser(interpolation=None, strict=False)
+        cfg.optionxform = str
+        cfg.read(path, encoding="utf-8-sig")
+        return cfg
+    try:
+        current = read(ctrl)
+        if current.sections() != ["ControlMapping"] or dict(current["ControlMapping"]) != {"Pause": "1-111"}:
+            return False
+        defaults = read(template)
+        required = ("Up", "Down", "Left", "Right", "Cross", "Circle", "Square",
+                    "Triangle", "L", "R", "Start", "Select", "Pause")
+        if not all(defaults.get("ControlMapping", k, fallback="") for k in required):
+            return False
+        backup = ctrl.with_name("controls.ini.pause-only.bak")
+        if not backup.exists():
+            with backup.open("xb") as saved:
+                saved.write(ctrl.read_bytes())
+        with tempfile.NamedTemporaryFile(dir=ctrl.parent, prefix=".controls-repair-", delete=False) as tmp:
+            tmp.write(template.read_bytes())
+            staged = Path(tmp.name)
+        try:
+            os.replace(staged, ctrl)
+        finally:
+            staged.unlink(missing_ok=True)
+        return True
+    except (OSError, UnicodeError, configparser.Error):
+        return False
+
+
 def psp_trial_launch(data, runtime, opts, lease, mode=None):
     """Use a separate memory stick and configuration for the 2.0 trial."""
     version = mode if mode is not None else psp_game_mode(data)
@@ -455,7 +492,28 @@ def psp_trial_launch(data, runtime, opts, lease, mode=None):
     if version not in ("on", "xmb") or not (root / "psp/PPSSPPSDL").is_file():
         return None
     user = data / "banana/easyemu/userdata/psp-2.0-trial"
+    ini = user / "config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+    fresh = not ini.exists()
     env, args, _ = configure(runtime, user, "psp", opts, lease)
+    repaired = repair_psp_trial_controls(runtime, user)
+    ctrl = ini.with_name("controls.ini")
+    template = runtime / "psp/controls.ini"
+    vanilla_ctrl = ctrl.is_file() and template.is_file() and ctrl.read_bytes() == template.read_bytes()
+    marker = ini.with_name(".banana-psp20-profile-v1")
+    if not marker.exists():
+        prior = configparser.ConfigParser(interpolation=None, strict=False)
+        prior.optionxform = str
+        prior.read(ini, encoding="utf-8-sig")
+        general = {}
+        for key, value in {"Language": "ko_KR", "UIScaleFactor": "-5"}.items():
+            if fresh or not prior.has_option("General", key):
+                general[key] = value
+        if general:
+            ini_set(ini, {"General": general})
+        if fresh or repaired or vanilla_ctrl:
+            ini_set(ctrl, {"ControlMapping": {"Circle": "10-189", "Cross": "10-190"}})
+            ini_set(ini, {"SystemParam": {"ButtonPreference": "0"}})
+        marker.write_text("1\n", encoding="ascii")
     env["LD_LIBRARY_PATH"] = str(root / "lib") + ":" + env["LD_LIBRARY_PATH"]
     args[0] = str(root / "psp/PPSSPPSDL")
     if version == "xmb":
@@ -595,7 +653,7 @@ def run(system, rom, data, key, log, logf):
             os.fstat(n)
             passfds = (n,)
         user = data / "banana/easyemu/userdata" / system
-        opts = settings(data, system, key)
+        opts = settings(data, system, key, psp20=system == "psp" and (bool(psp_tool) or psp_game_mode(data) == "on"))
         log("settings=" + json.dumps(opts) + " lease=" + str(bool(lease)))
         trial = psp_trial_launch(data, runtime, opts, bool(lease), psp_tool) if system == "psp" else None
         if psp_tool and not trial:
@@ -634,7 +692,7 @@ def run(system, rom, data, key, log, logf):
             if launch_count:
                 # RESET uses the same launcher process, but settings may have
                 # changed in BananaOS while the child was paused.
-                opts = settings(data, system, key)
+                opts = settings(data, system, key, psp20=bool(trial_mode))
                 if trial_mode:
                     env, args, cwd, user, _ = psp_trial_launch(data, runtime, opts, bool(lease), trial_mode) or trial
                 else:

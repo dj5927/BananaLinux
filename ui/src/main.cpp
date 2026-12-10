@@ -3986,7 +3986,7 @@ syncRpgPause();
 		const bool portManager = nativePort && rom.substr(rom.rfind('/')+1)=="PortMaster.sh";
 		const bool portPanel = nativePort && !forcePortSingle && !portManager && getConfValue(o.data+"/settings.conf","ports_panel","panel")!="off" &&
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
-		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",rpg::key(gameKey)+".panel","");
+		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",rpg::key(gameKey)+(sd.id=="psp" && getConfValue(o.data+"/emulator-defaults.conf","psp.easypsp_trial",getConfValue(o.data+"/easypsp-trial.conf","mode","off"))=="on"?".psp20.":".")+"panel","");
 		if(easyPanel.empty()) easyPanel=emulatorDefault("panel","auto");
 		if(sd.id=="saturn") easyPanel="on";
 		if(nativeDuck) {
@@ -4463,6 +4463,10 @@ syncRpgPause();
 		return nativePort && panel && pid>0 && secs<8 && WIFEXITED(status) && WEXITSTATUS(status)!=0;
 	};
 	auto runGame=[&](int game) {
+		if (lib.systemOf(game).id == "psp" && lib.gameAt(game).path == "banana:psp-xmb") {
+			runGameOnce(-1, false, "--xmb");
+			return;
+		}
 		if(runGameOnce(game,false)) {
 			logf("Port dual-screen start failed; retrying once with original single-screen display");
 			runGameOnce(game,true);
@@ -4581,16 +4585,20 @@ syncRpgPause();
 			const char *title = "PSP firmware installation failed";
 			const char *detail = "See /data/banana/logs/easyemu/psp-firmware.log.";
 			switch (result) {
-			case 0: title = "PSP firmware installed"; detail = "PSP 6.61 is ready. Choose Launch PSP XMB to start it."; break;
+			case 0: title = "PSP firmware installed"; detail = "PSP 6.61 is ready. Choose Boot into XMB in the PSP game list."; break;
 			case 20: detail = "Put the official 6.61 EBOOT.PBP in bios/psp and try again."; break;
 			case 21: detail = "This file is not a PSP 6.61 updater. Check EBOOT.PBP."; break;
 			case 23: detail = "Close the running emulator and try again."; break;
 			case 24: title = "PSP firmware kept"; detail = "The installed firmware is newer. It was not replaced."; break;
-			case 25: title = "PSP firmware already installed"; detail = "PSP 6.61 is ready. Choose Launch PSP XMB to start it."; break;
+			case 25: title = "PSP firmware already installed"; detail = "PSP 6.61 is ready. Choose Boot into XMB in the PSP game list."; break;
 			case 26: detail = "EasyPSP 2.0 is not installed."; break;
 			}
 			logf("PSP firmware installation result: %d", result);
 			std::lock_guard<std::mutex> l(worker.uiLock);
+			if (result == 0 || result == 24 || result == 25) {
+				lib.scan();
+				ui->dataChanged();
+			}
 			settingsView.pspFirmwareNotice(title, detail, result == 0 || result == 25 ? 2 : 0);
 			dirty = true;
 		}

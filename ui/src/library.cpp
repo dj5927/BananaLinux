@@ -1,4 +1,5 @@
 #include "library.h"
+#include "lang.h"
 #include "shelf_order.h"
 #include "settings_defaults.h"
 #include "rom_folders.h"
@@ -993,6 +994,14 @@ namespace banana
 				}
 			}
 			std::sort(sh.games.begin(), sh.games.end(), [](const Game& a, const Game& b) { return sortKey(a) < sortKey(b); });
+			if (def.id == "psp" && access("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL", X_OK) == 0 &&
+			    access((dataDir + "/easyemu/userdata/psp-2.0-trial/config/ppsspp/PSP/NAND/flash0/vsh/module/vshmain.prx").c_str(), R_OK) == 0) {
+				Game tool;
+				tool.path = "banana:psp-xmb"; tool.rel = "banana:psp-xmb";
+				tool.title = lang::tr("Boot into XMB");
+				tool.scraped = tool.title;
+				sh.games.insert(sh.games.begin(), std::move(tool));
+			}
 			// on the home row with something to start in it. PortMaster's own entry counts: it is what gets ports, and
 			// with it left out, deleting the last port took PortMaster off the row too (reachable again only through
 			// Shown systems > Ports > Always; QA 2026-10-26). Shown systems > Ports > Hidden takes it off
@@ -1056,6 +1065,7 @@ namespace banana
 
 	static bool searchMatch(const Game& g, const std::vector<SearchWord>& words)
 	{
+		if (g.path == "banana:psp-xmb") return false;
 		if (words.empty()) return false;
 		std::string t = lower(g.title) + " " + lower(g.rel) + " " + lower(g.genre) + " " + g.year;
 		const std::string py = pinyinInitials(t);
@@ -1538,6 +1548,7 @@ namespace banana
 
 	void Library::toggleGameFav(int game)
 	{
+		if (gameAt(game).path == "banana:psp-xmb") return;
 		int sys = lib;
 		Game* g = sourceOf(lib, game, &sys);
 		if (!g) return;

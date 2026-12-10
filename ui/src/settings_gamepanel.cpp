@@ -1760,7 +1760,7 @@ namespace banana
 				const auto& c=gSaChoices[gSaRow];int& v=gSaValues[gSaRow];
 				v=(v+int(c.values.size())+(key==Key::LEFT?-1:1))%int(c.values.size());
 				if(c.perGame) {
-					setPerGame("rpg-per-game.conf",rpg::key(gProjectKey)+"."+c.key,c.values[v]);
+					setPerGame("rpg-per-game.conf",rpg::key(gProjectKey)+(gSysId=="psp" && psp20Settings()?".psp20.":".")+c.key,c.values[v]);
 				} else setConfValue(data+"/duckstation.conf",c.key,c.values[v]);
 				gRpgDirty=true;
 			}
