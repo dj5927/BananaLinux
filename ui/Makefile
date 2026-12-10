@@ -9,6 +9,7 @@ override CXXFLAGS += -std=c++17 -Wall -Wno-unused-function
 override LDLIBS += -lpthread
 
 SRC = src/main.cpp src/recorder.cpp src/lang.cpp src/soft.cpp src/kms.cpp src/colors.cpp src/input.cpp src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/sound.cpp src/splash.cpp src/arrival.cpp src/settings.cpp src/speaker_eq.cpp src/settings_pal.cpp src/settings_defaults.cpp src/wifi.cpp src/bluetooth.cpp src/zip.cpp src/zipdir.cpp src/carts.cpp src/cart3d.cpp src/theme.cpp src/pokemon.cpp src/pokemap.cpp src/gamecomp.cpp src/vkbd.cpp src/json.cpp src/expr.cpp src/layout.cpp src/fileops.cpp src/settings_files.cpp src/settings_text.cpp src/textfile.cpp src/complink.cpp src/bcomp.c rnds/RndsRaster.cpp rnds/RndsUI.cpp src/settings_gamepanel.cpp
+SRC += src/parental.cpp src/settings_parental.cpp
 # (the DS Pokémon companion: the overlay BananaDS shows, its pages, the ROM reader, the guide data)
 SRC += src/bovl.c src/nds/overlay.cpp src/nds/pages.cpp src/nds/model.cpp src/nds/nitro.cpp src/nds/rom.cpp src/nds/townmap.cpp src/nds/guide.cpp src/nds/ram.cpp src/nds/logic.cpp src/nds/session.cpp src/nds/romfile.cpp src/gba/gen3live.cpp src/gba/host.cpp src/gba/panel.cpp src/gba/gen3rom.cpp src/gba/hacks.cpp src/gba/gen3map.cpp src/gba/expansion.cpp
 # (Bshare's pages: its helper, banana-bshare, does the network)
@@ -158,11 +159,11 @@ perfect-overlay-fit: src/perfect-overlay-fit.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags libpng) -O2 -o $@ $< $(shell $(PKG_CONFIG) --libs libpng)
 
 # PICO-8 cart artwork and cover precedence
-tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/library.h
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
+tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/library.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
 # PortMaster's installed gameinfo artwork and its precedence against gamelist.xml
-tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/library.h
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
+tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/library.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
 
 install:
 	install -D -m 755 perfect-overlay-fit $(DESTDIR)/usr/libexec/banana/perfect-overlay-fit
@@ -283,5 +284,5 @@ tests/pbp-test: tests/pbp-test.cpp src/pbp.h
 tests/kms-retry-test: tests/kms-retry-test.cpp src/kms_retry.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $<
 
-tests/sd2-race-test: tests/sd2-race-test.cpp src/library.cpp src/library.h
+tests/sd2-race-test: tests/sd2-race-test.cpp src/library.cpp src/parental.cpp src/library.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $< src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread

@@ -3913,3 +3913,36 @@ settings		Put the official 6.61 EBOOT.PBP in bios/psp and choose Install PSP fir
 systems		Randomizer	랜덤 게임
 
 settings		Display appropriate	기종에 맞게
+
+# Parental controls
+settings		Parental controls	자녀 보호
+settings		Only the games you allow, and Settings locked by a PIN.	허용한 게임만 표시하고 설정을 PIN으로 잠급니다.
+settings		Shows only the allowed games, and asks for the PIN before Settings open.	허용한 게임만 표시합니다. 설정을 열려면 PIN을 입력하세요.
+settings		Every game shows, and Settings open freely.	모든 게임이 표시되고 PIN 없이 설정을 열 수 있습니다.
+settings		Only the allowed games. Volume and brightness still work.	허용한 게임만 표시합니다. 음량과 밝기는 계속 조절할 수 있습니다.
+settings		The PIN that unlocks Settings while the controls are on. A changes it.	자녀 보호가 켜져 있을 때 설정을 여는 PIN입니다. A를 눌러 변경하세요.
+settings		Allowed games	허용 게임
+settings		The games shown while the controls are on. A opens the list.	자녀 보호가 켜져 있을 때 표시할 게임입니다. A를 눌러 목록을 여세요.
+settings		Daily play time	하루 게임 시간
+settings		How long games can be played each day. Warnings come 10 minutes and 1 minute before the end; then the game closes and play can resume tomorrow.	하루에 게임을 할 수 있는 시간입니다. 종료 10분 전과 1분 전에 알리고, 시간이 다 되면 게임을 종료합니다.
+settings		No limit	제한 없음
+settings		At least 4 digits.	숫자를 4자리 이상 입력하세요.
+settings		That's not the PIN.	PIN이 일치하지 않습니다.
+settings		The two didn't match. Choose it again.	PIN이 일치하지 않습니다. 다시 설정하세요.
+settings		The PIN couldn't be saved	PIN을 저장하지 못했습니다
+settings		Parental controls on	자녀 보호 켜짐
+settings		Choose the games in Allowed games.	허용 게임에서 보여 줄 게임을 선택하세요.
+settings		PIN changed	PIN 변경 완료
+settings		Enter the PIN	PIN 입력
+settings		Choose a PIN	PIN 설정
+settings		The PIN again	PIN 확인
+settings		Settings are locked by Parental controls. Enter the PIN to change them; closing Settings locks them again.	자녀 보호로 설정이 잠겨 있습니다. PIN을 입력해 여세요. 설정을 닫으면 다시 잠깁니다.
+settings		4 to 8 digits. It unlocks Settings while Parental controls are on. Keep it where the children won't find it.	숫자 4~8자리로 설정하세요. 자녀 보호가 켜져 있을 때 이 PIN으로 설정을 엽니다.
+settings		Once more, to be sure it's the one you meant.	같은 PIN을 한 번 더 입력하세요.
+settings		The games couldn't be saved	허용 게임을 저장하지 못했습니다
+settings		Select all	전체 선택
+settings		Deselect all	전체 해제
+menu		Play time is up for today	오늘 게임 시간이 끝났습니다
+settings		Play time is up for today	오늘 게임 시간이 끝났습니다
+menu		Play can resume tomorrow.	내일 다시 플레이할 수 있습니다.
+settings		Play can resume tomorrow.	내일 다시 플레이할 수 있습니다.

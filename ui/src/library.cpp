@@ -487,6 +487,8 @@ namespace banana
 				stats[c[0]] = s;
 			}
 		}
+		kids = parental::on(dataDir);
+		kidsGames = kids ? parental::games(dataDir) : std::set<std::string>();
 		hidden.clear();
 		{
 			// the built-in apps removed in the Store (Döda Kvarter, Poketool): their systems, one per line, left out
@@ -818,6 +820,7 @@ namespace banana
         scope.clear();visible.clear();folderNames.clear();
 		loadState();
 		shelves.clear();
+		everything.clear();
 		MediaIndex media;
 		std::map<std::string, std::string> modes = shelfModes();
 		std::vector<std::string> defaults;
@@ -964,6 +967,8 @@ namespace banana
 					auto st = stats.find(key);
 					if (st != stats.end()) { g.plays = st->second.plays; g.seconds = st->second.seconds; g.last = st->second.last; g.achA = st->second.achA; g.achB = st->second.achB; }
 					g.fav = favGames.count(key) > 0;
+					everything.push_back({ def.name, key, g.title });
+					if (kids && !kidsGames.count(key)) continue;	// (Parental controls: not one of the allowed games)
 					sh.games.push_back(g);
 				}
 			}
@@ -997,8 +1002,10 @@ namespace banana
                     const auto f=folderIndex.find(g.rel.substr(0,slash));
                     if(f!=folderIndex.end())++sh.folders[f->second].folderGames;
                 }
+            if (kids) sh.folders.erase(std::remove_if(sh.folders.begin(), sh.folders.end(),
+                [](const Game& folder) { return folder.folderGames == 0; }), sh.folders.end());
             bool launchable = !sh.games.empty() || !sh.folders.empty();
-			if (launchable || def.always || mode == "show") shelves.push_back(sh);
+			if (launchable || (!kids && (def.always || mode == "show"))) shelves.push_back(sh);
 		}
 		arrange();
 		if (lib >= (int)shelves.size()) lib = 0;
@@ -1556,5 +1563,13 @@ namespace banana
 		if (rpg::isSystem(s.def.id)) return "Copy game folders to roms/" + s.def.folder;
 		std::string ext = s.def.exts.empty() ? "" : "." + s.def.exts[0] + " ";
 		return "Copy " + ext + "files to roms/" + s.def.folder;
+	}
+
+	long Library::playLeft()
+	{
+		double now = monoSec();
+		if (now - playLeftAt < 20) return playLeftSeen;
+		playLeftAt = now;
+		return playLeftSeen = parental::playLeft(dataDir);
 	}
 }
