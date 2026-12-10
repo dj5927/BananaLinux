@@ -69,6 +69,7 @@ namespace banana
 		// the folders with system folders in them: romRoot, then the second SD card's roms folder while it's in and
 		// Settings lets it be read (bananad's sd2 script names it in /run/banana/sd2/roms); its games' rel is "@sd2/..."
 		std::vector<std::string> roots() const;
+		bool sd2RootAppeared() const;
 		// a favourite was starred or unstarred since the shelf was arranged: arrange() puts the Favorites collection
 		// and the favourite systems right (from memory; the host calls it when the shelf is showing)
 		bool favouritesChanged() const { return changed; }
@@ -156,6 +157,7 @@ namespace banana
 		std::set<std::string> matched;				// "<system>/<file name without .ext>": a cover picked by name (#28)		// "<system>/<rel>": the game page's name and sort title
 		int lib = 0, home = 0, launchGame = -1;
 		bool changed = false;
+		std::vector<std::string> scannedRoots;
 		std::string query;
         std::string scope;
         std::set<std::string> folderNames;

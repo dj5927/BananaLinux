@@ -2891,6 +2891,13 @@ int main(int argc, char** argv)
 	nas::pauseRunner(fetch::Paths::fromEnv(o.data), false);
 	bool batteryDue = true;
 	roms.watch(lib.watchDirs());
+	// Also catch a mount completed before the watch could be added.
+	if (lib.sd2RootAppeared())
+	{
+		logf("the second card came in while the library was read: rescanning in 2 s");
+		roms.changed.insert("/run/banana/sd2");
+		roms.due = nowMs() + 2000;
+	}
 	// the systems' "changed" commands once at the start, now that the folders are watched: what was copied while the
 	// menu wasn't running, and the second card when it was mounted before this (one mounted after is a change)
 	roms.run(lib.changedCommands(), "the menu started");

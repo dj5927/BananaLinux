@@ -662,14 +662,27 @@ namespace banana
 		return (cut == std::string::npos ? std::string(".") : dataDir.substr(0, cut)) + "/store";
 	}
 
-	std::vector<std::string> Library::roots() const
+	static std::string sd2RomsPath()
 	{
-		std::vector<std::string> r = { romRoot };
 		const char* run = getenv("BANANA_RUN");	// (the tests' stand-in for /run/banana, as Settings')
 		std::ifstream f(std::string(run ? run : "/run/banana") + "/sd2/roms");
 		std::string ln;
-		if (f && std::getline(f, ln) && !trim(ln).empty() && trim(ln) != romRoot) r.push_back(trim(ln));
+		return f && std::getline(f, ln) ? trim(ln) : "";
+	}
+
+	std::vector<std::string> Library::roots() const
+	{
+		std::vector<std::string> r = { romRoot };
+		std::string sd2 = sd2RomsPath();
+		if (!sd2.empty() && sd2 != romRoot) r.push_back(sd2);
 		return r;
+	}
+
+	bool Library::sd2RootAppeared() const
+	{
+		std::string sd2 = sd2RomsPath();
+		return !sd2.empty() && sd2 != romRoot &&
+			std::find(scannedRoots.begin(), scannedRoots.end(), sd2) == scannedRoots.end();
 	}
 
 	// the folders under a system's folder that listRoms looks into (not art's or ES's own), to watch them as well: a game
@@ -789,6 +802,9 @@ namespace banana
 		const auto order = shelf_order::resolve(defaults, saved == config.end() ? "" : saved->second);
 		std::unordered_map<std::string, int> rank;
 		for (size_t i = 0; i < order.size(); ++i) rank.emplace(order[i], (int)i);
+		// Take one snapshot for the whole library: a card can mount mid-scan.
+		const auto rootList = roots();
+		scannedRoots = rootList;
 		for (auto& def : defs)
 		{
 			if (hidden.count(def.id)) continue;
@@ -797,7 +813,6 @@ namespace banana
 			Shelf sh;
 			sh.def = def;
 			sh.order = rank.at(def.id);
-			auto rootList = roots();
 			for (size_t ri = 0; ri < rootList.size(); ri++)
 			{
 				if (ri > 0 && !def.folder.empty() && def.folder[0] == '/') continue;	// an absolute folder: one place
