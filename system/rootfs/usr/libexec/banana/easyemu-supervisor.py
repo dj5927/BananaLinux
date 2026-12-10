@@ -451,6 +451,24 @@ def psp_game_mode(data):
     return "on" if legacy in ("on", "firmware", "xmb") else "off"
 
 
+# SDL3 maps A/B/X/Y to its logical face slots through run-easyemu.
+# Forced layouts must also replace saved native PSP bindings for those slots.
+PSP_TRIAL_FACE = {"a": "Circle", "b": "Cross", "x": "Triangle", "y": "Square"}
+
+
+def psp_trial_face_layout(data):
+    layout = read_conf(data / "banana/settings.conf").get("face_layout", "nintendo")
+    return layout if layout in ("nintendo", "xbox", "individual") else "nintendo"
+
+
+def psp_trial_pad_mapping(data, mapping, xmb=False):
+    layout = psp_trial_face_layout(data)
+    merged = {} if xmb else dict(mapping)
+    if layout != "individual":
+        merged.update(PSP_TRIAL_FACE)
+    return layout, merged
+
+
 def repair_psp_trial_controls(runtime, user):
     """Recover the 2.0 trial profile written with Pause only; leave custom maps alone."""
     ctrl = user / "config/ppsspp/PSP/SYSTEM/controls.ini"
@@ -721,7 +739,10 @@ def run(system, rom, data, key, log, logf):
                 pad_stage = None
             child_env = env.copy()
             mapping, extra_args = launch_options(data / "banana", system, key)
-            if mapping and trial_mode != "xmb":
+            if system == "psp" and trial_mode:
+                layout, mapping = psp_trial_pad_mapping(data, mapping, xmb=trial_mode == "xmb")
+                child_env["BANANA_EASYPSP20_FACE_LAYOUT"] = layout
+            if mapping:
                 try:
                     pad_stage = tempfile.TemporaryDirectory(prefix="easyemu-gamepad-", dir="/run/banana")
                     child_env["XDG_CONFIG_HOME"] = str(stage_easy_pad(user,system,mapping,Path(pad_stage.name),ini_set))
