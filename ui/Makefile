@@ -46,7 +46,7 @@ banana-ui: $(SRC) $(wildcard src/*.h src/fetch/*.h rnds/*.h) $(RC_OBJ)
 
 # box art, title screens, genres and years from libretro's free collections, TwilightBoxart and IGDB (Settings and the
 # first-time setup)
-banana-scrape: src/scrape.cpp src/boxart_pick.h src/json.cpp src/json.h
+banana-scrape: src/scrape.cpp src/boxart_pick.h src/pbp.h src/json.cpp src/json.h
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ src/scrape.cpp src/json.cpp -lpthread -ldl
 
 # home server sync (Settings > Network > Home server): Romhost and RomM, games, box art and saves
@@ -269,3 +269,9 @@ tests/psp-icon-test: tests/psp-icon-test.cpp src/psp_icon.cpp src/psp_icon.h
 
 tests/ctr-icon-test: tests/ctr-icon-test.cpp src/ctr_icon.cpp src/ctr_icon.h
 	$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ tests/ctr-icon-test.cpp src/ctr_icon.cpp
+
+# Upstream regressions for package titles and failed panel commits.
+tests/pbp-test: tests/pbp-test.cpp src/pbp.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $<
+tests/kms-retry-test: tests/kms-retry-test.cpp src/kms_retry.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $<
