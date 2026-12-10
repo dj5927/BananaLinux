@@ -1,0 +1,15 @@
+#!/bin/sh
+# U-Boot consumes a standard LZ4 frame with independent blocks, not Kbuild's legacy LZ4 frame.
+set -eu
+test "$#" -eq 2
+out=$2
+lz4 -q -9 -BI "$1" "$out"
+python3 - "$out" <<'PY'
+from pathlib import Path
+import sys
+with Path(sys.argv[1]).open("rb") as f:
+    h = f.read(7)
+if len(h) != 7 or h[:4] != bytes.fromhex("04224d18") or h[4] >> 6 != 1 or not (h[4] & 32):
+    raise SystemExit("U-Boot requires a standard LZ4 frame with independent blocks")
+PY
+lz4 -q -d -c "$out" | cmp - "$1"
