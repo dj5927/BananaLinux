@@ -159,10 +159,10 @@ perfect-overlay-fit: src/perfect-overlay-fit.c
 
 # PICO-8 cart artwork and cover precedence
 tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/library.h
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp -lpthread
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp -lz -lpthread
 # PortMaster's installed gameinfo artwork and its precedence against gamelist.xml
 tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/library.h
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp -lpthread
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp -lz -lpthread
 
 install:
 	install -D -m 755 perfect-overlay-fit $(DESTDIR)/usr/libexec/banana/perfect-overlay-fit
@@ -282,3 +282,6 @@ tests/pbp-test: tests/pbp-test.cpp src/pbp.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $<
 tests/kms-retry-test: tests/kms-retry-test.cpp src/kms_retry.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $<
+
+tests/sd2-race-test: tests/sd2-race-test.cpp src/library.cpp src/library.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $< src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp -lz -lpthread
