@@ -1238,14 +1238,14 @@ namespace banana
 		static const std::vector<std::pair<std::string, std::vector<std::string>>> ORDER = {
 			{ "", { "Nintendo DS", "Other systems", "Display & sound", "Network", "Sleep & power", "System" } },	// the tiles
 			{ "Nintendo DS", { "Emulator", "Buttons", "SuperDrastic", "BananaDS", "Quick resume", "DS language", "DS name" } },
-			{ "Other systems", { "Buttons", "Picture & sound", "Quick resume", "Screen", "Second screen", "Emulators", "Frontend", "RetroAchievements", "Reset RetroArch" } },
-			{ "Display & sound", { "Volume", "Speaker EQ", "Top brightness", "Bottom brightness", "Theme", "Accent colour", "Shown systems", "Menu sounds", "Screen colours", "Download Perfect Overlays", "Menu look", "Text on accent" } },
+			{ "Other systems", { "Emulators", "Frontend", "Buttons", "Picture & sound", "Screen", "Second screen", "Quick resume", "RetroAchievements", "Reset RetroArch" } },
+			{ "Display & sound", { "Top brightness", "Bottom brightness", "Screen colours", "Volume", "Speaker EQ", "Menu sounds", "Theme", "Accent colour", "Text on accent", "Menu look", "Shown systems", "Download Perfect Overlays" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
-			{ "Sleep & power", { "Sleep when idle", "Closing the lid", "Dim when idle", "Power off after sleeping", "LEDs", "Waking up" } },
-			{ "System", { "Parental controls", "Updates", "Language", "Time zone", "Box art", "RetroAchievements account", "Hotkeys", "Gamepad test", "Current system", "About", "Credits", "First-time setup", "Apps in play time", "Reset system settings", "Reset emulator settings", "Back up settings to SD", "Restore settings from SD" } },
+			{ "Sleep & power", { "Dim when idle", "Sleep when idle", "Closing the lid", "Waking up", "Power off after sleeping", "LEDs" } },
+			{ "System", { "Updates", "Language", "Time zone", "Apps in play time", "Parental controls", "Box art", "RetroAchievements account", "Hotkeys", "Gamepad test", "Game SD card", "Second SD card", "Back up settings to SD", "Restore settings from SD", "Format SD card", "Install to eMMC", "First-time setup", "Reset system settings", "Reset emulator settings", "Current system", "Credits", "About", "Developer options" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
-			{ "Picture & sound", { "Shader", "Screen border", "VSync", "Audio latency", "Integer scaling", "Game Boy colours", "GBC colour correction" } },
+			{ "Picture & sound", { "Shader", "Screen border", "Integer scaling", "Game Boy colours", "GBC colour correction", "VSync", "Audio latency" } },
 			{ "Menu look", { "Clock", "Battery", "DS cartridges", "Motion", "Boot animation" } },
 		};
 		auto place = [&](const std::string& section, const std::string& name)
