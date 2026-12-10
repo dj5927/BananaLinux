@@ -1561,6 +1561,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				return 2;
 			}
 			logf("PASS computer panel %s", expected.c_str());
+		}
 		else if (op == "touchdown" || op == "touchmove" || op == "touchup")
 		{
 			// touchdown / touchmove / touchup <screen> <x> <y>: a finger's drag, in px of a 640x480 panel

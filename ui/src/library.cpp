@@ -206,7 +206,7 @@ namespace banana
 	}
 
 	// PortMaster's installed gameinfo.xml paths are relative to the ports root, like gamelist.xml.
-	static std::map<std::string, GlEntry> readGamelist(const std::string& dir, bool ports)
+	static std::map<std::string, GlEntry> readGamelist(const std::string& dir, bool ports = false)
 	{
 		std::map<std::string, GlEntry> out;
 		readGamelistFile(dir, dir + "/gamelist.xml", out, false);
