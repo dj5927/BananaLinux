@@ -514,6 +514,20 @@ def psp_trial_launch(data, runtime, opts, lease, mode=None):
             ini_set(ctrl, {"ControlMapping": {"Circle": "10-189", "Cross": "10-190"}})
             ini_set(ini, {"SystemParam": {"ButtonPreference": "0"}})
         marker.write_text("1\n", encoding="ascii")
+    ui_defaults = ini.with_name(".banana-psp20-ui-v2")
+    if not ui_defaults.exists():
+        cfg = configparser.ConfigParser(interpolation=None, strict=False)
+        cfg.optionxform = str
+        cfg.read(ini, encoding="utf-8-sig")
+        values = {"SystemParam": {"ButtonPreference": "0"}}
+        # Upgrade the previous shipped defaults once, not a custom scale.
+        if cfg.get("General", "UIScaleFactor", fallback="").strip() in ("", "0", "-5"):
+            values["General"] = {"UIScaleFactor": "-4"}
+        ini_set(ini, values)
+        tmp = ui_defaults.with_suffix(".new")
+        tmp.write_text("2\n", encoding="ascii")
+        os.replace(tmp, ui_defaults)
+    env["BANANA_EASYPSP20_DEFAULTS"] = "1"
     env["LD_LIBRARY_PATH"] = str(root / "lib") + ":" + env["LD_LIBRARY_PATH"]
     args[0] = str(root / "psp/PPSSPPSDL")
     if version == "xmb":
