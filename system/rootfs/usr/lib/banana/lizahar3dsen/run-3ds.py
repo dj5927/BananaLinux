@@ -314,6 +314,15 @@ def install_offline_mali(msg, cancelled, data=Path("/data"),
         sys.path.pop(0)
 
 
+def prepare_mali_menu(msg, cancelled):
+    """Make the menu's Mali option available even when PanVK is saved."""
+    runtime = find_mali(msg)
+    if runtime is None and not cancelled():
+        if install_offline_mali(msg, cancelled) is not None:
+            runtime = find_mali(msg)
+    return runtime
+
+
 LOG_SAME_MAX = 50              # 같은 줄(시각 제외)은 이만큼만 기록하고 그 뒤로는 생략
 LOG_SIZE_MAX = 64 * 1024 * 1024  # 로그 파일 최대 크기 (넘으면 a3ds: 줄만 기록)
 ANSI = re.compile(rb"\x1b\[[0-9;]*m")
@@ -364,7 +373,6 @@ def main(rom):
     freq = Path("/sys/class/devfreq/fde60000.gpu")
     saved = {}
     removed = loaded = False
-    tried_offline_mali = False
 
     def stop(sig, frame):
         nonlocal stopped
@@ -489,6 +497,7 @@ def main(rom):
         lease = os.environ.get("BANANA_DRM_LEASE_FD")
         passed = (int(lease),) if lease else ()
         msg("게임 " + rom + " lease=" + str(bool(lease)))
+        runtime = prepare_mali_menu(msg, lambda: stopped)
         if stopped:
             return 0
         # 엔진: azahar-rf (SKULL 과 같은 엔진)
@@ -520,13 +529,6 @@ def main(rom):
             got = None
             fallback = ""
             if driver == "mali":
-                runtime = find_mali(msg)
-                if runtime is None and not tried_offline_mali:
-                    tried_offline_mali = True
-                    if install_offline_mali(msg, lambda: stopped) is not None:
-                        runtime = find_mali(msg)
-                if stopped:
-                    return 0
                 got = mali_on(runtime) if runtime else None
                 if got is None:
                     msg("Mali 공식 드라이버를 쓸 수 없음, panvk 로 실행")
