@@ -62,6 +62,7 @@ namespace rnds
 		std::string achLabel;	// "28 / 50 achievements" (lower case; drawn upper)
 		bool fav = false;
 		bool folder = false;
+		std::string dualBadge;   // Localized label; empty for games without GBA DS dual-screen support.
 	};
 
 	class Source

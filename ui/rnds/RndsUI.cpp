@@ -1284,6 +1284,7 @@ namespace rnds
 			float reelY = 160, reelH = 226;
 			std::vector<TextLine> titleLines, subLines;
 			std::u32string sub;
+			std::string dualBadge;
 			float countW = 0;		// the count's text ("03 / 07")
 			float railW = 0;		// the rail's track: what the widest count leaves (one length for the whole list)
 			Face left, right;
@@ -1345,7 +1346,8 @@ namespace rnds
 				auto& gm = game(ui->mGame);
 				title = gm.title;
 				named = true;
-				sub = v == LAUNCH ? "Ready" : (!src->libraryPath().empty()?src->libraryPath():gm.sub);
+				if (v != LAUNCH) g.dualBadge = gm.dualBadge;
+				sub = v == LAUNCH ? "Ready" : (g.dualBadge.empty() && !src->libraryPath().empty() ? src->libraryPath() : gm.sub);
 			}
 			{
 				Verbatim vb(named);
@@ -1714,6 +1716,23 @@ namespace rnds
 			}
 		}
 
+		// A compact non-interactive badge, aligned beside the subtitle rather than inside the title.
+		void drawDualSubtitle(const std::u32string& sub, const std::string& label, const TStyle& st,
+		                      float x, float y, float h, float w, bool center)
+		{
+			const auto bt = ts(true, 12);
+			TextLine badge = line(label, bt);
+			const float bw = std::ceil(badge.width) + 14, gap = 7;
+			if (w <= bw + gap) { drawFit(sub, st, x, y, h, w, MUTED, false, center); return; }
+			TextLine system = layoutEllipsis(sub, tstyle(st), (int)(w - bw - gap));
+			if (center) x += (w - system.width - gap - bw) / 2;
+			drawLine(system, st, x, y, h, MUTED);
+			const float bx = x + system.width + gap;
+			BoxCss b; b.key = "dualbadge"; b.radius = 5; b.bg = Color::hex(0x087f77);
+			drawBox(b, bx, y + (h - 17) / 2, bw, 17);
+			drawLine(badge, bt, bx + (bw - badge.width) / 2, y, h, Color::hex(0xffffff));
+		}
+
 		// the game list's top screen, right: title, genre and year, the play stats and the achievements
 		void drawGameInfo(const GameInfo& gm, const SysInfo& sy, float ry)
 		{
@@ -1786,7 +1805,8 @@ namespace rnds
 				be->fill(std::round(X(sx)), std::round(X(dy)), std::round(X(8)), std::round(X(8)), RED);
 				sx += 16;
 			}
-			drawFit(subText, tsb, sx, y, 24, subW, launch ? INK : MUTED, true);
+			if (!launch && !gm.dualBadge.empty()) drawDualSubtitle(utf8to32(subText), gm.dualBadge, tsb, sx, y, 24, subW, false);
+			else drawFit(subText, tsb, sx, y, 24, subW, launch ? INK : MUTED, true);
 			y += 24 + 20;
 			be->fill(std::round(X(L)), std::round(X(y - 10)), std::round(X(W)), std::round(X(2)), Color(LINE.r, LINE.g, LINE.b, 0.5f));
 			float x = L;
@@ -2094,7 +2114,8 @@ namespace rnds
 			for (size_t i = 0; i < g.titleLines.size(); i++)
 				drawLine(g.titleLines[i], tTitle(), 320 - g.titleLines[i].width / 2, cy + p + 32.5f * i, 32.5f, INK);
 			float ey = cy + g.titleLines.size() * 32.5f + 3;
-			if (!g.subLines.empty()) drawFit(g.sub, tSub(), 85, ey + p, lineHeight(tSub()), 470, MUTED, true, true);
+			if (!g.dualBadge.empty()) drawDualSubtitle(g.sub, g.dualBadge, tSub(), 85, ey + p, lineHeight(tSub()), 470, true);
+			else if (!g.subLines.empty()) drawFit(g.sub, tSub(), 85, ey + p, lineHeight(tSub()), 470, MUTED, true, true);
 			// pointer: the border-coloured triangle and the inner one that opens the border into it
 			float pb = by + g.bubbleH - 3;
 			drawTriangle("ptrO", 306, pb, 334, pb, 320, pb + 16, LINE);

@@ -68,7 +68,7 @@ namespace banana
 			std::string artTop;		// the top screen's large cartridge's, when a source was picked for it ("": art)
 			std::string icon;		// the system's pixel icon (a plain label's mark)
 			std::string band;		// the label band's text: the system's name
-			std::string title, sub, eyebrow;
+			std::string title, sub, eyebrow, dualBadge;
 			std::string stat[3], statLabel[3];
 			int achA = 0, achB = 0;
 			bool fav = false, app = false;
@@ -125,6 +125,7 @@ namespace banana
 		void shadow(float cx, float y, float w, float alpha);
 		float X(float v) const { return v * s; }
 
+		void drawSubtitle(const Item& it, float x, float y, float w, float size, bool center = false);
 		void drawTop();
 		void drawBottom();
 	};

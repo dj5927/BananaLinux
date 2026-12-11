@@ -315,6 +315,7 @@ namespace banana
 			it.band = si.name;
 			it.title = g.title;
 			it.sub = g.sub;
+			it.dualBadge = g.dualBadge;
 			it.eyebrow = si.name;
 			it.stat[0] = g.plays; it.statLabel[0] = g.folder ? "Games" : g.plays == "1" ? "Play" : "Plays";
 			it.stat[1] = g.last; it.statLabel[1] = "Last played";
@@ -732,6 +733,23 @@ namespace banana
 		return tt.w;
 	}
 
+	void CartMenu::drawSubtitle(const Item& it, float x, float y, float w, float size, bool center)
+	{
+		if (it.dualBadge.empty() || !fSemi) {
+			text(it.sub, fReg, size, x, y, SOFT, 1, w, center ? 1 : 0);
+			return;
+		}
+		const float bw = std::ceil(text(it.dualBadge, fSemi, 12, 0, 0, 0xffffff, 1, 0, 0, 0, false, true)) + 14;
+		const float gap = 7, maxSub = w - bw - gap;
+		if (maxSub <= 0) return;
+		const float sw = text(it.sub, fReg, size, 0, 0, SOFT, 1, maxSub, 0, 0, false, true);
+		if (center) x -= (sw + gap + bw) / 2;
+		text(it.sub, fReg, size, x, y, SOFT, 1, maxSub);
+		const float bx = x + sw + gap;
+		round(bx, y, bw, 17, 5, 0x087f77, 1);
+		text(it.dualBadge, fSemi, 12, bx + bw / 2, y + 1, 0xffffff, 1, 0, 1);
+	}
+
 	// a rounded rectangle: its coverage made once per size and radius, drawn tinted
 	void CartMenu::round(float x, float y, float w, float h, float r, uint32_t rgb, float alpha)
 	{
@@ -908,7 +926,7 @@ namespace banana
 			}
 		}
 		y += 4;
-		text(it.sub, fReg, 16, x, y, SOFT, 1, w);
+		drawSubtitle(it, x, y, w, 16);
 		y += 36;
 		round(x, y, w, 1, 0, 0xffffff, 0.12f);
 		y += 18;
@@ -1017,7 +1035,7 @@ namespace banana
 		// the chosen one's name under the shelf
 		text(sel.title, fSemi, 19, 320, 350, 0x000000, 0.5f, 580, 1);
 		text(sel.title, fSemi, 19, 320, 348, INK, 1, 580, 1);
-		text(sel.sub, fReg, 14, 320, 374, SOFT, 1, 580, 1);
+		drawSubtitle(sel, 320, 374, 580, 14, true);
 		// the buttons, as chips
 		struct Chip { std::string key, label; };
 		std::vector<Chip> chips;

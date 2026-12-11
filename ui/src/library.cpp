@@ -1374,9 +1374,10 @@ namespace banana
             return r;
         }
 		r.title = g.title;
-		if(systemOf(i).id=="gba" && gbarun::dual(gbarun::installed(dataDir),g.path))
-			r.title += lang::current().code=="ko" ? " (\ub4c0\uc5bc\uc9c0\uc6d0)" : " (Dual screen)";
-		r.sub = !g.genre.empty() && !g.year.empty() ? g.genre + " · " + g.year : (!g.genre.empty() ? g.genre : (!g.year.empty() ? g.year : systemOf(i).name));
+		const auto& system = systemOf(i);
+		if (system.id == "gba" && gbarun::dual(gbarun::installed(dataDir), g.path))
+			r.dualBadge = lang::current().code == "ko" ? "\ub4c0\uc5bc" : "DUAL";
+		r.sub = r.dualBadge.empty() ? (!g.genre.empty() && !g.year.empty() ? g.genre + " · " + g.year : (!g.genre.empty() ? g.genre : (!g.year.empty() ? g.year : system.name))) : system.name;
 		r.plays = std::to_string(g.plays);
 		r.last = relDay(g.last);
 		r.time = fmtTime(g.seconds);
