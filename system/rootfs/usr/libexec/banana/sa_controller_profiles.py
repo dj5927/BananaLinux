@@ -10,6 +10,8 @@ import re
 import shutil
 import tempfile
 
+import psp_native_profile as native_psp
+
 
 SYSTEM_NAMES = {"saturn": "Yaba Sanshiro (Pirry)", "psp": "EasyPSP (PPSSPP)", "dreamcast": "EasyCast (Flycast)", "scummvm": "ScummVM (SA)"}
 AUTO = ("auto", "Auto")
@@ -162,28 +164,44 @@ def decide(value, fallback, choices):
     return value if value in choices else fallback
 
 
-def view(data, system, key=""):
+def _native_psp_path(data, system, key, disc, default_prefix):
+    if system != "psp" or not key or not disc:
+        return None
+    return native_psp.location(data, default_prefix == "psp20.", disc)
+
+
+def view(data, system, key="", disc=""):
     ownpath, prefix, defaultpath, defaultprefix = scopes(data, system, key)
     _, own = read_conf(ownpath)
     _, platform = read_conf(defaultpath)
+    profile = _native_psp_path(data, system, key, disc, defaultprefix)
+    shared = native_psp.read_native(profile) if profile else {}
     options = []
     for k, label, category, default, choices, help_text in rows_for(system):
+        native = bool(profile and k in native_psp.FIELDS)
+        if native:
+            choices = native_psp.menu_choices(k, choices)
+            if k in shared and shared[k] not in dict(choices):
+                choices = (*choices, (shared[k], "Native custom setting"))
         allowed = dict(choices)
         base = decide(platform.get(defaultprefix+k), default, allowed) if key else default
-        current = decide(own.get(prefix+k), base, allowed)
+        current = shared[k] if k in shared else decide(own.get(prefix+k), base, allowed)
         options.append(dict(key=k, label=label, category=category, default=default, base=base,
-                            current=current, own=prefix+k in own, locked=False, values=list(choices), help=help_text))
+                            current=current, own=k in shared or prefix+k in own, locked=False, values=list(choices), help=help_text))
     return {"ok": True, "system": system, "core": system, "name": SYSTEM_NAMES[system], "frontend": "standalone",
             "scope": str(ownpath), "categories": {}, "options": options, "modified": sum(x["own"] for x in options)}
 
 
-def batch(data, system, key, edits):
+def batch(data, system, key, edits, disc="", defer=False):
     if not isinstance(edits, dict) or set(edits)-{"values", "reset"}:
         raise ValueError("Invalid settings batch")
     values, reset = edits.get("values", {}), edits.get("reset", False)
     if not isinstance(values, dict) or not isinstance(reset, bool):
         raise ValueError("Invalid settings batch")
-    allowed = {k: dict(choices) for k, _, _, _, choices, _ in rows_for(system)}
+    path, prefix, _, defaultprefix = scopes(data, system, key)
+    native = _native_psp_path(data, system, key, disc, defaultprefix)
+    allowed = {k: dict(native_psp.menu_choices(k, choices) if native and k in native_psp.FIELDS else choices)
+               for k, _, _, _, choices, _ in rows_for(system)}
     for k, v in values.items():
         if k not in allowed or v is not None and (not isinstance(v, str) or v not in allowed[k]):
             raise ValueError("Unsupported option or value")
@@ -191,12 +209,15 @@ def batch(data, system, key, edits):
     edits.update(values)
     if edits:
         data.mkdir(parents=True, exist_ok=True)
-        path, prefix, _, _ = scopes(data, system, key)
         with (data / ".sa-controllers.lock").open("ab") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            shared = {k: None if v in (None, "inherit") else v for k,v in edits.items()
+                      if native and k in native_psp.FIELDS}
+            if shared:
+                native_psp.update_many(native, shared, defer)
             lines, _ = read_conf(path)
-            atomic(path, lines, {prefix+k:v for k,v in edits.items()})
-    return view(data, system, key)
+            atomic(path, lines, {prefix+k:None if k in shared else v for k,v in edits.items()})
+    return view(data, system, key, disc)
 
 
 def resolved(data, system, key):
@@ -396,6 +417,8 @@ def main(system):
     parser.add_argument("--data", default="/data/banana")
     parser.add_argument("--game", default="")
     parser.add_argument("--profile-key", default="")
+    parser.add_argument("--disc-id", default="")
+    parser.add_argument("--defer", action="store_true")
     parser.add_argument("--key", default="")
     parser.add_argument("--edits", default="{}")
     parser.add_argument("--output", default="")
@@ -412,7 +435,7 @@ def main(system):
                 print(value)
                 return 0
             return 1
-        result = batch(data,system,key,json.loads(args.edits)) if args.command == "batch" else view(data,system,key)
+        result = batch(data,system,key,json.loads(args.edits),args.disc_id,args.defer) if args.command == "batch" else view(data,system,key,args.disc_id)
     except (OSError, ValueError) as exc:
         result = {"ok": False, "error": str(exc)}
     payload = json.dumps(result,ensure_ascii=False)

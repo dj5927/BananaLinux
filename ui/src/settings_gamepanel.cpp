@@ -425,7 +425,7 @@ namespace banana
 			gRpgFHeld = false; gRpgHeld.clear();
 			gRpgPhase=gSysId=="mkxp"?"preflight":(gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn"))?"starting":"running"; gRpgRuntime.clear();
 			gPortBlind=false; gPortStart=-1; gPortSeconds=0; gPortBattery=-1; gPortBatteryTick=-1; gPortCover.reset();
-			if(gSysId!="ports") loadRpgChoices(gSysId,gProjectKey);
+			if(gSysId!="ports") loadRpgChoices(gSysId,gProjectKey,gRomPath);
 			if(saQuickPanel()) saQuickOpen();
 			return;
 		}
@@ -1767,10 +1767,15 @@ namespace banana
                     return G_NONE;
                 }
 				const auto& c=gSaChoices[gSaRow];int& v=gSaValues[gSaRow];
-				v=(v+int(c.values.size())+(key==Key::LEFT?-1:1))%int(c.values.size());
+				const int size=int(c.values.size()), step=key==Key::LEFT?-1:1;
+				int next=(v+size+step)%size;
+				if(c.names[next]=="Native custom setting") next=(next+size+step)%size;
 				if(c.perGame) {
-					setPerGame("rpg-per-game.conf",rpg::key(gProjectKey)+(gSysId=="psp" && psp20Settings()?".psp20.":".")+c.key,c.values[v]);
-				} else setConfValue(data+"/duckstation.conf",c.key,c.values[v]);
+					if(setRpgGameOption(gSysId,gProjectKey,c.key,c.values[next],true)) v=next;
+				} else {
+					v=next;
+					setConfValue(data+"/duckstation.conf",c.key,c.values[v]);
+				}
 				gRpgDirty=true;
 			}
 		} else if(gSaRow==1 && (key==Key::LEFT || key==Key::RIGHT || key==Key::A)) {

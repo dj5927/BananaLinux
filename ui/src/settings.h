@@ -50,6 +50,7 @@ namespace banana
 		// that doesn't fit its box at the smallest size, one line each to log; and how many were checked (ui/tests)
 		int helpCheck(const std::function<void(const std::string&)>& log);
 		bool emulatorDefaultsCheck(const std::function<void(const std::string&)>& log);
+		bool pspNativeProfileCheck(const std::string& rom);
 		bool retroarchSettingsCheck(const std::function<void(const std::string&)>& log);
 		Settings(rnds::Backend* be, const std::string& assets, const std::string& dataDir, float scale, const std::string& variant);
 		void setVariant(const std::string& variant);	// "dark", "light", or "carts" (dark, in Inter: setFontDir first)
@@ -452,7 +453,10 @@ namespace banana
 		bool pollGameReset();
 		struct RpgChoice { PgRow row; const char* key; const char* label; const char* help; std::vector<std::string> names, values; };
 		std::vector<RpgChoice> rpgChoices(const std::string& system);
-		void loadRpgChoices(const std::string& system, const std::string& key);
+		void loadRpgChoices(const std::string& system, const std::string& key, const std::string& rom = {});
+		bool setRpgGameOption(const std::string& system, const std::string& key,
+			const std::string& field, const std::string& value, bool running);
+		std::string pspNativeDisc;
 		std::vector<RpgChoice> pgRpgChoices;
 		std::vector<RpgChoice> pgDsChoices;
 		int globalDsEmulator() const;

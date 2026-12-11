@@ -1,4 +1,5 @@
 #include "classic_menu.h"
+#include "psp_icon.h"
 // banana-ui: Banana's frontend. ROCKNIXDS Pixel's engine (ui/rnds, imported unchanged) drawn in software straight
 // onto the RG DS's two panels: no EmulationStation, no compositor, no GPU. It sleeps in poll() until a button, a
 // finished picture or an animation step needs a frame, and gives the panels, the input devices and the sound device
@@ -1338,6 +1339,13 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			}
 		}
 		// helpcheck: every Settings row's help (and a game page's) laid out as the top panel would: fits or OVERFLOW
+		else if (op == "pspprofilecheck") {
+			const char* fixture=std::getenv("BANANA_QA_PSP_ROM");
+			if(!fixture || !settings.pspNativeProfileCheck(fixture)) {
+				logf("FAIL PSP native profile"); return 1;
+			}
+			logf("PASS X menu reopens native game values and keeps Old isolated");
+		}
 		else if (op == "emudefaultscheck") {
 			if(!settings.emulatorDefaultsCheck([&](const std::string& l){ logf("%s",l.c_str()); })) { logf("FAIL emulator defaults"); return 1; }
 			logf("PASS all emulator defaults");
@@ -4247,6 +4255,9 @@ syncRpgPause();
 			if (fbneoDual) setenv("BANANA_FBNEO_DUAL", "1", 1);
 			else unsetenv("BANANA_FBNEO_DUAL");
 			setenv("BANANA_GAME_KEY", gameKey.c_str(), 1);
+			const auto disc=sd.id=="psp"?banana::readPspDiscId(rom):"";
+			if(!disc.empty()) setenv("BANANA_PSP_DISC_ID",disc.c_str(),1);
+			else unsetenv("BANANA_PSP_DISC_ID");
 			if(swanNative && wantsSwan) setenv("BANANA_SWAN_MENU","1",1);
 			else unsetenv("BANANA_SWAN_MENU");
 			if ((nativeRpg && panel) || nativePort || nativeEasy) {

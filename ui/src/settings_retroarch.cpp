@@ -1,6 +1,7 @@
 // Native settings for installed libretro cores. The helper reads metadata in an
 // isolated child; this page never starts RetroArch or a game.
 #include "settings.h"
+#include "psp_icon.h"
 #include "settings_draw.h"
 #include "json.h"
 #include <algorithm>
@@ -123,6 +124,10 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
         if(!raCoreOverride.empty()) cmd+=" --core "+raQuote(raCoreOverride);
     }
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
+    if(raStandalone=="psp" && !raGame.empty()) {
+        const auto disc=readPspDiscId(raGame);
+        if(!disc.empty()) cmd+=" --disc-id "+raQuote(disc)+(pgRunning?" --defer":"");
+    }
     if(!raGame.empty() && !gameKey.empty() &&
        (raStandalone=="psp" || raStandalone=="dreamcast" || raStandalone=="scummvm" || raStandalone=="saturn"))
         cmd+=" --profile-key "+raQuote(gameKey);

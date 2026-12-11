@@ -11,6 +11,7 @@ static bool nanoDsInstalled() {
 #include "shelf_order.h"
 #include "swanstation_menu.h"
 #include "rpg_projects.h"
+#include "psp_icon.h"
 #include "boxart_pick.h"
 #include "settings_draw.h"
 #include "settings_curl.h"
@@ -3399,6 +3400,26 @@ namespace banana
 
 	// Headless regression: use the same A/B path as the handheld. Includes
 	// single-core systems and standalone engines even without ROMs present.
+	bool Settings::pspNativeProfileCheck(const std::string& rom)
+	{
+		const std::string key="psp/fixture.iso";
+		setConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial","on");
+		auto load=[&] {
+			openGame("Profile test","fixture.iso",false,key,"","",rom,"","psp");
+			const auto it=std::find(pgRows.begin(),pgRows.end(),PG_RPG_SCALE);
+			if(it==pgRows.end() || pspNativeDisc!="ULUS12345") return false;
+			pgRow=int(it-pgRows.begin());
+			return true;
+		};
+		if(!load() || !rpgChoice(PG_RPG_SCALE)) return false;
+		if(rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]!="4") return false;
+		if(pressGame(Key::LEFT)!=MOVED || !pgChanged) return false;
+		if(!load() || rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]!="3") return false;
+		if(perGame("rpg-per-game.conf",rpg::key(key)+".psp20.resolution")!="") return false;
+		setConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial","off");
+		return load() && rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]=="";
+	}
+
 	bool Settings::emulatorDefaultsCheck(const std::function<void(const std::string&)>& log)
 	{
 		open();
@@ -7187,10 +7208,57 @@ namespace banana
 		const auto selected=getConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial","");
 		return (selected=="on" || selected=="off" ? selected : fallback)=="on";
 	}
-	void Settings::loadRpgChoices(const std::string& system, const std::string& key)
+	static bool pspNativeOption(const std::string& key) {
+		return key=="resolution" || key=="frameskip" || key=="filter" || key=="vsync" || key=="sound";
+	}
+	static std::string pspArg(const std::string& s) {
+		std::string out="'";
+		for(char c:s) out+=c=='\''?"'\\''":std::string(1,c);
+		return out+"'";
+	}
+	static std::string pspProfileCommand(const std::string& action, const std::string& data,
+			bool v20, const std::string& disc) {
+		const char* helper=std::getenv("BANANA_PSP_PROFILE_HELPER");
+		return "python3 " + pspArg(helper&&*helper?helper:"/usr/libexec/banana/psp-native-profile.py") + " " +
+			action + " " + pspArg(data) + " " + (v20?"new":"old") + " " + pspArg(disc);
+	}
+	bool Settings::setRpgGameOption(const std::string& system,const std::string& key,
+			const std::string& field,const std::string& value,bool running)
+	{
+		const bool psp20=system=="psp" && psp20Settings();
+		auto configKey=rpg::key(key)+(psp20?".psp20.":".")+field;
+		if(system=="psp" && !pspNativeDisc.empty() && pspNativeOption(field)) {
+			const auto cmd=pspProfileCommand("set",data,psp20,pspNativeDisc)+" "+
+				pspArg(field)+" "+pspArg(value)+(running?" --defer":"");
+			if(std::system(cmd.c_str())!=0) return false;
+			// During a live session this preference has already been journaled.
+			// A later native write will not erase our deliberate change.
+			setPerGame("rpg-per-game.conf",configKey,"");
+			return true;
+		}
+		setPerGame("rpg-per-game.conf",configKey,value);
+		return perGame("rpg-per-game.conf",configKey)==value;
+	}
+	void Settings::loadRpgChoices(const std::string& system, const std::string& key, const std::string& rom)
 	{
 		pgRpg.clear();
 		pgRpgChoices=rpgChoices(system);
+		pspNativeDisc=system=="psp" && !rom.empty()?readPspDiscId(rom):"";
+		std::map<std::string,std::string> native;
+		if(!pspNativeDisc.empty()) {
+			const auto cmd=pspProfileCommand("view",data,psp20Settings(),pspNativeDisc);
+			if(FILE* in=popen(cmd.c_str(),"r")) {
+				char row[256];
+				while(fgets(row,sizeof row,in)) {
+					std::string v(row);
+					if(!v.empty() && v.back()=='\n') v.pop_back();
+					const auto pos=v.find('=');
+					if(pos!=std::string::npos && pspNativeOption(v.substr(0,pos)))
+						native[v.substr(0,pos)]=v.substr(pos+1);
+				}
+				if(pclose(in)!=0) native.clear();
+			}
+		}
 		if(system=="mkxp") pgRpgChoices.push_back({PG_RPG_PERFORMANCE,"performance","MKXP performance boost","Reduces supported map effects. Unsupported games are unchanged. Changes apply next launch.",{"Off","On"},{"off","on"}});
 		for(auto& c:pgRpgChoices) {
 			if(system=="ports" || c.row==PG_RPG_PERFORMANCE) {
@@ -7206,7 +7274,29 @@ namespace banana
 			const auto effective=getConfValue(data+"/emulator-defaults.conf",(psp20?"psp20":system)+"."+c.key,"auto");
 			auto d=std::find(c.values.begin()+1,c.values.end(),effective);
 			if(d!=c.values.end()) c.names[0]=lang::tr("As in Settings")+" ("+lang::tr(c.names[d-c.values.begin()])+")";
-			const auto v=perGame("rpg-per-game.conf",rpg::key(key)+(psp20?".psp20.":".")+c.key);
+			if(!pspNativeDisc.empty() && pspNativeOption(c.key)) {
+				const auto add=[&](const std::string& value,const std::string& label){
+					c.values.push_back(value); c.names.push_back(label);
+				};
+				const std::string field=c.key;
+				if(field=="resolution") for(int i=4;i<=10;++i) add(std::to_string(i),std::to_string(i)+"x");
+				else if(field=="frameskip") {
+					for(int i=3;i<=4;++i) add(std::to_string(i),std::to_string(i));
+					add("native-auto","Automatic frame skipping");
+					// Native AutoFrameSkip is a distinct value from inheritance.
+					c.names.erase(c.names.begin()+1); c.values.erase(c.values.begin()+1);
+				} else if(field=="filter") add("auto-max","Auto Max Quality");
+				else {
+					c.names.erase(c.names.begin()+1); c.values.erase(c.values.begin()+1);
+				}
+			}
+			auto v=perGame("rpg-per-game.conf",rpg::key(key)+(psp20?".psp20.":".")+c.key);
+			if(auto found=native.find(c.key);found!=native.end()) {
+				v=found->second;
+				if(std::find(c.values.begin(),c.values.end(),v)==c.values.end()) {
+					c.values.push_back(v); c.names.push_back("Native custom setting");
+				}
+			}
 			auto it=std::find(c.values.begin(),c.values.end(),v);
 			pgRpg[c.row]=it==c.values.end()?0:int(it-c.values.begin());
 		}
@@ -7397,7 +7487,7 @@ namespace banana
 		pgDsiOnly = nds && dsiOnlyGame(romName, path);
 		gameKey = key; gameName = name; gameSort = sort;
 		pgRows.clear();
-		loadRpgChoices(system,key);
+		loadRpgChoices(system,key,path);
 		if(system=="mkxp") pgRows.push_back(PG_MKXP_PAD);
 		for (const auto& c : pgRpgChoices) pgRows.push_back(c.row);
 		pg3d = pgMic = pgRes = pgTiming = pgCpu = 0;
@@ -7560,9 +7650,12 @@ namespace banana
 			{
 				int n = (int)c->values.size();
 				int& v = pgRpg[row];
-				v = (v + d + n) % n;
-				setPerGame("rpg-per-game.conf", rpg::key(gameKey) + (pgSystem=="psp" && psp20Settings()?".psp20.":".") + c->key, c->values[v]);
-				pgChanged = true;
+				int next = (v + d + n) % n;
+				if(c->names[next]=="Native custom setting") next=(next+d+n)%n;
+				if(setRpgGameOption(pgSystem,gameKey,c->key,c->values[next],pgRunning)) {
+					v=next;
+					pgChanged=true;
+				} else pgSaveError="Could not save game settings.";
 				return MOVED;
 			}
 			if(row==PG_CORE) {

@@ -22,6 +22,7 @@ import tempfile
 import time
 from pathlib import Path
 from psp_shared_data import share
+import psp_native_profile as psp_native
 
 
 def read_conf(path):
@@ -36,7 +37,7 @@ def read_conf(path):
     return out
 
 
-def settings(data, system, key, *, psp20=False):
+def settings(data, system, key, *, psp20=False, disc=""):
     defaults = read_conf(data / "banana/emulator-defaults.conf")
     games = read_conf(data / "banana/rpg-per-game.conf")
     prefix = key.encode("utf-8", "surrogateescape").hex() + "."
@@ -45,7 +46,15 @@ def settings(data, system, key, *, psp20=False):
         system = "psp20"
     def get(k):
         return games.get(prefix + k) or defaults.get(system + "." + k) or "auto"
-    return {k: get(k) for k in ("resolution", "frameskip", "fast_loading", "vsync", "filter", "sound", "fps")}
+    options = {k: get(k) for k in ("resolution", "frameskip", "fast_loading", "vsync", "filter", "sound", "fps")}
+    if disc and system in ("psp", "psp20"):
+        try:
+            native = psp_native.location(data / "banana", psp20, disc)
+            for k in psp_native.read_native(native, pending=False):
+                options[k] = "auto"
+        except (OSError, ValueError):
+            pass  # Preserve startup for unreadable or unsupported native profiles.
+    return options
 
 
 def sha256(path):
@@ -732,7 +741,17 @@ def run(system, rom, data, key, log, logf):
             os.fstat(n)
             passfds = (n,)
         user = data / "banana/easyemu/userdata" / system
-        opts = settings(data, system, key, psp20=system == "psp" and (bool(psp_tool) or psp_game_mode(data) == "on"))
+        requested_psp20 = system == "psp" and (bool(psp_tool) or psp_game_mode(data) == "on")
+        disc = os.environ.get("BANANA_PSP_DISC_ID", "") if system == "psp" and not psp_tool else ""
+        psp_ini = psp_native.location(data / "banana", requested_psp20, disc) if psp_native.DISC.fullmatch(disc) else None
+        def apply_psp_pending():
+            if psp_ini is not None:
+                try:
+                    psp_native.apply_pending(psp_ini)
+                except (OSError, ValueError) as error:
+                    log("PPSSPP pending profile not applied: " + str(error))
+        apply_psp_pending()
+        opts = settings(data, system, key, psp20=requested_psp20, disc=disc)
         log("settings=" + json.dumps(opts) + " lease=" + str(bool(lease)))
         trial = psp_trial_launch(data, runtime, opts, bool(lease), psp_tool) if system == "psp" else None
         if psp_tool and not trial:
@@ -773,7 +792,7 @@ def run(system, rom, data, key, log, logf):
             if launch_count:
                 # RESET uses the same launcher process, but settings may have
                 # changed in BananaOS while the child was paused.
-                opts = settings(data, system, key, psp20=bool(trial_mode))
+                opts = settings(data, system, key, psp20=bool(trial_mode), disc=disc)
                 if trial_mode:
                     env, args, cwd, user, _ = psp_trial_launch(data, runtime, opts, bool(lease), trial_mode) or trial
                 else:
@@ -850,6 +869,7 @@ def run(system, rom, data, key, log, logf):
             final_code = cleanup(graceful=stopping or restart)
             if psp_profiles is not None and final_code in (0, 75):
                 persist_psp_profiles(*psp_profiles, log)
+            apply_psp_pending()
             if stopping: return 0
             if restart: continue
             if system == "psp" and code == 75 and restarts < 4:

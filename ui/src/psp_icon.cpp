@@ -102,18 +102,57 @@ namespace {
 		}
 		return {};
 	}
-	Entry discIcon(Reader& r) {
+	Entry discMember(Reader& r, const char* member) {
 		std::array<uint8_t, sector> p;
 		for (unsigned s = 16; s < 32; ++s) {
 			if (!r.read(s * sector, p.data(), p.size()) || memcmp(p.data()+1, "CD001", 5) || p[6] != 1 || p[0] == 255) return {};
 			if (p[0] != 1) continue;
 			if (p[128] != 0 || p[129] != 8 || p[156] < 34) return {};
 			Entry root{ (uint64_t(le32(p.data()+158)) + p[157]) * sector, le32(p.data()+166) };
-			return find(r, find(r, root, "PSP_GAME", true), "ICON0.PNG", false);
+			return find(r, find(r, root, "PSP_GAME", true), member, false);
 		}
 		return {};
 	}
 }
+
+	std::string readPspDiscId(const std::string& path) {
+		Reader r(path);
+		uint8_t header[40];
+		if (!r.raw(0, header, sizeof header)) return {};
+		Entry param;
+		if (!memcmp(header, "\0PBP", 4)) {
+			const uint32_t start = le32(header + 8), end = le32(header + 12);
+			if (start < sizeof header || end <= start) return {};
+			param = {start, end - start};
+		} else {
+			if (!memcmp(header, "MComprHD", 8)) return {};
+			if (!memcmp(header, "CISO", 4) && !r.openCso(header)) return {};
+			param = discMember(r, "PARAM.SFO");
+		}
+		if (param.size < 20 || param.size > 65536) return {};
+		std::vector<uint8_t> bytes(param.size);
+		if (!r.read(param.off, bytes.data(), bytes.size()) || memcmp(bytes.data(), "\0PSF", 4)) return {};
+		const auto keys = le32(bytes.data()+8), values = le32(bytes.data()+12), count = le32(bytes.data()+16);
+		if (count > (bytes.size()-20)/16 || keys < 20+16*count || keys >= values || values > bytes.size()) return {};
+		for (uint32_t i = 0; i < count; ++i) {
+			const auto* e = bytes.data()+20+16*i;
+			const auto k = uint64_t(keys) + e[0] + (uint32_t(e[1]) << 8);
+			if (k+8 > values || memcmp(bytes.data()+k, "DISC_ID", 8)) continue;
+			const auto n = le32(e+4);
+			const auto offset = uint64_t(values) + le32(e+12);
+			if (e[2] != 4 || e[3] != 2 || n < 2 || n > 64 || offset+n > bytes.size()) return {};
+			const auto* v = bytes.data()+offset;
+			const auto* end = static_cast<const uint8_t*>(memchr(v, 0, n));
+			if (!end) return {};
+			std::string id(v, end);
+			const size_t start=id.find_first_not_of(" ");
+			if (start==std::string::npos) return {};
+			id=id.substr(start,id.find_last_not_of(" ")-start+1);
+			if (id.size()>32 || id.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")!=std::string::npos) return {};
+			return id;
+		}
+		return {};
+	}
 
 	std::vector<uint8_t> readPspIcon(const std::string& path) {
 		Reader r(path);
@@ -127,7 +166,7 @@ namespace {
 		} else {
 			if (!memcmp(header, "MComprHD", 8)) return {}; // CHD needs a CHD block reader.
 			if (!memcmp(header, "CISO", 4) && !r.openCso(header)) return {};
-			icon = discIcon(r);
+			icon = discMember(r, "ICON0.PNG");
 		}
 		if (icon.size < 33 || icon.size > maxPng) return {};
 		std::vector<uint8_t> png(icon.size);
