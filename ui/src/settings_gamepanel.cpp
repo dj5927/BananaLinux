@@ -1748,6 +1748,11 @@ namespace banana
 		if(gRpgMenu) {action=saMenuKey(ev.key);return true;}
 		return false;
 	}
+	static bool saGameSettingsLink(const std::string& system, const std::string& rom)
+	{
+		// PSP already exposes these options above and its native menu handles controls.
+		return system!="psp" && !rom.empty();
+	}
 	Settings::GameAction Settings::saMenuKey(Key key)
 	{
 		if(key==Key::B) {
@@ -1755,14 +1760,14 @@ namespace banana
 			else gRpgMenu=false;
 			return G_NONE;
 		}
-		const int count=gSaOptions?int(gSaChoices.size())+!gRomPath.empty():7;
+		const int count=gSaOptions?int(gSaChoices.size())+saGameSettingsLink(gSysId,gRomPath):7;
 		if(count==0) {gSaOptions=false;gSaRow=2;return G_NONE;}
 		if(key==Key::UP || key==Key::DOWN) gSaRow=(gSaRow+count+(key==Key::UP?-1:1))%count;
 		if(gSaOptions) {
 			if(key==Key::L || key==Key::R) gSaRow=std::clamp(gSaRow+(key==Key::L?-5:5),0,count-1);
 			if(key==Key::LEFT || key==Key::RIGHT || key==Key::A) {
                 if(gSaRow==int(gSaChoices.size())) {
-                    if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,
+                    if(key==Key::A && saGameSettingsLink(gSysId,gRomPath)) openRunningGameSettings(gTitle,gRomPath,gProjectKey,
                         gSysId=="duckstation"?"psx":gSysId,gSysId=="duckstation"?"duckstation_sa":"",true);
                     return G_NONE;
                 }
@@ -1783,7 +1788,7 @@ namespace banana
 		} else if(key==Key::A) {
 			switch(gSaRow) {
 			case 0:gRpgMenu=gRpgPaused=false;break;
-			case 2:if(!gSaChoices.empty() || !gRomPath.empty()){gSaOptions=true;gSaRow=0;}break;
+			case 2:if(!gSaChoices.empty() || saGameSettingsLink(gSysId,gRomPath)){gSaOptions=true;gSaRow=0;}break;
 			case 3:gRpgMenu=gRpgPaused=false;return G_MENU;
 			case 4:gRpgMenu=false;gRpgPaused=true;break;
 			case 5:gRpgConfirm=1;break;
@@ -1816,7 +1821,7 @@ namespace banana
 				int i=int((y-78)/pitch);
 				if(i<(gSaOptions?5:7) && y<78+i*pitch+pitch-4) {
 					hit=gSaOptions?(gSaRow/5)*5+i:i;
-					if(gSaOptions && hit>=int(gSaChoices.size())+!gRomPath.empty()) hit=-1;
+					if(gSaOptions && hit>=int(gSaChoices.size())+saGameSettingsLink(gSysId,gRomPath)) hit=-1;
 					if(!gSaOptions && hit==1 && x>=320 && x<620) {
 						int slot=int((x-320)/60);
 						if(slot<5 && x<320+slot*60+54) hit=20+slot;
@@ -1856,7 +1861,7 @@ namespace banana
 			}
 			if(hit==-2) return saMenuKey(Key::B);
 			gSaRow=hit;
-            if(gSaOptions && hit==int(gSaChoices.size())) return saMenuKey(Key::A);
+            if(gSaOptions && saGameSettingsLink(gSysId,gRomPath) && hit==int(gSaChoices.size())) return saMenuKey(Key::A);
 			if(gSaOptions || hit==1) {
 				if(x>=320) return saMenuKey(x<470?Key::LEFT:Key::RIGHT);
 				return G_NONE;
@@ -1880,7 +1885,7 @@ namespace banana
 		if(gSaOptions) {
 			for(int j=0;j<5;j++) {
 				int i=(gSaRow/5)*5+j;
-                if(i==int(gSaChoices.size())&&!gRomPath.empty()) {
+                if(i==int(gSaChoices.size()) && saGameSettingsLink(gSysId,gRomPath)) {
                     const float y=78+j*58;const bool on=i==gSaRow;
                     auto fg=on?p.onPick:p.ink;
                     box(on?"pick":"slot",on,18,y,604,54);
@@ -1931,7 +1936,7 @@ namespace banana
 		box("hero",false,18,82,604,96);
 		const char* labels[]={"Resume","State slot","Performance settings","Open emulator menu","Pause","Restart","Quit"};
 		const bool saEdit=gSaOptions && gSaRow<int(gSaChoices.size());
-		std::string selected=gSaOptions?lang::tr(saEdit?gSaChoices[gSaRow].label:"Game settings"):lang::tr(labels[gSaRow]);
+		std::string selected=gSaOptions?lang::tr(saEdit?gSaChoices[gSaRow].label:(saGameSettingsLink(gSysId,gRomPath)?"Game settings":"Performance settings")):lang::tr(labels[gSaRow]);
 		text(fit(selected,true,24,564),true,24,36,96,p.ink);
 		std::string value;
 		if(saEdit) value=lang::tr(gSaChoices[gSaRow].names[gSaValues[gSaRow]]);

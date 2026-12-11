@@ -3417,7 +3417,30 @@ namespace banana
 		if(!load() || rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]!="3") return false;
 		if(perGame("rpg-per-game.conf",rpg::key(key)+".psp20.resolution")!="") return false;
 		setConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial","off");
-		return load() && rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]=="";
+		if(!load() || rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]!="") return false;
+		for(const auto& system:{"psp", "dreamcast"}) {
+			gameSystem(system);
+			gameProjectKey(std::string(system)+"/fixture.iso");
+			gameRom(rom);
+			gameOpen("Performance rows",system,1,true);
+			if(gSaChoices.empty()) return false;
+			gRpgMenu=true; gRpgTopMenu=false;
+			gSaRow=2;
+			saMenuKey(Key::A);
+			if(!gSaOptions || gSaRow!=0) return false;
+			saMenuKey(Key::UP);
+			const int end=int(gSaChoices.size())-1+(gSysId!="psp");
+			if(gSaRow!=end) return false;
+			if(gSysId=="psp" && (end%5)!=4) {
+				const int y=90+(end%5+1)*58;
+				saTouch(350,y,true); saTouch(350,y,false);
+				if(gSaRow!=end || !gSaOptions) return false;
+			}
+			saMenuKey(Key::DOWN);
+			if(gSaRow!=0) return false;
+			gameClose();
+		}
+		return true;
 	}
 
 	bool Settings::emulatorDefaultsCheck(const std::function<void(const std::string&)>& log)
