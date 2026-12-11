@@ -96,6 +96,10 @@ def ini_put_at(path, section, key, value):
 
 def setting(rom, section, key, default):
     """이 게임에서 쓰이는 값: 게임별 설정 → a3ds.ini → 기본값"""
+    # The stock menu writes video.driver in a3ds.ini, never in the title INI.
+    # Old driver crash guards inserted title-level PanVK and masked new choices.
+    if (section, key) == ("video", "driver"):
+        return ini_value(section, key, default)
     v = ini_get_at(game_ini(rom), section, key)
     return v if v is not None else ini_value(section, key, default)
 
@@ -120,9 +124,10 @@ def auto_guard(rom, user, msg):
     """지난 실행의 충돌 · 멈춤 기록(프론트엔드가 씀)을 읽어 그 원인이 된 기능만 이 게임 설정에서 끔.
     다른 게임 · 다른 기능은 그대로. 되돌리려면 메뉴에서 게임 설정을 지우면 됨"""
     if os.environ.get("A3DS_NO_AUTOGUARD"):
-        return
+        return False
     gi = game_ini(rom)
     done = []
+    driver_fault = False
     crash, hang = user / "last-crash.txt", user / "last-hang.txt"
     if crash.exists():
         info = {}
@@ -152,9 +157,9 @@ def auto_guard(rom, user, msg):
             if nxt is not None:
                 ini_put_at(gi, "graphics", "host_mmu", nxt)
                 done.append(feat)
-        elif feat == "driver" and setting(rom, "video", "driver", "mali") == "mali":
-            ini_put_at(gi, "video", "driver", "panvk")
-            done.append(feat)
+        elif feat == "driver":
+            driver_fault = True
+            msg("Driver crash detected; keep the user's saved driver")
     if hang.exists():
         try:
             hang.unlink()
@@ -175,23 +180,12 @@ def auto_guard(rom, user, msg):
             pass
 
 
-def ini_set(section, key, value):
-    """a3ds.ini 의 [section] key 값을 바꿈 (줄이 없으면 그대로 둠)"""
-    path = A / "a3ds.ini"
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return False
-    cur = None
-    for i, line in enumerate(lines):
-        t = line.strip()
-        if t.startswith("[") and t.endswith("]"):
-            cur = t[1:-1].strip()
-        elif cur == section and "=" in t and t.split("=", 1)[0].strip() == key:
-            lines[i] = "%s = %s" % (key, value)
-            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            return True
-    return False
+    return driver_fault
+
+
+def should_retry_panvk(attempt, stopped, code, elapsed, driver, driver_fault):
+    return bool(attempt == 1 and not stopped and code and driver != "panvk"
+                and (elapsed < 20 or driver_fault))
 
 
 def is_android_so(path):
@@ -602,6 +596,7 @@ def main(rom):
                 break
             pump.join(timeout=5)
             msg("종료 코드 %d" % child.returncode)
+            driver_fault = False
             if dev and dev.env.get("A3DS_NO_AUTOGUARD"):
                 # 개발 모드 시험: 자동 회피를 하지 않고, 이 실행의 충돌 · 멈춤 기록도 지움 (손으로 켤 때 영향 없게)
                 for f in ("last-crash.txt", "last-hang.txt"):
@@ -610,12 +605,11 @@ def main(rom):
                     except OSError:
                         pass
             else:
-                auto_guard(rom, user, msg)
-            quick = time.monotonic() - started < 20
-            if (not dev and attempt == 1 and not stopped and child.returncode != 0 and quick
-                    and driver != "panvk"):
-                msg("드라이버 %s 로 바로 실패해 panvk 로 다시 실행하고 설정도 panvk 로 되돌림" % driver)
-                ini_set("video", "driver", "panvk")
+                driver_fault = auto_guard(rom, user, msg)
+            if (not dev and should_retry_panvk(attempt, stopped, child.returncode,
+                                               time.monotonic() - started,
+                                               driver, driver_fault)):
+                msg("Driver %s failed; retrying PanVK once without changing settings" % driver)
                 driver = "panvk" if (ASSETS / "drivers" / "panvk").is_dir() else "system"
                 continue
             # 개발 모드: PC 가 멈췄거나, 기다리기(hold)가 켜져 있거나, PC 가 접속한 실행이 비정상 종료했으면 다음 명령을
