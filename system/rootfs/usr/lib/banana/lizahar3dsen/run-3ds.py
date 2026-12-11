@@ -17,6 +17,7 @@ DuckStation / EasyEmu 와 같은 규약을 따름:
 """
 import fcntl, importlib.util, json, os, re, select, signal, stat, subprocess, sys, threading, time
 from pathlib import Path
+import tarfile
 
 A = Path(os.environ["BANANA_LIZAHAR_APP"])
 ASSETS = Path(os.environ["BANANA_LIZAHAR_ASSETS"])
@@ -274,10 +275,7 @@ def find_mali(msg):
     except OSError:
         dirs = []
     banana = [d for d in dirs if all((d / f).is_file() for f in MALI_FILES)]
-    places = banana[-1:] + ([A / "mali"] if all((A / "mali" / f).is_file() for f in MALI_FILES) else [])
-    if not places:
-        msg("Mali 공식 드라이버가 없음 (PSP 나 드림캐스트를 한 번 켜면 BananaOS 가 내려받음)")
-        return None
+    places = list(reversed(banana)) + ([A / "mali"] if all((A / "mali" / f).is_file() for f in MALI_FILES) else [])
     for d in places:
         try:
             magic = re.search(rb"vermagic=([^\0]+)", (d / "mali_kbase.ko").read_bytes())
@@ -289,6 +287,31 @@ def find_mali(msg):
             return d
         msg("Mali 커널 모듈이 이 커널(%s)용이 아님: %s" % (os.uname().release, d))
     return None
+
+
+def install_offline_mali(msg, cancelled, data=Path("/data"),
+                         share=Path("/usr/share/banana"),
+                         helper=Path("/usr/libexec/banana/easyemu-supervisor.py")):
+    """Reuse the firmware-pinned EasyEmu archive; never fetch from the network.
+
+    Called under the shared EasyEmu GPU lock, which also serializes its installer.
+    This changes the shared runtime only, not any game data or config.
+    """
+    sys.path.insert(0, str(helper.parent))
+    try:
+        spec = importlib.util.spec_from_file_location("banana_easyemu_runtime", helper)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        manifest = json.loads((share / "easyemu/bundle.json").read_text())
+        msg("Preparing the bundled Mali runtime for 3DS")
+        return mod.install_bundle(data, manifest, msg, cancelled=cancelled,
+                                  bundle_dir=share / "offline-runtimes",
+                                  allow_download=False)
+    except (OSError, RuntimeError, ValueError, KeyError, ImportError, tarfile.TarError) as exc:
+        msg("Offline Mali runtime unavailable: %r" % (exc,))
+        return None
+    finally:
+        sys.path.pop(0)
 
 
 LOG_SAME_MAX = 50              # 같은 줄(시각 제외)은 이만큼만 기록하고 그 뒤로는 생략
@@ -341,6 +364,7 @@ def main(rom):
     freq = Path("/sys/class/devfreq/fde60000.gpu")
     saved = {}
     removed = loaded = False
+    tried_offline_mali = False
 
     def stop(sig, frame):
         nonlocal stopped
@@ -497,6 +521,12 @@ def main(rom):
             fallback = ""
             if driver == "mali":
                 runtime = find_mali(msg)
+                if runtime is None and not tried_offline_mali:
+                    tried_offline_mali = True
+                    if install_offline_mali(msg, lambda: stopped) is not None:
+                        runtime = find_mali(msg)
+                if stopped:
+                    return 0
                 got = mali_on(runtime) if runtime else None
                 if got is None:
                     msg("Mali 공식 드라이버를 쓸 수 없음, panvk 로 실행")
