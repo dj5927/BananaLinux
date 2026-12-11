@@ -315,6 +315,80 @@ def stage_easy_pad(user, system, mapping, session, ini_set, shared_psp=None):
     return target
 
 
+# PPSSPP saves game settings beside controls.ini. With a controller shadow,
+# persist only changed native profiles after an orderly exit.
+_PSP_PROFILE = re.compile(r"[A-Za-z0-9_-]{1,128}_ppsspp\.ini")
+_PSP_CONTROL_SECTION = re.compile(r"(?m)^\s*\[ControlMapping\][^\n]*\n(?:(?![ \t]*\[)[^\n]*\n)*")
+
+def psp_profile_snapshot(directory):
+    return {p.name: p.read_bytes() for p in directory.iterdir()
+            if _PSP_PROFILE.fullmatch(p.name) and not p.is_symlink() and p.is_file()}
+
+def _psp_profile_without_overlay(blob, native, masked):
+    parsed = configparser.ConfigParser(interpolation=None, strict=False)
+    parsed.optionxform = str
+    def load(data):
+        cfg = type(parsed)(interpolation=None, strict=False)
+        cfg.optionxform = str
+        cfg.read_string(data.decode("utf-8-sig"))
+        return dict(cfg.items("ControlMapping")) if cfg.has_section("ControlMapping") else {}
+    current, original = load(blob), load(native)
+    if not current:
+        return blob
+    for action in PSP_ACTIONS:
+        if action not in current and action not in original:
+            continue
+        def chords(settings):
+            return [v.strip() for v in settings.get(action, "").split(",") if v.strip()]
+        def forced(chord):
+            return bool(masked.intersection(chord.split(":")))
+        kept = [v for v in chords(current) if not forced(v)]
+        for chord in chords(original):
+            if forced(chord) and chord not in kept:
+                kept.append(chord)
+        current[action] = ",".join(kept)
+    original_text = blob.decode("utf-8-sig")
+    if not original_text.endswith("\n"):
+        original_text += "\n"
+    controls = "[ControlMapping]\n" + "".join(f"{k} = {v}\n" for k, v in current.items())
+    result, count = _PSP_CONTROL_SECTION.subn(lambda _: "\n" + controls, original_text, count=1)
+    if count != 1:
+        raise ValueError("could not isolate PPSSPP ControlMapping")
+    return result.encode("utf-8-sig")
+
+def persist_psp_profiles(persistent, live, before, originals, mapping, log):
+    if live.is_symlink():  # no controller overrides: PPSSPP uses native files directly
+        return
+    masked = {f"10-{PSP_KEYS[k]}" for k, v in mapping.items()
+              if k in PSP_KEYS and (v in PSP_ACTIONS or v == "disabled")}
+    after = psp_profile_snapshot(live)
+    for name in sorted(before.keys() | after.keys()):
+        initial, final = before.get(name), after.get(name)
+        if initial == final:
+            continue
+        path = persistent / name
+        try:
+            if path.is_symlink() or (path.read_bytes() if path.is_file() else None) != originals.get(name):
+                log("PPSSPP profile changed outside session; kept existing: " + name)
+                continue
+            if final is None:
+                if initial is not None and name in originals:
+                    path.unlink(missing_ok=True)
+                continue
+            native = originals[name] if name in originals else (persistent / "controls.ini").read_bytes()
+            merged = _psp_profile_without_overlay(final, native, masked)
+            with tempfile.NamedTemporaryFile(dir=persistent, prefix=".psp-profile-", delete=False) as out:
+                tmp = Path(out.name)
+                try:
+                    out.write(merged)
+                    out.close()
+                    os.replace(tmp, path)
+                finally:
+                    tmp.unlink(missing_ok=True)
+        except (OSError, ValueError, configparser.Error) as error:
+            log("Failed to persist PPSSPP profile " + name + ": " + str(error))
+
+
 def main(system):
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("view", "batch", "get"))

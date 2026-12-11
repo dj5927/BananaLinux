@@ -84,6 +84,48 @@ class ControllerProfiles(unittest.TestCase):
         saved.write_bytes(b"persistent")
         self.assertEqual((controls.parent/"SAVEDATA/game.sav").read_bytes(),b"persistent")
 
+    def test_psp_native_profile_survives_controller_overlay_relaunch(self):
+        import shutil
+        for version in ("psp", "psp-2.0-trial"):
+            for name, mapping in (("nintendo", {"a": "Circle", "b": "Cross"}),
+                                  ("manual_override", {"a": "Cross"})):
+                user = self.root / (version + name)
+                native = user / "config/ppsspp/PSP/SYSTEM"
+                native.mkdir(parents=True)
+                ctrl = native / "controls.ini"
+                ctrl.write_text("[ControlMapping]\nCircle = 1-99,10-190\nCross = 10-189\nPause = 1-111\n")
+                pristine = ctrl.read_bytes()
+                profile = "ULUS12345_ppsspp.ini"
+                regular = "ULUS00000_ppsspp.ini"
+                (native / regular).write_text("[Graphics]\nInternalResolution = 1\n")
+                untouched = (native / regular).read_bytes()
+                overlay = self.root / ("overlay-" + version + name)
+                path = S.stage_easy_pad(user, "psp", mapping, overlay, easy.ini_set)
+                session = path / "ppsspp/PSP/SYSTEM"
+                before, originals = S.psp_profile_snapshot(session), S.psp_profile_snapshot(native)
+                self.assertNotIn(profile, before)
+                ini = "[Graphics]\nInternalResolution = 3\n[ControlMapping]\nCircle = 10-189\nCross = 10-190,1-77\nPause = 1-111\n[General]\nEnableCheats = True\n"
+                (session / profile).write_text(ini, encoding="utf-8-sig")
+                S.persist_psp_profiles(native, session, before, originals, mapping, self.fail)
+                output = (native / profile).read_text(encoding="utf-8-sig")
+                self.assertIn("InternalResolution = 3", output)
+                self.assertIn("EnableCheats = True", output)
+                self.assertIn("1-77", output)
+                if name == "nintendo":
+                    self.assertIn("Circle = 10-190", output)
+                    self.assertIn("Cross = 1-77,10-189", output)
+                self.assertEqual(ctrl.read_bytes(), pristine)
+                shutil.rmtree(overlay)
+                path = S.stage_easy_pad(user, "psp", mapping, overlay, easy.ini_set)
+                session = path / "ppsspp/PSP/SYSTEM"
+                self.assertIn("InternalResolution = 3", (session / profile).read_text(encoding="utf-8-sig"))
+                before, originals = S.psp_profile_snapshot(session), S.psp_profile_snapshot(native)
+                (session / profile).unlink()
+                S.persist_psp_profiles(native, session, before, originals, mapping, self.fail)
+                self.assertFalse((native / profile).exists())
+                self.assertEqual((native / regular).read_bytes(), untouched)
+                self.assertEqual(ctrl.read_bytes(), pristine)
+
     def test_flycast_gameplay_and_device_type(self):
         user=self.root/"dreamcast"
         native=user/"config/flycast/mappings"

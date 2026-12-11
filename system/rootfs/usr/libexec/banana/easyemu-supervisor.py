@@ -675,7 +675,7 @@ def run(system, rom, data, key, log, logf):
             except ProcessLookupError: pass
     def cleanup(graceful=True):
         nonlocal child
-        if child is None: return
+        if child is None: return None
         send(signal.SIGCONT)
         if child.poll() is None and graceful:
             quitfile.touch()
@@ -687,9 +687,11 @@ def run(system, rom, data, key, log, logf):
         send(signal.SIGKILL)
         try: child.wait(timeout=2)
         except subprocess.TimeoutExpired: log("child reap timeout")
+        status = child.poll()
         child = None
         menu.unlink(missing_ok=True)
         quitfile.unlink(missing_ok=True)
+        return status
     try:
         fcntl.flock(lockfd, fcntl.LOCK_EX|fcntl.LOCK_NB)
         log("system=" + system + " rom=" + rom)
@@ -761,7 +763,8 @@ def run(system, rom, data, key, log, logf):
             except OSError as e: log(e)
         restarts = 0
         buf = b""
-        from sa_controller_profiles import launch_options, stage_easy_pad
+        from sa_controller_profiles import (launch_options, stage_easy_pad,
+                                             psp_profile_snapshot, persist_psp_profiles)
         shared_psp = share(data, log) if system == "psp" else None
         launch_count = 0
         while not stopping:
@@ -784,6 +787,7 @@ def run(system, rom, data, key, log, logf):
                 pad_stage.cleanup()
                 pad_stage = None
             child_env = env.copy()
+            psp_profiles = None
             mapping, extra_args = launch_options(data / "banana", system, key)
             if system == "psp" and trial_mode:
                 layout, mapping = psp_trial_pad_mapping(data, mapping, xmb=trial_mode == "xmb")
@@ -792,6 +796,13 @@ def run(system, rom, data, key, log, logf):
                 try:
                     pad_stage = tempfile.TemporaryDirectory(prefix="easyemu-gamepad-", dir="/run/banana")
                     child_env["XDG_CONFIG_HOME"] = str(stage_easy_pad(user,system,mapping,Path(pad_stage.name),ini_set,shared_psp=shared_psp))
+                    if system == "psp":
+                        relative = "ppsspp/PSP/SYSTEM"
+                        native_system = user / "config" / relative
+                        live_system = Path(child_env["XDG_CONFIG_HOME"]) / relative
+                        if not live_system.is_symlink():
+                            psp_profiles = (native_system, live_system, psp_profile_snapshot(live_system),
+                                            psp_profile_snapshot(native_system), mapping)
                 except (OSError, ValueError, configparser.Error) as error:
                     if shared_psp is not None:
                         raise RuntimeError("PSP shared data view could not be prepared") from error
@@ -836,7 +847,9 @@ def run(system, rom, data, key, log, logf):
                     log("paused" if paused else "resumed")
             code = child.poll()
             log("exit=" + str(code) + " quit=" + str(stopping) + " restart=" + str(restart))
-            cleanup(graceful=stopping or restart)
+            final_code = cleanup(graceful=stopping or restart)
+            if psp_profiles is not None and final_code in (0, 75):
+                persist_psp_profiles(*psp_profiles, log)
             if stopping: return 0
             if restart: continue
             if system == "psp" and code == 75 and restarts < 4:
