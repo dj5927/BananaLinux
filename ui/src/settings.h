@@ -1,4 +1,5 @@
 #pragma once
+#include "standalone_menu_tap.h"
 #include "complink.h"
 #include "parental.h"
 // banana-ui: the settings screen (Start in the menu), drawn in ROCKNIXDS Pixel's look with the engine's own pieces
@@ -159,6 +160,7 @@ namespace banana
 		int saQuickSlot() const { return gSaSlot; }
 		bool saQuickFast() const { return gSaFast; }
 		bool rpgPauseRequested() const { return gRpgPaused || gRpgMenu || gRpgConfirm != 0 || gQuitConfirm; }
+		bool psp20Settings() const;
 		void portHotkeyOnly(bool on) { gPortBlind=on; }
 		void portCover(const std::string& path);
 		bool rpgTopMenu() const { return gRpgTopMenu; }
@@ -450,7 +452,6 @@ namespace banana
 		bool pollGameReset();
 		struct RpgChoice { PgRow row; const char* key; const char* label; const char* help; std::vector<std::string> names, values; };
 		std::vector<RpgChoice> rpgChoices(const std::string& system);
-		bool psp20Settings() const;
 		void loadRpgChoices(const std::string& system, const std::string& key);
 		std::vector<RpgChoice> pgRpgChoices;
 		std::vector<RpgChoice> pgDsChoices;
@@ -1057,6 +1058,7 @@ namespace banana
 		int gRpgConfirm = 0;
 		bool gRpgDirty = false;
 		bool gRpgMenu = false, gRpgPaused = false, gRpgTopMenu = false;
+		StandaloneMenuTap gStandaloneMenuTap;
 		bool gRpgFHeld = false;
 		std::set<Key> gRpgHeld;
 		int gRpgRow = 0;

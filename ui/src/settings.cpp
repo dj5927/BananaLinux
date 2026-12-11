@@ -7184,7 +7184,8 @@ namespace banana
 	bool Settings::psp20Settings() const {
 		const auto legacy = getConfValue(data+"/easypsp-trial.conf","mode","off");
 		const auto fallback = legacy=="on"||legacy=="firmware"||legacy=="xmb" ? "on":"off";
-		return getConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial",fallback)=="on";
+		const auto selected=getConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial","");
+		return (selected=="on" || selected=="off" ? selected : fallback)=="on";
 	}
 	void Settings::loadRpgChoices(const std::string& system, const std::string& key)
 	{

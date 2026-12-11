@@ -3462,6 +3462,22 @@ int main(int argc, char** argv)
 			pauseApplied=pause;
 			logf("RPG panel: %s",pause?"pause requested":"resume requested");
 		};
+		auto handleNativeKey = [&](const InputEvent& ev) {
+			Settings::GameAction a;
+			if (!settingsView.rpgKeyEvent(ev,a)) return false;
+			syncRpgPause();
+			if (a==Settings::G_QUIT) markMkxpQuit();
+			char stateCmd[32];
+			snprintf(stateCmd,sizeof stateCmd,"%s %d\n",a==Settings::G_SAVE?"SAVE_STATE":"LOAD_STATE",settingsView.saQuickSlot());
+			const char* c=a==Settings::G_QUIT?"QUIT\n":a==Settings::G_RESET?"RESET\n":a==Settings::G_MENU?"MENU_TOGGLE\n":
+				nativeEasy && (a==Settings::G_SAVE || a==Settings::G_LOAD)?stateCmd:
+				nativeEasy && a==Settings::G_FFWD?"FAST_FORWARD\n":a==Settings::G_FPS?"TOGGLE_FPS\n":nullptr;
+			if (c) {
+				logf("RPG shortcut: %.*s",(int)strlen(c)-1,c);
+				if (!pipeWrite(cmdFd,c,strlen(c))) logf("RPG shortcut: command pipe full or closed");
+			}
+			return true;
+		};
 		// the GBA Pokémon companion's pages (gba/panel.h, their data gba/host.h): every game the companion opens
 		std::unique_ptr<gba::Host> gbaHost;
 		if (outFd >= 0 && companion.active())
@@ -3782,21 +3798,7 @@ syncRpgPause();
 									want=true; bottomIdle.activity(nowMs());
 								}
 							} else if (nativeControl) {
-								Settings::GameAction a;
-								if (settingsView.rpgKeyEvent(ev,a)) {
-									syncRpgPause();
-									if (a==Settings::G_QUIT) markMkxpQuit();
-									char stateCmd[32];
-									snprintf(stateCmd,sizeof stateCmd,"%s %d\n",a==Settings::G_SAVE?"SAVE_STATE":"LOAD_STATE",settingsView.saQuickSlot());
-									const char* c=a==Settings::G_QUIT?"QUIT\n":a==Settings::G_RESET?"RESET\n":a==Settings::G_MENU?"MENU_TOGGLE\n":
-										nativeEasy && (a==Settings::G_SAVE || a==Settings::G_LOAD)?stateCmd:
-										nativeEasy && a==Settings::G_FFWD?"FAST_FORWARD\n":a==Settings::G_FPS?"TOGGLE_FPS\n":nullptr;
-									if (c) {
-										logf("RPG shortcut: %.*s",(int)strlen(c)-1,c);
-										if (!pipeWrite(cmdFd,c,strlen(c))) logf("RPG shortcut: command pipe full or closed");
-									}
-									bottomIdle.activity(nowMs()); want=true;
-								}
+								if (handleNativeKey(ev)) {bottomIdle.activity(nowMs()); want=true;}
 							} else {
                                 Settings::GameAction a;
                                 if(scummPanel && ev.key==Key::MENU) scummHotkey=true;
@@ -3815,8 +3817,18 @@ syncRpgPause();
 						if (ev.type == InputEvent::RELEASE) {
 							if(scummPanel && ev.key==Key::MENU) scummHotkey=false;
 							if(!nativeControl && !swanNative) {std::lock_guard<std::mutex> l(worker.uiLock);Settings::GameAction a;settingsView.gameConfirmKey(ev,a);}
-							if(swanNative) { std::lock_guard<std::mutex> l(worker.uiLock); Settings::GameAction a; settingsView.swanKeyEvent(ev,a); }
-							if (nativeControl) { std::lock_guard<std::mutex> l(worker.uiLock); Settings::GameAction a; settingsView.rpgKeyEvent(ev,a); }
+							if(swanNative) {
+								std::lock_guard<std::mutex> l(worker.uiLock);
+								Settings::GameAction a;
+								if (settingsView.swanKeyEvent(ev,a)) {
+									syncRpgPause(); swanAction(a);
+									bottomIdle.activity(nowMs()); want=true;
+								}
+							}
+							if (nativeControl) {
+								std::lock_guard<std::mutex> l(worker.uiLock);
+								if (handleNativeKey(ev)) {bottomIdle.activity(nowMs()); want=true;}
+							}
 							return;
 						}
                         if(paint && settingsView.runningGameSettingsOpen()) {
@@ -3986,8 +3998,12 @@ syncRpgPause();
 		const bool portManager = nativePort && rom.substr(rom.rfind('/')+1)=="PortMaster.sh";
 		const bool portPanel = nativePort && !forcePortSingle && !portManager && getConfValue(o.data+"/settings.conf","ports_panel","panel")!="off" &&
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
-		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",rpg::key(gameKey)+(sd.id=="psp" && getConfValue(o.data+"/emulator-defaults.conf","psp.easypsp_trial",getConfValue(o.data+"/easypsp-trial.conf","mode","off"))=="on"?".psp20.":".")+"panel","");
-		if(easyPanel.empty()) easyPanel=emulatorDefault("panel","auto");
+		const bool psp20 = sd.id=="psp" && settingsView.psp20Settings();
+		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",
+			rpg::key(gameKey)+(psp20?".psp20.":".")+"panel","");
+		if(easyPanel.empty() || easyPanel=="inherit")
+			easyPanel=psp20 ? getConfValue(o.data+"/emulator-defaults.conf","psp20.panel","auto")
+			                : emulatorDefault("panel","auto");
 		if(sd.id=="saturn") easyPanel="on";
 		if(nativeDuck) {
 			easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");

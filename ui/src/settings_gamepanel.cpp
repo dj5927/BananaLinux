@@ -411,6 +411,7 @@ namespace banana
 		gCombinedOpen = gCombinedSymbols = false; gCombinedDown = -1;
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear(); gMkxpHangul.commit();
+		gStandaloneMenuTap.reset();
 		gSwanMenu=gSwanOptions=gSwanF=false;
 		gSwanRow=0; gSwanDown=-1; gSwanConfirm=0;
 		gSwanHeld.clear(); gSwanMenuButtons.clear(); gSwanValues.clear();
@@ -1456,12 +1457,20 @@ namespace banana
 	}
 	bool Settings::swanKeyEvent(const InputEvent& ev, GameAction& action)
 	{
+		const bool scumm = gSwanNative && gSysId == "scummvm";
+		const bool f = ev.key == Key::MENU;
+		if (scumm && ev.type == InputEvent::PRESS) gStandaloneMenuTap.press(f, !gSwanHeld.empty());
+		const bool tap = scumm && ev.type == InputEvent::RELEASE && gStandaloneMenuTap.release(f);
 		if(gameConfirmKey(ev,action)) return true;
 		action=G_NONE;
 		if(!gSwanNative) return false;
 		if(ev.type==InputEvent::RELEASE) {
 			gSwanHeld.erase(ev.code);
-			if(ev.key==Key::MENU) gSwanF=false;
+			if(f) gSwanF=false;
+			if (tap && !gQuitConfirm && !gSwanConfirm) {
+				swanMenuToggle();
+				return true;
+			}
 			return false;
 		}
 		if(ev.type!=InputEvent::PRESS || !gSwanHeld.insert(ev.code).second) return false;
@@ -1956,14 +1965,31 @@ namespace banana
 	// Independent SA panel. No RetroAchievements or Libretro state slots.
 	bool Settings::rpgKeyEvent(const InputEvent& ev, GameAction& action)
 	{
+		const bool easy = saQuickPanel();
+		const bool isRpg = rpg::isSystem(gSysId);
+		const bool f = ev.key == Key::MENU;
+		if ((easy || isRpg) && ev.type == InputEvent::PRESS)
+			gStandaloneMenuTap.press(f, easy ? !gSaHeld.empty() : !gRpgHeld.empty());
+		const bool tap = (easy || isRpg) && ev.type == InputEvent::RELEASE && gStandaloneMenuTap.release(f);
 		if(gameConfirmKey(ev,action)) return true;
 		action=G_NONE;
-		const bool easy=gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation" || gSysId=="saturn";
-		if (!rpg::isSystem(gSysId) && gSysId!="ports" && !easy) return false;
-		if(easy) return saKeyEvent(ev,action);
+		if (!isRpg && gSysId!="ports" && !easy) return false;
+		if (easy) {
+			const bool handled = saKeyEvent(ev,action);
+			if (!tap || gQuitConfirm || gRpgConfirm) return handled;
+			if (gPortBlind) {
+				// The emulator owns the display: ask its real menu, not an invisible Banana overlay.
+				gRpgPaused=false; action=G_MENU;
+			} else saMenuToggle();
+			return true;
+		}
 		if (ev.type==InputEvent::RELEASE) {
 			gRpgHeld.erase(ev.key);
-			if (ev.key==Key::MENU) gRpgFHeld=false;
+			if (f) gRpgFHeld=false;
+			if (tap && !gQuitConfirm && !gRpgConfirm) {
+				rpgMenuToggle();
+				return true;
+			}
 			return false;
 		}
 		if (ev.type!=InputEvent::PRESS) return false;
