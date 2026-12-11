@@ -313,7 +313,7 @@ def repair_dc_mapping(path):
     os.replace(temp,path)
 
 
-def configure(runtime, user, system, opts, leased):
+def configure(runtime, user, system, opts, leased, native_psp_panels=False):
     env = os.environ.copy()
     env.update(HOME=str(user / "home"), XDG_CONFIG_HOME=str(user / "config"),
                XDG_DATA_HOME=str(user / "data"), SDL_VIDEODRIVER="kmsdrm",
@@ -353,7 +353,10 @@ def configure(runtime, user, system, opts, leased):
         pause = cfg.get("ControlMapping", "Pause", fallback="")
         if "1-111" not in [p.strip() for p in pause.split(",")]:
             ini_set(ctrl, {"ControlMapping": {"Pause": ",".join(p for p in (pause,"1-111") if p)}})
-        ini_set(ini, {"Graphics": {"GraphicsBackend": "3 (VULKAN)", "EasypspScreen": "0"}})
+        graphics = {"GraphicsBackend": "3 (VULKAN)"}
+        if not native_psp_panels:
+            graphics["EasypspScreen"] = "0"
+        ini_set(ini, {"Graphics": graphics})
         # Native per-game settings may override the global ini; source
         # integration applies these explicit choices after native load.
         env["BANANA_EASY_RESOLUTION"] = opts["resolution"]
@@ -505,6 +508,39 @@ def repair_psp_trial_controls(runtime, user):
         return False
 
 
+def psp_has_native_panels(root):
+    return ((root / ".banana-easypsp-004").is_file() and
+            os.access(root / "psp/PPSSPPSDL", os.X_OK))
+
+
+def psp_launcher_owns_both_panels(data, root=PSP_TRIAL_ROOT):
+    return psp_game_mode(data) == "on" and psp_has_native_panels(root)
+
+
+def prepare_psp_native_backlights(user, saved, log, backlights=Path("/sys/class/backlight")):
+    """Standalone 0.0.4 owns both displays; start with only the game panel lit."""
+    cfg = configparser.ConfigParser(interpolation=None, strict=False)
+    cfg.optionxform = str
+    cfg.read(user / "config/ppsspp/PSP/SYSTEM/ppsspp.ini", encoding="utf-8-sig")
+    game_on_bottom = cfg.get("Graphics", "EasypspScreen", fallback="0").strip() == "1"
+    for bottom, name in ((True, "backlight0"), (False, "backlight1")):
+        path = backlights / name / "bl_power"
+        try:
+            if path not in saved:
+                saved[path] = path.read_text().strip()
+            path.write_text("0" if bottom == game_on_bottom else "4")
+        except OSError as e:
+            log("EasyPSP backlight: " + str(e))
+
+
+def restore_psp_native_backlights(saved, log):
+    for path, value in saved.items():
+        try:
+            path.write_text(value)
+        except OSError as e:
+            log("EasyPSP backlight restore: " + str(e))
+
+
 def psp_trial_launch(data, runtime, opts, lease, mode=None):
     """Use a separate memory stick and configuration for the 2.0 trial."""
     version = mode if mode is not None else psp_game_mode(data)
@@ -514,7 +550,7 @@ def psp_trial_launch(data, runtime, opts, lease, mode=None):
     user = data / "banana/easyemu/userdata/psp-2.0-trial"
     ini = user / "config/ppsspp/PSP/SYSTEM/ppsspp.ini"
     fresh = not ini.exists()
-    env, args, _ = configure(runtime, user, "psp", opts, lease)
+    env, args, _ = configure(runtime, user, "psp", opts, lease, psp_has_native_panels(root))
     repaired = repair_psp_trial_controls(runtime, user)
     ctrl = ini.with_name("controls.ini")
     template = runtime / "psp/controls.ini"
@@ -548,6 +584,10 @@ def psp_trial_launch(data, runtime, opts, lease, mode=None):
         tmp.write_text("2\n", encoding="ascii")
         os.replace(tmp, ui_defaults)
     env["BANANA_EASYPSP20_DEFAULTS"] = "1"
+    if psp_has_native_panels(root):
+        env["BANANA_EASYPSP20_SYSTEM"] = str(ini.parent)
+    else:
+        env.pop("BANANA_EASYPSP20_SYSTEM", None)
     env["LD_LIBRARY_PATH"] = str(root / "lib") + ":" + env["LD_LIBRARY_PATH"]
     args[0] = str(root / "psp/PPSSPPSDL")
     if version == "xmb":
@@ -560,6 +600,8 @@ def main():
     if system not in ("psp", "dreamcast"):
         return 2
     data = Path("/data")
+    if system == "psp" and rom == "--native-panel-probe":
+        return 0 if psp_launcher_owns_both_panels(data) else 1
     if system == "psp" and rom == "--firmware":
         return install_psp_firmware(data)
     key = os.environ.get("BANANA_GAME_KEY", system + "/" + Path(rom).name)
@@ -608,6 +650,7 @@ def run(system, rom, data, key, log, logf):
     child = None
     removed_panfrost = False
     loaded_mali = False
+    native_power = {}
     freq = Path("/sys/class/devfreq/fde60000.gpu")
     saved_freq = {}
     menu = Path("/run/banana/easyemu-menu-" + str(os.getpid()))
@@ -758,6 +801,8 @@ def run(system, rom, data, key, log, logf):
                         pad_stage = None
             offset = os.fstat(logf.fileno()).st_size
             boot_args = [] if trial_mode == "xmb" else extra_args + [rom]
+            if trial_mode and not lease and psp_has_native_panels(PSP_TRIAL_ROOT):
+                prepare_psp_native_backlights(user, native_power, log)
             child = subprocess.Popen(args + boot_args, cwd=cwd, env=child_env, stdout=logf,
                                      stderr=subprocess.STDOUT, start_new_session=True, pass_fds=passfds)
             log("started pid=" + str(child.pid))
@@ -818,6 +863,7 @@ def run(system, rom, data, key, log, logf):
         return 0 if stopping else 1
     finally:
         cleanup()
+        restore_psp_native_backlights(native_power, log)
         if quick is not None: quick.close()
         if pad_stage is not None: pad_stage.cleanup()
         if fd is not None: os.close(fd)

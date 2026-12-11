@@ -47,6 +47,34 @@ with TemporaryDirectory() as td:
     exe = stage / "psp/PPSSPPSDL"
     exe.write_text('#!/bin/sh\nprintf "%s\\n" "$XDG_CONFIG_HOME" "$LD_LIBRARY_PATH" "$@"\nexit 21\n')
     exe.chmod(0o755)
+    owns = ns["psp_launcher_owns_both_panels"]
+    assert not owns(data, stage)
+    (stage / ".banana-easypsp-004").touch()
+    assert owns(data, stage)
+    for leased in (False, True):
+        env, args, cwd, user, mode = route(data, runtime, opts, leased)
+        ini = user / "config/ppsspp/PSP/SYSTEM/ppsspp.ini"
+        assert env["BANANA_EASYPSP20_SYSTEM"] == str(ini.parent)
+        ns["ini_set"](ini, {"Graphics": {"EasypspScreen": "1"}})
+        route(data, runtime, opts, leased)
+        assert "EasypspScreen = 1" in ini.read_text()
+    backlights = data / "backlight"
+    bottom, top = [(backlights / name / "bl_power") for name in ("backlight0", "backlight1")]
+    for panel in bottom, top:
+        panel.parent.mkdir(parents=True)
+        panel.write_text("0")
+    saved = {}
+    ns["prepare_psp_native_backlights"](user, saved, print, backlights)
+    assert bottom.read_text() == "0" and top.read_text() == "4"
+    ns["ini_set"](ini, {"Graphics": {"EasypspScreen": "0"}})
+    ns["prepare_psp_native_backlights"](user, saved, print, backlights)
+    assert bottom.read_text() == "4" and top.read_text() == "0"
+    ns["restore_psp_native_backlights"](saved, print)
+    assert bottom.read_text() == top.read_text() == "0"
+    defaults.write_text("psp.easypsp_trial=off\n")
+    assert not owns(data, stage)
+    assert route(data, runtime, opts, False) is None
+    assert route(data, runtime, opts, True, "xmb")[-1] == "xmb"
     install = ns["install_psp_firmware"]
     lock = data / "gpu.lock"
     assert install(data, stage, lock, lambda data, log: runtime) == 21
