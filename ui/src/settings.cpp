@@ -12,6 +12,7 @@ static bool nanoDsInstalled() {
 #include "swanstation_menu.h"
 #include "rpg_projects.h"
 #include "psp_icon.h"
+#include "gbarun.h"
 #include "boxart_pick.h"
 #include "settings_draw.h"
 #include "settings_curl.h"
@@ -6928,11 +6929,6 @@ namespace banana
 	// #322): the list's line, Banana's own (RetroArch, the game panel and its companions), or GBA DS (kyannon/gba-ds)
 	static const char* GBA_EMUS[] = { "", "banana", "gbads" };
 	static const char* GBA_EMU_NAMES[] = { "", "BananaOS's (game panel)", "GBA DS" };
-	// GBA DS on the card (the Store's, or unzipped into roms/ports by hand): the row is there only then
-	static bool gbadsOnCard()
-	{
-		return access("/data/store/apps/gbads/launch.sh", F_OK) == 0 || access("/data/roms/ports/gba-ds/launch.sh", F_OK) == 0;
-	}
 
 	// a game's own choice in banana/<file> ("<rom file name> = <value>" a line, the name as on the card without its
 	// folder; the last line for a game counts): nds-per-game.conf its emulator (run-nds), nds-per-game-shader.conf its
@@ -7569,7 +7565,7 @@ namespace banana
 		if (!pgRunning && !key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);	// (after the screens' rows: "find it by name")
 		if (!pgRunning && nds && !path.empty()) pgRows.push_back(PG_ACH);
 		pgGba = 0;
-		if (!pgRunning && system == "gba" && gbadsOnCard())
+		if (!pgRunning && system == "gba" && gbarun::dual(gbarun::installed(data),path))
 		{
 			pgRows.insert(pgRows.begin(), PG_GBA);
 			const std::string g = gbaEmulator(romName);

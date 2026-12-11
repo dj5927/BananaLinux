@@ -1,3 +1,4 @@
+#include "gbarun.h"
 #include "library.h"
 #include "lang.h"
 #include "shelf_order.h"
@@ -1373,6 +1374,8 @@ namespace banana
             return r;
         }
 		r.title = g.title;
+		if(systemOf(i).id=="gba" && gbarun::dual(gbarun::installed(dataDir),g.path))
+			r.title += lang::current().code=="ko" ? " (\ub4c0\uc5bc\uc9c0\uc6d0)" : " (Dual screen)";
 		r.sub = !g.genre.empty() && !g.year.empty() ? g.genre + " · " + g.year : (!g.genre.empty() ? g.genre : (!g.year.empty() ? g.year : systemOf(i).name));
 		r.plays = std::to_string(g.plays);
 		r.last = relDay(g.last);

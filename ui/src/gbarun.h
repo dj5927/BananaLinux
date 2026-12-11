@@ -9,14 +9,78 @@
 //   - else, with GBA DS's line on the list, a game a companion on the game panel is for (the Pokémon companion, the
 //     game companion) gets the list's own line, so the companion is there as without GBA DS;
 //   - else the list's line, as before.
-// Header-only, no I/O: main.cpp reads the files, tests/gbarun-test.cpp tries the choices.
+// The launcher decision is testable separately from the installed app probe and its cache.
 #include <istream>
+#include <chrono>
+#include <cerrno>
+#include <fcntl.h>
+#include <filesystem>
+#include <mutex>
+#include <unordered_map>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <unistd.h>
 #include <string>
 
 namespace banana
 {
 	namespace gbarun
 	{
+		inline std::string installed(const std::string& data) {
+			const std::string card=std::filesystem::path(data).parent_path().string();
+			if(card.empty()) return {};
+			for(const auto& dir:{card+"/store/apps/gbads",card+"/roms/ports/gba-ds"})
+				if(access((dir+"/launch.sh").c_str(),R_OK)==0 && access((dir+"/gba-ds").c_str(),X_OK)==0) return dir;
+			return {};
+		}
+		inline bool dual(const std::string& dir,const std::string& rom) {
+			if(dir.empty() || rom.empty()) return false;
+			const std::string exe=dir+"/gba-ds";
+			struct stat b{},g{};
+			if(stat(exe.c_str(),&b) || !S_ISREG(b.st_mode) || stat(rom.c_str(),&g) || !S_ISREG(g.st_mode)) return false;
+			auto stamp=[](const struct stat& s) {
+				return std::to_string(s.st_dev)+"/"+std::to_string(s.st_ino)+"/"+std::to_string(s.st_size)+"/"+
+					std::to_string(s.st_mtim.tv_sec)+"/"+std::to_string(s.st_mtim.tv_nsec);
+			};
+			const std::string key=stamp(b)+"|"+rom+"|"+stamp(g);
+			static std::mutex mutex;
+			static std::unordered_map<std::string,bool> results;
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				const auto it=results.find(key);
+				if(it!=results.end()) return it->second;
+			}
+			// The Store's installed app remains the authority after updates.
+			const pid_t pid=fork();
+			if(pid==0) {
+				int nul=open("/dev/null",O_WRONLY|O_CLOEXEC);
+				if(nul>=0) { dup2(nul,STDOUT_FILENO);dup2(nul,STDERR_FILENO);close(nul); }
+				execl(exe.c_str(),exe.c_str(),"--supported",rom.c_str(),(char*)nullptr);
+				_exit(127);
+			}
+			if(pid<0) return false;
+			int status=0;
+			const auto timeout=std::chrono::steady_clock::now()+std::chrono::milliseconds(800);
+			for(;;) {
+				const pid_t ready=waitpid(pid,&status,WNOHANG);
+				if(ready==pid) break;
+				if(ready<0 && errno!=EINTR) return false;
+				if(std::chrono::steady_clock::now()>=timeout) {
+					kill(pid,SIGKILL);
+					while(waitpid(pid,&status,0)<0 && errno==EINTR) {}
+					return false;
+				}
+				usleep(2000);
+			}
+			if(!WIFEXITED(status) || WEXITSTATUS(status)>2) return false;
+			const bool supported=WEXITSTATUS(status)==0;
+			std::lock_guard<std::mutex> lock(mutex);
+			if(results.size()>=16384) results.clear();
+			results[key]=supported;
+			return supported;
+		}
+
 		// the list's own line when GBA DS's has no comment to say it (GBA DS's banana-play.sh falls back to the same)
 		inline const char* DEFAULT_RUN = "/usr/libexec/banana/run-retroarch gpsp %ROM%";
 		inline const char* MARK = "# gba-ds: run = ";
@@ -73,7 +137,9 @@ namespace banana
 		// the clock (it runs the game twice, the second copy for the map)
 		inline std::string gbadsRun(const std::string& dir)
 		{
-			return "banana-perf performance >/dev/null 2>&1; exec bash '" + dir + "/launch.sh' %ROM%";
+			std::string path="'";
+			for(char c:dir+"/launch.sh") path+=c=='\''?"'\\''":std::string(1,c);
+			return "banana-perf performance >/dev/null 2>&1; exec bash "+path+"' %ROM%";
 		}
 
 		// the line for one game.

@@ -383,15 +383,6 @@ static const char* touchSound(rnds::UI::View before, int sysBefore, int gameBefo
 	return nullptr;
 }
 
-// GBA DS's folder, where the Store or a hand install put it ("" not there): for a game whose own choice is GBA DS
-// (gbarun.h) when the list's line doesn't name it
-static std::string gbadsInstalled()
-{
-	for (const char* d : { "/data/store/apps/gbads", "/data/roms/ports/gba-ds" })
-		if (access((std::string(d) + "/launch.sh").c_str(), F_OK) == 0) return d;
-	return "";
-}
-
 // the line a Game Boy Advance game starts with (gbarun.h, #322): GBA DS's on the list gives a game a companion on
 // the game panel is for the list's own line; the game page's choice (banana/gba-per-game.conf) wins.
 //   conf the menu's settings.conf, data the card's banana/ folder, image the image's systems list
@@ -402,7 +393,7 @@ static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::stri
 	const bool gbads = gbarun::isGbads(listRun);
 	if (!gbads && choice != "gbads") return listRun;	// (no GBA DS in it, and not asked for: nothing read, as before)
 	std::string dir = gbarun::gbadsDir(listRun);
-	if (dir.empty()) dir = gbadsInstalled();
+	if (dir.empty()) dir = gbarun::installed(data);
 	auto on = [&](const char* k) { auto it = conf.find(k); return it != conf.end() && it->second == "on"; };
 	bool comp = false;
 	if (gbads && choice.empty())
@@ -419,7 +410,9 @@ static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::stri
 		std::ifstream f(image);
 		own = gbarun::sectionValue(f, "gba", "run");
 	}
-	std::string r = gbarun::pick(listRun, choice, comp, own, dir);
+	const bool needsProbe=!comp && choice!="banana" && (gbads || choice=="gbads");
+	const auto effective=needsProbe && !gbarun::dual(dir,rom)?"banana":choice;
+	std::string r = gbarun::pick(listRun, effective, comp, own, dir);
 	if (r != listRun) logf("gba: %s for this game (%s)", r.c_str(), choice.empty() ? "a companion's game" : ("its own choice: " + choice).c_str());
 	return r;
 }
