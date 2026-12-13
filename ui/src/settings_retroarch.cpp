@@ -379,19 +379,32 @@ void Settings::renderRaSettings() {
     } else textFit(raFromGame?"Changes apply only to this game.":"Games without overrides follow these defaults.",true,17,50,397,540,p.muted,false);
     be->endScreen();
 
+    // Only the in-game editor's lower pane needs the Korean baseline correction.
+    // Screen coordinates are logical; keep the correction two physical pixels on both panels.
+    const bool alignHangul = ko && raFromGame;
+    auto lowerY = [&](const std::string& label, float y) {
+        if (!alignHangul) return y;
+        for (char32_t cp : rnds::utf8to32(lang::tr(label))) {
+            if ((cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0x1100 && cp <= 0x11ff)
+                || (cp >= 0x3130 && cp <= 0x318f)) return y + 2.f / this->s;
+        }
+        return y;
+    };
     be->beginScreen(1);box("screen",false,0,0,640,480);
     box("bubble",false,18,14,604,42);
-    text(raFromGame?"Game settings":"Emulator defaults",true,21,34,23,p.ink);
-    textFit(raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
+    const char* paneTitle=raFromGame?"Game settings":"Emulator defaults";
+    text(paneTitle,true,21,34,lowerY(paneTitle,23),p.ink);
+    const auto status=raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
         (raResetPending||!raEdits.empty()||!raRemoved.empty())?lang::tr("Unsaved changes"):
-        std::to_string(raModified)+" "+lang::tr("assigned"),true,16,400,26,200,p.muted,false,true);
+        std::to_string(raModified)+" "+lang::tr("assigned");
+    textFit(status,true,16,400,lowerY(status,26),200,p.muted,false,true);
     const bool sa=!raStandalone.empty();
     const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
     const int tabs=sa?int(visible.size()):raCount;
     const float width=sa?606.f/tabs:101.f;
     if(direct) {
         box("slot",false,18,64,604,44);
-        text(cardLabel,false,21,34,75,p.ink);
+        text(cardLabel,false,21,34,lowerY(cardLabel,75),p.ink);
     }
     for(int i=0;!direct&&i<tabs;++i) {
         const bool on=i==raTab;
@@ -400,7 +413,7 @@ void Settings::renderRaSettings() {
         const auto label=lang::tr(sa?saTabs[visible[i]]:raTabs[i]);
         const float font=sa?17.f:18.f;
         const float w=text(label,true,font,0,0,p.ink,false,0,true);
-        text(label,true,font,x+(width-3-w)/2,76,on?p.onPick:p.muted);
+        text(label,true,font,x+(width-3-w)/2,lowerY(label,76),on?p.onPick:p.muted);
     }
     if(raResetAsk) {
         textFit("Reset these settings?",true,25,38,156,564,p.ink,true);
@@ -414,15 +427,15 @@ void Settings::renderRaSettings() {
             const auto& r=raRows[i];const bool on=i==raSel;const auto c=on?p.onPick:p.muted;
             const float y=122+(i-raTop)*62;box(on?"pick":"slot",on,18,y,604,56);
             const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
-            textFit(r.label,!cards,19,34,y+16,o?290:500,c,on);
+            textFit(r.label,!cards,19,34,lowerY(r.label,y+16),o?290:500,c,on);
             if(o) {
                 auto v=valueName(*o,o->current);if(o->locked) v=lang::tr("Locked")+": "+lang::tr(v);
                 else if(!o->own) v=lang::tr("Default")+": "+lang::tr(v);
-                textFit(v,true,18,354,y+17,212,c,on,true);
+                textFit(v,true,18,354,lowerY(v,y+17),212,c,on,true);
                 if(!o->locked){if(!isBiosKey(o->key)) arrow(false,334,y+21,c);arrow(true,588,y+21,c);}
             } else if(!cards) arrow(true,588,y+21,c);
         }
-        if(!direct) text("L/R: Category",true,15,34,383,p.muted);
+        if(!direct) text("L/R: Category",true,15,34,lowerY("L/R: Category",383),p.muted);
         const bool flatInput=sa&&visible[raTab]==2&&!raChanges&&!hasFrontendHotkeys(raOptions);
         if(cards&&!direct) textFit(cardLabel,false,16,235,382,294,p.ink,false);
         if(controlsGroup(raGroup)||flatInput)

@@ -1,0 +1,41 @@
+Subject: [PATCH] Align Hangul glyphs in Quick Settings only
+
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -262,6 +262,8 @@
+ }
+ /* text whose box starts at y (top), aligned left (0), centred (1) or right (2) on x; cut with "..." past maxw. As
+  * given: text() and text_w() are the ones that translate */
++static int quick_settings_hangul_shift;
++
+ static void text_raw(canvas *c, font *F, const char *t, float x, float y, float px, uint32_t rgb, float maxw, int align) {
+     if (!F->ok || !*t) return;
+     int n = 0; for (const char *s = t; *s; n++) utf8_next(&s);
+@@ -299,7 +301,10 @@
+         int gw = x1 - x0, gh = y1 - y0;
+         if (gw > 0 && gh > 0 && gw <= 256 && gh <= 256) {
+             stbtt_MakeCodepointBitmapSubpixel(&g->f, gb, gw, gh, gw, sc, sc, fx, 0, cp);
+-            int ox = (int)floorf(pen) + x0, oy = base + y0;
++            // Move only Hangul ink; leave Latin, arrows, metrics and touch bounds unchanged.
++            const int hangul = (cp >= 0xac00 && cp <= 0xd7a3) || (cp >= 0x1100 && cp <= 0x11ff)
++                || (cp >= 0x3130 && cp <= 0x318f);
++            int ox = (int)floorf(pen) + x0, oy = base + y0 + (hangul ? quick_settings_hangul_shift : 0);
+             for (int yy = 0; yy < gh; yy++) for (int xx = 0; xx < gw; xx++) {
+                 int v = gb[yy * gw + xx];
+                 if (cjk) v = v >= 128 ? 255 : 0;   /* a pixel font: on or off */
+@@ -903,6 +908,7 @@
+         text(c, &F_REG, "One moment...", c->w / 2.0f, y0 + S(86), S(17), C_GREY, 0, 1);
+         return;
+     }
++    quick_settings_hangul_shift = s == SC_SET ? 2 : 0;
+     if (s == SC_MAIN) {
+         char sub[120]; snprintf(sub, sizeof sub, "%s", gtitle);
+         draw_header(c, "Paused", sub, 0);
+@@ -1127,6 +1133,7 @@
+     else if (scr == SC_RESTART)
+         dialog(c, "Restart the game?", "Back to the title screen. Anything since your last save will be lost.",
+                "Keep playing", "Restart", 1);
++    quick_settings_hangul_shift = 0;
+ }
+ 
+ static void show(int i) {
