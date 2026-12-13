@@ -76,3 +76,8 @@ rpg_input=${BANANA_RPG_RUNTIME_DIR:-"$BINARIES_DIR/banana-rpg-input"}
 if [ -d "$rpg_input" ]; then
     python3 "$(dirname "$0")/../../../tools/bundle-rpg-runtime.py" "$T" "$BINARIES_DIR" "${2:-rgds}" "$rpg_input" "$V"
 fi
+
+# EasyCast Duo stays out of the 512 MiB A/B root filesystems. Set the
+# versioned, verified build input directory for release builds.
+python3 "$(dirname "$0")/../../../tools/bundle-easycast-duo.py" bundle \
+    "$T" "$BINARIES_DIR" "$V" "${BANANA_EASYCAST_RUNTIME_DIR:-}"

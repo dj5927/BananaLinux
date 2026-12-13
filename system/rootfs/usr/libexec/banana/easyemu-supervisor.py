@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 from psp_shared_data import share
 import psp_native_profile as psp_native
+import easycast_duo
 
 
 def read_conf(path):
@@ -322,7 +323,7 @@ def repair_dc_mapping(path):
     os.replace(temp,path)
 
 
-def configure(runtime, user, system, opts, leased, native_psp_panels=False):
+def configure(runtime, user, system, opts, leased, native_psp_panels=False, dc_duo=None):
     env = os.environ.copy()
     env.update(HOME=str(user / "home"), XDG_CONFIG_HOME=str(user / "config"),
                XDG_DATA_HOME=str(user / "data"), SDL_VIDEODRIVER="kmsdrm",
@@ -371,16 +372,17 @@ def configure(runtime, user, system, opts, leased, native_psp_panels=False):
         env["BANANA_EASY_RESOLUTION"] = opts["resolution"]
         env["BANANA_EASY_FRAMESKIP"] = opts["frameskip"]
         return env, [str(runtime / "psp/PPSSPPSDL"), "--fullscreen"], runtime / "psp"
+    dc_root = dc_duo if dc_duo is not None else runtime / "dreamcast"
     ini = user / "config/flycast/emu.cfg"
     ini.parent.mkdir(parents=True, exist_ok=True)
     if not ini.exists():
-        text = (runtime / "dreamcast/defaults/emu.cfg").read_text()
+        text = (dc_root / "defaults/emu.cfg").read_text()
         ini.write_text(text.replace("@@USERDATA@@", str(user)), encoding="utf-8")
     mappings = user / "config/flycast/mappings"
     mappings.mkdir(parents=True, exist_ok=True)
     m = mappings / "SDL_retrogame_joypad.cfg"
     if not m.exists():
-        shutil.copyfile(runtime / "dreamcast/defaults/SDL_retrogame_joypad.cfg", m)
+        shutil.copyfile(dc_root / "defaults/SDL_retrogame_joypad.cfg", m)
     for mapping in mappings.glob("SDL_retrogame_joypad*.cfg"):
         try:
             repair_dc_mapping(mapping)
@@ -398,12 +400,17 @@ def configure(runtime, user, system, opts, leased, native_psp_panels=False):
     for path in (str(user / "bios"), "/data/bios/dc", "/data/bios/dreamcast", "/data/bios"):
         if path not in paths:
             paths.append(path)
-    ini_set(ini, {"config": {"easycast.Screen": "0", "pvr.rend": renderer if renderer in ("4","5") else "4",
-                            "Dreamcast.BiosPath": ";".join(paths)}})
+    dc_values = {"pvr.rend": renderer if renderer in ("4", "5") else "4",
+                 "Dreamcast.BiosPath": ";".join(paths)}
+    if dc_duo is None:
+        dc_values["easycast.Screen"] = "0"
+    ini_set(ini, {"config": dc_values})
     env["BANANA_EASY_RESOLUTION"] = opts["resolution"]
     env["BANANA_EASY_FRAMESKIP"] = opts["frameskip"]
     env["BANANA_EASY_FAST_LOADING"] = opts["fast_loading"]
-    return env, [str(runtime / "dreamcast/flycast")], runtime / "dreamcast"
+    if dc_duo is not None:
+        env = easycast_duo.prepare_env(env, dc_duo, user)
+    return env, [str(dc_root / "flycast")], dc_root
 
 
 PSP_TOOLS = {"--xmb": "xmb"}
@@ -609,6 +616,13 @@ def main():
     if system not in ("psp", "dreamcast"):
         return 2
     data = Path("/data")
+    if system == "dreamcast" and rom in ("--duo-both", "--duo-bottom"):
+        if easycast_duo.root(data) is None:
+            return 1
+        if rom == "--duo-both":
+            return int(os.environ.get("BANANA_EASYCAST_DUO_PANEL") == "off")
+        ini = data / "banana/easyemu/userdata/dreamcast/config/flycast/emu.cfg"
+        return int(not easycast_duo.display_options(ini)[0])
     if system == "psp" and rom == "--native-panel-probe":
         return 0 if psp_launcher_owns_both_panels(data) else 1
     if system == "psp" and rom == "--firmware":
@@ -660,6 +674,7 @@ def run(system, rom, data, key, log, logf):
     removed_panfrost = False
     loaded_mali = False
     native_power = {}
+    dc_panel_state = None
     freq = Path("/sys/class/devfreq/fde60000.gpu")
     saved_freq = {}
     menu = Path("/run/banana/easyemu-menu-" + str(os.getpid()))
@@ -724,7 +739,8 @@ def run(system, rom, data, key, log, logf):
             return stopping
         manifest = json.loads(Path("/usr/share/banana/easyemu/bundle.json").read_text())
         progress("starting", "")
-        runtime = install_bundle(data, manifest, log, startup_cancelled, progress)
+        dc_duo = easycast_duo.root(data) if system == "dreamcast" else None
+        runtime = dc_duo or install_bundle(data, manifest, log, startup_cancelled, progress)
         if startup_cancelled(): return 0
         progress("starting", "")
         module = runtime / "mali_kbase.ko"
@@ -761,7 +777,7 @@ def run(system, rom, data, key, log, logf):
             env, args, cwd, user, trial_mode = trial
             log("EasyPSP 2.0 trial: " + trial_mode)
         else:
-            env, args, cwd = configure(runtime, user, system, opts, bool(lease))
+            env, args, cwd = configure(runtime, user, system, opts, bool(lease), dc_duo=dc_duo)
         env.update(BANANA_SA_MENU_FILE=str(menu), BANANA_SA_QUIT_FILE=str(quitfile))
         from sa_quick import QuickBridge
         quick=QuickBridge("/run/banana",lambda detail: progress("running",detail),log)
@@ -796,7 +812,7 @@ def run(system, rom, data, key, log, logf):
                 if trial_mode:
                     env, args, cwd, user, _ = psp_trial_launch(data, runtime, opts, bool(lease), trial_mode) or trial
                 else:
-                    env, args, cwd = configure(runtime, user, system, opts, bool(lease))
+                    env, args, cwd = configure(runtime, user, system, opts, bool(lease), dc_duo=dc_duo)
                 env.update(BANANA_SA_MENU_FILE=str(menu), BANANA_SA_QUIT_FILE=str(quitfile))
                 env.update(quick.env())
             launch_count += 1
@@ -833,6 +849,8 @@ def run(system, rom, data, key, log, logf):
             boot_args = [] if trial_mode == "xmb" else extra_args + [rom]
             if trial_mode and not lease and psp_has_native_panels(PSP_TRIAL_ROOT):
                 prepare_psp_native_backlights(user, native_power, log)
+            if dc_duo is not None:
+                dc_panel_state = easycast_duo.PanelState(user / "config/flycast/emu.cfg", log)
             child = subprocess.Popen(args + boot_args, cwd=cwd, env=child_env, stdout=logf,
                                      stderr=subprocess.STDOUT, start_new_session=True, pass_fds=passfds)
             log("started pid=" + str(child.pid))
@@ -867,12 +885,15 @@ def run(system, rom, data, key, log, logf):
             code = child.poll()
             log("exit=" + str(code) + " quit=" + str(stopping) + " restart=" + str(restart))
             final_code = cleanup(graceful=stopping or restart)
+            if dc_panel_state is not None:
+                dc_panel_state.restore()
+                dc_panel_state = None
             if psp_profiles is not None and final_code in (0, 75):
                 persist_psp_profiles(*psp_profiles, log)
             apply_psp_pending()
             if stopping: return 0
             if restart: continue
-            if system == "psp" and code == 75 and restarts < 4:
+            if (system == "psp" or dc_duo is not None) and code == 75 and restarts < 4:
                 restarts += 1
                 continue
             if system == "dreamcast":
@@ -896,6 +917,8 @@ def run(system, rom, data, key, log, logf):
         return 0 if stopping else 1
     finally:
         cleanup()
+        if dc_panel_state is not None:
+            dc_panel_state.restore()
         restore_psp_native_backlights(native_power, log)
         if quick is not None: quick.close()
         if pad_stage is not None: pad_stage.cleanup()

@@ -43,8 +43,9 @@ ROOT = Path(os.environ.get('BANANA_RA_ROOT','/'))
 PCE_CARD = 'pcecd.system_card'
 PC98_BIOS = 'pc98.bios_folder'
 PC98_SHARED = 'shared'
+PC98_CORES = {'np2kai','kairo98'}
 PC98_FILES = {'bios.rom','bios9821.rom','itf.rom','sound.rom','font.bmp','font.rom',
-              '2608_bd.wav','2608_sd.wav','2608_top.wav','2608_hh.wav','2608_tom.wav','2608_rim.wav'}
+              '2608_bd.wav','2608_sd.wav','2608_top.wav','2608_hh.wav','2608_tom.wav','2608_rim.wav','ym2608_adpcm_rom.bin'}
 PCE_CORE_BIOS = 'pce_fast_cdbios'
 PCE_CARD_AUTO = 'auto'
 PCE_CARD_SHARED = 'shared'
@@ -591,7 +592,7 @@ class Settings:
         return unicodedata.normalize('NFC',name).casefold()
 
     def pc98_folders(self, aliases=None):
-        if not (self.game and self.system=='pc98' and self.core_id=='np2kai'): return {}
+        if not (self.game and self.system=='pc98' and self.core_id in PC98_CORES): return {}
         groups={}
         game=Path(self.game)
         sd_roms=Path('/run/sd2/roms')
@@ -627,12 +628,23 @@ class Settings:
         target=self.pc98_folder_name(Path(self.game).stem)
         return next(((p,label) for p,label in folders.values() if self.pc98_folder_name(p.name)==target),None)
 
+    def pc98_bios_selection(self, defaults, own):
+        if PC98_BIOS in own: return own[PC98_BIOS]
+        if self.core_id=='kairo98' and self.game:
+            legacy=self.scope.parent.parent/'np2kai'/self.scope.name
+            try:
+                existing=self.profile(legacy).get('values',{}).get(PC98_BIOS)
+                if existing is not None: return existing
+            except (OSError, ValueError):
+                pass
+        return defaults.get(PC98_BIOS,'auto')
+
     def pc98_stage(self, stage, selected):
         # NP2kai always appends /np2kai to the frontend's system directory.
         # A selected font set must never inherit the other font format from defaults.
         common=self.pc98_files(self.pc98_roots()[0])
         files=self.pc98_files(selected) if selected else {}
-        if not files and selected: print('NP2kai BIOS folder unavailable; using defaults',file=sys.stderr)
+        if not files and selected: print('PC-98 BIOS folder unavailable; using defaults',file=sys.stderr)
         if any(k in files for k in ('font.bmp','font.rom')):
             common.pop('font.bmp',None)
             common.pop('font.rom',None)
@@ -683,10 +695,10 @@ class Settings:
                          +[[k,label] for k,(_,label) in cards.items()],
                 'help': ('자동은 게임 파일명과 같은 시스템카드를 bios/pcenginecd에서 찾습니다.'
                          if ko else 'Automatic matches the game filename to a card in bios/pcenginecd.')})
-        if self.game and self.system=='pc98' and self.core_id=='np2kai':
+        if self.system=='pc98' and (self.core_id=='kairo98' or (self.game and self.core_id=='np2kai')):
             ko=self.args.language=='ko'
             folders=self.pc98_folders()
-            matched=self.pc98_auto_folder(folders)
+            matched=self.pc98_auto_folder(folders) if self.game else None
             auto=('자동' if ko else 'Automatic') + (' · '+matched[1] if matched else '')
             common.insert(0,{'key':PC98_BIOS,'label':'BIOS 폴더' if ko else 'BIOS folder',
                 'category':'run','default':'auto','origin':'frontend',
@@ -757,6 +769,9 @@ class Settings:
             if k in (PCE_CARD,PC98_BIOS):
                 base=PCE_CARD_AUTO
                 current=own.get(k,PCE_CARD_AUTO)
+                if k==PC98_BIOS and self.core_id=='kairo98' and self.game:
+                    base=self.pc98_bios_selection(defaults,{})
+                    current=own.get(k,base)
                 if k==PC98_BIOS and current not in (PCE_CARD_AUTO,PC98_SHARED):
                     aliases={}
                     self.pc98_folders(aliases)
@@ -839,12 +854,12 @@ class Settings:
             if selection!=PCE_CARD_SHARED:
                 chosen=cards.get(selection) or self.pce_auto_card(cards)
         values.pop(PC98_BIOS,None)
-        is_pc98=self.system=='pc98' and self.core_id=='np2kai'
+        is_pc98=self.system=='pc98' and self.core_id in PC98_CORES
         chosen98=None
         if is_pc98:
             aliases={}
             folders=self.pc98_folders(aliases)
-            selection=own.get(PC98_BIOS)
+            selection=self.pc98_bios_selection(defaults,own)
             if selection!=PC98_SHARED:
                 chosen98=folders.get(aliases.get(selection,selection)) or self.pc98_auto_folder(folders)
         if not values and chosen is None and not (is_pc98 or swan): return {'ok':True,'active':False}
@@ -972,7 +987,7 @@ def main():
             game=os.path.normpath(a.game) if a.game else ''
             # PC-98 selects its BIOS/font even when the user has never saved a profile.
             needed=bool(game) and (
-                (a.system=='pc98' and a.core=='np2kai') or
+                (a.system=='pc98' and a.core in PC98_CORES) or
                 (a.system=='psx' and a.core=='swanstation' and a.frontend=='retroarch'))
             profiles=[store/'defaults'/a.system/(a.core+'.json')]
             if game:profiles.append(store/'games'/a.system/a.core/(digest(game)+'.json'))

@@ -158,6 +158,10 @@ if [ ! -e /run/banana/data-failed ] && [ -r /etc/banana/board ]; then
     /usr/libexec/banana/stage-emulator-runtimes "$(cat /etc/banana/board)" >> /run/banana/emulator-runtime-stage.log 2>&1 &
 fi
 
+if [ ! -e /run/banana/data-failed ] && [ -r /usr/share/banana/easycast-duo/runtime.json ]; then
+    /usr/libexec/banana/stage-easycast-duo >> /run/banana/easycast-duo-stage.log 2>&1 &
+fi
+
 bananad &
 /usr/libexec/banana/sd2 watch </dev/null >/dev/null 2>&1 &
 # the power and volume keys live before the menu's boot animation (#87): bananad creates bananad-ready once its loop

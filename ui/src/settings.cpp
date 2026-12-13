@@ -432,7 +432,7 @@ namespace banana
 		{ "c64", "Commodore 64", { { "vice_x64sc", "VICE x64sc" }, { "vice_x64", "VICE x64" } } },
 		{ "pcengine", "PC Engine", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
 		{ "pcenginecd", "PC Engine CD", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
-		{ "pc98", "NEC PC-98", { { "np2kai", "Neko Project II kai" } } },
+		{ "pc98", "NEC PC-98", { { "np2kai", "Neko Project II kai" }, { "kairo98", "Kairo98" } } },
 		{ "wonderswan", "WonderSwan", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "wonderswancolor", "WonderSwan Color", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "msx", "MSX", { { "bluemsx", "blueMSX" } } },

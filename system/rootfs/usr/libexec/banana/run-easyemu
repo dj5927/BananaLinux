@@ -10,7 +10,13 @@ export BANANA_SYSTEM="$1"
 face_sdl_mapping "$(face_layout)"
 . /usr/libexec/banana/one-panel
 if [ -z "${BANANA_DRM_LEASE_FD:-}" ]; then
-    if [ "$1" != psp ] || ! /usr/bin/python3 /usr/libexec/banana/easyemu-supervisor.py psp --native-panel-probe; then
+    runner=/usr/libexec/banana/easyemu-supervisor.py
+    if [ "$1" = dreamcast ] && [ -n "${BANANA_EASYCAST_DUO_PANEL:-}" ]; then
+        if /usr/bin/python3 "$runner" dreamcast --duo-both; then :
+        elif /usr/bin/python3 "$runner" dreamcast --duo-bottom; then one_panel_dark bottom
+        else one_panel_dark top
+        fi
+    elif [ "$1" != psp ] || ! /usr/bin/python3 "$runner" psp --native-panel-probe; then
         one_panel_dark top
     fi
 fi

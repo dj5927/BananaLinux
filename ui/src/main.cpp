@@ -4006,6 +4006,10 @@ syncRpgPause();
 			easyPanel=psp20 ? getConfValue(o.data+"/emulator-defaults.conf","psp20.panel","auto")
 			                : emulatorDefault("panel","auto");
 		if(sd.id=="saturn") easyPanel="on";
+		const std::string dcDuoRoot=o.data+"/easycast-duo/runtime-0.3.2-banana-r1";
+		const bool nativeDcDuo=sd.id=="dreamcast" && !forcePortSingle &&
+			access((dcDuoRoot+"/.ready").c_str(),R_OK)==0 &&
+			access((dcDuoRoot+"/flycast").c_str(),X_OK)==0;
 		if(nativeDuck) {
 			easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
 			const std::string cmd="/usr/bin/python3 /usr/libexec/banana/sa-settings-duck.py get --system psx --key panel --data "+
@@ -4040,7 +4044,7 @@ syncRpgPause();
 			(fbneoFrontend=="bananafront" || (fbneoFrontend!="retroarch" &&
 			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
 			fbneoLayout=="2";
-		bool panel = !fbneoDual && ((ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || wantsSwanPanel || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle)) && disp.isOpen();
+		bool panel = !fbneoDual && ((ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || wantsSwanPanel || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle && !nativeDcDuo)) && disp.isOpen();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
 		const char* OUT = "/run/banana/retroarch.out";	// RetroArch's stdout, for the Pokémon companion
 		if (panel)
@@ -4248,6 +4252,9 @@ syncRpgPause();
 			if (fbneoDual) setenv("BANANA_FBNEO_DUAL", "1", 1);
 			else unsetenv("BANANA_FBNEO_DUAL");
 			setenv("BANANA_GAME_KEY", gameKey.c_str(), 1);
+			if(nativeDcDuo)
+				setenv("BANANA_EASYCAST_DUO_PANEL",easyPanel=="off"?"off":easyPanel=="on"?"on":"auto",1);
+			else unsetenv("BANANA_EASYCAST_DUO_PANEL");
 			const auto disc=sd.id=="psp"?banana::readPspDiscId(rom):"";
 			if(!disc.empty()) setenv("BANANA_PSP_DISC_ID",disc.c_str(),1);
 			else unsetenv("BANANA_PSP_DISC_ID");

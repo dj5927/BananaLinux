@@ -90,6 +90,13 @@ config BR2_PACKAGE_LIBRETRO_NP2KAI
 	default y
 	depends on BR2_INSTALL_LIBSTDCPP
 
+config BR2_PACKAGE_LIBRETRO_KAIRO98
+	bool "libretro-kairo98"
+	default y if BR2_aarch64
+	depends on BR2_INSTALL_LIBSTDCPP && BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  Optional Kairo98 PC-98 emulator for BananaFront. Neko remains the default.
+
 config BR2_PACKAGE_LIBRETRO_BEETLE_WSWAN
 	bool "libretro-beetle-wswan"
 	default y

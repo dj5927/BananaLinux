@@ -1,0 +1,183 @@
+#!/usr/bin/python3
+"""Verify and persist the detached EasyCast Duo payload without touching settings."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+import tarfile
+import tempfile
+
+from easycast_duo import RELEASE, SUBDIR, installed, REQUIRED
+
+NAME = 'banana-easycast-duo-' + RELEASE + '.tar.gz'
+MANIFEST = Path('/usr/share/banana/easycast-duo/runtime.json')
+MAX_ARCHIVE = 48 * 1024**2
+MAX_TREE = 120 * 1024**2
+MAX_MEMBERS = 64
+BOARDS = ('rgds', 'rgds-plus', 'universal')
+
+# After the reserved RPG seed (its 128 MiB cap starts 4096 bytes into root B).
+# Full images always have a valid root A and a blank root B header.
+SEED_OFFSET = 136 * 1024**2
+SEED_MAGIC = b'BANANA-EASYCAST-DUO-SEED-V1\n'
+
+
+def manifest(path):
+    m = json.loads(path.read_text())
+    if (m.get('release') != RELEASE or type(m.get('size')) is not int
+            or not 0 < m['size'] <= MAX_ARCHIVE
+            or not re.fullmatch(r'[a-f0-9]{64}', m.get('sha256', ''))
+            or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){2,4}', m.get('version', ''))):
+        raise ValueError('invalid EasyCast Duo manifest')
+    return m
+
+
+def copy_payload(src, dst, m):
+    h = hashlib.sha256()
+    left = m['size']
+    while left:
+        block = src.read(min(1024 * 1024, left))
+        if not block:
+            raise ValueError('truncated EasyCast Duo payload')
+        dst.write(block)
+        h.update(block)
+        left -= len(block)
+    if h.hexdigest() != m['sha256']:
+        raise ValueError('EasyCast Duo payload checksum mismatch')
+
+
+def extract(archive, dest):
+    seen = set()
+    total = 0
+    with tarfile.open(archive, 'r|gz') as tf:
+        for member in tf:
+            name = member.name
+            parts = name.split('/')
+            if (len(parts) > 2 or len(seen) >= MAX_MEMBERS or not member.isfile()
+                    or name in seen or any(not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_+.-]*', p) for p in parts)
+                    or (len(parts) == 1 and name not in ('flycast', 'mali_kbase.ko', 'VERSION', 'SHA256SUMS'))
+                    or (len(parts) == 2 and parts[0] not in ('lib', 'defaults', 'licenses'))):
+                raise ValueError('unexpected EasyCast Duo runtime member: ' + name)
+            seen.add(name)
+            total += member.size
+            if total > MAX_TREE:
+                raise ValueError('EasyCast Duo exceeds unpack limit')
+            path = dest.joinpath(*parts)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tf.extractfile(member) as src, path.open('xb') as dst:
+                shutil.copyfileobj(src, dst, 1024 * 1024)
+                dst.flush()
+                os.fsync(dst.fileno())
+            path.chmod(0o755 if name == 'flycast' else 0o644)
+    if (any(n not in seen for n in (*REQUIRED, 'licenses/Noto-CJK-license.txt'))
+            or (dest / 'VERSION').read_text().strip() != '0.3.2'):
+        raise ValueError('incomplete EasyCast Duo runtime')
+    with (dest / 'flycast').open('rb') as f:
+        elf = f.read(20)
+    if elf[:6] != b'\x7fELF\x02\x01' or elf[18:20] != b'\xb7\x00':
+        raise ValueError('invalid EasyCast Duo ARM64 executable')
+    with (dest / '.ready').open('x') as f:
+        f.write(RELEASE + '\n')
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def install(src, data, m):
+    final = data / SUBDIR
+    final.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=final.parent, prefix='.incoming-') as work:
+        temp = Path(work)
+        archive = temp / NAME
+        with archive.open('xb') as out:
+            copy_payload(src, out, m)
+        unpacked = temp / 'runtime'
+        unpacked.mkdir()
+        extract(archive, unpacked)
+        if final.is_symlink() or (final.exists() and not final.is_dir()):
+            raise ValueError('invalid EasyCast Duo destination')
+        if final.is_dir():
+            # Preserve an incomplete earlier hand-installed runtime, but never
+            # touch the working runtime or separate per-game/user config.
+            old = final.with_name(final.name + '.previous')
+            if old.exists() or old.is_symlink():
+                raise ValueError('previous EasyCast Duo directory requires review')
+            final.rename(old)
+        unpacked.rename(final)
+        os.sync()
+
+
+def from_ota(data, board, m):
+    for b in dict.fromkeys((board, 'universal')):
+        stem = f"banana-{b}-{m['version']}.update"
+        folder = data / 'banana/updates'
+        path = folder / (stem + '.tar')
+        if path.is_file():
+            with tarfile.open(path, 'r:') as tf:
+                entries = [member for member in tf if member.name == stem + '/' + NAME]
+                if len(entries) != 1 or not entries[0].isfile() or entries[0].size != m['size']:
+                    raise ValueError('OTA missing the exact EasyCast Duo auxiliary member')
+                with tf.extractfile(entries[0]) as src:
+                    install(src, data, m)
+                return True
+        payload = folder / stem / NAME
+        if payload.is_file():
+            if payload.stat().st_size != m['size']:
+                raise ValueError('EasyCast Duo sidecar size mismatch')
+            with payload.open('rb') as src:
+                install(src, data, m)
+            return True
+    return False
+
+
+def from_image(data, part, m):
+    if not part:
+        return False
+    with part.open('rb') as src:
+        if src.read(4) != b'\0' * 4:
+            return False
+        src.seek(SEED_OFFSET)
+        if src.read(len(SEED_MAGIC)) != SEED_MAGIC:
+            return False
+        install(src, data, m)
+    return True
+
+
+def provision(data, board, m, part=None, run=Path('/run/banana')):
+    if board not in BOARDS:
+        raise ValueError('unsupported EasyCast board')
+    with (run / 'easycast-duo-stage.lock').open('a') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        if installed(data):
+            return True
+        if (run / 'powering-off').exists():
+            return False
+        return from_image(data, part, m) or from_ota(data, board, m)
+
+
+def main():
+    data = Path('/data')
+    run = Path('/run/banana')
+    if not MANIFEST.exists() or (run / 'data-failed').exists() or not os.path.ismount(data):
+        return 0
+    part = None
+    disk = (run / 'disk').read_text().strip()
+    if ((run / 'slot').read_text().strip() == 'a' and not Path('/boot/b/Image').exists()
+            and re.fullmatch(r'/dev/mmcblk[0-9]+', disk)):
+        part = Path(disk + 'p3')
+    board = Path('/etc/banana/board').read_text().strip()
+    if provision(data, board, manifest(MANIFEST), part, run):
+        return 0
+    print('EasyCast Duo sidecar not found; existing EasyCast remains available', file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, KeyError, tarfile.TarError) as exc:
+        print('EasyCast Duo runtime:', exc, file=sys.stderr)
+        sys.exit(1)
