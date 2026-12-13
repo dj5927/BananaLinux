@@ -26,6 +26,7 @@
 #include "achievements.h"
 #include "lang.h"
 #include "hangul.h"
+#include <array>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -163,6 +164,7 @@ namespace banana
 		bool rpgPauseRequested() const { return gRpgPaused || gRpgMenu || gRpgConfirm != 0 || gQuitConfirm; }
 		bool psp20Settings() const;
 		void portHotkeyOnly(bool on) { gPortBlind=on; }
+		void easyVmu(const std::string& path) { gEasyVmu=path; }
 		void portCover(const std::string& path);
 		bool rpgTopMenu() const { return gRpgTopMenu; }
 		void rpgSetTopMenu(bool on) { gRpgTopMenu=on; }
@@ -1071,6 +1073,11 @@ namespace banana
 		double gPortStart=-1;
 		int gPortSeconds=0, gPortBattery=-1, gPortBatteryTick=-1;
 		rnds::TexPtr gPortCover;
+        std::string gEasyVmu;
+        std::array<unsigned char,1537> gEasyVmuFrame{};
+        double gEasyVmuPoll=0;
+        bool easyVmuUpdate(double t);
+        void easyVmuDraw();
 		void rpgMenuFrame(int screen);
 		void rpgPanelFrame();
 		GameAction rpgPanelTouch(float x, float y, bool down);

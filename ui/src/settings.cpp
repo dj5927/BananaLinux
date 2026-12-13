@@ -463,7 +463,7 @@ namespace banana
 	}
 	static bool gameCoreSystem(const std::string& id)
 	{
-		return id=="nes" || id=="megadrive" || id=="psx";
+		return id=="nes" || id=="megadrive" || id=="psx" || id=="pc98";
 	}
 	static std::string gameCoreKey(const std::string& system,const std::string& path)
 	{
@@ -7582,7 +7582,7 @@ namespace banana
 		if (!pgRunning && !path.empty() && gameCoreSystem(system)) {
 			for (const auto& sys:RA_SYSTEMS) if(system==sys.id) coreChoices(sys,pgCoreNames,pgCoreValues);
 			if(pgCoreValues.size()>1) {
-				pgCoreNames.insert(pgCoreNames.begin(),"As in Settings");
+				pgCoreNames.insert(pgCoreNames.begin(),system=="pc98" && lang::current().code=="ko"?"설정 따름":"As in Settings");
 				pgCoreValues.insert(pgCoreValues.begin(),"");
 				const auto picked=gameCoreOverride(system,path);
 				const auto at=std::find(pgCoreValues.begin(),pgCoreValues.end(),picked);
@@ -7748,7 +7748,7 @@ namespace banana
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
 			if(k==Key::A && row==PG_MKXP_PAD) { openMkxpPad(GAME); return MOVED; }
 			if(k==Key::A && row==PG_PCE_CARD) {
-				openRaSettings(pgSystem,pgPath,true);
+				openRaSettings(pgSystem,pgPath,true,"",pgSystem=="pc98"?gameCoreOverride(pgSystem,pgPath):"");
 				raGroup="pcecd.system_card.direct";
 				raTab=3;
 				return MOVED;
@@ -8028,7 +8028,7 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) { if(r==PG_MKXP_PAD)return "Visual key bindings"; if(r==PG_PCE_CARD)return pgSystem=="pc98"?(lang::current().code=="ko"?"BIOS 폴더":"BIOS folder"):(lang::current().code=="ko"?"시스템카드":"System Card"); if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA || r == PG_CORE) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+		auto label = [&](PgRow r) { if(r==PG_CORE && pgSystem=="pc98")return lang::current().code=="ko"?"구동 에뮬레이터":"Launch emulator"; if(r==PG_MKXP_PAD)return "Visual key bindings"; if(r==PG_PCE_CARD)return pgSystem=="pc98"?(lang::current().code=="ko"?"BIOS 폴더":"BIOS folder"):(lang::current().code=="ko"?"시스템카드":"System Card"); if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA || r == PG_CORE) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
 			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide" : r == PG_ART_TOP ? "Box art, top screen" : r == PG_ART_BOTTOM ? "Box art, bottom screen" : "Box art"; };
 		auto artValue = [&](int at, const std::string& of) { return at ? lang::tr(GAME_ART_NAMES[at]) : lang::tr("System") + ": " + lang::tr(of); };
 		auto value = [&](PgRow r) { if(r==PG_CORE)return pgCoreNames.at(pgCore); if(r==PG_MKXP_PAD)return std::string("Open"); if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return (r == PG_RA_SETTINGS || r == PG_PCE_CARD) ? std::string("Open") : r == PG_GBA ? gbaValue : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu
@@ -8041,7 +8041,7 @@ namespace banana
 		box("screen", false, 0, 0, 640, 480);
 		box("hero", false, 18, 20, 604, 436);
 		icon(pgNds ? "nds" : "gamepad", 50, HEAD_ICON_Y, 3);
-		text((row==PG_MKXP_PAD || row==PG_RESET || rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS || row == PG_PCE_CARD) ? label(row) : (row == PG_EMU || row == PG_GBA || row == PG_CORE) ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
+		text((row==PG_MKXP_PAD || row==PG_RESET || rpgChoice(row) || dsChoice(row) || row == PG_3DS_CIA || row == PG_RA_SETTINGS || row == PG_PCE_CARD || (row == PG_CORE && pgSystem=="pc98")) ? label(row) : (row == PG_EMU || row == PG_GBA || row == PG_CORE) ? "This game's emulator" : row == PG_SHADER ? "This game's shader" : row == PG_3D ? "This game's 3D" : row == PG_RES ? "This game's 3D resolution" : row == PG_MIC ? "This game's microphone" : row == PG_TIMING ? "This game's timing" : row == PG_CPU ? "This game's DS CPU speed" : row == PG_NAME ? "This game's name" : row == PG_SORT ? "This game's sort title" : row == PG_DELETE ? "Delete this game" : row == PG_ACH ? "This game's achievements" : row == PG_GUIDE ? "This game's guide" : row == PG_ART_TOP ? "This game's top screen cover" : row == PG_ART_BOTTOM ? "This game's bottom screen cover" : "This game's box art",
 			true, 17, 170, HEAD_SECTION_Y, p.muted, true, 1.4f);
 		{ AsNamed named(*this); textFit(pgTitle, true, 30, 170, HEAD_LABEL_Y, 420, p.ink, true); }
 		textFit(value(row), true, 22, 170, HEAD_VALUE_Y, 420, row == PG_DELETE && pgDelArmed ? Color::hex(0xff8a96) : p.accent, true);

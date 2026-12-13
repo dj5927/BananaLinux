@@ -403,6 +403,7 @@ namespace banana
 	{
 		gQuitConfirm=gQuitF=false; gQuitDown=-1; gQuitHeld.clear();
 		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch;
+        gEasyVmu.clear(); gEasyVmuFrame.fill(0); gEasyVmuPoll=0;
 		// Settings > Other systems > Second screen > Game panel theme > Dark (#75): the panel in the dark palette under a
 		// light theme, for this game; gameClose puts the theme back before the menu is drawn again
 		if (light && getConfValue(data + "/settings.conf", "retroarch_panel_theme", "theme") == "dark") { setVariant("dark"); gPanelDark = true; }
@@ -660,6 +661,7 @@ namespace banana
 		gSwanNative=gSwanMenu=gSwanOptions=false;
 		gLibretroFast = false;
 		gPortCover.reset();
+        gEasyVmu.clear(); gEasyVmuFrame.fill(0);
 		// the unlocks of this game's run kept for the library's list (on a thread: the card's write isn't the menu's wait)
 		if (raw) { auto w = raw; std::thread([w] { RaWatch::save(w); }).detach(); }
 		raw.reset();
@@ -794,6 +796,41 @@ namespace banana
 		}
 	}
 
+    bool Settings::easyVmuUpdate(double t)
+    {
+        if(gEasyVmu.empty() || t<gEasyVmuPoll) return false;
+        gEasyVmuPoll=t+50;
+        std::array<unsigned char,1537> next{};
+        std::ifstream frame(gEasyVmu,std::ios::binary);
+        if(!frame.read(reinterpret_cast<char*>(next.data()),next.size()) ||
+           frame.peek()!=std::ifstream::traits_type::eof() ||
+           std::any_of(next.begin(),next.end(),[](unsigned char c){return c>1;})) return false;
+        if(gEasyVmuFrame==next) return false;
+        gEasyVmuFrame=next;
+        return true;
+    }
+
+    void Settings::easyVmuDraw()
+    {
+        const auto paper=Color::hex(0xb6c194), ink=Color::hex(0x263327);
+        const auto palNow=pal(light);
+        text("VMU A1",true,13,54,103,palNow.muted);
+        be->fill(X(54),X(121),X(144),X(96),paper);
+        if(gEasyVmuFrame[0]) {
+            for(int y=0;y<32;y++)
+                for(int x=0;x<48;) {
+                    const int start=x;
+                    const bool bit=gEasyVmuFrame[1+y*48+x]!=0;
+                    while(x<48 && (gEasyVmuFrame[1+y*48+x]!=0)==bit) ++x;
+                    if(bit) be->fill(X(54+start*3),X(121+y*3),X((x-start)*3),X(3),ink);
+                }
+        } else {
+            const std::string msg=lang::tr("VMU standby");
+            float w=text(msg,false,14,0,0,ink,false,0,true);
+            text(msg,false,14,126-w/2,160,ink);
+        }
+    }
+
 	bool Settings::gameUpdate(double t)
 	{
 		now = t;
@@ -804,7 +841,8 @@ namespace banana
 		if(gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) {
 			if(gPortStart<0) gPortStart=t;
 			int seconds=int((t-gPortStart)/1000);
-			if(seconds==gPortSeconds && gPortBatteryTick>=0) return false;
+			const bool vmuChanged=easyVmuUpdate(t);
+			if(seconds==gPortSeconds && gPortBatteryTick>=0) return vmuChanged;
 			if(gPortBatteryTick<0 || seconds-gPortBatteryTick>=10) {
 				gPortBatteryTick=seconds;
 				if(DIR* d=opendir("/sys/class/power_supply")) {
@@ -816,7 +854,7 @@ namespace banana
 					closedir(d);
 				}
 			}
-			bool changed=seconds!=gPortSeconds; gPortSeconds=seconds;
+			bool changed=vmuChanged || seconds!=gPortSeconds; gPortSeconds=seconds;
 			return changed;
 		}
 		if (rpg::isSystem(gSysId)) return false;
@@ -2201,8 +2239,10 @@ namespace banana
 		}
 		box("hero",false,18,88,604,easy?140:198);
 		if(port || easy) {
-			const int x=gPortCover?276:38;
-			if(gPortCover) {
+			const bool vmu=!gEasyVmu.empty();
+			const int x=(vmu || gPortCover)?276:38;
+			if(vmu) easyVmuDraw();
+			else if(gPortCover) {
 				const float hmax=easy?114.0f:160.0f;
 				const float k=std::min(218.0f/gPortCover->w,hmax/gPortCover->h);
 				float w=gPortCover->w*k,h=gPortCover->h*k;
@@ -2215,7 +2255,7 @@ namespace banana
 			snprintf(elapsed,sizeof elapsed,"%02d:%02d:%02d",gPortSeconds/3600,(gPortSeconds/60)%60,gPortSeconds%60);
 			text("Play time",false,18,x,164,p.muted);
 			text(elapsed,true,28,x,190,p.accent);
-			const int bx=gPortCover?475:350;
+			const int bx=(vmu || gPortCover)?475:350;
 			text("Battery",false,18,bx,164,p.muted);
 			text(gPortBattery>=0?std::to_string(gPortBattery)+"%":"--",true,28,bx,190,p.ink);
 			if(easy) {

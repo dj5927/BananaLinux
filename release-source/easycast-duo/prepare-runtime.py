@@ -8,7 +8,7 @@ import shutil
 import tarfile
 import tempfile
 
-RELEASE = "0.3.2-banana-r1"
+RELEASE = "0.3.2-banana-r2"
 UPSTREAM = "e0b241b37166b418a1d3a71752a19594f2cc517c23f0ceccf6138366bfd00150"
 prefix = ("runtime", "0.3.2")
 keep_dirs = {"lib", "defaults", "licenses"}

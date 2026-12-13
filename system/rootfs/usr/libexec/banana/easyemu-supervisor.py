@@ -849,7 +849,7 @@ def run(system, rom, data, key, log, logf):
             boot_args = [] if trial_mode == "xmb" else extra_args + [rom]
             if trial_mode and not lease and psp_has_native_panels(PSP_TRIAL_ROOT):
                 prepare_psp_native_backlights(user, native_power, log)
-            if dc_duo is not None:
+            if dc_duo is not None and not lease:
                 dc_panel_state = easycast_duo.PanelState(user / "config/flycast/emu.cfg", log)
             child = subprocess.Popen(args + boot_args, cwd=cwd, env=child_env, stdout=logf,
                                      stderr=subprocess.STDOUT, start_new_session=True, pass_fds=passfds)

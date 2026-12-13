@@ -18,7 +18,7 @@ RA_NAMES={
  'dos':{'DOSBox-pure','DOSBox Pure'},
  'c64':{'VICE x64sc','VICE x64','VICE x64 accurate'},
  'pcengine':{'Beetle PCE Fast','Beetle PCE','Mednafen PCE Fast'},
- 'pc98':{'Neko Project II kai','Neko Project II Kai','NP2kai'},
+ 'pc98':{'Neko Project II kai','Neko Project II Kai','NP2kai','Kairo98'},
  'pcenginecd':{'Beetle PCE Fast','Beetle PCE','Mednafen PCE Fast'},
  'wonderswan':{'Beetle Cygne','Beetle WonderSwan','Mednafen WonderSwan'},
  'wonderswancolor':{'Beetle Cygne','Beetle WonderSwan','Mednafen WonderSwan'},
@@ -157,7 +157,7 @@ class Reset:
     def plan(self):
         # Full-path identities; remove every installed/previous core's scope, even
         # malformed JSON or a missing core, without touching platform defaults.
-        if self.system in ("nes", "megadrive", "psx"):
+        if self.system in ("nes", "megadrive", "psx", "pc98"):
             identity=self.system+":"+os.fsencode(self.game).hex()
             self.filter_lines(self.data/"ra-game-cores.conf",lambda k:k==identity)
         profiles=self.data/'ra-settings/games'/self.system

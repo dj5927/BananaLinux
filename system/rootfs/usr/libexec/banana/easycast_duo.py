@@ -4,7 +4,7 @@ import configparser
 import os
 from pathlib import Path
 
-RELEASE = "0.3.2-banana-r1"
+RELEASE = "0.3.2-banana-r2"
 SUBDIR = "banana/easycast-duo/runtime-" + RELEASE
 
 
@@ -19,11 +19,11 @@ REQUIRED = (
 )
 
 
-def installed(data):
-    d = data / SUBDIR
+def installed(data, release=RELEASE):
+    d = data / ("banana/easycast-duo/runtime-" + release)
     try:
         if (all((d / n).is_file() for n in REQUIRED) and
-                (d / ".ready").read_text().strip() == RELEASE and os.access(d / "flycast", os.X_OK)):
+                (d / ".ready").read_text().strip() == release and os.access(d / "flycast", os.X_OK)):
             return d
     except (OSError, UnicodeError):
         pass
@@ -35,9 +35,8 @@ def root(data, env=None):
     if env.get("BANANA_EASYCAST_DUO_PANEL") not in ("auto", "on", "off"):
         return None
     if env.get("BANANA_DRM_LEASE_FD"):
-        # The existing Banana panel owns the other connector in leased mode.
-        return None
-    return installed(data)
+        return installed(data) if env.get("BANANA_EASYCAST_VMU") else None
+    return installed(data) or installed(data, "0.3.2-banana-r1")
 
 
 def display_options(ini):
@@ -54,7 +53,17 @@ def prepare_env(env, d, user):
     ini = user / "config/flycast/emu.cfg"
     bottom, _ = display_options(ini)
     out = env.copy()
-    out.pop("EASYCAST_SCREEN", None)  # Vulkan follows the native screen setting.
+    if out.get("BANANA_DRM_LEASE_FD"):
+        # Banana leases the top panel and owns the bottom UI. Do not let the
+        # previous standalone screen swap select a connector outside the lease.
+        bottom = False
+        out["EASYCAST_SCREEN"] = "top"
+        # The Duo SDL build queries KMS connector capabilities before Vulkan
+        # creates its direct presenter. Give it the same lease, not card master.
+        shim = "/usr/lib/banana/banana-leaseshim.so"
+        out["LD_PRELOAD"] = " ".join([shim] + ([out["LD_PRELOAD"]] if out.get("LD_PRELOAD") else []))
+    else:
+        out.pop("EASYCAST_SCREEN", None)
     out.pop("EASYCAST_KEEP_OTHER_SCREEN", None)
     out.update(
         SDL_KMSDRM_FIRST="DSI-1" if bottom else "DSI-2",

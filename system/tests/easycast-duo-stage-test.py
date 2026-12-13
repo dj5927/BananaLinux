@@ -16,6 +16,7 @@ sys.path.insert(0, str(repo / 'tools'))
 from importlib.machinery import SourceFileLoader
 tools = SourceFileLoader('bundle_easycast', str(repo / 'tools/bundle-easycast-duo.py')).load_module()
 stage = tools.stage
+import easycast_duo as dc
 version = '0.7.15'
 payload = Path(sys.argv[1]).resolve()
 checks = 0
@@ -78,6 +79,19 @@ with tempfile.TemporaryDirectory() as t:
         check(stage.provision(data, board, m, run=run))
         runtime = data / stage.SUBDIR
         check(stage.installed(data) == runtime)
+        standalone = {"BANANA_EASYCAST_DUO_PANEL": "on", "EASYCAST_SCREEN": "top"}
+        lease = dict(standalone, BANANA_DRM_LEASE_FD="7",
+                     BANANA_EASYCAST_VMU="/run/banana/easycast-vmu-123")
+        check(dc.root(data, standalone) == runtime and dc.root(data, lease) == runtime)
+        check(dc.root(data, dict(standalone, BANANA_DRM_LEASE_FD="7")) is None)
+        conf.write_text("[config]\neasycast.Screen=1\nexisting = untouched\n")
+        user = conf.parents[2]
+        out = dc.prepare_env(lease, runtime, user)
+        check(out["EASYCAST_SCREEN"] == "top" and out["SDL_KMSDRM_FIRST"] == "DSI-2")
+        check(out["LD_PRELOAD"].startswith("/usr/lib/banana/banana-leaseshim.so"))
+        standalone_out = dc.prepare_env(standalone, runtime, user)
+        check("EASYCAST_SCREEN" not in standalone_out and standalone_out["SDL_KMSDRM_FIRST"] == "DSI-1")
+
         subprocess.run(['sha256sum', '--quiet', '-c', 'SHA256SUMS'], cwd=runtime, check=True)
         check(conf.read_text().endswith('existing = untouched\n'))
         ota.unlink()
