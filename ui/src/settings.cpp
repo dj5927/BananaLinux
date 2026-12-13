@@ -463,7 +463,7 @@ namespace banana
 	}
 	static bool gameCoreSystem(const std::string& id)
 	{
-		return id=="nes" || id=="megadrive" || id=="psx" || id=="pc98";
+		return id=="gba" || id=="nes" || id=="megadrive" || id=="psx" || id=="pc98";
 	}
 	static std::string gameCoreKey(const std::string& system,const std::string& path)
 	{
@@ -477,6 +477,41 @@ namespace banana
 			for(const auto& c:entry.cores) if(chosen==c.first && coreInstalled(chosen)) return chosen;
 		return {};
 	}
+    std::string Settings::gbaGameChoice(const std::string& path)
+    {
+        if(path.empty()) return {};
+        const std::string chosen=perGame("ra-game-cores.conf",gameCoreKey("gba",path));
+        if(chosen=="inherit") return {};
+        if(chosen=="gbads" || chosen=="banana") return chosen;
+        if(!chosen.empty()) return gameCoreOverride("gba",path);
+        return gbaEmulator(std::filesystem::path(path).filename().string());
+    }
+
+    // The native pause menu uses the same file, above gba-ds.cfg and below per-ROM preferences.
+    static std::string gbadsPrefs(const std::string& dir)
+    {
+        if(dir.empty()) return {};
+        const auto cfg=dir+"/gba-ds.cfg", record=dir+"/data-folder.cfg";
+        std::string homeCfg;
+        if(const char* home=std::getenv("HOME");home && *home) homeCfg=std::string(home)+"/.config/gba-ds/gba-ds.cfg";
+        auto get=[&](const std::string& key) {
+            auto value=getConfValue(cfg,key,"");
+            if(!homeCfg.empty()) value=getConfValue(homeCfg,key,value);
+            return getConfValue(record,key,value);
+        };
+        std::string state=get("state_dir");
+        if(!state.empty()) {
+            const std::filesystem::path path(state);
+            return (path.is_absolute()?path:std::filesystem::path(dir)/path).lexically_normal().string()+"/prefs.cfg";
+        }
+        // data_dir_now is the native app's last completed move. If the
+        // requested move is still pending, edit the file it will migrate.
+        const std::filesystem::path active=getConfValue(record,"data_dir_now",dir);
+        std::error_code ec;
+        const auto base=active.is_absolute() && std::filesystem::is_directory(active,ec)?active:std::filesystem::path(dir);
+        return (base/"states"/"prefs.cfg").string();
+    }
+
 	// All shipped emulated systems have a page, even with one installed engine.
 	static std::string emulatorDefaultsKey(const std::string& id) { return "emu_defaults." + id; }
 	bool Settings::raSettingsAvailable(const std::string& system) const {
@@ -808,7 +843,8 @@ namespace banana
 				// Always offer the launcher's built-in default (including a single-core system).
 				names.insert(names.begin(),"Auto"); values.insert(values.begin(),"");
 				add(sec.c_str(),"gamepad","Emulator","Choose an installed core. Auto uses the system's built-in core.",menu,("core."+id).c_str(),names,values);
-				add(sec.c_str(),"gamepad","Core & frontend settings","Set core options and frontend defaults without opening RetroArch.","",("ra_settings."+id).c_str(),{},{},Item::PAGE);
+				if(id=="gba") add(sec.c_str(),"gamepad","GBA DS settings","GBA DS settings apply on the next launch.","","gbads_settings",{},{},Item::PAGE);
+                add(sec.c_str(),"gamepad","Core & frontend settings","Set core options and frontend defaults without opening RetroArch.","",("ra_settings."+id).c_str(),{},{},Item::PAGE);
 				if(id=="psx" && coreInstalled("swanstation")) {
 					add(sec.c_str(),"gamepad","SwanStation performance","Changes apply the next time a game starts.","","swanstation_performance",{},{},Item::PAGE);
 				}
@@ -841,6 +877,27 @@ namespace banana
 				// Existing button settings remain the single source of truth.
 				add(sec.c_str(),"gamepad","Buttons","Choose an installed core or standalone emulator. Changes affect games using that emulator.","",raButtonsKey(sys).c_str(),{},{},Item::PAGE);
 			}
+            {
+                auto row=[&](const char* key,const char* label,const char* ko,std::vector<std::string> names,std::vector<std::string> values) {
+                    add("GBA DS settings","gamepad",lang::current().code=="ko"?ko:label,
+                        "GBA DS settings apply on the next launch.", "", (std::string("gbads.")+key).c_str(),std::move(names),std::move(values));
+                };
+                auto toggle=[&](const char* key,const char* label,const char* ko,bool enabled) {
+                    row(key,label,ko,enabled?std::vector<std::string>{"On","Off"}:std::vector<std::string>{"Off","On"},
+                        enabled?std::vector<std::string>{"1","0"}:std::vector<std::string>{"0","1"});
+                };
+                row("swap","Game screen","게임 화면",{"Top","Bottom"},{"0","1"});
+                row("scale","Game screen scale","게임 화면 크기",{"Integer scaling","Fit","Zoom","Stretch"},{"integer","fit","zoom","stretch"});
+                toggle("map","Second screen","보조화면",true);
+                row("map_scale","Second screen scale","보조화면 크기",{"Integer scaling","Fit","Zoom","Stretch"},{"integer","fit","zoom","stretch"});
+                row("shader","Shader","셰이더",{"Off","LCD grid","Scanlines","Soft"},{"off","grid","scanlines","soft"});
+                toggle("match_display","Match display rate","화면 주사율 맞춤",false);
+                toggle("rewind","Rewind","되감기",true);
+                toggle("save_on_quit","Save on quit","종료 시 상태저장",true);
+                toggle("auto_load","Auto-load","시작 시 상태 불러오기",true);
+                toggle("show_fps","Show FPS","프레임 표시",false);
+            }
+
 			{
 				const std::string sec=emulatorDefaultsSection("ScummVM");
 				page("scummvm","ScummVM");
@@ -1294,6 +1351,9 @@ namespace banana
 					coreChoices(sys,it.names,it.values);
 					it.names.insert(it.names.begin(),"Auto");
 					it.values.insert(it.values.begin(),"");
+                    if(it.key=="core.gba" && !gbarun::installed(data).empty()) {
+                        it.names.push_back("GBA DS"); it.values.push_back("gbads");
+                    }
 				}	// the cores installed now	// the card's shaders as they are now (one copied in while the menu runs)
 		if (it.key == "accent")
 		{
@@ -1346,6 +1406,17 @@ namespace banana
 		if (it.key == "led_brightness") def = getConfValue("/etc/banana/bananad.conf", it.key, "128");
 		if (it.file.find("retroarch.cfg") != std::string::npos) def = getConfValue("/etc/banana/retroarch.cfg", it.key, def);
 		std::string v = it.file == dscore::path(data) ? dscore::get(it.file, it.key, def) : getConfValue(it.file, it.key, def);
+        if(it.key=="core.gba" && getConfValue(data+"/emulator-defaults.conf","gba.engine","")=="gbads"
+            && !gbarun::installed(data).empty()) v="gbads";
+        if(it.key.rfind("gbads.",0)==0) {
+            const auto dir=gbarun::installed(data);
+            if(!dir.empty()) {
+                const auto key=it.key.substr(6);
+                def=getConfValue(dir+"/gba-ds.cfg",key,def);
+                v=getConfValue(gbadsPrefs(dir),key,def);
+            } else v=def;
+        }
+
 		if (it.key == "dos.computer_panel" || it.key == "scummvm.computer_panel")
 			v = v == "menu" ? "menu" : "combined";
 		it.at = -1;
@@ -1365,6 +1436,45 @@ namespace banana
 			it.at = n == 0 ? 2 : (n < 100 ? 1 : 0);
 		}
 	}
+
+    bool Settings::gbaOptionsCheck(const std::string& supported,const std::string& plain)
+    {
+        const auto dir=gbarun::installed(data);
+        if(dir.empty()) return false;
+        setSync(true);
+        open();
+        auto item=[&](const std::string& key)->Item* {
+            for(auto& it:items) if(it.key==key) return &it;
+            return nullptr;
+        };
+        auto* select=item("core.gba");
+        auto* options=item("gbads_settings");
+        auto* scale=item("gbads.scale");
+        if(!select || !options || !scale) return false;
+        auto choose=[&](Item* it,const std::string& v) {
+            const auto at=std::find(it->values.begin(),it->values.end(),v);
+            if(at==it->values.end()) return false;
+            it->at=int(at-it->values.begin());
+            save(*it);
+            return true;
+        };
+        if(!choose(select,"gpsp") || !choose(select,"gbads")) return false;
+        if(getConfValue(data+"/settings.conf","core.gba","")!="gpsp" ||
+           getConfValue(data+"/emulator-defaults.conf","gba.engine","")!="gbads") return false;
+        if(!choose(scale,"fit") || getConfValue(gbadsPrefs(dir),"scale","")!="fit") return false;
+        setConfValue(gbadsPrefs(dir),"scale","zoom"); load(*scale);
+        if(scale->values.at(scale->at)!="zoom") return false;
+        openGame("Dual title","Dual.gba",false,"gba/Dual.gba","","",supported,"","gba");
+        if(pgRows.empty() || pgRows.front()!=PG_CORE ||
+           pgCoreValues!=std::vector<std::string>{"","gpsp","mgba","bananagba","gbads"}) return false;
+        pressGame(Key::RIGHT); pressGame(Key::RIGHT);
+        if(gameCoreOverride("gba",supported)!="mgba" || gbaGameChoice(supported)!="mgba") return false;
+        openGame("Plain title","Plain.gba",false,"gba/Plain.gba","","",plain,"","gba");
+        if(pgRows.empty() || pgRows.front()!=PG_CORE ||
+           pgCoreValues!=std::vector<std::string>{"","gpsp","mgba","bananagba"}) return false;
+        close();
+        return true;
+    }
 
 	void Settings::refreshInfo()
 	{
@@ -1516,6 +1626,23 @@ namespace banana
 	void Settings::save(const Item& it)
 	{
 		const std::string& v = it.values[it.at];
+        if(it.key.rfind("gbads.",0)==0) {
+            const auto prefs=gbadsPrefs(gbarun::installed(data));
+            if(prefs.empty()) { message="GBA DS is not installed."; return; }
+            std::error_code ec;
+            std::filesystem::create_directories(std::filesystem::path(prefs).parent_path(),ec);
+            if(ec) { message="Could not save game settings."; return; }
+            setConfValue(prefs,it.key.substr(6),v);
+            if(getConfValue(prefs,it.key.substr(6),"")!=v) message="Could not save game settings.";
+            return;
+        }
+        if(it.key=="core.gba") {
+            // Leave the selected libretro core intact as the fallback when GBA DS is selected.
+            if(v!="gbads") setConfValue(it.file,it.key,v);
+            setConfValue(data+"/emulator-defaults.conf","gba.engine",v=="gbads"?"gbads":v.empty()?"auto":"banana");
+            return;
+        }
+
 		for(auto& other:items) if(&other!=&it && other.key==it.key && other.file==it.file && other.kind==Item::CHOICE) {
 			auto p=std::find(other.values.begin(),other.values.end(),v);
 			if(p!=other.values.end()) other.at=int(p-other.values.begin());
@@ -1634,6 +1761,7 @@ namespace banana
 				{ "ra_cores", "Emulators" },
 				{ "swanstation_performance", "SwanStation performance" },
 				{ "duckstation_settings", "DuckStation SA settings" },
+                { "gbads_settings", "GBA DS settings" },
 				{ "net_bt", "Bluetooth", "bluetooth" },
 				{ "net_share", "File sharing", "share" },
 				{ "sys_updates", "Updates" },
@@ -1736,7 +1864,10 @@ namespace banana
 			if (it.key == "ra_account") { startEntry(ENTRY_RA_USER, "RetroAchievements", "Account name", LIST, account("ra_user")); return MOVED; }
 			if (it.key == "bt_devices") { openBluetooth(); return MOVED; }
 			if(it.key=="rpg_visual.mkxp") { openMkxpPad(LIST); return MOVED; }
-			if (const Subpage* s = subpageFrom(it.key)) {
+			if(it.key=="gbads_settings" && gbarun::installed(data).empty()) {
+                message="GBA DS is not installed."; return MOVED;
+            }
+            if (const Subpage* s = subpageFrom(it.key)) {
 				pageReturns.push_back({s->section,it.section,it.key});
 				message.clear(); openSection(s->section); return MOVED;
 			}
@@ -7564,13 +7695,6 @@ namespace banana
 		}
 		if (!pgRunning && !key.empty() && !path.empty() && !rpg::isSystem(system)) pgRows.push_back(PG_ART);	// (after the screens' rows: "find it by name")
 		if (!pgRunning && nds && !path.empty()) pgRows.push_back(PG_ACH);
-		pgGba = 0;
-		if (!pgRunning && system == "gba" && gbarun::dual(gbarun::installed(data),path))
-		{
-			pgRows.insert(pgRows.begin(), PG_GBA);
-			const std::string g = gbaEmulator(romName);
-			for (int i = 1; i < 3; i++) if (g == GBA_EMUS[i]) pgGba = i;
-		}
 		if (!pgRunning && system == "n3ds" && !path.empty()) {
 			pgRows.insert(pgRows.begin(), PG_3DS_CIA);
 			startGameCia(false);
@@ -7581,10 +7705,19 @@ namespace banana
 		pgCoreNames.clear(); pgCoreValues.clear(); pgCore=0;
 		if (!pgRunning && !path.empty() && gameCoreSystem(system)) {
 			for (const auto& sys:RA_SYSTEMS) if(system==sys.id) coreChoices(sys,pgCoreNames,pgCoreValues);
-			if(pgCoreValues.size()>1) {
+            if(system=="gba") {
+                if(gbaGameChoice(path)=="banana") {
+                    pgCoreNames.push_back("BananaOS's (game panel)"); pgCoreValues.push_back("banana");
+                }
+                if(gbarun::dual(gbarun::installed(data),path)) {
+                    pgCoreNames.push_back("GBA DS"); pgCoreValues.push_back("gbads");
+                }
+            }
+
+			if(pgCoreValues.size()>1 || (system=="gba" && !pgCoreValues.empty())) {
 				pgCoreNames.insert(pgCoreNames.begin(),system=="pc98" && lang::current().code=="ko"?"설정 따름":"As in Settings");
 				pgCoreValues.insert(pgCoreValues.begin(),"");
-				const auto picked=gameCoreOverride(system,path);
+				const auto picked=system=="gba"?gbaGameChoice(path):gameCoreOverride(system,path);
 				const auto at=std::find(pgCoreValues.begin(),pgCoreValues.end(),picked);
 				if(at!=pgCoreValues.end()) pgCore=int(at-pgCoreValues.begin());
 				pgRows.insert(pgRows.begin(),PG_CORE);
@@ -7680,8 +7813,9 @@ namespace banana
 			if(row==PG_CORE) {
 				const int count=int(pgCoreValues.size()), next=(pgCore+d+count)%count;
 				const auto key=gameCoreKey(pgSystem,pgPath);
-				setPerGame("ra-game-cores.conf",key,pgCoreValues[next]);
-				if(perGame("ra-game-cores.conf",key)==pgCoreValues[next]) {pgCore=next; pgChanged=true;}
+				const auto value=pgSystem=="gba" && pgCoreValues[next].empty()?"inherit":pgCoreValues[next];
+                setPerGame("ra-game-cores.conf",key,value);
+                if(perGame("ra-game-cores.conf",key)==value) {pgCore=next; pgChanged=true;}
 				else pgSaveError="This game's emulator could not be saved.";
 				return MOVED;
 			}
@@ -8028,7 +8162,7 @@ namespace banana
 		const int n = (int)pgRows.size();
 		const PgRow row = n ? pgRows[std::min(pgRow, n - 1)] : PG_NAME;
 		const std::string nameValue = gameName.empty() ? "As scraped" : gameName, sortValue = gameSort.empty() ? "By its name" : gameSort;
-		auto label = [&](PgRow r) { if(r==PG_CORE && pgSystem=="pc98")return lang::current().code=="ko"?"구동 에뮬레이터":"Launch emulator"; if(r==PG_MKXP_PAD)return "Visual key bindings"; if(r==PG_PCE_CARD)return pgSystem=="pc98"?(lang::current().code=="ko"?"BIOS 폴더":"BIOS folder"):(lang::current().code=="ko"?"시스템카드":"System Card"); if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA || r == PG_CORE) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
+		auto label = [&](PgRow r) { if(r==PG_CORE && (pgSystem=="pc98" || pgSystem=="gba"))return lang::current().code=="ko"?"구동 에뮬레이터":"Launch emulator"; if(r==PG_MKXP_PAD)return "Visual key bindings"; if(r==PG_PCE_CARD)return pgSystem=="pc98"?(lang::current().code=="ko"?"BIOS 폴더":"BIOS folder"):(lang::current().code=="ko"?"시스템카드":"System Card"); if(r==PG_RESET)return "Reset game settings..."; if (const auto* c = dsChoice(r)) return c->label; if (const auto* c = rpgChoice(r)) return c->label; return r == PG_RA_SETTINGS ? "Game settings" : (r == PG_EMU || r == PG_GBA || r == PG_CORE) ? "Emulator" : r == PG_SHADER ? "Shader" : r == PG_3D ? "Threaded 3D" : r == PG_RES ? "3D resolution" : r == PG_MIC ? "Microphone" : r == PG_TIMING ? "Timing" : r == PG_CPU ? "DS CPU speed"
 			: r == PG_3DS_CIA ? "Update & DLC" : r == PG_NAME ? "Name" : r == PG_SORT ? "Sort title" : r == PG_DELETE ? "Delete game..." : r == PG_ACH ? "Achievements" : r == PG_GUIDE ? "Guide" : r == PG_ART_TOP ? "Box art, top screen" : r == PG_ART_BOTTOM ? "Box art, bottom screen" : "Box art"; };
 		auto artValue = [&](int at, const std::string& of) { return at ? lang::tr(GAME_ART_NAMES[at]) : lang::tr("System") + ": " + lang::tr(of); };
 		auto value = [&](PgRow r) { if(r==PG_CORE)return pgCoreNames.at(pgCore); if(r==PG_MKXP_PAD)return std::string("Open"); if(r==PG_RESET)return std::string(pgResetBusy?"Resetting game settings...":pgResetArmed?"A again: reset settings":"Reset to emulator defaults"); if (const auto* c = dsChoice(r)) return c->names[pgDsValues.at(r)]; if (const auto* c = rpgChoice(r)) return c->names[pgRpg[r]]; return (r == PG_RA_SETTINGS || r == PG_PCE_CARD) ? std::string("Open") : r == PG_GBA ? gbaValue : r == PG_EMU ? emuValue : r == PG_SHADER ? shValue : r == PG_3D ? v3d : r == PG_RES ? vres : r == PG_MIC ? vmic : r == PG_TIMING ? vtiming : r == PG_CPU ? vcpu

@@ -3954,3 +3954,9 @@ menu		1 minute of play left	게임 시간이 1분 남았습니다.
 ui		Boot into XMB	XMB로 부팅하기
 settings		PSP 6.61 is ready. Choose Boot into XMB in the PSP game list.	PSP 게임 목록 맨 위에서 XMB로 부팅하기를 선택하세요.
 settings		VMU standby	VMU 대기 중
+settings		GBA DS settings	GBA DS 전역 설정
+settings		GBA DS settings apply on the next launch.	다음 게임 실행부터 GBA DS에 적용됩니다.
+settings		GBA DS is not installed.	GBA DS가 설치되어 있지 않습니다. 스토어에서 설치해 주세요.
+settings		Scanlines	스캔라인
+settings		Soft	부드럽게
+settings		Zoom	확대

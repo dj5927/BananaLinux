@@ -389,7 +389,15 @@ static const char* touchSound(rnds::UI::View before, int sysBefore, int gameBefo
 static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::string>& conf, const std::string& data,
 	const std::string& image, const std::string& rom, const std::string& listRun)
 {
-	const std::string choice = sv.gbaEmulator(rom.substr(rom.rfind('/') + 1));
+	std::string choice=sv.gbaGameChoice(rom);
+    if(choice.empty()) {
+        const auto fallback=conf.count("core.gba") && !conf.at("core.gba").empty()?"banana":"auto";
+        const auto engine=getConfValue(data+"/emulator-defaults.conf","gba.engine",fallback);
+        if(engine=="gba_ds" || engine=="gbads") choice="gbads";
+        else if(engine=="banana") choice="banana";
+    }
+    // Explicit single-screen cores must override a Store-generated default GBA DS launcher.
+    if(!choice.empty() && choice!="gbads") choice="banana";
 	const bool gbads = gbarun::isGbads(listRun);
 	if (!gbads && choice != "gbads") return listRun;	// (no GBA DS in it, and not asked for: nothing read, as before)
 	std::string dir = gbarun::gbadsDir(listRun);
@@ -1141,6 +1149,18 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			if (at >= 0) for (auto& g : lib.shelf(at).games) all += " [" + g.rel + "]";
 			logf("games %s:%s", id.c_str(), at < 0 ? " not on the shelf" : all.c_str());
 		}
+        else if(op=="gba-options-check") {
+            const std::string folder=o.headless+"roms/gba/";
+            const std::string dual=folder+"Dual.gba", plain=folder+"Plain.gba";
+            if(!settings.gbaOptionsCheck(dual,plain)) {logf("FAIL GBA global settings / per-game choices");return 2;}
+            const auto conf=readSettings(o.data);
+            const std::string regular="/usr/libexec/banana/run-retroarch gpsp %ROM%";
+            const std::string store=gbarun::installed(o.data)+"/banana-play.sh %ROM%";
+            if(gbaRunFor(settings,conf,o.data,o.systems,dual,store).find("run-retroarch")==std::string::npos) return 2;
+            if(gbaRunFor(settings,conf,o.data,o.systems,plain,store).find("run-retroarch")==std::string::npos) return 2;
+            if(gbaRunFor(settings,conf,o.data,o.systems,folder+"OtherDual.gba",regular).find("/launch.sh")==std::string::npos) return 2;
+            logf("PASS GBA DS native global prefs, all cores per game, explicit core and unsupported fallbacks");
+        }
 		// gbarun <rom>: the line a Game Boy Advance game would start with (gbarun.h), the shelf's [gba] line as the list's
 		else if (op == "gbarun")
 		{

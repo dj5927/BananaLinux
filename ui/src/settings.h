@@ -186,6 +186,8 @@ namespace banana
 		std::string gamePanelView() const;
 		// a Game Boy Advance game's own emulator (the game page; banana/gba-per-game.conf, "<ROM file name> = banana|gbads",
 		// no line: as the list; gbarun.h)
+		bool gbaOptionsCheck(const std::string& supported,const std::string& plain);
+		std::string gbaGameChoice(const std::string& path);
 		std::string gbaEmulator(const std::string& romName) { return perGame("gba-per-game.conf", romName); }
 		// a button pressed while the game runs (its evdev code; the game has it too): F shows the menu (its tiles, where
 		// F's combos are printed), a button whose job is Companion (Settings > Other systems > Buttons > Game Boy

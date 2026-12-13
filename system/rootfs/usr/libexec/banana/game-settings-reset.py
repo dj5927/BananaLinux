@@ -9,7 +9,7 @@ LIMIT=8*1024*1024
 # known core directories for this platform; custom-core files without a verified
 # display name are left alone, while BananaOS profiles can always be reset.
 RA_NAMES={
- 'gba':{'gpSP','mGBA','VBA-M','VBA Next'},
+ 'gba':{'gpSP','mGBA','BananaGBA','VBA-M','VBA Next','Meteor'},
  'gb':{'Gambatte','mGBA','Gearboy','TGB Dual','TGBDual'},
  'gbc':{'Gambatte','mGBA','Gearboy','TGB Dual','TGBDual'},
  'nes':{'BananaNES','FCEUmm','Nestopia','Mesen','QuickNES'},
@@ -157,9 +157,22 @@ class Reset:
     def plan(self):
         # Full-path identities; remove every installed/previous core's scope, even
         # malformed JSON or a missing core, without touching platform defaults.
-        if self.system in ("nes", "megadrive", "psx", "pc98"):
+        if self.system in ("nes", "megadrive", "psx", "pc98", "gba"):
             identity=self.system+":"+os.fsencode(self.game).hex()
             self.filter_lines(self.data/"ra-game-cores.conf",lambda k:k==identity)
+        if self.system=='gba':
+            legacy=self.data/'gba-per-game.conf'
+            target=os.fsencode(self.name)
+            if any(b' = ' in line and line.rsplit(b' = ',1)[0]==target
+                   for line in (self.read(legacy) or b'').splitlines()):
+                if self.is_shared(self.name.casefold(),'nds-name'):
+                    # Keep a shared legacy row for other copies; this path now follows global.
+                    self.shared=True
+                    modern=self.data/'ra-game-cores.conf'
+                    prior=self.changes.get(modern,self.read(modern)) or b''
+                    self.changes[modern]=(prior.rstrip(b'\n')+b'\n' if prior else b'')+os.fsencode(identity)+b' = inherit\n'
+                else:
+                    self.filter_lines(legacy,lambda k:k==self.name)
         profiles=self.data/'ra-settings/games'/self.system
         self.guard(profiles)
         for p in profiles.glob('*/'+digest(self.game)+'.json'):self.remove(p)
