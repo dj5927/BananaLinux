@@ -464,7 +464,10 @@ def install_psp_firmware(data, root=PSP_TRIAL_ROOT, lock=Path("/run/banana/easye
 
 
 def psp_game_mode(data):
-    """The UI choice takes priority over the old test-only file."""
+    """A game override wins; otherwise retain the existing global and legacy order."""
+    chosen = os.environ.get("BANANA_GAME_CORE", "")
+    if chosen in ("easypsp_20", "easypsp_old"):
+        return "on" if chosen == "easypsp_20" else "off"
     selected = read_conf(data / "banana/emulator-defaults.conf").get("psp.easypsp_trial")
     if selected in ("on", "off"):
         return selected

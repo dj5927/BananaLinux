@@ -399,6 +399,13 @@ namespace banana
 				while (is >> e) cur->exts.push_back(lower(e[0] == '.' ? e.substr(1) : e));
 			}
 		}
+        // The Apps shelf must exist even on a pre-Store custom systems.conf.
+        if (std::none_of(defs.begin(), defs.end(), [](const SystemDef& d) { return d.id == "storeapps"; })) {
+            SystemDef d;
+            d.id="storeapps"; d.name="Apps"; d.maker="Store"; d.folder="/data/store/tiles";
+            d.exts={"sh"}; d.run="/usr/libexec/banana/run-store-app %ROM%"; d.perf="balanced"; d.flat=true;
+            defs.push_back(std::move(d));
+        }
 		// the menu's own Files page on a user's copy too: banana/systems.conf replaces this file, and one made before
 		// Files came has no [files] (no way to it otherwise). A [files] of the user's own is taken as it is (an empty
 		// folder and always = no hide the tile)
@@ -899,6 +906,7 @@ namespace banana
 				for (auto& rel : rels)
 				{
 					if (ownPortMaster && rel == "PortMaster.sh") continue;
+                    if (def.id=="storeapps" && rel=="Peel 3DS (BananaOS).sh") continue; // the system tile below replaces only our old tile
 					Game g;
 					g.rel = (ri > 0 ? "@sd2/" : "") + rel; g.path = dir + "/" + rel;
 					if(const auto kit=kitPaths.find(rel); kit!=kitPaths.end()) {
@@ -994,6 +1002,14 @@ namespace banana
 					g.title = trim(stem);
 				}
 			}
+            if (def.id=="storeapps" && !kids) {
+                Game peel;
+                peel.rel="Peel 3DS (BananaOS).sh";
+                peel.path="/usr/share/banana/apps/"+peel.rel;
+                peel.title=peel.scraped="Peel 3DS (BananaOS)";
+                peel.fav=favGames.count(def.id+"/"+peel.rel)>0;
+                sh.games.push_back(std::move(peel));
+            }
 			std::sort(sh.games.begin(), sh.games.end(), [](const Game& a, const Game& b) { return sortKey(a) < sortKey(b); });
 			if (def.id == "psp" && access("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL", X_OK) == 0 &&
 			    access((dataDir + "/easyemu/userdata/psp-2.0-trial/config/ppsspp/PSP/NAND/flash0/vsh/module/vshmain.prx").c_str(), R_OK) == 0) {

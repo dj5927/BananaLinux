@@ -165,6 +165,7 @@ namespace banana
 		bool saQuickFast() const { return gSaFast; }
 		bool rpgPauseRequested() const { return gRpgPaused || gRpgMenu || gRpgConfirm != 0 || gQuitConfirm; }
 		bool psp20Settings() const;
+        bool psp20ForGame(const std::string& rom);
 		void portHotkeyOnly(bool on) { gPortBlind=on; }
 		void easyVmu(const std::string& path) { gEasyVmu=path; }
 		void portCover(const std::string& path);

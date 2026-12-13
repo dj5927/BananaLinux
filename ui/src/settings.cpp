@@ -463,7 +463,7 @@ namespace banana
 	}
 	static bool gameCoreSystem(const std::string& id)
 	{
-		return id=="gba" || id=="nes" || id=="megadrive" || id=="psx" || id=="pc98";
+		return id=="n3ds" || id=="psp" || std::any_of(std::begin(RA_SYSTEMS),std::end(RA_SYSTEMS),[&](const auto& sys) { return id==sys.id && sys.cores.size()>1; });
 	}
 	static std::string gameCoreKey(const std::string& system,const std::string& path)
 	{
@@ -473,6 +473,8 @@ namespace banana
 	{
 		if(path.empty() || !gameCoreSystem(system)) return {};
 		auto chosen=perGame("ra-game-cores.conf",gameCoreKey(system,path));
+        if(system=="n3ds") return chosen=="peel" || chosen=="lizahar" ? chosen : "";
+        if(system=="psp") return chosen=="easypsp_old" || chosen=="easypsp_20" ? chosen : "";
 		for(const auto& entry:RA_SYSTEMS) if(system==entry.id)
 			for(const auto& c:entry.cores) if(chosen==c.first && coreInstalled(chosen)) return chosen;
 		return {};
@@ -485,6 +487,11 @@ namespace banana
         if(chosen=="gbads" || chosen=="banana") return chosen;
         if(!chosen.empty()) return gameCoreOverride("gba",path);
         return gbaEmulator(std::filesystem::path(path).filename().string());
+    }
+
+    bool Settings::psp20ForGame(const std::string& rom) {
+        const auto core=gameCoreOverride("psp",rom);
+        return core.empty()?psp20Settings():core=="easypsp_20";
     }
 
     // The native pause menu uses the same file, above gba-ds.cfg and below per-ROM preferences.
@@ -1471,7 +1478,29 @@ namespace banana
         if(gameCoreOverride("gba",supported)!="mgba" || gbaGameChoice(supported)!="mgba") return false;
         openGame("Plain title","Plain.gba",false,"gba/Plain.gba","","",plain,"","gba");
         if(pgRows.empty() || pgRows.front()!=PG_CORE ||
-           pgCoreValues!=std::vector<std::string>{"","gpsp","mgba","bananagba"}) return false;
+           pgCoreValues!=std::vector<std::string>{"","gpsp","mgba","bananagba","gbads"}) return false;
+        pressGame(Key::LEFT);
+        if(gbaGameChoice(plain)!="gbads") return false;
+        const std::string ds=plain+".cci", psp=plain+".iso", snes=plain+".sfc";
+        openGame("3DS title","Fixture.cci",false,"n3ds/Fixture.cci","","",ds,"","n3ds");
+        if(pgRows.empty() || pgRows.front()!=PG_CORE ||
+           pgCoreValues!=std::vector<std::string>{"","lizahar","peel"}) return false;
+        pressGame(Key::LEFT);
+        if(gameCoreOverride("n3ds",ds)!="peel" || !gameCoreOverride("n3ds",ds+"-other").empty()) return false;
+        pressGame(Key::RIGHT);
+        if(!gameCoreOverride("n3ds",ds).empty()) return false;
+        openGame("PSP title","Fixture.iso",false,"psp/Fixture.iso","","",psp,"","psp");
+        if(pgRows.empty() || pgRows.front()!=PG_CORE ||
+           pgCoreValues!=std::vector<std::string>{"","easypsp_old","easypsp_20"}) return false;
+        pressGame(Key::LEFT);
+        if(gameCoreOverride("psp",psp)!="easypsp_20" || !psp20ForGame(psp)) return false;
+        pressGame(Key::LEFT);
+        if(gameCoreOverride("psp",psp)!="easypsp_old" || psp20ForGame(psp)) return false;
+        openGame("SNES title","Fixture.sfc",false,"snes/Fixture.sfc","","",snes,"","snes");
+        if(pgRows.empty() || pgRows.front()!=PG_CORE ||
+           pgCoreValues!=std::vector<std::string>{"","snes9x","bananasnes"}) return false;
+        pressGame(Key::LEFT);
+        if(gameCoreOverride("snes",snes)!="bananasnes") return false;
         close();
         return true;
     }
@@ -7375,7 +7404,7 @@ namespace banana
 	bool Settings::setRpgGameOption(const std::string& system,const std::string& key,
 			const std::string& field,const std::string& value,bool running)
 	{
-		const bool psp20=system=="psp" && psp20Settings();
+		const bool psp20=system=="psp" && psp20ForGame(pgPath);
 		auto configKey=rpg::key(key)+(psp20?".psp20.":".")+field;
 		if(system=="psp" && !pspNativeDisc.empty() && pspNativeOption(field)) {
 			const auto cmd=pspProfileCommand("set",data,psp20,pspNativeDisc)+" "+
@@ -7396,7 +7425,7 @@ namespace banana
 		pspNativeDisc=system=="psp" && !rom.empty()?readPspDiscId(rom):"";
 		std::map<std::string,std::string> native;
 		if(!pspNativeDisc.empty()) {
-			const auto cmd=pspProfileCommand("view",data,psp20Settings(),pspNativeDisc);
+			const auto cmd=pspProfileCommand("view",data,psp20ForGame(rom),pspNativeDisc);
 			if(FILE* in=popen(cmd.c_str(),"r")) {
 				char row[256];
 				while(fgets(row,sizeof row,in)) {
@@ -7420,7 +7449,7 @@ namespace banana
 			c.values[0]="auto";
 			c.names.insert(c.names.begin(),"As in Settings");
 			c.values.insert(c.values.begin(),"");
-			const bool psp20 = system=="psp" && psp20Settings();
+			const bool psp20 = system=="psp" && psp20ForGame(rom);
 			const auto effective=getConfValue(data+"/emulator-defaults.conf",(psp20?"psp20":system)+"."+c.key,"auto");
 			auto d=std::find(c.values.begin()+1,c.values.end(),effective);
 			if(d!=c.values.end()) c.names[0]=lang::tr("As in Settings")+" ("+lang::tr(c.names[d-c.values.begin()])+")";
@@ -7709,11 +7738,16 @@ namespace banana
                 if(gbaGameChoice(path)=="banana") {
                     pgCoreNames.push_back("BananaOS's (game panel)"); pgCoreValues.push_back("banana");
                 }
-                if(gbarun::dual(gbarun::installed(data),path)) {
+                if(!gbarun::installed(data).empty()) {
                     pgCoreNames.push_back("GBA DS"); pgCoreValues.push_back("gbads");
                 }
             }
 
+            if(system=="n3ds") {
+                pgCoreNames={"Lizahar3DSEN","Peel 3DS"}; pgCoreValues={"lizahar","peel"};
+            } else if(system=="psp") {
+                pgCoreNames={"EasyPSP Old","EasyPSP 2.0"}; pgCoreValues={"easypsp_old","easypsp_20"};
+            }
 			if(pgCoreValues.size()>1 || (system=="gba" && !pgCoreValues.empty())) {
 				pgCoreNames.insert(pgCoreNames.begin(),system=="pc98" && lang::current().code=="ko"?"설정 따름":"As in Settings");
 				pgCoreValues.insert(pgCoreValues.begin(),"");
@@ -7815,7 +7849,10 @@ namespace banana
 				const auto key=gameCoreKey(pgSystem,pgPath);
 				const auto value=pgSystem=="gba" && pgCoreValues[next].empty()?"inherit":pgCoreValues[next];
                 setPerGame("ra-game-cores.conf",key,value);
-                if(perGame("ra-game-cores.conf",key)==value) {pgCore=next; pgChanged=true;}
+                if(perGame("ra-game-cores.conf",key)==value) {
+                    pgCore=next; pgChanged=true;
+                    if(pgSystem=="psp") loadRpgChoices(pgSystem,gameKey,pgPath);
+                }
 				else pgSaveError="This game's emulator could not be saved.";
 				return MOVED;
 			}

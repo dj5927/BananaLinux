@@ -208,7 +208,7 @@ def main(args):
     if args == ["register"]:
         register()
         return 0
-    if args == ["library"]:
+    if args == ["library"] or (len(args)==2 and args[0]=="direct"):
         checked(RUN/"peel-3ds.error").unlink(missing_ok=True)
         logs=directory(DATA/"peel")
         with checked(logs/"banana-integration.log").open("w",buffering=1) as log:
@@ -216,6 +216,8 @@ def main(args):
             os.dup2(log.fileno(),2)
             app=provision()
             os.chdir(app)
+            if args[0]=="direct":
+                return game(args[1])
             os.execv(str(app/"library"),[str(app/"library")])
     if len(args)==2 and args[0]=="game":
         return game(args[1])
@@ -229,7 +231,7 @@ if __name__=="__main__":
         raise SystemExit(main(sys.argv[1:]))
     except (OSError,ValueError,zipfile.BadZipFile,subprocess.CalledProcessError) as e:
         print(f"Peel 3DS: {e}",file=sys.stderr)
-        if sys.argv[1:]==["library"]:
+        if sys.argv[1:2] in (["library"],["direct"]):
             try:
                 checked(RUN/"peel-3ds.error").write_text("Peel 3DS 설치 또는 실행에 실패했어요. 첫 실행엔 Wi-Fi가 필요해요. peel/banana-integration.log를 확인하세요.\n",encoding="utf-8")
             except OSError:

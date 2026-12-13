@@ -5,3 +5,5 @@
 - Peel's native preferences, mods, cache and save states remain in `peel/`. Do not carry save states between the emulators. Back up the shared in-game data before trial use.
 - The integrated build is pinned by BananaOS, not Peel's in-app updater. A separately installed upstream copy and its tile are not replaced.
 - RG DS Plus is upstream's target; ordinary RG DS remains experimental. Source, descriptions and licenses: [official v0.1.4 release](https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.4), [corresponding sources](https://github.com/ievy3/Peel-3DS/releases/download/v0.1.4/Peel-3DS-v0.1.4-source.tar.gz). The OTA ships the integration, not the upstream ZIP or its artwork.
+
+- From the Nintendo 3DS game list, press **X → Emulator** to choose Lizahar3DSEN or Peel 3DS for that game. The inherited default is still Lizahar. The Apps entry is built in and does not require boot-time Store registration.

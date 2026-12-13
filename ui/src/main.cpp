@@ -390,6 +390,7 @@ static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::stri
 	const std::string& image, const std::string& rom, const std::string& listRun)
 {
 	std::string choice=sv.gbaGameChoice(rom);
+    const bool explicitGbads=choice=="gbads";
     if(choice.empty()) {
         const auto fallback=conf.count("core.gba") && !conf.at("core.gba").empty()?"banana":"auto";
         const auto engine=getConfValue(data+"/emulator-defaults.conf","gba.engine",fallback);
@@ -418,7 +419,7 @@ static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::stri
 		std::ifstream f(image);
 		own = gbarun::sectionValue(f, "gba", "run");
 	}
-	const bool needsProbe=!comp && choice!="banana" && (gbads || choice=="gbads");
+	const bool needsProbe=!explicitGbads && !comp && choice!="banana" && (gbads || choice=="gbads");
 	const auto effective=needsProbe && !gbarun::dual(dir,rom)?"banana":choice;
 	std::string r = gbarun::pick(listRun, effective, comp, own, dir);
 	if (r != listRun) logf("gba: %s for this game (%s)", r.c_str(), choice.empty() ? "a companion's game" : ("its own choice: " + choice).c_str());
@@ -1157,7 +1158,8 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             const std::string regular="/usr/libexec/banana/run-retroarch gpsp %ROM%";
             const std::string store=gbarun::installed(o.data)+"/banana-play.sh %ROM%";
             if(gbaRunFor(settings,conf,o.data,o.systems,dual,store).find("run-retroarch")==std::string::npos) return 2;
-            if(gbaRunFor(settings,conf,o.data,o.systems,plain,store).find("run-retroarch")==std::string::npos) return 2;
+            if(gbaRunFor(settings,conf,o.data,o.systems,plain,store).find("/launch.sh")==std::string::npos) return 2;
+            if(gbaRunFor(settings,conf,o.data,o.systems,folder+"OtherPlain.gba",store).find("run-retroarch")==std::string::npos) return 2;
             if(gbaRunFor(settings,conf,o.data,o.systems,folder+"OtherDual.gba",regular).find("/launch.sh")==std::string::npos) return 2;
             logf("PASS GBA DS native global prefs, all cores per game, explicit core and unsupported fallbacks");
         }
@@ -4069,7 +4071,10 @@ syncRpgPause();
 		const std::string gameBox = pspTool ? "" : lib.gameAt(game).box;
 		gameRomPath = rom;
 		gameSysId = sd.id;
-		const std::string run = sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
+		const auto gameCore=settingsView.gameCoreOverride(sd.id,rom);
+        const bool peelGame=sd.id=="n3ds" && gameCore=="peel";
+        const std::string run = peelGame ? "/usr/libexec/banana/peel-3ds direct %ROM%" :
+            sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
 		std::string cmd = replaceAll(replaceAll(run, "%ROM%", shellQuote(rom)), "%SYSTEM%", shellQuote(sd.id));
 		const double letGo = nowMs();
 		logf("starting %s: %s", sd.id.c_str(), cmd.c_str());
@@ -4097,7 +4102,7 @@ syncRpgPause();
 			ui->trim();
 		}
 		if (sd.id == "3ds_native") unlink("/run/banana/3ds-native.error");
-        const bool bananaPeel=sd.id=="storeapps" && std::filesystem::path(rom).filename()=="Peel 3DS (BananaOS).sh";
+        const bool bananaPeel=peelGame || (sd.id=="storeapps" && std::filesystem::path(rom).filename()=="Peel 3DS (BananaOS).sh");
         if(bananaPeel) unlink("/run/banana/peel-3ds.error");
 
 		const char* FIFO = "/run/banana/retroarch.cmd";
@@ -4117,7 +4122,6 @@ syncRpgPause();
 		const bool nativeScumm = sd.id == "scummvm" && run.find("run-scummvm") != std::string::npos;
 		const bool nativePort = sd.id == "ports";
 		const auto psCore=getConfValue(o.data+"/settings.conf","core.psx","");
-		const auto gameCore=settingsView.gameCoreOverride(sd.id,rom);
 		const auto effectivePSCore=!gameCore.empty()?gameCore:
 			psCore.empty()?getConfValue("/etc/banana/settings.conf","core.psx",""):psCore;
 		const bool nativeDuck=sd.id=="psx" && effectivePSCore=="duckstation_sa" &&
@@ -4135,7 +4139,7 @@ syncRpgPause();
 		const bool portManager = nativePort && rom.substr(rom.rfind('/')+1)=="PortMaster.sh";
 		const bool portPanel = nativePort && !forcePortSingle && !portManager && getConfValue(o.data+"/settings.conf","ports_panel","panel")!="off" &&
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
-		const bool psp20 = sd.id=="psp" && settingsView.psp20Settings();
+		const bool psp20 = sd.id=="psp" && (pspTool || settingsView.psp20ForGame(rom));
 		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",
 			rpg::key(gameKey)+(psp20?".psp20.":".")+"panel","");
 		if(easyPanel.empty() || easyPanel=="inherit")

@@ -117,10 +117,6 @@ data || {
 if [ ! -e /run/banana/data-failed ] && [ ! -e /data/store/data/.banana-gbads-seeded ]; then
     python3 /usr/libexec/banana/seed-gbads.py >> /run/banana/gbads-seed.log 2>&1 || :
 fi
-# Optional separate Peel tile. Never replace the primary 3DS emulator or download on boot.
-if [ ! -e /run/banana/data-failed ]; then
-    /usr/libexec/banana/peel-3ds register >> /run/banana/peel-stage.log 2>&1 || :
-fi
 # Restore the handheld stick profile (including the one-time migration) before opening the pad.
 # Run even without an existing profile so that a fresh installation can mark itself initialized.
 /usr/libexec/banana/gamepad-calibration load --boot >> /run/banana/gamepad-restore.log 2>&1 || logger -t banana "Gamepad calibration pending; retrying before the menu"
