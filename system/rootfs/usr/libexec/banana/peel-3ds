@@ -1,0 +1,237 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Optional pinned Peel app and session-private mounts of the two shared 3DS folders."""
+import fcntl
+import hashlib
+import os
+from pathlib import Path, PurePosixPath
+import runpy
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+SCRIPT = Path(__file__).resolve()
+STORAGE = runpy.run_path(str(SCRIPT.with_name("azahar-storage.py")))
+DATA = Path("/data")
+RUN = Path("/run/banana")
+BIN_DIR = "banana/emulators/peel3ds"
+TITLE = "Peel 3DS (BananaOS)"
+TAG = "v0.1.4"
+FILE = "Peel-3DS-v0.1.4-BananaOS-aarch64.zip"
+SHA = "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"
+SIZE = 36318284
+PREFIX = ("store", "apps", "peel3ds")
+URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
+REQUIRED = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/azahar_libretro.so",
+            "runtime/azahar_dynamic_libretro.so", "runtime/core-options.cfg", "probe.3dsx"}
+WRAPPER = """#!/bin/sh
+exec /usr/libexec/banana/peel-3ds game "$@"
+"""
+UPDATER = """# Updates for the integrated build come only from BananaOS OTA.
+import sys
+if len(sys.argv) > 1 and sys.argv[1] == "check":
+    print("current v0.1.4")
+else:
+    print("error managed-by-bananaos-ota")
+    raise SystemExit(1)
+"""
+
+
+def checked(path):
+    return STORAGE["checked"](path)
+
+
+def directory(path):
+    path = checked(path)
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def register(data=DATA):
+    tiles = directory(data / "store/tiles")
+    target = checked(tiles / f"{TITLE}.sh")
+    if target.exists():
+        return
+    body = '#!/bin/sh\nexec /usr/libexec/banana/peel-3ds library\n'
+    # Do not replace an existing manual Peel installation or any of its files.
+    with tempfile.NamedTemporaryFile(dir=tiles, prefix=".banana-peel-tile-", delete=False) as fp:
+        tmp = Path(fp.name)
+        try:
+            fp.write(body.encode())
+            fp.flush()
+            os.fsync(fp.fileno())
+            tmp.chmod(0o755)
+            if not target.exists():
+                tmp.rename(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def app_path(data):
+    return checked(data / BIN_DIR / f"runtime-{TAG}")
+
+
+def verify(path):
+    with checked(path).open("rb") as f:
+        if os.fstat(f.fileno()).st_size != SIZE or hashlib.file_digest(f, "sha256").hexdigest() != SHA:
+            raise ValueError("The Peel ZIP does not match the official release checksum.")
+
+
+def patch_launcher(text):
+    # Pin the launcher shape. If upstream changes, fail instead of falling back
+    # to an unrelated save directory or passing the old folder to the core.
+    for name in ("save", "system", "mesa"):
+        fragment = next((s for s in text.splitlines() if s.startswith(f'[ ! -d "$legacy/{name}" ]')), "")
+        if not fragment or text.count(fragment) != 1:
+            raise ValueError("Unexpected stock Peel launcher")
+        text = text.replace(fragment+"\n", "", 1)
+    legacy_config = '[ ! -f "$legacy/core-options.cfg" ] || PEEL_OPTS=$legacy/core-options.cfg'
+    option = '    [ -z "$resolution" ] || add_override citra_resolution_factor "$resolution"'
+    if text.count(legacy_config) != 1 or text.count(option) != 1:
+        raise ValueError("Unexpected stock Peel options")
+    fail = 'echo "Could not apply Peel settings to $PEEL_OPTS" >&2'
+    needle = '                '+fail+'\n            fi\n        fi'
+    if text.count(needle)!=1:
+        raise ValueError("Unexpected Peel option-file failure path")
+    text=text.replace(needle,'                '+fail+'\n                exit 1\n            fi\n        else\n            exit 1\n        fi',1)
+    return text.replace(legacy_config+"\n","",1).replace(
+        option, '    add_override citra_use_libretro_save_path "LibRetro Default"\n'
+                '    add_override citra_use_virtual_sd enabled\n'+option, 1)
+
+
+def extract(zip_path, dest):
+    with zipfile.ZipFile(zip_path) as z:
+        if sum(m.file_size for m in z.infolist()) > 130 * 1024 * 1024:
+            raise ValueError("Unexpected Peel archive size")
+        seen = set()
+        for member in z.infolist():
+            p = PurePosixPath(member.filename)
+            if p.parts[:3] != PREFIX:
+                continue
+            tail = p.parts[3:]
+            if (not tail or ".." in tail or p.is_absolute() or "\\" in member.filename
+                    or member.is_dir() or stat.S_ISLNK(member.external_attr >> 16)):
+                raise ValueError("Unexpected Peel archive path")
+            name = "/".join(tail)
+            if name in seen:
+                raise ValueError("Duplicate Peel archive entry")
+            seen.add(name)
+            dest_file = dest.joinpath(*tail)
+            dest_file.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(member) as src, dest_file.open("xb") as out:
+                shutil.copyfileobj(src, out)
+            dest_file.chmod(0o755 if name in {"library","play.sh","run-peel","runtime/peel"} else 0o644)
+        if not REQUIRED <= seen:
+            raise ValueError("Incomplete Peel app package")
+    upstream = dest / "run-peel.banana-pinned"
+    upstream.write_text(patch_launcher((dest/"run-peel").read_text(encoding="utf-8")),encoding="utf-8")
+    (dest/"run-peel").write_text(WRAPPER)
+    (dest/"update.py").write_text(UPDATER)
+    (dest/".banana-ready").write_text(SHA+"\n")
+
+
+def installed(path):
+    return (path.is_dir() and checked(path/".banana-ready").is_file()
+            and (path/".banana-ready").read_text().strip() == SHA
+            and all(checked(path/name).is_file() for name in REQUIRED | {"run-peel.banana-pinned"}))
+
+
+def provision(data=DATA, run=RUN):
+    base = directory(data / BIN_DIR)
+    app = app_path(data)
+    with checked(run/"peel-install.lock").open("ab") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if installed(app):
+            return app
+        if os.path.lexists(app):
+            raise OSError("An incomplete Peel runtime already exists; it was not overwritten.")
+        with tempfile.TemporaryDirectory(prefix=".peel-download-", dir=base) as tmp:
+            tmp = Path(tmp)
+            package = checked(base/FILE)
+            if not package.is_file():
+                package = tmp/FILE
+                print("First launch: downloading the official Peel 3DS package", flush=True)
+                subprocess.run(["/usr/bin/curl","-fL","--silent","--show-error","--proto","=https",
+                                "--proto-redir","=https","--connect-timeout","12","--max-time","150",
+                                "--max-filesize",str(SIZE),"--output",str(package),URL],check=True)
+            verify(package)
+            dest=directory(tmp/"app")
+            extract(package,dest)
+            os.sync()
+            dest.rename(app)
+            os.sync()
+        return app
+
+
+def plan(data=DATA):
+    _, saves, _ = STORAGE["roots"](data)
+    private = directory(data/"peel/save/Azahar")
+    return [(directory(saves/name), directory(private/name)) for name in ("nand", "sdmc")]
+
+
+def mounted_launch(rom, ancestor_ns, lock_fd, data=DATA):
+    # Verify unshare switched mounts before binding any data; otherwise fail closed.
+    if os.stat("/proc/self/ns/mnt").st_ino == ancestor_ns:
+        raise OSError("Could not isolate Peel's filesystem view.")
+    if not os.path.samestat(os.fstat(lock_fd), checked(RUN/"nintendo-3ds-session.lock").stat()):
+        raise OSError("The shared 3DS save lock was not inherited.")
+    for source,target in plan(data):
+        subprocess.run(["/bin/mount","-o","bind",str(source),str(target)],check=True)
+        if not os.path.samefile(source,target):
+            raise OSError("Peel save mount did not resolve to the selected BananaOS data.")
+    env=dict(os.environ,PEEL_MENU_TRIM="0")
+    launch=app_path(data)/"run-peel.banana-pinned"
+    os.execve("/bin/sh",["/bin/sh",str(launch),rom],env)
+
+
+def game(rom):
+    source=Path(rom)
+    if not source.is_file():
+        raise ValueError("Peel requires an existing game file")
+    with STORAGE["session"](RUN) as fd:
+        ns=os.stat("/proc/self/ns/mnt").st_ino
+        command=["/usr/bin/unshare","--mount","--propagation","private",
+                 "/usr/bin/python3","-B",str(SCRIPT),"_mounted",str(source.resolve()),str(ns),str(fd)]
+        proc = subprocess.Popen(command,pass_fds=(fd,))
+        # The library's existing supervisor normally forwards termination; keep
+        # the lock held by the actual session as well.
+        for sig in (signal.SIGHUP,signal.SIGINT,signal.SIGTERM):
+            signal.signal(sig,lambda s,_: proc.send_signal(s) if proc.poll() is None else None)
+        return proc.wait()
+
+
+def main(args):
+    if args == ["register"]:
+        register()
+        return 0
+    if args == ["library"]:
+        checked(RUN/"peel-3ds.error").unlink(missing_ok=True)
+        logs=directory(DATA/"peel")
+        with checked(logs/"banana-integration.log").open("w",buffering=1) as log:
+            os.dup2(log.fileno(),1)
+            os.dup2(log.fileno(),2)
+            app=provision()
+            os.chdir(app)
+            os.execv(str(app/"library"),[str(app/"library")])
+    if len(args)==2 and args[0]=="game":
+        return game(args[1])
+    if len(args)==4 and args[0]=="_mounted":
+        mounted_launch(args[1],int(args[2]),int(args[3]))
+    return 64
+
+
+if __name__=="__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError,ValueError,zipfile.BadZipFile,subprocess.CalledProcessError) as e:
+        print(f"Peel 3DS: {e}",file=sys.stderr)
+        if sys.argv[1:]==["library"]:
+            try:
+                checked(RUN/"peel-3ds.error").write_text("Peel 3DS 설치 또는 실행에 실패했어요. 첫 실행엔 Wi-Fi가 필요해요. peel/banana-integration.log를 확인하세요.\n",encoding="utf-8")
+            except OSError:
+                pass
+        raise SystemExit(69)

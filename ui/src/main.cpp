@@ -4097,6 +4097,9 @@ syncRpgPause();
 			ui->trim();
 		}
 		if (sd.id == "3ds_native") unlink("/run/banana/3ds-native.error");
+        const bool bananaPeel=sd.id=="storeapps" && std::filesystem::path(rom).filename()=="Peel 3DS (BananaOS).sh";
+        if(bananaPeel) unlink("/run/banana/peel-3ds.error");
+
 		const char* FIFO = "/run/banana/retroarch.cmd";
 		// run-ps1 and run-pico8's fake-08 fallback end up in run-retroarch just the same, so they get the game panel
 		// (settings.conf retroarch_panel) and its touch tiles too; the official PICO-8, when it is on the card, takes
@@ -4591,6 +4594,12 @@ syncRpgPause();
                 settingsView.popup("3DS_NATIVE 실행 실패", message.substr(0, 1000));
             else if (pid > 0 && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
                 settingsView.popup("3DS_NATIVE 실행 실패", "게임 폴더의 data/log.txt에서 원인을 확인하세요.");
+        }
+        if(bananaPeel && pid>0 && (!WIFEXITED(status) || WEXITSTATUS(status)!=0)) {
+            std::ifstream failure("/run/banana/peel-3ds.error");
+            std::string message;
+            std::getline(failure,message);
+            settingsView.popup("Peel 3DS",message.empty()?"실행에 실패했어요. peel/banana-integration.log를 확인하세요.":message);
         }
 		gameEnded = nowMs();
 		// Settings > Network > Home server > Auto sync: the saves to the server now the game has let go of them

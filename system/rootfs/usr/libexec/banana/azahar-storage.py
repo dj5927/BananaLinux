@@ -54,7 +54,7 @@ def session(run=RUN, *, nonblocking=True):
     with checked(run / 'nintendo-3ds-session.lock').open('ab') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if nonblocking else 0))
         os.set_inheritable(lock.fileno(), True)
-        yield
+        yield lock.fileno()
 
 
 def signature(path):
