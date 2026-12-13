@@ -410,6 +410,7 @@ namespace banana
 		gFlash = gDown = -1; gSeen = -1; awardsSeen = 0; wake = false;
 		gLibretroFast = false;
 		gCombinedOpen = gCombinedSymbols = false; gCombinedDown = -1;
+		gPc98Pointer={}; gPc98KeyFinger=-1;
 		gMouseOpen = gMouseDrag = gMouseMoved = gKeysFromMouse = false; gMouseButton = -1; gMouseTapUntil = 0;
 		gKeysOpen = false; gKeyPage = 0; gKeyShift = 0; gKeyTyped.clear(); gMkxpHangul.commit();
 		gStandaloneMenuTap.reset();
@@ -658,6 +659,7 @@ namespace banana
 
 	void Settings::gameClose()
 	{
+		clearPc98Touch();
 		gSwanNative=gSwanMenu=gSwanOptions=false;
 		gLibretroFast = false;
 		gPortCover.reset();
@@ -837,6 +839,10 @@ namespace banana
 	bool Settings::gameUpdate(double t)
 	{
 		now = t;
+		if(gSysId=="pc98" && vmouse) {
+            if(gQuitConfirm || !gCombinedOpen || runningGameSettingsOpen()) clearPc98Touch();
+            else gPc98Pointer.sync(now,[&](int b,bool down){vmouse->button(b,down);});
+        }
 		if (gMouseTapUntil > 0 && now >= gMouseTapUntil) {
 			if (vmouse && gMouseButton != 0) vmouse->button(0, false);
 			gMouseTapUntil = 0;
@@ -1155,7 +1161,7 @@ namespace banana
 			const auto k = combinedKey(i,scumm,pc98Mode,gCombinedSymbols);
 			if (!k.w) continue;
 			const bool on = (k.key == -1 && gKeyShift) || gCombinedDown == i ||
-				(k.key == pc98::Left && gMouseButton == 0) || (k.key == pc98::Right && gMouseButton == 1) ||
+				(k.key == pc98::Left && (gMouseButton == 0 || gPc98Pointer.pressed(0))) || (k.key == pc98::Right && (gMouseButton == 1 || gPc98Pointer.pressed(1))) ||
 				(k.key == pc98::Speed && gLibretroFast);
 			const char* label = ko && k.ko ? k.ko : k.label;
 			box(on ? "pick" : "slot", on, k.x, k.y, k.w, k.h);
@@ -1171,6 +1177,45 @@ namespace banana
 		const float w = text(label, true, 26, 0, 0, p.muted, false, 0, true);
 		text(label, true, 26, pc98::padX + (pc98::padWidth - w) / 2, pc98::padY + pc98::padHeight / 2 - 18, p.muted);
 	}
+
+    void Settings::clearPc98Touch()
+    {
+        gPc98Pointer.clear([&](int b,bool down){if(vmouse) vmouse->button(b,down);});
+        gPc98KeyFinger=-1;
+    }
+
+    bool Settings::pc98Touch(const InputEvent& ev,GameAction& action)
+    {
+        action=G_NONE;
+        if(gSysId!="pc98") return false;
+        if(ev.touchCancelled) {clearPc98Touch(); gCombinedDown=-1; return true;}
+        if(!gCombinedOpen || !vmouse || gQuitConfirm) return !ev.touchPrimary;
+        const int id=ev.touchId<0?TouchSlots::capacity:ev.touchId;
+        const float x=ev.x/s,y=ev.y/s;
+        auto button=[&](int b,bool down){vmouse->button(b,down);};
+        if(ev.type==InputEvent::TOUCH_DOWN && gPc98Pointer.down(id,x,y,now)) {
+            gPc98Pointer.sync(now,button);
+            return true;
+        }
+        if(ev.type==InputEvent::TOUCH_MOVE) {
+            gPc98Pointer.motion(id,x,y,[&](int dx,int dy){vmouse->move(dx,dy);});
+            return true;
+        }
+        if(ev.type==InputEvent::TOUCH_UP && gPc98Pointer.up(id,x,y,now)) {
+            gPc98Pointer.sync(now,button);
+            return true;
+        }
+        if(!ev.touchPrimary) return true;
+        if(ev.type==InputEvent::TOUCH_DOWN) {
+            gPc98KeyFinger=id;
+            action=combinedPanelTouch(x,y,true);
+        } else if(id==gPc98KeyFinger && ev.type==InputEvent::TOUCH_UP) {
+            gPc98KeyFinger=-1;
+            action=combinedPanelTouch(x,y,false);
+            if(!gCombinedOpen) clearPc98Touch();
+        }
+        return true;
+    }
 
 	Settings::GameAction Settings::combinedPanelTouch(float x, float y, bool down)
 	{
@@ -1380,6 +1425,7 @@ namespace banana
 
 	void Settings::gameRequestQuit()
 	{
+		clearPc98Touch();
 		gQuitConfirm=true; gQuitDown=gDown=gFlash=-1;
 	}
 	bool Settings::gameConfirmKey(const InputEvent& ev,GameAction& action)

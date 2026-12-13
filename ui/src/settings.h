@@ -26,6 +26,7 @@
 #include "achievements.h"
 #include "lang.h"
 #include "hangul.h"
+#include "pc98_pointer.h"
 #include <array>
 #include <map>
 #include <memory>
@@ -156,6 +157,7 @@ namespace banana
 		bool gameQuitPending() const { return gQuitConfirm; }
 		bool gameConfirmKey(const InputEvent& ev, GameAction& action);
 		void gameRequestQuit();
+		bool pc98Touch(const InputEvent& ev, GameAction& action);
 		GameAction gameTouch(float x, float y, bool down);	// device px on the panel's screen
 		GameAction saTopTouch(float x,float y,bool down);
 		bool rpgMenuActive() const { return gRpgMenu; }
@@ -1006,6 +1008,9 @@ namespace banana
 		int gMouseButton = -1;
 		float gMouseX = 0, gMouseY = 0;
 		double gMouseTapUntil = 0;
+		pc98::Pointer gPc98Pointer;
+		int gPc98KeyFinger=-1;
+		void clearPc98Touch();
 		int gameTileIds(int* ids) const;
 		void gameMouseFrame(const SPal& p);
 		bool gCombinedOpen = false;

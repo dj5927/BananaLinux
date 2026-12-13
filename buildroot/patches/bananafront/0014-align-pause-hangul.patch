@@ -1,0 +1,13 @@
+Subject: [PATCH] Lower pause-screen Hangul another two pixels
+
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -908,7 +908,7 @@
+         text(c, &F_REG, "One moment...", c->w / 2.0f, y0 + S(86), S(17), C_GREY, 0, 1);
+         return;
+     }
+-    menu_hangul_shift = scr == SC_SET ? 4 : scr == SC_MAIN ? 2 : 0;
++    menu_hangul_shift = scr == SC_SET ? 4 : scr == SC_MAIN ? 4 : 0;
+     if (s == SC_MAIN) {
+         char sub[120]; snprintf(sub, sizeof sub, "%s", gtitle);
+         draw_header(c, "Paused", sub, 0);

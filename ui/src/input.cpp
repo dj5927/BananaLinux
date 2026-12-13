@@ -120,6 +120,15 @@ namespace banana
 				if (testBit(abs, ABS_X) && testBit(abs, ABS_Y) && ioctl(fd, EVIOCGABS(ABS_X), &px) == 0 && ioctl(fd, EVIOCGABS(ABS_Y), &py) == 0)
 				{ dv.x = px.value; dv.y = py.value; }
 				else { dv.x = ax.value; dv.y = ay.value; }
+                input_absinfo slotInfo{};
+                if(mt && testBit(abs,ABS_MT_SLOT) && ioctl(fd,EVIOCGABS(ABS_MT_SLOT),&slotInfo)==0
+                    && slotInfo.minimum==0 && slotInfo.maximum>0 && slotInfo.maximum<TouchSlots::capacity) {
+                    dv.slotTouch=true;
+                    dv.slots.select(slotInfo.value);
+                    int xx[TouchSlots::capacity+1]={ABS_MT_POSITION_X}, yy[TouchSlots::capacity+1]={ABS_MT_POSITION_Y};
+                    if(ioctl(fd,EVIOCGMTSLOTS(sizeof xx),xx)==0 && ioctl(fd,EVIOCGMTSLOTS(sizeof yy),yy)==0)
+                        for(int i=0;i<=slotInfo.maximum;++i) dv.slots.seed(i,xx[i+1],yy[i+1]);
+                }
 				dv.screen = sysPath(e->d_name).find(bottomTouch) != std::string::npos ? 1 : 0;
 			}
 			else
@@ -225,7 +234,7 @@ namespace banana
 		return out;
 	}
 
-	void Input::read(int fd, const std::function<void(const InputEvent&)>& sink)
+	void Input::read(int fd, const std::function<void(const InputEvent&)>& sink, int multiScreen)
 	{
 		if (fd == watch)
 		{
@@ -251,6 +260,22 @@ namespace banana
 			for (int i = 0; i < n / (int)sizeof(input_event); i++)
 			{
 				const input_event& e = ev[i];
+                if(dv->slotTouch) {
+                    dv->slots.feed(e,[&](const TouchSlots::Event& contact) {
+                        if(dv->screen!=multiScreen) return;
+                        InputEvent o{};
+                        o.screen=dv->screen; o.touchPrimary=contact.primary;
+                        o.touchId=dv->screen==multiScreen ? contact.id : -1;
+                        o.touchCancelled=contact.phase==TouchSlots::Cancel;
+                        o.type=contact.phase==TouchSlots::Down?InputEvent::TOUCH_DOWN:
+                               contact.phase==TouchSlots::Move?InputEvent::TOUCH_MOVE:InputEvent::TOUCH_UP;
+                        const float sx=dv->maxX>dv->minX ? float(pw)/(dv->maxX-dv->minX+1):1;
+                        const float sy=dv->maxY>dv->minY ? float(ph)/(dv->maxY-dv->minY+1):1;
+                        o.x=(contact.x-dv->minX)*sx; o.y=(contact.y-dv->minY)*sy;
+                        sink1(o,e);
+                    });
+                    if(dv->screen==multiScreen) continue;
+                }
 				if (dv->touch)
 				{
 					if (e.type == EV_ABS && (e.code == ABS_MT_POSITION_X || e.code == ABS_X)) { dv->x = e.value; dv->moved = true; }

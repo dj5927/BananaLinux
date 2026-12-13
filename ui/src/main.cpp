@@ -3935,6 +3935,7 @@ syncRpgPause();
 							return;
 						}
                         if(paint && settingsView.runningGameSettingsOpen()) {
+                            if(!ev.touchPrimary || ev.touchCancelled) return;
                             const int editorScreen=easyVmu && settingsView.rpgTopMenu()?gameScreen:panelScreen;
                             if((!bfSettingsOpen || bfSettingsAcceptInput) && ev.screen==editorScreen &&
                                 (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
@@ -3946,6 +3947,14 @@ syncRpgPause();
                         }
 						const bool saTop=nativeEasy && ev.screen==gameScreen && settingsView.rpgMenuActive() && settingsView.rpgTopMenu();
 						if (!paint || (ev.screen != panelScreen && !saTop)) return;
+                        Settings::GameAction pc98Action=Settings::G_NONE;
+                        bool pc98Handled=false;
+                        if(gameSysId=="pc98" && ev.screen==panelScreen) {
+                            std::lock_guard<std::mutex> l(worker.uiLock);
+                            pc98Handled=settingsView.pc98Touch(ev,pc98Action);
+                            if(pc98Handled) {want=true; bottomIdle.activity(nowMs());}
+                        }
+                        if(pc98Handled && pc98Action==Settings::G_NONE) return;
 						if (ev.type == InputEvent::TOUCH_MOVE)	// (the GBA companion's pages scroll by drag)
 						{
 							std::lock_guard<std::mutex> l(worker.uiLock);
@@ -3961,7 +3970,7 @@ syncRpgPause();
 						Settings::GameAction a;
 						{
 							std::lock_guard<std::mutex> l(worker.uiLock);
-							a = saTop ? settingsView.saTopTouch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN) :
+							a = pc98Handled ? pc98Action : saTop ? settingsView.saTopTouch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN) :
 								settingsView.gameTouch(ev.x, ev.y, ev.type == InputEvent::TOUCH_DOWN);
 							syncRpgPause();
 						}
@@ -3980,7 +3989,7 @@ syncRpgPause();
 							logf("game panel: %.*s", (int)strlen(c) - 1, c);
 							if (!pipeWrite(cmdFd, c, strlen(c))) logf("game panel: the command pipe is full or closed: %.*s", (int)strlen(c) - 1, c);
 						}
-					});
+					}, gameSysId=="pc98" && paint ? panelScreen : -1);
 		}
         {
             std::lock_guard<std::mutex> l(worker.uiLock);
