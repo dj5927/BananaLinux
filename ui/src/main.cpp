@@ -4038,9 +4038,9 @@ syncRpgPause();
             const auto root=o.data+"/easycast-duo/runtime-"+version;
             return access((root+"/.ready").c_str(),R_OK)==0 && access((root+"/flycast").c_str(),X_OK)==0;
         };
-        const bool dcBananaVmu=sd.id=="dreamcast" && !forcePortSingle && dcReady("0.3.2-banana-r2");
+        const bool dcBananaVmu=sd.id=="dreamcast" && !forcePortSingle && dcReady("0.3.2-banana-r3");
         const bool nativeDcDuo=sd.id=="dreamcast" && !forcePortSingle &&
-            (dcBananaVmu || dcReady("0.3.2-banana-r1"));
+            (dcBananaVmu || dcReady("0.3.2-banana-r2") || dcReady("0.3.2-banana-r1"));
 		if(nativeDuck) {
 			easyPanel=getConfValue(o.data+"/duckstation.conf","panel","on");
 			const std::string cmd="/usr/bin/python3 /usr/libexec/banana/sa-settings-duck.py get --system psx --key panel --data "+

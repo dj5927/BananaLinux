@@ -1,0 +1,35 @@
+--- a/core/rend/vulkan/drm_presenter.h
++++ b/core/rend/vulkan/drm_presenter.h
+@@ -117,7 +117,7 @@
+     }
+     ~EasycastDrmPresenter() {
+         clear();
+-        secondary.restore();
++        if (!leased) secondary.restore();
+         closeDrm();
+     }
+     void closeDrm() noexcept {
+@@ -216,7 +216,7 @@
+             if(flip(fd,crtc,buffers.at(index).fb,DRM_MODE_PAGE_FLIP_EVENT,&pending)) throw std::runtime_error("DRM page flip failed");
+             pending=true;
+         }
+-        secondary.present();
++        if (!leased) secondary.present();
+     }
+     void waitFlipPublic() { waitFlip(); }
+     bool isModeset() const { return modeset; }
+--- a/core/rend/vulkan/duo_drm.h
++++ b/core/rend/vulkan/duo_drm.h
+@@ -212,7 +212,11 @@
+             if(failed || probes>=5 || Clock::now()<nextProbe)return;
+             probe();
+             if(!available){
+-                if(probes<5)nextProbe=Clock::now()+std::chrono::milliseconds(delaysMs[probes-2]);
++                if (failed) return;
++                if (probes < 5) {
++                    const unsigned delayIndex = probes < 2 ? 0 : probes - 2;
++                    nextProbe = Clock::now() + std::chrono::milliseconds(delaysMs[delayIndex]);
++                }
+                 else fprintf(stderr,"EASYCAST_DUO no safe secondary output after %u attempts\n",probes);
+                 return;
+             }

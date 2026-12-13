@@ -19,8 +19,8 @@ stage = importlib.util.module_from_spec(spec)
 loader.exec_module(stage)
 
 # Generated from the exact ARM64 build + original driver files; see release-source/easycast-duo.
-SIDE_BYTES = 34192316
-SIDE_SHA = 'b609336ccd9df05c8db7e35ca778c4a3adb72c7c645e117957a9b84fe0a79546'
+SIDE_BYTES = 34066763
+SIDE_SHA = 'b0e6ecea4bba583a0e2400ce89060aa76c7dc0d7f9aef6bce4631482521ff498'
 
 
 def check(path, size, hash):

@@ -39,7 +39,7 @@ if [ -f "$TARGET_DIR/usr/share/banana/rpg/runtime.json" ]; then
     python3 "$HERE/../../../tools/seed-rpg-full-image.py" "banana-$BOARD.img" "$RPG"
 fi
 EASYCAST_MANIFEST="$TARGET_DIR/usr/share/banana/easycast-duo/runtime.json"
-EASYCAST=banana-easycast-duo-0.3.2-banana-r2.tar.gz
+EASYCAST=banana-easycast-duo-0.3.2-banana-r3.tar.gz
 if [ -f "$EASYCAST_MANIFEST" ]; then
     python3 "$HERE/../../../tools/bundle-easycast-duo.py" seed "banana-$BOARD.img" "$EASYCAST" "$EASYCAST_MANIFEST"
 fi

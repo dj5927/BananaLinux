@@ -4,7 +4,7 @@ import configparser
 import os
 from pathlib import Path
 
-RELEASE = "0.3.2-banana-r2"
+RELEASE = "0.3.2-banana-r3"
 SUBDIR = "banana/easycast-duo/runtime-" + RELEASE
 
 
@@ -36,7 +36,7 @@ def root(data, env=None):
         return None
     if env.get("BANANA_DRM_LEASE_FD"):
         return installed(data) if env.get("BANANA_EASYCAST_VMU") else None
-    return installed(data) or installed(data, "0.3.2-banana-r1")
+    return installed(data) or installed(data, "0.3.2-banana-r2") or installed(data, "0.3.2-banana-r1")
 
 
 def display_options(ini):
