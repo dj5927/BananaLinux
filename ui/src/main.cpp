@@ -1568,6 +1568,23 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameTouch(320*k,350*k,true);
             a=settings.gameTouch(320*k,350*k,false);
             if(a!=Settings::G_NONE || !settings.rpgMenuActive()) return 2;
+            e.type=InputEvent::RELEASE; settings.rpgKeyEvent(e,a); // release the earlier B press
+            settings.rpgMenuKey(Key::B);
+            settings.rpgSetTopMenu(true);
+            settings.gameRender();
+            if(!save(1,o.headless+"vmu-open-before.png")) return 2;
+            e.key=Key::MENU; e.code=BTN_MODE;
+            e.type=InputEvent::PRESS; settings.rpgKeyEvent(e,a);
+            e.type=InputEvent::RELEASE; settings.rpgKeyEvent(e,a);
+            if(!settings.rpgMenuActive() || !settings.rpgPauseRequested()) return 2;
+            settings.gameRender();
+            if(!save(0,o.headless+"vmu-upper-menu.png") || !save(1,o.headless+"vmu-open-after.png")) return 2;
+            // The old lower touch-pad coordinates must do nothing while the split menu is open.
+            settings.gameTouch(125*k,250*k,true); settings.gameTouch(125*k,250*k,false);
+            settings.gameRender();
+            if(!save(0,o.headless+"vmu-upper-after-touch.png")) return 2;
+            settings.gameTouch(320*k,350*k,true); settings.gameTouch(320*k,350*k,false);
+            if(settings.rpgMenuActive() || settings.rpgPauseRequested()) return 2;
             logf("PASS EasyCast shared Banana menu (F and touch) with VMU");
         }
 		else if(op=="portblind") { int on=0; cs>>on; settings.portHotkeyOnly(on!=0); }
@@ -3641,13 +3658,26 @@ syncRpgPause();
                         // The emulator owns gameScreen through its existing DRM lease.
                         // Page 1 is the shared editor's controls; on reverse layout copy
                         // that list into the one physical screen retained by Banana.
-                        if (overlayShown) {
-                            disp.rpgMenuHide();
-                            overlayShown=false;
-                        }
                         settingsView.render();
-                        if (panelScreen==0)
-                            std::memcpy(be.canvas(0),be.pixels(1),size_t(disp.width())*disp.height()*sizeof(uint32_t));
+                        bool topEditor=easyVmu && settingsView.rpgTopMenu();
+                        if(topEditor) {
+                            // The shared editor draws its controls on logical pane 1.
+                            // Present those controls on the game's overlay, then restore the VMU dashboard below.
+                            if(disp.rpgMenuPresent(be.pixels(1))) {
+                                overlayShown=true;
+                                settingsView.gameUpdate(t);
+                                settingsView.gameRender();
+                            } else {
+                                logf("EasyCast top editor unavailable; using accessible bottom settings");
+                                settingsView.rpgSetTopMenu(false);
+                                topEditor=false;
+                            }
+                        }
+                        if(!topEditor) {
+                            if(overlayShown) {disp.rpgMenuHide();overlayShown=false;}
+                            if(panelScreen==0)
+                                std::memcpy(be.canvas(0),be.pixels(1),size_t(disp.width())*disp.height()*sizeof(uint32_t));
+                        }
                         const uint32_t* pixels[2]={be.pixels(0),be.pixels(1)};
                         Damage submission[2]={be.takeDamage(0),be.takeDamage(1)};
                         submission[gameScreen]=Damage{};
@@ -3860,7 +3890,8 @@ syncRpgPause();
 							return;
 						}
                         if(paint && settingsView.runningGameSettingsOpen()) {
-                            if((!bfSettingsOpen || bfSettingsAcceptInput) && ev.screen==panelScreen &&
+                            const int editorScreen=easyVmu && settingsView.rpgTopMenu()?gameScreen:panelScreen;
+                            if((!bfSettingsOpen || bfSettingsAcceptInput) && ev.screen==editorScreen &&
                                 (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
                                 std::lock_guard<std::mutex> l(worker.uiLock);
                                 settingsView.touch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN);

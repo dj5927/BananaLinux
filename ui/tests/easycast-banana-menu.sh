@@ -21,9 +21,12 @@ for size in 640x480 1024x768; do
     grep -F 'PASS EasyCast shared Banana menu (F and touch) with VMU' "$dest/log"
     test -s "$dest/bananamenu.png"
     test -s "$dest/vmupanel.png"
+    test -s "$dest/vmu-upper-menu.png"
+    cmp "$dest/vmu-open-before.png" "$dest/vmu-open-after.png"
+    cmp "$dest/vmu-upper-menu.png" "$dest/vmu-upper-after-touch.png"
     if command -v convert >/dev/null; then
         # Sample inside the synthetic first dark block and outside it in the LCD paper.
-        for xy in '55 122 263327' '105 122 b6c194'; do
+        for xy in '250 122 263327' '300 122 b6c194'; do
             read -r xp yp rgb <<VALUES
 $xy
 VALUES

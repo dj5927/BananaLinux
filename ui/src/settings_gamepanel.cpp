@@ -814,20 +814,23 @@ namespace banana
     {
         const auto paper=Color::hex(0xb6c194), ink=Color::hex(0x263327);
         const auto palNow=pal(light);
-        text("VMU A1",true,13,54,103,palNow.muted);
-        be->fill(X(54),X(121),X(144),X(96),paper);
+        constexpr float lcdX=(640-144)/2.f;
+        const auto label=lang::tr("VMU A1");
+        const auto labelWidth=text(label,true,13,0,0,palNow.muted,false,0,true);
+        text(label,true,13,320-labelWidth/2,103,palNow.muted);
+        be->fill(X(lcdX),X(121),X(144),X(96),paper);
         if(gEasyVmuFrame[0]) {
             for(int y=0;y<32;y++)
                 for(int x=0;x<48;) {
                     const int start=x;
                     const bool bit=gEasyVmuFrame[1+y*48+x]!=0;
                     while(x<48 && (gEasyVmuFrame[1+y*48+x]!=0)==bit) ++x;
-                    if(bit) be->fill(X(54+start*3),X(121+y*3),X((x-start)*3),X(3),ink);
+                    if(bit) be->fill(X(lcdX+start*3),X(121+y*3),X((x-start)*3),X(3),ink);
                 }
         } else {
             const std::string msg=lang::tr("VMU standby");
             float w=text(msg,false,14,0,0,ink,false,0,true);
-            text(msg,false,14,126-w/2,160,ink);
+            text(msg,false,14,320-w/2,160,ink);
         }
     }
 
@@ -912,6 +915,13 @@ namespace banana
 	Settings::GameAction Settings::gameTouch(float x, float y, bool down)
 	{
 		float lx = x / s, ly = y / s;
+        if (gRpgMenu && gRpgTopMenu && !gEasyVmu.empty()) {
+            // The dashboard stays visible, but only its Menu tile can dismiss the top menu.
+            const bool menuTile=!gQuitConfirm && !gRpgConfirm && lx>=262 && lx<376 && ly>=300 && ly<420;
+            if(down) gSaDown=menuTile?42:-1;
+            else { const bool close=menuTile && gSaDown==42; gSaDown=-1; if(close) saMenuToggle(); }
+            return G_NONE;
+        }
 		if(gQuitConfirm) return gameQuitTouch(lx,ly,down);
 		if(swanMenuActive()) return swanMenuTouch(lx,ly,down);
 		if (gCombinedOpen) return combinedPanelTouch(lx, ly, down);
@@ -1414,7 +1424,8 @@ namespace banana
 	}
 	void Settings::gamePanelEnd()
 	{
-		if(gQuitConfirm && gDrawScreen==gScreen) gameQuitOverlay();
+        const bool upperQuit=gRpgMenu && gRpgTopMenu && !gEasyVmu.empty();
+        if(gQuitConfirm && gDrawScreen==(upperQuit?1-gScreen:gScreen)) gameQuitOverlay();
 		be->endScreen();
 	}
 	void Settings::gameQuitOverlay()
@@ -1837,8 +1848,11 @@ namespace banana
 	}
 	Settings::GameAction Settings::saTopTouch(float x,float y,bool down)
 	{
-		if(gQuitConfirm || !saQuickPanel() || !gRpgMenu || !gRpgTopMenu || gRpgConfirm) return G_NONE;
-		return saTouch(x/s,y/s,down,true);
+        if(!saQuickPanel() || !gRpgMenu || !gRpgTopMenu) return G_NONE;
+        const bool vmu=!gEasyVmu.empty();
+        if(gQuitConfirm) return vmu?gameQuitTouch(x/s,y/s,down):G_NONE;
+        if(gRpgConfirm && !vmu) return G_NONE;
+        return saTouch(x/s,y/s,down,true);
 	}
 	Settings::GameAction Settings::saTouch(float x,float y,bool down,bool top)
 	{
@@ -1920,6 +1934,13 @@ namespace banana
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,14,604,54);
 		text(gSaOptions?"Performance settings":"Menu",true,25,36,27,p.ink);
+        if(gRpgConfirm && !gEasyVmu.empty() && gRpgTopMenu) {
+            wrapped("Restart this game? Unsaved progress will be lost.",24,32,110,576,5,p.ink);
+            box("slot",false,20,365,292,60); text("Cancel",true,21,98,383,p.ink);
+            box("pick",true,328,365,292,60); text("Confirm",true,21,407,383,p.onPick);
+            gamePanelEnd();
+            return;
+        }
 		if(gSaOptions) {
 			for(int j=0;j<5;j++) {
 				int i=(gSaRow/5)*5+j;
@@ -2203,7 +2224,8 @@ namespace banana
 	}
 	void Settings::rpgPanelFrame()
 	{
-		if(saQuickPanel() && gRpgMenu && !gRpgConfirm) {
+        const bool keepDashboard=gRpgMenu && gRpgTopMenu && !gEasyVmu.empty();
+		if(saQuickPanel() && gRpgMenu && !gRpgConfirm && !keepDashboard) {
 			if(gRpgTopMenu) {saMenuNavFrame();saMenuFrame(1-gScreen);}
 			else saMenuFrame(gScreen);
 			return;
@@ -2227,7 +2249,7 @@ namespace banana
 			float tw=text(l,true,19,0,0,p.ink,false,0,true);
 			text(l,true,19,x+(w-tw)/2,y+(h-24)/2,p.ink);
 		};
-		if (gRpgConfirm) {
+		if (gRpgConfirm && !keepDashboard) {
 			wrapped(gRpgConfirm==1?"Restart this game? Unsaved progress will be lost.":"Quit this game? Unsaved progress will be lost.",24,32,110,576,5,p.ink);
 			button(20,365,292,60,"Cancel"); button(328,365,292,60,"Confirm");
 			gamePanelEnd();
@@ -2240,7 +2262,8 @@ namespace banana
 		box("hero",false,18,88,604,easy?140:198);
 		if(port || easy) {
 			const bool vmu=!gEasyVmu.empty();
-			const int x=(vmu || gPortCover)?276:38;
+			const int x=vmu?38:(gPortCover?276:38);
+            const int stateWidth=vmu?190:590-x;
 			if(vmu) easyVmuDraw();
 			else if(gPortCover) {
 				const float hmax=easy?114.0f:160.0f;
@@ -2249,8 +2272,8 @@ namespace banana
 				be->draw(gPortCover,X(38+(218-w)/2),X(103+(hmax-h)/2),X(w),X(h),Color(1,1,1,1));
 			}
 			const char* state=gRpgPaused?"Paused":easy && gRpgPhase=="copying"?"Copying runtime":easy && gRpgPhase=="downloading"?"Downloading runtime":easy && gRpgPhase=="verifying"?"Verifying checksum":easy && gRpgPhase=="installing"?"Installing runtime":easy && gRpgPhase=="starting"?"Starting game...":easy && gRpgPhase=="failed"?"Game could not start":"Game running";
-			text(fit(lang::tr(state),true,25,590-x),true,25,x,110,p.ink);
-			if(easy && !gRpgRuntime.empty()) text(fit(lang::tr(gRpgRuntime),false,17,590-x),false,17,x,140,p.accent);
+			text(fit(lang::tr(state),true,25,stateWidth),true,25,x,110,p.ink);
+			if(easy && !gRpgRuntime.empty()) text(fit(lang::tr(gRpgRuntime),false,17,stateWidth),false,17,x,140,p.accent);
 			char elapsed[32];
 			snprintf(elapsed,sizeof elapsed,"%02d:%02d:%02d",gPortSeconds/3600,(gPortSeconds/60)%60,gPortSeconds%60);
 			text("Play time",false,18,x,164,p.muted);
@@ -2309,6 +2332,7 @@ namespace banana
 			}
 			wrapped("Touch a tile or use F shortcuts.",16,22,438,596,2,p.muted);
 			gamePanelEnd();
+            if(keepDashboard) saMenuFrame(1-gScreen);
 			return;
 		}
 		const bool keyboard=mkxpKeyboardAvailable();
