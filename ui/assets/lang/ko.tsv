@@ -3960,3 +3960,8 @@ settings		GBA DS is not installed.	GBA DS가 설치되어 있지 않습니다. �
 settings		Scanlines	스캔라인
 settings		Soft	부드럽게
 settings		Zoom	확대
+
+settings		Choose the default Nintendo 3DS emulator.	Nintendo 3DS 기본 에뮬레이터를 선택합니다.
+settings		Lizahar3DSEN settings	Lizahar3DSEN 전역 설정
+settings		Peel 3DS settings	Peel 3DS 전역 설정
+settings		Edit this emulator's global defaults.	이 에뮬레이터의 전역 기본값을 설정합니다.

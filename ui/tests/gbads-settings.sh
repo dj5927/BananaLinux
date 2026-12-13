@@ -20,7 +20,7 @@ for size in 640x480 1024x768; do
 case "$2" in */Dual.gba|*/OtherDual.gba) exit 0;; *) exit 1;; esac
 EOF
  chmod +x "$app/gba-ds"
- BANANA_RA_CORE_DIRS="$d/cores" "$@" "$ui" --assets "$here/ui/assets/rnds" \
+ BANANA_SA_3DS_SETTINGS_HELPER="$here/system/rootfs/usr/libexec/banana/sa-settings-lizahar.py" BANANA_SA_PEEL_SETTINGS_HELPER="$here/system/rootfs/usr/libexec/banana/sa-settings-peel.py" BANANA_RA_SETTINGS_SYNC=1 BANANA_RA_CORE_DIRS="$d/cores" "$@" "$ui" --assets "$here/ui/assets/rnds" \
    --systems "$here/system/rootfs/etc/banana/systems.conf" --roms "$d/roms" --data "$d/banana" \
    --headless "$d/" --size "$size" --script gba-options-check > "$d/log" 2>&1 || { cat "$d/log"; exit 1; }
  grep -F 'PASS GBA DS native global prefs' "$d/log"

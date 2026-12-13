@@ -27,9 +27,9 @@ std::string raJsonQuote(const std::string& s) {
     return out+"\"";
 }
 const char* raIds[]={"screen","audio","input","run","core","manage"};
-const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Manage"};
-const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","manage"};
-constexpr int raCount=6, saCount=8;
+const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Quick settings","Manage"};
+const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","quick","manage"};
+constexpr int raCount=6, saCount=9;
 constexpr const char* pc98BiosKey="pc98.bios_folder";
 constexpr const char* pceCardKey="pcecd.system_card";
 constexpr const char* pceCardDirect="pcecd.system_card.direct";
@@ -64,6 +64,8 @@ std::vector<int> visibleSaTabs(const Options& options,bool nintendo3ds) {
         if(options.empty() || std::any_of(options.begin(),options.end(),
             [i](const auto& o){return saCategory(o.category,i);})) tabs.push_back(i);
     }
+    const auto quick=std::find(tabs.begin(),tabs.end(),7);
+    if(quick!=tabs.end() && !options.empty()) std::rotate(tabs.begin(),quick,quick+1);
     tabs.push_back(saCount-1);
     return tabs;
 }
@@ -109,6 +111,7 @@ void Settings::openRaSettings(const std::string& system,const std::string& game,
 void Settings::startRaJob(const std::string& action,const std::string& key,const std::string& value) {
     if(raBusy) return;
     const char* helper=getenv(raStandalone=="3ds"?"BANANA_SA_3DS_SETTINGS_HELPER":
+                              raStandalone=="peel"?"BANANA_SA_PEEL_SETTINGS_HELPER":
                               raStandalone=="duck"?"BANANA_SA_DUCK_SETTINGS_HELPER":
                               raStandalone=="bananads"?"BANANA_SA_BANANADS_SETTINGS_HELPER":
                               raStandalone=="nanods"?"BANANA_SA_NANODS_SETTINGS_HELPER":
@@ -116,7 +119,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
                               raStandalone=="dreamcast"?"BANANA_SA_DREAMCAST_SETTINGS_HELPER":
                               raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
     const std::string installed=raStandalone.empty()?"/usr/libexec/banana/ra-settings.py":
-        "/usr/libexec/banana/sa-settings-"+raStandalone+".py";
+        "/usr/libexec/banana/sa-settings-"+(raStandalone=="3ds"?std::string("lizahar"):raStandalone)+".py";
     std::string cmd="/usr/bin/python3 "+raQuote(helper&&*helper?helper:installed)+" "+action+
         " --system "+raQuote(raSystem)+" --data "+raQuote(data);
     if(raStandalone.empty()) {

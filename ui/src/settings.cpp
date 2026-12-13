@@ -964,6 +964,11 @@ namespace banana
 				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","","standalone_settings.saturn",{},{},Item::PAGE);
 			}
 			page("n3ds","Nintendo 3DS");
+			const auto n3ds=emulatorDefaultsSection("Nintendo 3DS");
+			add(n3ds.c_str(),"gamepad","Emulator","Choose the default Nintendo 3DS emulator.",menu,"n3ds_emulator",
+			    {"Lizahar3DSEN","Peel 3DS"},{"lizahar","peel"});
+			add(n3ds.c_str(),"gear","Lizahar3DSEN settings","Edit this emulator's global defaults.","","n3ds_settings.lizahar",{},{},Item::PAGE);
+			add(n3ds.c_str(),"gear","Peel 3DS settings","Edit this emulator's global defaults.","","n3ds_settings.peel",{},{},Item::PAGE);
 			page("gameandwatch","Game & Watch");
 			const std::string gw=emulatorDefaultsSection("Game & Watch");
 			add(gw.c_str(),"gamepad","Emulator","Game & Watch uses its dedicated MAME engine.","","gameandwatch.engine_info",{"MAME (SA)"},{""},Item::INFO);
@@ -1487,8 +1492,23 @@ namespace banana
            pgCoreValues!=std::vector<std::string>{"","lizahar","peel"}) return false;
         pressGame(Key::LEFT);
         if(gameCoreOverride("n3ds",ds)!="peel" || !gameCoreOverride("n3ds",ds+"-other").empty()) return false;
-        pressGame(Key::RIGHT);
-        if(!gameCoreOverride("n3ds",ds).empty()) return false;
+        auto open3ds=[&](const char* expected) {
+            const auto at=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
+            if(at==pgRows.end()) return false;
+            pgRow=int(at-pgRows.begin());
+            if(pressGame(Key::A)!=MOVED || this->page!=RASETTINGS || raStandalone!=expected || !raCoreOverride.empty()) return false;
+            for(int j=0;j<100 && raBusy;++j){pollRaJob(); if(raBusy) usleep(10000);}
+            if(raBusy || !raError.empty() || raOptions.empty() || raRows.empty()) return false;
+            return pressRaSettings(Key::B)==MOVED && this->page==GAME;
+        };
+        if(!open3ds("peel")) return false;
+        pgRow=0; pressGame(Key::RIGHT);
+        if(!gameCoreOverride("n3ds",ds).empty() || !open3ds("3ds")) return false;
+        setConfValue(data+"/settings.conf","n3ds_emulator","peel");
+        if(!open3ds("peel")) return false;
+        pgRow=0; pressGame(Key::RIGHT);
+        if(gameCoreOverride("n3ds",ds)!="lizahar" || !open3ds("3ds")) return false;
+        setConfValue(data+"/settings.conf","n3ds_emulator","lizahar");
         openGame("PSP title","Fixture.iso",false,"psp/Fixture.iso","","",psp,"","psp");
         if(pgRows.empty() || pgRows.front()!=PG_CORE ||
            pgCoreValues!=std::vector<std::string>{"","easypsp_old","easypsp_20"}) return false;
@@ -1871,7 +1891,10 @@ namespace banana
 				openRaSettings(system,"",false,standalone);
 				return MOVED;
 			}
-			if (it.key == emulatorDefaultsKey("n3ds")) { openRaSettings("n3ds","",false,"3ds"); return MOVED; }
+			if (it.key == "n3ds_settings.lizahar" || it.key == "n3ds_settings.peel") {
+				openRaSettings("n3ds","",false,it.key=="n3ds_settings.peel"?"peel":"3ds");
+				return MOVED;
+			}
 			if (it.key == "nanods_settings") { openRaSettings("nds","",false,"nanods"); return MOVED; }
 			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
@@ -3613,11 +3636,22 @@ namespace banana
 		const bool saturnAvailable=access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0;
 		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+8+size_t(saturnAvailable)) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
 		for(const auto& key:keys) {
-			if (key == emulatorDefaultsKey("n3ds")) continue; // exercised by the staged standalone settings check
 			openSection("Emulators");
 			for(size_t i=0;i<items.size();++i) if(items[i].section=="Emulators"&&items[i].key==key) sel=int(i);
 			const auto* page=subpageFrom(key);
 			if(!page || press(Key::A)!=MOVED || items[sel].section!=page->section) return false;
+			if (key == emulatorDefaultsKey("n3ds")) {
+				if (!selectHeadlessSetting("n3ds_emulator") || items[sel].values != std::vector<std::string>{"lizahar","peel"}) return false;
+				for(const auto* name:{"lizahar","peel"}) {
+					if (!selectHeadlessSetting(std::string("n3ds_settings.")+name) || press(Key::A)!=MOVED || this->page!=RASETTINGS
+					    || raStandalone!=(std::string(name)=="peel"?"peel":"3ds")) return false;
+					for(int i=0;i<100 && raBusy;++i){pollRaJob(); if(raBusy) usleep(10000);}
+					if(raBusy || !raError.empty() || raOptions.size()<4 || press(Key::B)!=MOVED) return false;
+				}
+				if(press(Key::B)!=MOVED || items[sel].section!="Emulators" || items[sel].key!=key) return false;
+				log("PASS Nintendo 3DS defaults open both editable standalone settings pages");
+				continue;
+			}
 			if (key == emulatorDefaultsKey("saturn")) {
 				if (!selectHeadlessSetting("standalone_settings.saturn") || press(Key::A)!=MOVED || this->page!=RASETTINGS || raStandalone!="saturn") return false;
 				for (int j=0; j<100 && raBusy; ++j) {pollRaJob(); if(raBusy) usleep(10000);}
@@ -7925,6 +7959,12 @@ namespace banana
 				return MOVED;
 			}
 			if(k==Key::A && row==PG_RA_SETTINGS) {
+				if (pgSystem=="n3ds") {
+					const auto chosen=gameCoreOverride(pgSystem,pgPath);
+					const bool peel=chosen=="peel" || (chosen.empty() && getConfValue(data+"/settings.conf","n3ds_emulator","lizahar")=="peel");
+					openRaSettings(pgSystem,pgPath,true,peel?"peel":"3ds");
+					return MOVED;
+				}
 				std::string standalone=pgNds?(effectiveDsEmulator()==3?"nanods":"bananads"):standaloneSettings(pgSystem), core;
 				if (!pgRunning) {
 					const auto picked=gameCoreOverride(pgSystem,pgPath);

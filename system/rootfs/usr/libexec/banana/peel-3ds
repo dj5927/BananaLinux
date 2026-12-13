@@ -184,6 +184,12 @@ def mounted_launch(rom, ancestor_ns, lock_fd, data=DATA):
         if not os.path.samefile(source,target):
             raise OSError("Peel save mount did not resolve to the selected BananaOS data.")
     env=dict(os.environ,PEEL_MENU_TRIM="0")
+    # The stock library sets this itself. Direct BananaOS launches must pass
+    # the identical key; do not point the pause menu at a parallel profile.
+    if not env.get("PEEL_GAME_SETTINGS"):
+        options=runpy.run_path(str(SCRIPT.with_name("sa-settings-lizahar.py")))
+        env["PEEL_GAME_SETTINGS"]=str(options["peel_profile"](data/"banana",rom))
+
     launch=app_path(data)/"run-peel.banana-pinned"
     os.execve("/bin/sh",["/bin/sh",str(launch),rom],env)
 

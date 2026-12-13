@@ -4072,7 +4072,8 @@ syncRpgPause();
 		gameRomPath = rom;
 		gameSysId = sd.id;
 		const auto gameCore=settingsView.gameCoreOverride(sd.id,rom);
-        const bool peelGame=sd.id=="n3ds" && gameCore=="peel";
+        const bool peelGame=sd.id=="n3ds" && (gameCore=="peel" ||
+            (gameCore.empty() && getConfValue(o.data+"/settings.conf","n3ds_emulator","lizahar")=="peel"));
         const std::string run = peelGame ? "/usr/libexec/banana/peel-3ds direct %ROM%" :
             sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
 		std::string cmd = replaceAll(replaceAll(run, "%ROM%", shellQuote(rom)), "%SYSTEM%", shellQuote(sd.id));
