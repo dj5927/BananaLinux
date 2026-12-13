@@ -1050,6 +1050,7 @@ namespace banana
 		std::set<int> gSaHeld;
 		int gSaSlot=1, gSaRow=0, gSaDown=-1;
 		bool gSaOptions=false,gSaFast=false;
+		bool saKeepDashboard() const { return gRpgTopMenu && (!gEasyVmu.empty() || gSysId=="duckstation"); }
 		bool saQuickPanel() const { return gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation" || gSysId=="saturn"; }
 		void saQuickOpen();
 		void saMenuToggle();

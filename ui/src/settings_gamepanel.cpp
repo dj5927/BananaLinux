@@ -915,7 +915,7 @@ namespace banana
 	Settings::GameAction Settings::gameTouch(float x, float y, bool down)
 	{
 		float lx = x / s, ly = y / s;
-        if (gRpgMenu && gRpgTopMenu && !gEasyVmu.empty()) {
+        if (gRpgMenu && saKeepDashboard()) {
             // The dashboard stays visible, but only its Menu tile can dismiss the top menu.
             const bool menuTile=!gQuitConfirm && !gRpgConfirm && lx>=262 && lx<376 && ly>=300 && ly<420;
             if(down) gSaDown=menuTile?42:-1;
@@ -1424,7 +1424,7 @@ namespace banana
 	}
 	void Settings::gamePanelEnd()
 	{
-        const bool upperQuit=gRpgMenu && gRpgTopMenu && !gEasyVmu.empty();
+        const bool upperQuit=gRpgMenu && saKeepDashboard();
         if(gQuitConfirm && gDrawScreen==(upperQuit?1-gScreen:gScreen)) gameQuitOverlay();
 		be->endScreen();
 	}
@@ -1799,8 +1799,8 @@ namespace banana
 	}
 	static bool saGameSettingsLink(const std::string& system, const std::string& rom)
 	{
-		// PSP already exposes these options above and its native menu handles controls.
-		return system!="psp" && !rom.empty();
+		// PSP and DuckStation expose their own controls; keep the library editor, not a duplicate link here.
+		return system!="psp" && system!="duckstation" && !rom.empty();
 	}
 	Settings::GameAction Settings::saMenuKey(Key key)
 	{
@@ -1816,8 +1816,7 @@ namespace banana
 			if(key==Key::L || key==Key::R) gSaRow=std::clamp(gSaRow+(key==Key::L?-5:5),0,count-1);
 			if(key==Key::LEFT || key==Key::RIGHT || key==Key::A) {
                 if(gSaRow==int(gSaChoices.size())) {
-                    if(key==Key::A && saGameSettingsLink(gSysId,gRomPath)) openRunningGameSettings(gTitle,gRomPath,gProjectKey,
-                        gSysId=="duckstation"?"psx":gSysId,gSysId=="duckstation"?"duckstation_sa":"",true);
+                    if(key==Key::A && saGameSettingsLink(gSysId,gRomPath)) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"",true);
                     return G_NONE;
                 }
 				const auto& c=gSaChoices[gSaRow];int& v=gSaValues[gSaRow];
@@ -1849,9 +1848,9 @@ namespace banana
 	Settings::GameAction Settings::saTopTouch(float x,float y,bool down)
 	{
         if(!saQuickPanel() || !gRpgMenu || !gRpgTopMenu) return G_NONE;
-        const bool vmu=!gEasyVmu.empty();
-        if(gQuitConfirm) return vmu?gameQuitTouch(x/s,y/s,down):G_NONE;
-        if(gRpgConfirm && !vmu) return G_NONE;
+        const bool keepDashboard=saKeepDashboard();
+        if(gQuitConfirm) return keepDashboard?gameQuitTouch(x/s,y/s,down):G_NONE;
+        if(gRpgConfirm && !keepDashboard) return G_NONE;
         return saTouch(x/s,y/s,down,true);
 	}
 	Settings::GameAction Settings::saTouch(float x,float y,bool down,bool top)
@@ -1934,7 +1933,7 @@ namespace banana
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,14,604,54);
 		text(gSaOptions?"Performance settings":"Menu",true,25,36,27,p.ink);
-        if(gRpgConfirm && !gEasyVmu.empty() && gRpgTopMenu) {
+        if(gRpgConfirm && saKeepDashboard()) {
             wrapped("Restart this game? Unsaved progress will be lost.",24,32,110,576,5,p.ink);
             box("slot",false,20,365,292,60); text("Cancel",true,21,98,383,p.ink);
             box("pick",true,328,365,292,60); text("Confirm",true,21,407,383,p.onPick);
@@ -2224,7 +2223,7 @@ namespace banana
 	}
 	void Settings::rpgPanelFrame()
 	{
-        const bool keepDashboard=gRpgMenu && gRpgTopMenu && !gEasyVmu.empty();
+        const bool keepDashboard=gRpgMenu && saKeepDashboard();
 		if(saQuickPanel() && gRpgMenu && !gRpgConfirm && !keepDashboard) {
 			if(gRpgTopMenu) {saMenuNavFrame();saMenuFrame(1-gScreen);}
 			else saMenuFrame(gScreen);

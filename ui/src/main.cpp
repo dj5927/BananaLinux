@@ -1545,6 +1545,51 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			if(a!=want) { logf("FAIL swankey %s %s action=%d",edge.c_str(),key.c_str(),int(a)); return 2; }
 			logf("PASS swankey %s %s %s",edge.c_str(),key.c_str(),expected.c_str());
 		}
+
+        else if(op=="duckstation-dashboard-check")
+        {
+            const float k=o.h/480.0f;
+            settings.gameClose();
+            settings.gameSystem("duckstation");
+            settings.gameRom("/data/roms/psx/Fixture.chd");
+            settings.gameOpen("DuckStation QA","PlayStation",1,true);
+            settings.rpgSetTopMenu(true);
+            auto finger=[&](float x,float y,bool top) {
+                if(top) {settings.saTopTouch(x*k,y*k,true); return settings.saTopTouch(x*k,y*k,false);}
+                settings.gameTouch(x*k,y*k,true); return settings.gameTouch(x*k,y*k,false);
+            };
+            settings.gameRender();
+            if(!save(1,o.headless+"duck-before.png")) return 2;
+            InputEvent e{}; e.key=Key::MENU; e.code=BTN_MODE;
+            Settings::GameAction a=Settings::G_NONE;
+            e.type=InputEvent::PRESS; settings.rpgKeyEvent(e,a);
+            e.type=InputEvent::RELEASE; settings.rpgKeyEvent(e,a);
+            if(a!=Settings::G_NONE || !settings.rpgPauseRequested()) return 2;
+            settings.gameRender();
+            if(!save(1,o.headless+"duck-menu-below.png") || !save(0,o.headless+"duck-menu.png")) return 2;
+            finger(500,240,false); // legacy lower 'next value' control
+            settings.gameRender();
+            if(!save(0,o.headless+"duck-menu-after-touch.png")) return 2;
+            finger(90,185,true); // upper performance settings
+            settings.gameRender();
+            if(!save(1,o.headless+"duck-performance-below.png") || !save(0,o.headless+"duck-performance.png")) return 2;
+            finger(90,268,true); // the old duplicate fourth row
+            if(settings.runningGameSettingsOpen()) return 2;
+            settings.gameRender();
+            if(!save(0,o.headless+"duck-performance-after-touch.png")) return 2;
+            finger(80,443,true); // back to main
+            finger(80,325,true); // restart confirmation (upper only)
+            settings.gameRender();
+            if(!save(1,o.headless+"duck-restart-below.png")) return 2;
+            if(finger(440,391,true)!=Settings::G_RESET || settings.rpgPauseRequested()) return 2;
+            finger(320,350,false); // dashboard menu
+            if(!settings.rpgPauseRequested()) return 2;
+            finger(80,372,true); // quit confirmation
+            settings.gameRender();
+            if(!save(1,o.headless+"duck-quit-below.png")) return 2;
+            if(finger(500,330,true)!=Settings::G_QUIT || settings.rpgPauseRequested()) return 2;
+            logf("PASS DuckStation top-only menu, performance, restart and quit");
+        }
         else if(op=="easycast-vmu-check")
         {
             std::string path; std::getline(cs >> std::ws,path);
