@@ -1726,10 +1726,11 @@ namespace banana
 			if(!gRpgMenu && !gRpgConfirm) {
 				if(ev.key==Key::LEFT || ev.key==Key::RIGHT) {saSlotStep(ev.key==Key::LEFT?-1:1);return true;}
 				if(gSaYab) {
-					if(ev.code==BTN_TR || ev.key==Key::R) {action=saTile(0);return true;}
-					if(ev.code==BTN_TL || ev.key==Key::L) {action=saTile(1);return true;}
+					// Evdev normalizes both shoulder levels to Key::L / Key::R.
 					if(ev.code==BTN_TL2) {action=G_FPS;return true;}
 					if(ev.code==BTN_TR2) {action=saTile(3);return true;}
+					if(ev.code==BTN_TR || ev.key==Key::R) {action=saTile(0);return true;}
+					if(ev.code==BTN_TL || ev.key==Key::L) {action=saTile(1);return true;}
 					return false;
 				}
 				if(gSysId=="saturn") {

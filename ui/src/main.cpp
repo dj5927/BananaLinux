@@ -1612,8 +1612,15 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             };
             if(!chord(Key::R,BTN_TR,Settings::G_SAVE) ||
                !chord(Key::L,BTN_TL,Settings::G_LOAD) ||
-               !chord(Key::OTHER,BTN_TL2,Settings::G_FPS) ||
-               !chord(Key::OTHER,BTN_TR2,Settings::G_FFWD)) return 2;
+               !chord(Key::L,BTN_TL2,Settings::G_FPS) ||
+               !chord(Key::R,BTN_TR2,Settings::G_FFWD)) {
+                logf("FAIL Yabadabadoo physical shoulder hotkeys");
+                return 2;
+            }
+            for(auto [k,c]: {std::pair{Key::L,BTN_TL2},std::pair{Key::R,BTN_TR2}}) {
+                if(key(k,c,true)!=Settings::G_NONE) return 2;
+                key(k,c,false);
+            }
             logf("PASS Yabadabadoo F, upper options, lower dashboard, and four shoulder shortcuts");
         }
         else if(op=="duckstation-dashboard-check")
