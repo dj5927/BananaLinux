@@ -35,7 +35,7 @@ index 289d3c0..1d3e3ad 100644
        "yabadabadoo_sound_thread",
        "Sound CPU on Second Core",
 diff --git a/yabause/src/scsp.c b/yabause/src/scsp.c
-index 0c06a30..d1e12a9 100644
+index 0c06a30..17009db 100644
 --- a/yabause/src/scsp.c
 +++ b/yabause/src/scsp.c
 @@ -129,6 +129,7 @@
@@ -46,7 +46,7 @@ index 0c06a30..d1e12a9 100644
  int new_scsp_outbuf_pos = 0;
  s32 new_scsp_outbuf_l[900] = { 0 };
  s32 new_scsp_outbuf_r[900] = { 0 };
-@@ -3876,8 +3877,86 @@ scsp_dsp_reads_exts (void)
+@@ -3876,8 +3877,88 @@ scsp_dsp_reads_exts (void)
     CD is added unscaled after this stage, as before: a fallback, not the
     chip. With MVOL 15, DAC18B off and the CD at full level panned left to
     left and right to right, this is the plain mix. */
@@ -83,7 +83,9 @@ index 0c06a30..d1e12a9 100644
 +         scsp_sdl_pan_volume(fx[i], (r >> 5) & 7, r & 31);
 +      }
 +   }
-+   dsp_inf.set_rbl_rbp(scsp.rbl, scsp.rbp);
++   // The fast SCSP register decoder stores RBP in bytes (8 KiB pages).
++   // The interpreter expects the raw 7-bit page number, not bytes.
++   dsp_inf.set_rbl_rbp(scsp.rbl, (scsp.rbp >> 13) & 127);
 +   for (u32 n = 0; n < len; ++n)
 +   {
 +      for (i = 0; i < 32; ++i)
@@ -134,7 +136,7 @@ index 0c06a30..d1e12a9 100644
  {
     u16 r16 = *(u16 *)&scsp_isr[(16 * 0x20 + 0x16) ^ 2];
     u16 r17 = *(u16 *)&scsp_isr[(17 * 0x20 + 0x16) ^ 2];
-@@ -3888,7 +3967,7 @@ scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
+@@ -3888,7 +3969,7 @@ scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
     int fallback = 0;
     u32 i;
  
@@ -143,7 +145,7 @@ index 0c06a30..d1e12a9 100644
        ;
     else if (cdlen)
     {
-@@ -3945,13 +4024,23 @@ scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
+@@ -3945,13 +4026,23 @@ scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
        scsp_mix_cdda(bufL, bufR, cdlen, cdstart);
  }
  
@@ -171,7 +173,7 @@ index 0c06a30..d1e12a9 100644
  }
  
  void
-@@ -5402,8 +5491,7 @@ M68KQueueRunOne (void)
+@@ -5402,8 +5493,7 @@ M68KQueueRunOne (void)
      s32 *bufR = (s32 *)&scspchannel[1].data32[m68kq_gen[g].pos];
      memset(bufL, 0, sizeof(u32) * m68kq_gen[g].len);
      memset(bufR, 0, sizeof(u32) * m68kq_gen[g].len);
@@ -181,7 +183,7 @@ index 0c06a30..d1e12a9 100644
      scsp_update_monitor();
      break;
    }
-@@ -6221,7 +6309,7 @@ SoundSaveState (void ** stream)
+@@ -6221,7 +6311,7 @@ SoundSaveState (void ** stream)
    u8 nextphase;
    IOCheck_struct check = { 0, 0 };
  
@@ -190,7 +192,7 @@ index 0c06a30..d1e12a9 100644
  
  #ifdef HAVE_MUSASHI
    M68KMusashiIdleSync();
-@@ -6413,6 +6501,9 @@ SoundSaveState (void ** stream)
+@@ -6413,6 +6503,9 @@ SoundSaveState (void ** stream)
      MemStateWrite((void *)extra, 4, 4, stream);
    }
  
@@ -200,7 +202,7 @@ index 0c06a30..d1e12a9 100644
    return MemStateFinishHeader(stream, offset);
  }
  
-@@ -6673,6 +6764,11 @@ SoundLoadState (const void * stream, int version, int size)
+@@ -6673,6 +6766,11 @@ SoundLoadState (const void * stream, int version, int size)
          M68K->SetExtraState(extra);
      }
  
@@ -225,7 +227,7 @@ index 0357d44..83783c3 100644
  u8 FASTCALL SoundRamReadByte(u32 addr);
  u16 FASTCALL SoundRamReadWord(u32 addr);
 diff --git a/yabause/src/scspdsp.c b/yabause/src/scspdsp.c
-index 46481a1..10da818 100644
+index 46481a1..2420cec 100644
 --- a/yabause/src/scspdsp.c
 +++ b/yabause/src/scspdsp.c
 @@ -89,7 +89,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
@@ -278,7 +280,7 @@ index 46481a1..10da818 100644
 +{
 +   MemStateRead(&scsp_dsp, sizeof(scsp_dsp), 1, stream);
 +   scsp_dsp.rbl &= 3;
-+   scsp_dsp.rbp &= 63;
++   scsp_dsp.rbp &= 127;
 +}
 diff --git a/yabause/src/scspdsp.h b/yabause/src/scspdsp.h
 index 75bc21f..ca7e244 100644

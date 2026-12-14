@@ -13,3 +13,5 @@ Build the ARM hard-float speaker EQ plugin from this tag's `ui/src/eq/pcm_banana
 For 0.7.32, also apply `bananafront-armhf-options.patch` **after** `bananafront-armhf.patch`. It adds the private host's audio buffer callback, up to 12 libretro input ports with Saturn multitap enabled, host menu routing and state notifications. The SH-2 interpreter-only time slice, disabled HLE BIOS and CPU engine controls, and developer-only controls are not exposed in this build.
 
 For 0.7.33, apply `banana-scsp-dsp.patch` to the pinned Yabadabadoo source. It routes the existing SCSP DSP interpreter into the existing fast-mixer sound engine only if the experimental option is on and the game has written an active DSP program. The unchanged default is off. DSP-enabled states use a separate subdirectory and preserve interpreter data in SCSP chunk version 5. In-game saves remain shared between DSP modes.
+
+0.7.35 also converts the legacy mixer’s byte-addressed RBP to the DSP interpreter’s seven-bit page index. The exact on-device test core was reused; no temporary launcher or forced DSP selection ships.
