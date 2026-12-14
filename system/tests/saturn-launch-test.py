@@ -52,6 +52,48 @@ class SaturnTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'BIOS'):
             sat.prepare(self.data,self.data/'run3',self.rom,self.key)
 
+    def test_yabadabadoo_opt_in_never_changes_pirry_profiles(self):
+        root=self.data/"armhf"
+        (root/"lib").mkdir(parents=True)
+        for f in ("bananafront","lib/ld-linux-armhf.so.3","yabadabadoo_libretro.so"):
+            p=root/f
+            p.write_text("fixture")
+            p.chmod(0o755)
+        self.assertEqual(sat.engine_choice(self.data,"",root),"pirry")
+        self.assertEqual(sat.engine_choice(self.data,"yabadabadoo",root),"yabadabadoo")
+        cfg=self.data/"banana/settings.conf"
+        cfg.parent.mkdir()
+        cfg.write_text("saturn_engine = yabadabadoo\n")
+        self.assertEqual(sat.engine_choice(self.data,"",root),"yabadabadoo")
+        self.assertEqual(sat.engine_choice(self.data,"pirry",root),"pirry")
+        (root/"bananafront").unlink()
+        self.assertEqual(sat.engine_choice(self.data,"",root),"pirry")
+        work=self.data/"work"
+        work.mkdir()
+        with self.assertRaisesRegex(ValueError,"BIOS"):
+            sat.prepare_yab(self.data,work,self.rom,self.key,root)
+        b=self.data/"bios/saturn"
+        b.mkdir(parents=True)
+        (b/"sega_101.bin").write_bytes(bytes(524288))
+        pirry=self.data/"saves/saturn/backup.bin"
+        pirry.parent.mkdir(parents=True)
+        pirry.write_bytes(b"old saved game")
+        batch(self.data/"banana","saturn",self.key,{"values":{"bios":"hle"}})
+        batch(self.data/"banana","yabadabadoo",self.key,{"values":{"bios":"japan","frameskip":"disabled"}})
+        work=self.data/"work2"
+        work.mkdir()
+        env,args=sat.prepare_yab(self.data,work,self.rom,self.key,root)
+        self.assertIn("yabadabadoo_bios = \"japan\"", (work/"config/Yabadabadoo/Yabadabadoo.opt").read_text())
+        self.assertTrue((work/"bios/sega_101.bin").is_symlink())
+        self.assertEqual(args[0],str(root/"lib/ld-linux-armhf.so.3"))
+        self.assertIn("/yabadabadoo/",args[args.index("--save-dir")+1])
+        self.assertIn("/yabadabadoo/",args[args.index("--states")+1])
+        self.assertEqual(pirry.read_bytes(),b"old saved game")
+        self.assertEqual(sat.resolved(self.data/"banana","saturn",self.key)["bios"],"hle")
+        self.assertEqual(sat.yab_command(b"SAVE_STATE 3"),b"SAVE_STATE_SLOT 3\n")
+        self.assertEqual(sat.yab_command(b"LOAD_STATE 2"),b"LOAD_STATE_SLOT 2\n")
+        self.assertEqual(sat.yab_command(b"LOAD_STATE 1; anything"),b"")
+
     def test_launch_and_explicit_failure(self):
         runtime=self.data/'runtime'
         runtime.mkdir()

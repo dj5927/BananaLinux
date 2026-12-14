@@ -1740,6 +1740,10 @@ namespace banana
 		gSaHeld.clear(); gSaChoices.clear(); gSaValues.clear();
 		auto saved=getConfValue(data+"/sa-quick.conf",gSysId+".slot","1");
 		if(saved.size()==1 && saved[0]>='1' && saved[0]<='5') gSaSlot=saved[0]-'0';
+        const auto core=gSysId=="saturn"?gameCoreOverride(gSysId,gRomPath):"";
+        const bool yabadabadoo=gSysId=="saturn" && (core=="yabadabadoo" ||
+            (core.empty() && getConfValue(data+"/settings.conf","saturn_engine","pirry")=="yabadabadoo"));
+        if(yabadabadoo) return; // Its supported options are in the shared Game settings editor.
 		if(gSysId!="duckstation") {
 			for(const auto& c:pgRpgChoices) {
 				gSaChoices.push_back({c.key,c.label,c.help,c.names,c.values,true});
@@ -2287,7 +2291,7 @@ namespace banana
 		text(fit(gTitle,true,25,600),true,25,20,12,p.ink);
 		const bool port=gSysId=="ports";
 		const bool easy=gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation" || gSysId=="saturn";
-		text(port?"PortMaster":gSysId=="psp"?"EasyPSP / PPSSPP":gSysId=="dreamcast"?"EasyCast / Flycast":gSysId=="saturn"?"Yaba Sanshiro (Pirry)":gSysId=="duckstation"?"DuckStation SA":gSysId=="mkxp"?"mkxp-z SA":"EasyRPG Player SA",false,18,20,48,p.muted);
+		text(port?"PortMaster":gSysId=="psp"?"EasyPSP / PPSSPP":gSysId=="dreamcast"?"EasyCast / Flycast":gSysId=="saturn"?"Sega Saturn":gSysId=="duckstation"?"DuckStation SA":gSysId=="mkxp"?"mkxp-z SA":"EasyRPG Player SA",false,18,20,48,p.muted);
 		auto button = [&](float x,float y,float w,float h,const std::string& label) {
 			box("slot",false,x,y,w,h);
 			auto l=fit(lang::tr(label),true,19,w-12);

@@ -132,7 +132,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
         if(!disc.empty()) cmd+=" --disc-id "+raQuote(disc)+(pgRunning?" --defer":"");
     }
     if(!raGame.empty() && !gameKey.empty() &&
-       (raStandalone=="psp" || raStandalone=="dreamcast" || raStandalone=="scummvm" || raStandalone=="saturn"))
+       (raStandalone=="psp" || raStandalone=="dreamcast" || raStandalone=="scummvm" || raStandalone=="saturn" || raStandalone=="yabadabadoo"))
         cmd+=" --profile-key "+raQuote(gameKey);
     if(!key.empty()) cmd+=" --key "+raQuote(key);
     if(action=="set") cmd+=" --value "+raQuote(value);

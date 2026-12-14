@@ -13,7 +13,7 @@ import tempfile
 import psp_native_profile as native_psp
 
 
-SYSTEM_NAMES = {"saturn": "Yaba Sanshiro (Pirry)", "psp": "EasyPSP (PPSSPP)", "dreamcast": "EasyCast (Flycast)", "scummvm": "ScummVM (SA)"}
+SYSTEM_NAMES = {"yabadabadoo": "Yabadabadoo", "saturn": "Yaba Sanshiro (Pirry)", "psp": "EasyPSP (PPSSPP)", "dreamcast": "EasyCast (Flycast)", "scummvm": "ScummVM (SA)"}
 AUTO = ("auto", "Auto")
 ON_OFF = (AUTO, ("on", "On"), ("off", "Off"))
 PANEL = (AUTO, ("on", "Game panel"), ("off", "Off"))
@@ -48,6 +48,14 @@ NEXT_HELP = "Changes apply the next time this game is started."
 
 
 def rows_for(system):
+    if system == "yabadabadoo":
+        return [
+            ("frameskip", "Frame skipping", "run", "auto", (AUTO, ("disabled","Off"), ("fixed_interval","Fixed")), NEXT_HELP),
+            ("frameskip_interval", "Frameskip Interval", "run", "3", tuple((str(x),str(x)) for x in range(1,6)), NEXT_HELP),
+            ("addon_cartridge", "Add-on Cartridge", "advanced", "4M_ram",
+             (("none","Off"), ("1M_ram","1 MB RAM"), ("4M_ram","4 MB RAM")), NEXT_HELP),
+            ("bios", "Saturn BIOS", "advanced", "auto", (AUTO, ("japan","Japan"), ("usa_europe","USA / Europe")), NEXT_HELP),
+        ]
     if system == "saturn":
         b = (("off", "Off"), ("on", "On"))
         volume = tuple((str(x), f"{x}%") for x in range(0,151,25))
@@ -156,7 +164,7 @@ def scopes(data, system, key):
     platform = "psp20" if psp20 else system
     if not key:
         return base, platform + ".", base, platform + "."
-    return data / "rpg-per-game.conf", game_prefix(key) + ("psp20." if psp20 else ""), base, platform + "."
+    return data / "rpg-per-game.conf", game_prefix(key) + ("psp20." if psp20 else "yabadabadoo." if system=="yabadabadoo" else ""), base, platform + "."
 
 
 def decide(value, fallback, choices):
@@ -410,10 +418,11 @@ def persist_psp_profiles(persistent, live, before, originals, mapping, log):
             log("Failed to persist PPSSPP profile " + name + ": " + str(error))
 
 
-def main(system):
+def main(system, platform=None):
+    platform = platform or system
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=("view", "batch", "get"))
-    parser.add_argument("--system", default=system)
+    parser.add_argument("--system", default=platform)
     parser.add_argument("--data", default="/data/banana")
     parser.add_argument("--game", default="")
     parser.add_argument("--profile-key", default="")
@@ -425,10 +434,10 @@ def main(system):
     parser.add_argument("--language", default="ko")
     args = parser.parse_args()
     try:
-        if args.system != system:
+        if args.system != platform:
             raise ValueError("Incorrect emulator platform")
         data = Path(args.data)
-        key = game_key(system,args.game,args.profile_key) if args.game or args.profile_key else ""
+        key = game_key(platform,args.game,args.profile_key) if args.game or args.profile_key else ""
         if args.command == "get":
             value = resolved(data,system,key).get(args.key)
             if value is not None:

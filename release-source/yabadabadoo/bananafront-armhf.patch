@@ -1,0 +1,53 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -555,6 +555,7 @@
+     }
+     else if (!strcmp(w, "PAUSE_TOGGLE")) paused = !paused;
+     else if (!strcmp(w, "MENU_TOGGLE")) frontend_menu();
++    else if (!strcmp(w, "TOGGLE_FPS")) frontend_fps_toggle();
+     else if (!strcmp(w, "BANANA_GAME_SETTINGS_ACK")) bf_game_settings_ack(true);
+     else if (!strcmp(w, "BANANA_GAME_SETTINGS_CLOSE")) bf_game_settings_ack(false);
+     else if (!strcmp(w, "SCREENSHOT")) frontend_screenshot();
+@@ -629,6 +630,14 @@
+         if (id >= 0 && id < 16 && jobs[id][0]) job(jobs[id]);
+         return;
+     }
++    // The isolated Saturn armhf frontend follows Pirry's hardware shortcuts.
++    if (getenv("SATURN_YABADABADOO_READY")) {
++        // The Banana panel already dispatches these hotkeys with its selected slot.
++        if (getenv("BANANA_EASY_STATUS_FILE") && id != BF_HK_ALONE) return;
++        if (id == RETRO_DEVICE_ID_JOYPAD_R2) { bf_state_save(slot); return; }
++        if (id == RETRO_DEVICE_ID_JOYPAD_L2) { bf_state_load(slot); return; }
++        if (id == RETRO_DEVICE_ID_JOYPAD_L) { frontend_fps_toggle(); return; }
++    }
+     // F + a button: RetroArch's hotkeys on this pad (retrogame_joypad.cfg), so hands already know them; with
+     // Settings > Other systems > RetroArch hotkeys off (ra_hotkeys), only the two needed to get out: F + X and F + START
+     if (!hotkeys_on && id != RETRO_DEVICE_ID_JOYPAD_START && id != RETRO_DEVICE_ID_JOYPAD_X && id != BF_HK_ALONE) return;
+@@ -914,7 +923,11 @@
+         }
+         bf_input_hotplug_tick();
+         if (bf_menu_run_pending()) want_frame = true;  // (the menu took the flip events while it was open)
+-        if (paused) { frontend_paused(); continue; }
++        const char* pause_marker = getenv("SATURN_YABADABADOO_READY") ? getenv("BANANA_SA_PAUSE_FILE") : NULL;
++        if (paused || (pause_marker && *pause_marker && access(pause_marker, F_OK)==0)) {
++            frontend_paused();
++            continue;
++        }
+         // owed frames a refresh couldn't hold (a core frame of 10-13 ms: two don't fit in one refresh): one is run
+         // while the flip waits, its picture never shown, when it and the next refresh's frame both still fit before
+         // the refresh after the flip's (a spike - a game loading, 1-2 frames of work in one - would otherwise take a
+@@ -1014,6 +1027,14 @@
+         // the flip event asks for the next frame; a commit that failed (a lease taken back?) waits a refresh instead
+         const double tc = bf_now_ms();
+         want_frame = !bf_video_commit(!frame_new);
++        {
++            static bool ready;
++            const char* marker = getenv("SATURN_YABADABADOO_READY");
++            if (!ready && marker && *marker && frame_new && !want_frame) {
++                FILE* f = fopen(marker, "w");
++                if (f) { fclose(f); ready = true; }
++            }
++        }
+         S.commit_ms += bf_now_ms() - tc;
+         S.fe_ms += bf_now_ms() - tf;
+         if (want_frame) usleep((useconds_t)(1e6 / refresh));

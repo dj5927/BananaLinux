@@ -81,3 +81,9 @@ fi
 # versioned, verified build input directory for release builds.
 python3 "$(dirname "$0")/../../../tools/bundle-easycast-duo.py" bundle \
     "$T" "$BINARIES_DIR" "$V" "${BANANA_EASYCAST_RUNTIME_DIR:-}"
+
+# Yabadabadoo uses a private ARM32 loader and libs, not the ARM64 system ABI.
+if [ "${BANANA_SKIP_YABADABADOO:-0}" != 1 ]; then
+    python3 "$(dirname "$0")/../../../tools/bundle-yabadabadoo.py" \
+        "$T" "${BANANA_YABADABADOO_CACHE:-$BINARIES_DIR/yabadabadoo}"
+fi

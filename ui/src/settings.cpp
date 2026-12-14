@@ -461,9 +461,17 @@ namespace banana
 		for (const auto& c : sys.cores)
 			if (coreInstalled(c.first)) { names.push_back(c.second); values.push_back(c.first); }
 	}
+	static bool yabadabadooAvailable()
+	{
+		const char* r=std::getenv("BANANA_YABADABADOO_ROOT");
+		const std::string root=r && *r?r:"/usr/lib/banana/yabadabadoo";
+		return access((root+"/bananafront").c_str(),X_OK)==0 &&
+		       access((root+"/lib/ld-linux-armhf.so.3").c_str(),X_OK)==0 &&
+		       access((root+"/yabadabadoo_libretro.so").c_str(),R_OK)==0;
+	}
 	static bool gameCoreSystem(const std::string& id)
 	{
-		return id=="n3ds" || id=="psp" || std::any_of(std::begin(RA_SYSTEMS),std::end(RA_SYSTEMS),[&](const auto& sys) { return id==sys.id && sys.cores.size()>1; });
+		return id=="n3ds" || id=="psp" || (id=="saturn" && yabadabadooAvailable()) || std::any_of(std::begin(RA_SYSTEMS),std::end(RA_SYSTEMS),[&](const auto& sys) { return id==sys.id && sys.cores.size()>1; });
 	}
 	static std::string gameCoreKey(const std::string& system,const std::string& path)
 	{
@@ -475,6 +483,7 @@ namespace banana
 		auto chosen=perGame("ra-game-cores.conf",gameCoreKey(system,path));
         if(system=="n3ds") return chosen=="peel" || chosen=="lizahar" ? chosen : "";
         if(system=="psp") return chosen=="easypsp_old" || chosen=="easypsp_20" ? chosen : "";
+        if(system=="saturn") return chosen=="pirry" || chosen=="yabadabadoo" ? chosen : "";
 		for(const auto& entry:RA_SYSTEMS) if(system==entry.id)
 			for(const auto& c:entry.cores) if(chosen==c.first && coreInstalled(chosen)) return chosen;
 		return {};
@@ -958,10 +967,16 @@ namespace banana
 					add(sec.c_str(),"gamepad",c.label,c.help,df,((p.first == "psp" && psp20Settings() ? "psp20" : p.first)+"."+c.key).c_str(),std::move(c.names),std::move(c.values));
 				}
 			}
-			if(access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0) {
+			if(access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0 || yabadabadooAvailable()) {
 				page("saturn","Sega Saturn");
 				auto sec=emulatorDefaultsSection("Sega Saturn");
+				if (yabadabadooAvailable()) {
+                    add(sec.c_str(),"gamepad","Emulator","Choose the default for Sega Saturn games.",
+                        menu,"saturn_engine",{"Yaba Sanshiro (Pirry)","Yabadabadoo"},{"pirry","yabadabadoo"});
+                }
 				add(sec.c_str(),"gamepad","Standalone settings","Open this emulator's supported settings.","","standalone_settings.saturn",{},{},Item::PAGE);
+                if (yabadabadooAvailable()) add(sec.c_str(),"gear",lang::current().code=="ko"?"Yabadabadoo 설정":"Yabadabadoo settings","Edit this emulator's global defaults.",
+                    "","standalone_settings.yabadabadoo",{},{},Item::PAGE);
 			}
 			page("n3ds","Nintendo 3DS");
 			const auto n3ds=emulatorDefaultsSection("Nintendo 3DS");
@@ -1516,6 +1531,16 @@ namespace banana
         if(gameCoreOverride("psp",psp)!="easypsp_20" || !psp20ForGame(psp)) return false;
         pressGame(Key::LEFT);
         if(gameCoreOverride("psp",psp)!="easypsp_old" || psp20ForGame(psp)) return false;
+        if(yabadabadooAvailable()) {
+            const auto sat="/data/roms/saturn/Fixture.chd";
+            openGame("Saturn title","Fixture.chd",false,"saturn/Fixture.chd","","",sat,"","saturn");
+            if(pgRows.empty() || pgRows.front()!=PG_CORE ||
+               pgCoreValues!=std::vector<std::string>{"","pirry","yabadabadoo"}) return false;
+            pressGame(Key::LEFT);
+            if(gameCoreOverride("saturn",sat)!="yabadabadoo" || !gameCoreOverride("saturn",std::string(sat)+".other").empty()) return false;
+            pressGame(Key::LEFT);
+            if(gameCoreOverride("saturn",sat)!="pirry") return false;
+        }
         openGame("SNES title","Fixture.sfc",false,"snes/Fixture.sfc","","",snes,"","snes");
         if(pgRows.empty() || pgRows.front()!=PG_CORE ||
            pgCoreValues!=std::vector<std::string>{"","snes9x","bananasnes"}) return false;
@@ -1884,6 +1909,10 @@ namespace banana
 				else openRaSettings(system,"",false,"",engine,true);
 				return MOVED;
 			}
+			if (it.key == "standalone_settings.yabadabadoo") {
+                openRaSettings("saturn","",false,"yabadabadoo");
+                return MOVED;
+            }
 			if (it.key.compare(0,20,"standalone_settings.")==0) {
 				const auto system=it.key.substr(20);
 				const auto standalone=standaloneSettings(system);
@@ -3633,7 +3662,7 @@ namespace banana
 		openSection("Emulators");
 		std::vector<std::string> keys;
 		for(const auto& it:items) if(it.section=="Emulators" && it.kind==Item::PAGE) keys.push_back(it.key);
-		const bool saturnAvailable=access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0;
+		const bool saturnAvailable=access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0 || yabadabadooAvailable();
 		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+8+size_t(saturnAvailable)) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
 		for(const auto& key:keys) {
 			openSection("Emulators");
@@ -7781,6 +7810,8 @@ namespace banana
                 pgCoreNames={"Lizahar3DSEN","Peel 3DS"}; pgCoreValues={"lizahar","peel"};
             } else if(system=="psp") {
                 pgCoreNames={"EasyPSP Old","EasyPSP 2.0"}; pgCoreValues={"easypsp_old","easypsp_20"};
+            } else if(system=="saturn" && yabadabadooAvailable()) {
+                pgCoreNames={"Yaba Sanshiro (Pirry)","Yabadabadoo"}; pgCoreValues={"pirry","yabadabadoo"};
             }
 			if(pgCoreValues.size()>1 || (system=="gba" && !pgCoreValues.empty())) {
 				pgCoreNames.insert(pgCoreNames.begin(),system=="pc98" && lang::current().code=="ko"?"설정 따름":"As in Settings");
@@ -7965,7 +7996,14 @@ namespace banana
 					openRaSettings(pgSystem,pgPath,true,peel?"peel":"3ds");
 					return MOVED;
 				}
-				std::string standalone=pgNds?(effectiveDsEmulator()==3?"nanods":"bananads"):standaloneSettings(pgSystem), core;
+				if (pgSystem=="saturn") {
+                    const auto choice=gameCoreOverride(pgSystem,pgPath);
+                    const bool yab=yabadabadooAvailable() && (choice=="yabadabadoo" ||
+                        (choice.empty() && getConfValue(data+"/settings.conf","saturn_engine","pirry")=="yabadabadoo"));
+                    openRaSettings(pgSystem,pgPath,true,yab?"yabadabadoo":"saturn");
+                    return MOVED;
+                }
+                std::string standalone=pgNds?(effectiveDsEmulator()==3?"nanods":"bananads"):standaloneSettings(pgSystem), core;
 				if (!pgRunning) {
 					const auto picked=gameCoreOverride(pgSystem,pgPath);
 					if(picked=="duckstation_sa") standalone="duck";
