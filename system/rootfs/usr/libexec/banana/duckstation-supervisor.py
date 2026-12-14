@@ -197,6 +197,15 @@ def prepare(data, schema=SCHEMA, log=lambda msg: None, game_options=None):
              "RLeft":"-RightX","RRight":"+RightX","RDown":"+RightY","RUp":"-RightY"}
         updates.update({"Pad1."+k:("SDL-0/"+v if k!="Type" else v) for k,v in pad.items()})
         updates.update({"Pad"+str(n)+".Type":"None" for n in range(2,9)})
+    # Preserve user-selected motor devices (including explicitly empty bindings).
+    # On upgrade, fill only missing entries in Banana's built-in SDL pad profile.
+    pad_ini = read_values(ini, ini=True)
+    if not ini.exists() or any(pad_ini.get("Pad1."+key, "").startswith("SDL-0/")
+                               for key in ("Up", "Down", "Triangle", "Cross")):
+        for motor in ("LargeMotor", "SmallMotor"):
+            key = "Pad1." + motor
+            if key not in pad_ini:
+                updates[key] = "SDL-0/" + motor
     # The lower panel/F+X owns menu dispatch; avoid an overlapping SDL chord.
     updates["Hotkeys.OpenPauseMenu"]=""
     # Use private BIOS copies without relying on filesystem symlink support.
