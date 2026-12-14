@@ -17,3 +17,8 @@ For 0.7.33, apply `banana-scsp-dsp.patch` to the pinned Yabadabadoo source. It r
 0.7.35 also converts the legacy mixer’s byte-addressed RBP to the DSP interpreter’s seven-bit page index. The exact on-device test core was reused; no temporary launcher or forced DSP selection ships.
 
 In 0.7.36 also apply `bananafront-armhf-hotkeys.patch` after the two private frontend patches. Controls when BananaOS owns the menu, and the private frontend fallback otherwise, use F+R1/L1 for state save/load and F+L2/R2 for the FPS display and fast-forward.
+
+For 0.7.38 apply banana-vdp1-framebuffer-state.patch after the audio
+patch. It saves both logical VDP1 framebuffers in an optional V1FB
+state-tail chunk. Older snapshots are still readable, but cannot
+recreate framebuffer contents that were never serialized.

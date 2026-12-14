@@ -1,0 +1,97 @@
+--- a/yabause/src/memory.c
++++ b/yabause/src/memory.c
+@@ -1452,6 +1452,47 @@
+ //    [sh2core.c] frc.div changed to frc.shift
+ //    [sh2core.c] wdt probably needs to be written as well
+ 
++/* Optional state-tail extension: old readers already jump to the movie
++ * offset after VDPT. Old states without V1FB stay readable, but cannot
++ * reconstruct the omitted framebuffer data during a cold restore. */
++#define V1FB_BYTES 0x40000
++extern void VidsoftVdp1StateBuffers(int loading, u8 **front, u8 **back);
++static void saveV1FB(void **stream)
++{
++   u8 *front, *back;
++   int offset;
++   if (!VIDCore || VIDCore->id != 2 /* VIDCORE_SOFT */)
++      return;
++   if (stream)
++      VidsoftVdp1StateBuffers(0, &front, &back);
++   else
++      front = back = NULL; /* a size query must not change video state */
++   offset = MemStateWriteHeader(stream, "V1FB", 1);
++   MemStateWrite(front, V1FB_BYTES, 1, stream);
++   MemStateWrite(back, V1FB_BYTES, 1, stream);
++   MemStateFinishHeader(stream, offset);
++}
++static void loadV1FB(const void *stream, int movie, size_t total)
++{
++   const int tail = 12 + 2 * V1FB_BYTES;
++   const int current = MemStateGetOffset();
++   int version, bytes;
++   u8 *front, *back;
++   if (!VIDCore || VIDCore->id != 2 || movie < current ||
++       (size_t)movie > total || movie - current < tail)
++      return;
++   MemStateSetOffset(movie - tail);
++   if (MemStateCheckRetrieveHeader(stream, "V1FB", &version, &bytes) == 0 &&
++       version == 1 && bytes == 2 * V1FB_BYTES)
++   {
++      VidsoftVdp1StateBuffers(1, &front, &back);
++      MemStateRead(front, V1FB_BYTES, 1, stream);
++      MemStateRead(back, V1FB_BYTES, 1, stream);
++      Vdp2ExactSkipInvalidate();
++   }
++   MemStateSetOffset(current);
++}
++
+ int YabSaveStateStream(void ** stream)
+ {
+    u32 i;
+@@ -1555,6 +1596,7 @@
+    // a VDP1 list still drawing (vdp1time.c); before the movie position, so
+    // cores without it skip it
+    Vdp1TimeSaveState(stream);
++   saveV1FB(stream);
+    movieposition=MemStateGetOffset();
+    //write the movie to the end of the savestate
+    SaveMovieInState(stream);
+@@ -1834,6 +1876,7 @@
+    YuiSwapBuffers();
+    free(buf);
+ 
++   loadV1FB(stream, movieposition, size_stream);
+    Vdp1TimeLoadState(stream, movieposition);
+    MemStateSetOffset(movieposition);
+    MovieReadState(stream);
+--- a/yabause/src/vidsoft.c
++++ b/yabause/src/vidsoft.c
+@@ -4434,6 +4434,28 @@
+    vdp1_st_run++;
+ }
+ 
++/* In a state, store both logical buffers in front/back order. A pending
++ * host draw has already happened on the emulated chip, so materialize it
++ * before reading pixels. Never allow a pre-load host job to overwrite the
++ * restored pixels. A timed hardware list is serialized separately in VDPT. */
++void VidsoftVdp1StateBuffers(int loading, u8 **front, u8 **back)
++{
++   VidsoftWaitForVdp1Thread();
++   if (loading)
++   {
++      vdp1_job[0].pending = vdp1_job[1].pending = 0;
++      vidsoft_vdp1_front_gen++;
++   }
++   else
++   {
++      VidsoftVdp1RunJob(0);
++      VidsoftVdp1RunJob(1);
++      VidsoftWaitForVdp1Thread();
++   }
++   *front = vdp1frontframebuffer;
++   *back = vdp1backframebuffer;
++}
++
+ static int VidsoftModeKey(const Vdp1 *regs)
+ {
+    return (regs->TVMR & 3) | ((regs->FBCR & 8) << 4);
