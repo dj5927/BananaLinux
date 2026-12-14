@@ -7468,7 +7468,7 @@ namespace banana
 			const std::string& field,const std::string& value,bool running)
 	{
 		const bool psp20=system=="psp" && psp20ForGame(pgPath);
-		auto configKey=rpg::key(key)+(psp20?".psp20.":".")+field;
+		auto configKey=rpg::key(key)+(psp20?".psp20.":system=="yabadabadoo"?".yabadabadoo.":".")+field;
 		if(system=="psp" && !pspNativeDisc.empty() && pspNativeOption(field)) {
 			const auto cmd=pspProfileCommand("set",data,psp20,pspNativeDisc)+" "+
 				pspArg(field)+" "+pspArg(value)+(running?" --defer":"");

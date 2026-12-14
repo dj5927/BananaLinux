@@ -120,9 +120,13 @@ def prepare_yab(data, work, rom, game, root):
     env={k:v for k,v in os.environ.items() if k not in {
         "LD_PRELOAD","LD_LIBRARY_PATH","LD_AUDIT","BANANAFRONT_OPTIONS",
         "BANANAFRONT_N64_GLES","BANANAFRONT_MENU_BRIDGE"}}
-    env.update(SATURN_YABADABADOO_READY=str(work/"ready"),
+    settings=read_conf(data/"banana/settings.conf")[1]
+    env.update(BANANA_LANGUAGE=settings.get("language") or "ko",
+               SATURN_YABADABADOO_READY=str(work/"ready"),
                BANANAFRONT_DATA=str(work/"frontend"),
-               BANANA_FACE_LAYOUT=read_conf(data/"banana/settings.conf")[1].get("face_layout","nintendo"))
+               BANANAFRONT_PAD_PORTS=str(2 + 5*sum(options[k]=="enabled" for k in ("multitap_port1","multitap_port2"))),
+               BANANAFRONT_PARENT_MENU="1" if os.environ.get("BANANA_YAB_PARENT_MENU")=="1" else "0",
+               BANANA_FACE_LAYOUT=settings.get("face_layout","nintendo"))
     # ARM32 must not load the system speaker EQ shared object (AArch64).
     audio_config = root / "alsa.conf"
     if audio_config.is_file():
@@ -141,7 +145,7 @@ def yab_command(raw):
     m=re.fullmatch(rb"(SAVE_STATE|LOAD_STATE)(?: (-?[0-9]{1,3}))?",raw)
     if m:
         return m[1]+(b"_SLOT "+m[2] if m[2] else b"")+b"\n"
-    if raw in {b"QUIT",b"RESET",b"MENU_TOGGLE",b"TOGGLE_FPS",b"AUDIO_REINIT"}:
+    if raw in {b"QUIT",b"RESET",b"MENU_TOGGLE",b"TOGGLE_FPS",b"FAST_FORWARD",b"AUDIO_REINIT"}:
         return raw+b"\n"
     return b""
 
@@ -202,7 +206,7 @@ def run(rom, data=Path("/data"), runtime=Path("/run/banana"), engine="/usr/lib/b
             def forward(raw):
                 try: os.write(child.stdin.fileno(),raw)
                 except (BrokenPipeError,BlockingIOError): pass
-            ready=False
+            ready=fast=False
             deadline=time.monotonic()+45
             buf=b""
             while child.poll() is None and not stop:
@@ -225,7 +229,11 @@ def run(rom, data=Path("/data"), runtime=Path("/run/banana"), engine="/usr/lib/b
                         cmd=cmd.strip()
                         if cmd==b"QUIT": stop=True
                         elif yab and ready:
-                            if action:=yab_command(cmd): forward(action)
+                            if action:=yab_command(cmd):
+                                forward(action)
+                                if cmd==b"FAST_FORWARD":
+                                    fast=not fast
+                                    report("running","Fast forward on" if fast else "Fast forward off")
                         elif cmd==b"MENU_TOGGLE" and ready: (work/"menu").touch()
                         elif cmd==b"RESET" and ready: (work/"reset").touch()
                         elif cmd==b"TOGGLE_FPS" and ready: (work/"fps").touch()

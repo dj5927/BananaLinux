@@ -1568,6 +1568,40 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			logf("PASS swankey %s %s %s",edge.c_str(),key.c_str(),expected.c_str());
 		}
 
+        else if(op=="yabadabadoo-dashboard-check")
+        {
+            const float k=o.h/480.0f;
+            settings.gameClose(); settings.gameSystem("saturn");
+            settings.gameRom("/data/roms/saturn/Fixture.cue");
+            settings.gameProjectKey("saturn/Fixture.cue");
+            settings.gameOpen("Guardian Heroes QA","Sega Saturn",1,true);
+            settings.rpgSetTopMenu(true);
+            InputEvent e{};
+            auto key=[&](Key key,int code, bool down) {
+                e.type=down?InputEvent::PRESS:InputEvent::RELEASE; e.key=key; e.code=code;
+                Settings::GameAction a=Settings::G_NONE; settings.rpgKeyEvent(e,a); return a;
+            };
+            auto tap=[&](Key k,int c) { auto a=key(k,c,true); key(k,c,false); return a; };
+            settings.gameRender();
+            if(!save(1,o.headless+"yab-below-before.png")) return 2;
+            tap(Key::MENU,BTN_MODE);
+            if(!settings.rpgMenuActive() || !settings.rpgPauseRequested()) return 2;
+            settings.gameRender();
+            if(!save(1,o.headless+"yab-below-menu.png") || !save(0,o.headless+"yab-upper-menu.png")) return 2;
+            settings.gameTouch(500*k,240*k,true); settings.gameTouch(500*k,240*k,false);
+            if(!settings.rpgMenuActive()) return 2;
+            tap(Key::DOWN,BTN_DPAD_DOWN); tap(Key::DOWN,BTN_DPAD_DOWN); tap(Key::A,BTN_EAST);
+            settings.gameRender();
+            if(!save(0,o.headless+"yab-upper-options.png") || !save(1,o.headless+"yab-below-options.png")) return 2;
+            tap(Key::RIGHT,BTN_DPAD_RIGHT); tap(Key::RIGHT,BTN_DPAD_RIGHT); // inherit -> off -> auto
+            tap(Key::B,BTN_SOUTH); tap(Key::B,BTN_SOUTH);
+            if(settings.rpgPauseRequested()) return 2;
+            key(Key::MENU,BTN_MODE,true);
+            const auto saved=key(Key::OTHER,BTN_TR2,true);
+            key(Key::OTHER,BTN_TR2,false); key(Key::MENU,BTN_MODE,false);
+            if(saved!=Settings::G_SAVE || settings.rpgMenuActive()) return 2;
+            logf("PASS Yabadabadoo F, upper options, lower dashboard, and state shortcut");
+        }
         else if(op=="duckstation-dashboard-check")
         {
             const float k=o.h/480.0f;
@@ -4431,6 +4465,7 @@ syncRpgPause();
 				const std::string phasePath="/run/banana/mkxp-status-"+std::to_string(getpid());
 				unlink(phasePath.c_str());
 				setenv("BANANA_EASY_STATUS_FILE",phasePath.c_str(),1);
+				if(sd.id=="saturn" && cmdFd>=0) setenv("BANANA_YAB_PARENT_MENU","1",1);
 			}
 			if (panel)
 			{

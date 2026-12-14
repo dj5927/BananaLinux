@@ -126,6 +126,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
         cmd+=" --systems "+raQuote(systemsConf)+" --language "+raQuote(lang::current().code);
         if(!raCoreOverride.empty()) cmd+=" --core "+raQuote(raCoreOverride);
     }
+    if(raStandalone=="yabadabadoo") cmd+=" --language "+raQuote(lang::current().code);
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(raStandalone=="psp" && !raGame.empty()) {
         const auto disc=readPspDiscId(raGame);

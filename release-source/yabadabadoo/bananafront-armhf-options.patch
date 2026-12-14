@@ -1,0 +1,268 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -442,12 +442,12 @@
+ bool bf_state_save(int s)
+ {
+     size_t n = g_core.serialize_size();
+-    if (!n) { bf_log("state: the core can't save states"); return false; }
++    if (!n) { bf_log("state: the core can't save states"); frontend_event(BF_EV_STATE_FAILED,s); return false; }
+     bf_cpugov_boost(1000);
+     state_job* j = calloc(1, sizeof *j);
+-    if (!j || !(j->core = malloc(n))) { free(j); return false; }
++    if (!j || !(j->core = malloc(n))) { free(j); frontend_event(BF_EV_STATE_FAILED,s); return false; }
+     j->t0 = bf_now_ms();
+-    if (!g_core.serialize(j->core, n)) { free(j->core); free(j); bf_log("state: the core's save failed"); return false; }
++    if (!g_core.serialize(j->core, n)) { free(j->core); free(j); bf_log("state: the core's save failed"); frontend_event(BF_EV_STATE_FAILED,s); return false; }
+     j->n = n;
+     j->slot = s;
+     j->px = bf_frame_rgb(&j->w, &j->h);
+@@ -469,14 +469,17 @@
+     bf_path_state(&g_paths, s, p, sizeof p);
+     size_t fs = 0, cs = 0;
+     void* f = bf_read_file(p, &fs);
+-    if (!f) { bf_log("state: no %s", p); frontend_event(BF_EV_STATE_MISSING, s); return false; }
++    if (!f) {
++        const int ev = access(p, F_OK) < 0 && errno == ENOENT ? BF_EV_STATE_MISSING : BF_EV_STATE_LOAD_FAILED;
++        bf_log("state: cannot read %s", p); frontend_event(ev, s); return false;
++    }
+     void* c = bf_state_unpack(f, fs, &cs);
+     free(f);
+     bool ok = c && g_core.unserialize(c, cs);
+     free(c);
+     if (ok) ra_state_loaded();
+     bf_log("state %s: %s", ok ? "loaded" : "NOT loaded", p);
+-    frontend_event(ok ? BF_EV_STATE_LOADED : BF_EV_STATE_FAILED, s);
++    frontend_event(ok ? BF_EV_STATE_LOADED : BF_EV_STATE_LOAD_FAILED, s);
+     return ok;
+ }
+ 
+@@ -651,7 +654,11 @@
+     case RETRO_DEVICE_ID_JOYPAD_SELECT: frontend_screenshot(); break;
+     case RETRO_DEVICE_ID_JOYPAD_UP: if (slot < 999) slot++; frontend_event(BF_EV_SLOT, slot); break;
+     case RETRO_DEVICE_ID_JOYPAD_DOWN: if (slot > 0) slot--; frontend_event(BF_EV_SLOT, slot); break;
+-    case BF_HK_ALONE: frontend_menu(); break;  // F pressed and let go alone: the menu, as in BananaDS
++    case BF_HK_ALONE: {
++        const char* parent_menu = getenv("BANANAFRONT_PARENT_MENU");
++        if (!parent_menu || strcmp(parent_menu, "1")) frontend_menu();
++        break;
++    }  // F pressed and let go alone: the menu, as in BananaDS
+     default: break;
+     }
+ }
+@@ -938,7 +945,7 @@
+             if (now - owed_since > 2000) owed = 0;  // (the sound's rate control takes it from here)
+             else if (catchup_fits(refresh, last_frame_ms)) {
+                 const double t0 = bf_now_ms();
+-                g_core.run();
++                bf_core_run();
+                 frontend_core_frame();
+                 bf_audio_flush();
+                 owed--;
+@@ -977,9 +984,9 @@
+             // as many frames as fit in most of a refresh (the last one shown)
+             const double budget = ff_budget;
+             nrun = 0;
+-            do { g_core.run(); frontend_core_frame(); nrun++; } while (bf_now_ms() - t0 < budget && nrun < 16);
++            do { bf_core_run(); frontend_core_frame(); nrun++; } while (bf_now_ms() - t0 < budget && nrun < 16);
+         } else
+-            for (int i = 0; i < nrun; i++) { g_core.run(); frontend_core_frame(); }
++            for (int i = 0; i < nrun; i++) { bf_core_run(); frontend_core_frame(); }
+         const double t1 = bf_now_ms();
+         frames_run += nrun;
+         S.frames += nrun;
+--- a/src/core.c
++++ b/src/core.c
+@@ -15,11 +15,24 @@
+ 
+ #include "bf.h"
+ #include "input.h"
++#include "audio.h"
+ #include "unzip.h"
+ 
+ __attribute__((weak)) void bf_mmap_changed(void) {}
+ 
+ bf_core g_core;
++static retro_audio_buffer_status_callback_t audio_status;
++
++void bf_core_run(void)
++{
++    if (audio_status) {
++        bool active, underrun;
++        unsigned occupancy;
++        bf_audio_buffer_status(&active, &occupancy, &underrun);
++        audio_status(active, occupancy, underrun);
++    }
++    g_core.run();
++}
+ 
+ // Copy IDs only: some cores publish descriptors while loading content.
+ // Port 1 is the only configurable port; the other pads keep stock behavior.
+@@ -334,7 +347,10 @@
+         bf_input_set_keyboard(k ? k->callback : NULL);
+         return true;
+     }
+-    case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK: return false;
++    case RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK:
++        if (!getenv("SATURN_YABADABADOO_READY")) return false;
++        audio_status = data ? ((const struct retro_audio_buffer_status_callback*)data)->callback : NULL;
++        return true;
+     case RETRO_ENVIRONMENT_SET_FRAME_TIME_CALLBACK: return false;
+     case RETRO_ENVIRONMENT_GET_THROTTLE_STATE: {
+         struct retro_throttle_state* t = data;
+@@ -452,7 +468,7 @@
+     const unsigned pad_type = selected_pad_type();
+     g_core.set_controller_port_device(0, pad_type);
+     if (pad_type != RETRO_DEVICE_JOYPAD) bf_log("pad profile: controller type %u on player 1", pad_type);
+-    for (unsigned p = 1; p < 4; p++) g_core.set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
++    for (unsigned p = 1; p < bf_input_port_count(); p++) g_core.set_controller_port_device(p, RETRO_DEVICE_JOYPAD);
+     bf_log("game: %ux%u (max %ux%u, aspect %.3f), %.3f fps, %.0f Hz sound, pixel format %d", g_core.av.geometry.base_width,
+            g_core.av.geometry.base_height, g_core.av.geometry.max_width, g_core.av.geometry.max_height,
+            g_core.av.geometry.aspect_ratio, g_core.av.timing.fps, g_core.av.timing.sample_rate, g_core.fmt);
+@@ -465,6 +481,7 @@
+     g_core.unload_game();
+     g_core.deinit();
+     bf_input_set_keyboard(NULL);
++    audio_status = NULL;
+     // (no dlclose: some cores' static destructors run after their deinit and expect the library still mapped)
+     free(g_core.rom_data);
+     free(g_core.mmap);
+--- a/src/input.c
++++ b/src/input.c
+@@ -31,7 +31,16 @@
+ static dev_t_ devs[MAXDEV];
+ static int ndevs;
+ 
+-#define NPORT 4
++#define NPORT 12
++
++unsigned bf_input_port_count(void)
++{
++    const char* v = getenv("BANANAFRONT_PAD_PORTS");
++    if (!v || !getenv("SATURN_YABADABADOO_READY")) return 4;
++    if (!strcmp(v,"12")) return 12;
++    if (!strcmp(v,"7")) return 7;
++    return 2;
++}
+ static uint32_t pbuttons[NPORT];   // RETRO_DEVICE_ID_JOYPAD_* bits per player, as the pads have them
+ static uint32_t game_buttons[NPORT];  // what the game sees (player 1 minus what F and the jobs hold back)
+ static int16_t paxes[NPORT][4];    // left x/y, right x/y (-32768..32767)
+@@ -310,7 +319,7 @@
+         bool builtin = false;
+         for (int i = 0; i < ndevs - 1; i++) if (strstr(devs[i].name, "retrogame")) builtin = true;
+         // (with no built-in pad found yet, e.g. on a PC, the first pad is player 1)
+-        for (int p = builtin || used[0] ? 1 : 0; p < NPORT; p++) if (!used[p] || p == NPORT - 1) { d->port = p; break; }
++        for (int p = builtin || used[0] ? 1 : 0, lim = (int)bf_input_port_count(); p < lim; p++) if (!used[p] || p == lim - 1) { d->port = p; break; }
+     }
+     for (int a = 0; a < 0x40; a++)
+         if (BIT(abs, a) && ioctl(fd, EVIOCGABS(a), &d->ax[a]) == 0) d->has_abs[a] = true;
+@@ -555,7 +564,7 @@
+ 
+ int16_t bf_input_state(unsigned port, unsigned device, unsigned index, unsigned id)
+ {
+-    if (port >= NPORT) return 0;
++    if (port >= bf_input_port_count()) return 0;
+     switch (device & RETRO_DEVICE_MASK) {
+     case RETRO_DEVICE_JOYPAD:
+         if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)game_buttons[port];
+--- a/src/input.h
++++ b/src/input.h
+@@ -12,6 +12,7 @@
+ // mask (Settings > Other systems > Buttons: L2/R2/L3/R3 alone), and every release (hold-to-fast-forward)
+ typedef void (*bf_input_hotkey_fn)(int id, bool down, bool f);
+ 
++unsigned bf_input_port_count(void);
+ void bf_input_open(bf_input_hotkey_fn fn);
+ void bf_input_set_keyboard(retro_keyboard_event_t callback);
+ int bf_input_fds(int* fds, int max);
+--- a/src/bf.h
++++ b/src/bf.h
+@@ -130,6 +130,7 @@
+ void bf_core_options_load(const char* config_dir, const char* game);
+ bool bf_core_load_game(const char* rom);
+ void bf_core_close(void);
++void bf_core_run(void);
+ double bf_core_fps(void);
+ 
+ // ---- frontend callbacks the core calls (main.c / the drivers) -----------------------------------------------------
+--- a/src/audio.c
++++ b/src/audio.c
+@@ -83,6 +83,22 @@
+ }
+ #define pcm (__atomic_load_n(&g_pcm, __ATOMIC_ACQUIRE))
+ 
++void bf_audio_buffer_status(bool* active, unsigned* occupancy, bool* underrun)
++{
++    snd_pcm_t* out = pcm;
++    *active = false; *occupancy = 0; *underrun = false;
++    if (!out || muted || !buf_frames) return;
++    snd_pcm_state_t state = snd_pcm_state(out);
++    if (state != SND_PCM_STATE_RUNNING && state != SND_PCM_STATE_XRUN) return;
++    snd_pcm_sframes_t avail = snd_pcm_avail(out);
++    if (avail < 0 && avail != -EPIPE) return;
++    *active = true;
++    if (avail >= 0 && (snd_pcm_uframes_t)avail < buf_frames)
++        *occupancy = 100u * (buf_frames - (snd_pcm_uframes_t)avail) / buf_frames;
++    *underrun = state == SND_PCM_STATE_XRUN || avail == -EPIPE || *occupancy < 25;
++}
++
++
+ void bf_audio_set_rate(double core_rate, double core_fps, double display_hz, bool vsync_locked)
+ {
+     double in = core_rate;
+--- a/src/audio.h
++++ b/src/audio.h
+@@ -25,3 +25,5 @@
+ void bf_audio_raw(const int16_t* data, size_t frames);
+ double bf_audio_ms_take(void);  // ms spent in the audio path since the last call
+ void bf_audio_close(void);
++
++void bf_audio_buffer_status(bool* active, unsigned* occupancy, bool* underrun);
+--- a/src/audio_null.c
++++ b/src/audio_null.c
+@@ -29,3 +29,8 @@
+ void bf_audio_raw(const int16_t* data, size_t frames) { (void)data; (void)frames; }
+ double bf_audio_ms_take(void) { return 0; }
+ void bf_audio_flush(void) {}
++
++void bf_audio_buffer_status(bool* active, unsigned* occupancy, bool* underrun)
++{
++    *active = false; *occupancy = 0; *underrun = false;
++}
+--- a/src/frontend.c
++++ b/src/frontend.c
+@@ -416,5 +416,24 @@
+ void frontend_event(int ev, int arg)
+ {
+     if (ev == BF_EV_SLOT) bf_log("state slot %d", arg);
++    if (getenv("SATURN_YABADABADOO_READY")) {
++        const char* code = getenv("BANANA_LANGUAGE");
++        const bool ko = !code || !strcmp(code,"ko");
++        const char* msg = NULL;
++        switch (ev) {
++        case BF_EV_STATE_SAVED:       msg = ko ? "상태 저장 완료" : "State saved"; break;
++        case BF_EV_STATE_LOADED:      msg = ko ? "상태 불러오기 완료" : "State loaded"; break;
++        case BF_EV_STATE_FAILED:      msg = ko ? "상태 저장 실패" : "State save failed"; break;
++        case BF_EV_STATE_MISSING:     msg = ko ? "저장된 상태 없음" : "No saved state"; break;
++        case BF_EV_STATE_LOAD_FAILED: msg = ko ? "상태 불러오기 실패" : "State load failed"; break;
++        }
++        if (msg) {
++            char slot[40];
++            snprintf(slot,sizeof slot,"%s %d",ko?"슬롯":"Slot",arg);
++            const bool ok = ev==BF_EV_STATE_SAVED || ev==BF_EV_STATE_LOADED;
++            bf_popup_push(msg,slot,ok?0x68e4c1:0xffa26f,2200);
++            bf_log("state notice: %s (%s)",msg,slot);
++        }
++    }
+     bf_popup(ev, arg);
+ }
+--- a/src/frontend.h
++++ b/src/frontend.h
+@@ -6,7 +6,7 @@
+ 
+ #include "bf.h"
+ 
+-enum { BF_EV_STATE_SAVED = 1, BF_EV_STATE_LOADED, BF_EV_STATE_FAILED, BF_EV_STATE_MISSING, BF_EV_SLOT, BF_EV_SHOT };
++enum { BF_EV_STATE_SAVED = 1, BF_EV_STATE_LOADED, BF_EV_STATE_FAILED, BF_EV_STATE_MISSING, BF_EV_SLOT, BF_EV_SHOT, BF_EV_STATE_LOAD_FAILED };
+ 
+ extern bf_paths g_paths;
+ 

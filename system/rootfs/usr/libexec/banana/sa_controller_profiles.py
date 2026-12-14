@@ -49,12 +49,30 @@ NEXT_HELP = "Changes apply the next time this game is started."
 
 def rows_for(system):
     if system == "yabadabadoo":
+        toggle = (("disabled","Off"), ("enabled","On"))
+        enabled = (("enabled","On"), ("disabled","Off"))
         return [
-            ("frameskip", "Frame skipping", "run", "auto", (AUTO, ("disabled","Off"), ("fixed_interval","Fixed")), NEXT_HELP),
-            ("frameskip_interval", "Frameskip Interval", "run", "3", tuple((str(x),str(x)) for x in range(1,6)), NEXT_HELP),
+            ("frameskip", "Frame skipping", "run", "disabled",
+             (("disabled","Off"), (AUTO), ("auto_threshold","Auto (Threshold)"), ("fixed_interval","Fixed")), NEXT_HELP),
+            ("frameskip_threshold", "Frameskip Threshold (%)", "run", "33",
+             tuple((str(x),str(x)+"%") for x in range(15,61,3)), "Used by Auto (Threshold)."),
+            ("frameskip_interval", "Frameskip Interval", "run", "3",
+             tuple((str(x),str(x)) for x in range(1,6)), "Fixed skip count, or the maximum consecutive skips in Auto."),
+            ("frameskip_sprites", "Skip VDP1 drawing", "run", "disabled", toggle, "Only on skipped frames; FMV and polygons may stutter."),
+            ("vdp1_draw_timing", "VDP1 Draw Timing", "screen", "frame_change",
+             (("frame_change","After Frame Change"), ("every_frame","Every Frame")), NEXT_HELP),
+            ("video_standard", "Video Standard", "screen", "auto",
+             (AUTO, ("ntsc","NTSC (60 Hz)"), ("pal","PAL (50 Hz)")), NEXT_HELP),
+            ("rotation_line_color", "Per-pixel rotation colors", "screen", "enabled", enabled, NEXT_HELP),
+            ("m68k_idle_skip", "Sound CPU Idle Skipping", "audio", "enabled", enabled, NEXT_HELP),
+            ("sound_thread", "Sound CPU on Second Core", "audio", "enabled", enabled, NEXT_HELP),
+            ("multitap_port1", "Port 1 Multitap", "input", "disabled", toggle, NEXT_HELP),
+            ("multitap_port2", "Port 2 Multitap", "input", "disabled", toggle, NEXT_HELP),
             ("addon_cartridge", "Add-on Cartridge", "advanced", "4M_ram",
              (("none","Off"), ("1M_ram","1 MB RAM"), ("4M_ram","4 MB RAM")), NEXT_HELP),
             ("bios", "Saturn BIOS", "advanced", "auto", (AUTO, ("japan","Japan"), ("usa_europe","USA / Europe")), NEXT_HELP),
+            ("numthreads", "Render worker count", "run", "4", tuple((str(x),str(x)) for x in (1,2,4,8,16,32)), NEXT_HELP),
+            ("worker_priority", "Render worker priority", "run", "low", (("low","Low"), ("normal","Normal")), NEXT_HELP),
         ]
     if system == "saturn":
         b = (("off", "Off"), ("on", "On"))
@@ -418,6 +436,34 @@ def persist_psp_profiles(persistent, live, before, originals, mapping, log):
             log("Failed to persist PPSSPP profile " + name + ": " + str(error))
 
 
+YAB_KO = {
+    "Frame skipping":"프레임 건너뛰기", "Auto (Threshold)":"자동 (기준치)",
+    "Frameskip Threshold (%)":"프레임 건너뛰기 기준치",
+    "Frameskip Interval":"프레임 건너뛰기 간격", "Fixed":"고정",
+    "Skip VDP1 drawing":"VDP1 그리기 생략", "VDP1 Draw Timing":"VDP1 그리기 타이밍",
+    "After Frame Change":"프레임 전환 후", "Every Frame":"매 프레임",
+    "Video Standard":"영상 규격", "Per-pixel rotation colors":"회전 배경 색상 정밀도",
+    "Sound CPU Idle Skipping":"사운드 CPU 대기 주기 생략",
+    "Sound CPU on Second Core":"사운드 CPU 별도 스레드",
+    "Port 1 Multitap":"1P 포트 멀티탭", "Port 2 Multitap":"2P 포트 멀티탭",
+    "Add-on Cartridge":"확장 카트리지", "Saturn BIOS":"새턴 BIOS",
+    "Render worker count":"렌더링 스레드 수", "Render worker priority":"렌더링 스레드 우선순위",
+    "Off":"끄기", "On":"켜기", "Auto":"자동", "Low":"낮음", "Normal":"보통", "Japan":"일본", "USA / Europe":"미국 / 유럽",
+    "Changes apply the next time this game is started.":"게임을 다시 시작하면 적용됩니다.",
+    "Used by Auto (Threshold).":"자동 (기준치) 방식에서 사용합니다. 게임을 다시 시작하면 적용됩니다.",
+    "Fixed skip count, or the maximum consecutive skips in Auto.":"고정 간격 또는 자동 방식의 최대 연속 생략 수입니다. 재시작 시 적용됩니다.",
+    "Only on skipped frames; FMV and polygons may stutter.":"건너뛴 프레임에만 적용됩니다. 영상과 폴리곤이 끊겨 보일 수 있습니다. 재시작 시 적용됩니다.",
+}
+
+
+def yab_localize(document):
+    for row in document.get("options", []):
+        for k in ("label", "help"):
+            row[k] = YAB_KO.get(row[k], row[k])
+        row["values"] = [(v, YAB_KO.get(label,label)) for v,label in row["values"]]
+
+
+
 def main(system, platform=None):
     platform = platform or system
     parser = argparse.ArgumentParser()
@@ -447,6 +493,8 @@ def main(system, platform=None):
         result = batch(data,system,key,json.loads(args.edits),args.disc_id,args.defer) if args.command == "batch" else view(data,system,key,args.disc_id)
     except (OSError, ValueError) as exc:
         result = {"ok": False, "error": str(exc)}
+    if system == "yabadabadoo" and args.language == "ko":
+        yab_localize(result)
     payload = json.dumps(result,ensure_ascii=False)
     if args.output:
         Path(args.output).write_text(payload,encoding="utf-8")

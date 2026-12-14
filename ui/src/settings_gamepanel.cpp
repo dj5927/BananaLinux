@@ -404,6 +404,7 @@ namespace banana
 		gQuitConfirm=gQuitF=false; gQuitDown=-1; gQuitHeld.clear();
 		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch;
         gEasyVmu.clear(); gEasyVmuFrame.fill(0); gEasyVmuPoll=0;
+        gSaYab=false;
 		// Settings > Other systems > Second screen > Game panel theme > Dark (#75): the panel in the dark palette under a
 		// light theme, for this game; gameClose puts the theme back before the menu is drawn again
 		if (light && getConfValue(data + "/settings.conf", "retroarch_panel_theme", "theme") == "dark") { setVariant("dark"); gPanelDark = true; }
@@ -1738,12 +1739,47 @@ namespace banana
 	{
 		gSaSlot=1; gSaRow=0; gSaDown=-1; gSaFast=gSaOptions=false;
 		gSaHeld.clear(); gSaChoices.clear(); gSaValues.clear();
-		auto saved=getConfValue(data+"/sa-quick.conf",gSysId+".slot","1");
-		if(saved.size()==1 && saved[0]>='1' && saved[0]<='5') gSaSlot=saved[0]-'0';
         const auto core=gSysId=="saturn"?gameCoreOverride(gSysId,gRomPath):"";
-        const bool yabadabadoo=gSysId=="saturn" && (core=="yabadabadoo" ||
+        const char* rootEnv=std::getenv("BANANA_YABADABADOO_ROOT");
+        const std::string root=rootEnv && *rootEnv?rootEnv:"/usr/lib/banana/yabadabadoo";
+        const bool yabReady=access((root+"/bananafront").c_str(),X_OK)==0 &&
+            access((root+"/lib/ld-linux-armhf.so.3").c_str(),X_OK)==0 &&
+            access((root+"/yabadabadoo_libretro.so").c_str(),R_OK)==0;
+        gSaYab=gSysId=="saturn" && yabReady && (core=="yabadabadoo" ||
             (core.empty() && getConfValue(data+"/settings.conf","saturn_engine","pirry")=="yabadabadoo"));
-        if(yabadabadoo) return; // Its supported options are in the shared Game settings editor.
+        auto saved=getConfValue(data+"/sa-quick.conf",gSaYab?"yabadabadoo.slot":gSysId+".slot","1");
+        if(saved.size()==1 && saved[0]>='1' && saved[0]<='5') gSaSlot=saved[0]-'0';
+        if(gSaYab) {
+            const char* h=std::getenv("BANANA_SA_YABADABADOO_SETTINGS_HELPER");
+            auto quote=[](const std::string& in) {
+                std::string out="'"; for(char c:in) out+=c=='\''?"'\\''":std::string(1,c); return out+"'";
+            };
+            auto command="python3 "+quote(h&&*h?h:"/usr/libexec/banana/sa-settings-yabadabadoo.py")+
+                " view --data "+quote(data)+" --game "+quote(gRomPath)+
+                " --profile-key "+quote(gProjectKey)+" --language "+quote(lang::current().code)+" 2>/dev/null";
+            std::string response;
+            if(FILE* f=popen(command.c_str(),"r")) {
+                char line[2048];
+                while(fgets(line,sizeof line,f) && response.size()<65536) response+=line;
+                if(pclose(f)!=0) response.clear();
+            }
+            auto doc=parseJson(response);
+            if(doc && doc->flag("ok")) if(const auto* rows=doc->get("options")) for(const auto& item:rows->arr) {
+                if(!item || !item->isObj()) continue;
+                const auto* vals=item->get("values"); if(!vals) continue;
+                const auto base=item->str("base"), current=item->str("current");
+                SaChoice c{item->str("key"),item->str("label"),item->str("help"),{"As in Settings"},{""},true};
+                int chosen=0;
+                for(const auto& pair:vals->arr) if(pair && pair->arr.size()==2) {
+                    const auto val=pair->arr[0]->s, label=pair->arr[1]->s;
+                    if(val==base) c.names[0]=lang::tr("As in Settings")+" ("+label+")";
+                    if(item->flag("own") && val==current) chosen=int(c.values.size());
+                    c.values.push_back(val);c.names.push_back(label);
+                }
+                if(c.values.size()>1) { gSaChoices.push_back(std::move(c)); gSaValues.push_back(chosen); }
+            }
+            return;
+        }
 		if(gSysId!="duckstation") {
 			for(const auto& c:pgRpgChoices) {
 				gSaChoices.push_back({c.key,c.label,c.help,c.names,c.values,true});
@@ -1773,7 +1809,7 @@ namespace banana
 	void Settings::saSlotStep(int step)
 	{
 		gSaSlot=(gSaSlot-1+5+step)%5+1;
-		setConfValue(data+"/sa-quick.conf",gSysId+".slot",std::to_string(gSaSlot));
+		setConfValue(data+"/sa-quick.conf",gSaYab?"yabadabadoo.slot":gSysId+".slot",std::to_string(gSaSlot));
 	}
 	void Settings::saMenuToggle()
 	{
@@ -1787,7 +1823,7 @@ namespace banana
 		gRpgPaused=false;
 		if(i==0) return G_SAVE;
 		if(i==1) return G_LOAD;
-		if(i==3) return gSysId=="saturn"?G_FPS:G_FFWD;
+		if(i==3) return gSysId=="saturn" && !gSaYab?G_FPS:G_FFWD;
 		return G_NONE;
 	}
 	bool Settings::saKeyEvent(const InputEvent& ev,GameAction& action)
@@ -1874,7 +1910,7 @@ namespace banana
 				int next=(v+size+step)%size;
 				if(c.names[next]=="Native custom setting") next=(next+size+step)%size;
 				if(c.perGame) {
-					if(setRpgGameOption(gSysId,gProjectKey,c.key,c.values[next],true)) v=next;
+					if(setRpgGameOption(gSaYab?"yabadabadoo":gSysId,gProjectKey,c.key,c.values[next],true)) v=next;
 				} else {
 					v=next;
 					setConfValue(data+"/duckstation.conf",c.key,c.values[v]);
@@ -1887,7 +1923,7 @@ namespace banana
 			switch(gSaRow) {
 			case 0:gRpgMenu=gRpgPaused=false;break;
 			case 2:if(!gSaChoices.empty() || saGameSettingsLink(gSysId,gRomPath)){gSaOptions=true;gSaRow=0;}break;
-			case 3:gRpgMenu=gRpgPaused=false;return G_MENU;
+			case 3:if(gSaYab) return G_FPS; gRpgMenu=gRpgPaused=false;return G_MENU;
 			case 4:gRpgMenu=false;gRpgPaused=true;break;
 			case 5:gRpgConfirm=1;break;
 			case 6:gameRequestQuit();break;
@@ -1982,7 +2018,7 @@ namespace banana
 		gamePanelBegin(screen);
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,14,604,54);
-		text(gSaOptions?"Performance settings":"Menu",true,25,36,27,p.ink);
+		text(gSaOptions?(gSaYab?(lang::current().code=="ko"?"코어 옵션":"Core options"):"Performance settings"):"Menu",true,25,36,27,p.ink);
         if(gRpgConfirm && saKeepDashboard()) {
             wrapped("Restart this game? Unsaved progress will be lost.",24,32,110,576,5,p.ink);
             box("slot",false,20,365,292,60); text("Cancel",true,21,98,383,p.ink);
@@ -2016,7 +2052,7 @@ namespace banana
 			for(int i=0;i<7;i++) {
 				float y=78+i*48;bool on=i==gSaRow;auto fg=on?p.onPick:p.ink;
 				box(on?"pick":"slot",on,18,y,604,44);
-				text(labels[i],true,20,36,y+11,fg);
+				text(gSaYab && i==3?"FPS":gSaYab && i==2?(lang::current().code=="ko"?"코어 옵션":"Core options"):labels[i],true,20,36,y+11,fg);
 				if(i==1) {
 					for(int j=0;j<5;j++) {
 						float x=320+j*60;
@@ -2291,7 +2327,7 @@ namespace banana
 		text(fit(gTitle,true,25,600),true,25,20,12,p.ink);
 		const bool port=gSysId=="ports";
 		const bool easy=gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation" || gSysId=="saturn";
-		text(port?"PortMaster":gSysId=="psp"?"EasyPSP / PPSSPP":gSysId=="dreamcast"?"EasyCast / Flycast":gSysId=="saturn"?"Sega Saturn":gSysId=="duckstation"?"DuckStation SA":gSysId=="mkxp"?"mkxp-z SA":"EasyRPG Player SA",false,18,20,48,p.muted);
+		text(port?"PortMaster":gSysId=="psp"?"EasyPSP / PPSSPP":gSysId=="dreamcast"?"EasyCast / Flycast":gSysId=="saturn"?(gSaYab?"Yabadabadoo":"Sega Saturn"):gSysId=="duckstation"?"DuckStation SA":gSysId=="mkxp"?"mkxp-z SA":"EasyRPG Player SA",false,18,20,48,p.muted);
 		auto button = [&](float x,float y,float w,float h,const std::string& label) {
 			box("slot",false,x,y,w,h);
 			auto l=fit(lang::tr(label),true,19,w-12);
@@ -2370,12 +2406,12 @@ namespace banana
 				float ix=std::round(X(x+w/2)-6*k),iy=std::round(X(y+16));
 				static const char* const fpsIcon[12]={"............",".........##.",".........##.",".........##.",".....##..##.",".....##..##.",".....##..##.",".##..##..##.",".##..##..##.",".##..##..##.","############","............"};
 				const bool saturn=gSysId=="saturn";
-				const auto icon=saturn&&i==3?fpsIcon:GTILES[i].icon;
+				const auto icon=saturn&&!gSaYab&&i==3?fpsIcon:GTILES[i].icon;
 				for(int r=0;r<12;r++) for(int c=0;c<12;c++) if(icon[r][c]=='#') be->fill(ix+c*k,iy+r*k,float(k),float(k),fg);
-				auto label=fit(saturn&&i==3?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
+				auto label=fit(saturn&&!gSaYab&&i==3?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
 				float tw=text(label,true,19,0,0,fg,false,0,true);
 				text(label,true,19,x+(w-tw)/2,y+60,fg);
-				std::string keys=saturn&&i==0?"F + R2":saturn&&i==1?"F + L2":saturn&&i==3?"F + L1":GTILES[i].keys;
+				std::string keys=gSaYab&&i==2?"F":saturn&&i==0?"F + R2":saturn&&i==1?"F + L2":saturn&&i==3?"F + L1":GTILES[i].keys;
 				float sw=text(keys,false,14,0,0,fg,false,0,true);
 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
 			}
