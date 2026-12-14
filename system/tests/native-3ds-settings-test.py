@@ -51,11 +51,10 @@ with tempfile.TemporaryDirectory() as temp:
     run=base/"run";run.mkdir()
     globals_=launcher["mounted_launch"].__globals__
     globals_["RUN"]=run
-    globals_["plan"]=lambda _data: []
     with launcher["STORAGE"]["session"](run) as lockfd:
         for incoming in ({},{"PEEL_GAME_SETTINGS":str(p)}):
             with patch.object(os,"execve") as child, patch.dict(os.environ,incoming,clear=True):
-                launcher["mounted_launch"](str(rom),-1,lockfd,base)
+                launcher["launch_game"](str(rom),base,base,dict(os.environ))
             assert child.call_args.args[2]["PEEL_GAME_SETTINGS"]==str(p)
     old=base/"banana/emulators/lizahar3dsen"
     assert cfg(data,True,None,{"video.resolution":"2","video.driver":"panvk"})[0]["ok"]

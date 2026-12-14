@@ -20,25 +20,30 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.1.4"
-FILE = "Peel-3DS-v0.1.4-BananaOS-aarch64.zip"
-SHA = "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"
-SIZE = 36318284
+TAG = "v0.1.6"
+FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
+SHA = "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"
+PREVIOUS_TAG = "v0.1.4"
+PREVIOUS_SHA = "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"
+SIZE = 34381045
 PREFIX = ("store", "apps", "peel3ds")
 URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
 REQUIRED = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/azahar_libretro.so",
             "runtime/azahar_dynamic_libretro.so", "runtime/core-options.cfg", "probe.3dsx"}
+CURRENT_REQUIRED = REQUIRED | {"manage.py", "vendor/qrcodegen.py", "runtime/peel-cia", "runtime/opendsp.cdc",
+                               "VERSION", "runtime/peel-runtime.json"}
+EXECUTABLE = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/peel-cia"}
 WRAPPER = """#!/bin/sh
 exec /usr/libexec/banana/peel-3ds game "$@"
 """
 UPDATER = """# Updates for the integrated build come only from BananaOS OTA.
 import sys
 if len(sys.argv) > 1 and sys.argv[1] == "check":
-    print("current v0.1.4")
+    print("current @TAG@")
 else:
     print("error managed-by-bananaos-ota")
     raise SystemExit(1)
-"""
+""".replace("@TAG@", TAG)
 
 
 def checked(path):
@@ -124,8 +129,8 @@ def extract(zip_path, dest):
             dest_file.parent.mkdir(parents=True, exist_ok=True)
             with z.open(member) as src, dest_file.open("xb") as out:
                 shutil.copyfileobj(src, out)
-            dest_file.chmod(0o755 if name in {"library","play.sh","run-peel","runtime/peel"} else 0o644)
-        if not REQUIRED <= seen:
+            dest_file.chmod(0o755 if name in EXECUTABLE else 0o644)
+        if not CURRENT_REQUIRED <= seen:
             raise ValueError("Incomplete Peel app package")
     upstream = dest / "run-peel.banana-pinned"
     upstream.write_text(patch_launcher((dest/"run-peel").read_text(encoding="utf-8")),encoding="utf-8")
@@ -134,10 +139,10 @@ def extract(zip_path, dest):
     (dest/".banana-ready").write_text(SHA+"\n")
 
 
-def installed(path):
+def installed(path, sha=SHA, required=CURRENT_REQUIRED):
     return (path.is_dir() and checked(path/".banana-ready").is_file()
-            and (path/".banana-ready").read_text().strip() == SHA
-            and all(checked(path/name).is_file() for name in REQUIRED | {"run-peel.banana-pinned"}))
+            and (path/".banana-ready").read_text().strip() == sha
+            and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
 
 
 def provision(data=DATA, run=RUN):
@@ -155,9 +160,16 @@ def provision(data=DATA, run=RUN):
             if not package.is_file():
                 package = tmp/FILE
                 print("First launch: downloading the official Peel 3DS package", flush=True)
-                subprocess.run(["/usr/bin/curl","-fL","--silent","--show-error","--proto","=https",
-                                "--proto-redir","=https","--connect-timeout","12","--max-time","150",
-                                "--max-filesize",str(SIZE),"--output",str(package),URL],check=True)
+                try:
+                    subprocess.run(["/usr/bin/curl","-fL","--silent","--show-error","--proto","=https",
+                                    "--proto-redir","=https","--connect-timeout","12","--max-time","150",
+                                    "--max-filesize",str(SIZE),"--output",str(package),URL],check=True)
+                except subprocess.CalledProcessError:
+                    previous = checked(base/f"runtime-{PREVIOUS_TAG}")
+                    if installed(previous, PREVIOUS_SHA, REQUIRED):
+                        print(f"Download unavailable; using installed Peel {PREVIOUS_TAG}", flush=True)
+                        return previous
+                    raise
             verify(package)
             dest=directory(tmp/"app")
             extract(package,dest)
@@ -173,40 +185,92 @@ def plan(data=DATA):
     return [(directory(saves/name), directory(private/name)) for name in ("nand", "sdmc")]
 
 
-def mounted_launch(rom, ancestor_ns, lock_fd, data=DATA):
-    # Verify unshare switched mounts before binding any data; otherwise fail closed.
+def installed_app(data, path):
+    app = checked(Path(path))
+    base = checked(data / BIN_DIR)
+    if app == base / f"runtime-{TAG}" and installed(app):
+        return app
+    if app == base / f"runtime-{PREVIOUS_TAG}" and installed(app, PREVIOUS_SHA, REQUIRED):
+        return app
+    raise OSError("Peel's selected runtime is not installed.")
+
+
+def checked_lock(fd):
+    if not os.path.samestat(os.fstat(fd), checked(RUN/"nintendo-3ds-session.lock").stat()):
+        raise OSError("The shared 3DS save lock was not inherited.")
+    # This succeeds for the inherited open file description, and cannot break another session's lock.
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def mounted_save_view(ancestor_ns, lock_fd, data):
     if os.stat("/proc/self/ns/mnt").st_ino == ancestor_ns:
         raise OSError("Could not isolate Peel's filesystem view.")
-    if not os.path.samestat(os.fstat(lock_fd), checked(RUN/"nintendo-3ds-session.lock").stat()):
-        raise OSError("The shared 3DS save lock was not inherited.")
-    for source,target in plan(data):
-        subprocess.run(["/bin/mount","-o","bind",str(source),str(target)],check=True)
-        if not os.path.samefile(source,target):
+    checked_lock(lock_fd)
+    for source, target in plan(data):
+        subprocess.run(["/bin/mount", "-o", "bind", str(source), str(target)], check=True)
+        if not os.path.samefile(source, target):
             raise OSError("Peel save mount did not resolve to the selected BananaOS data.")
-    env=dict(os.environ,PEEL_MENU_TRIM="0")
-    # The stock library sets this itself. Direct BananaOS launches must pass
-    # the identical key; do not point the pause menu at a parallel profile.
-    if not env.get("PEEL_GAME_SETTINGS"):
-        options=runpy.run_path(str(SCRIPT.with_name("sa-settings-lizahar.py")))
-        env["PEEL_GAME_SETTINGS"]=str(options["peel_profile"](data/"banana",rom))
+    # Library and manage.py independently consult this stock legacy location.
+    # Hide it only in this private namespace, never rename/delete any user files.
+    legacy = checked(data/"3ds-dev")
+    if legacy.is_dir():
+        subprocess.run(["/bin/mount", "-t", "tmpfs", "-o", "ro,nosuid,nodev,noexec,size=64k",
+                        "tmpfs", str(legacy)], check=True)
+        if (legacy/"save").exists():
+            raise OSError("Peel's independent legacy storage is still visible.")
 
-    launch=app_path(data)/"run-peel.banana-pinned"
-    os.execve("/bin/sh",["/bin/sh",str(launch),rom],env)
+
+def launch_game(rom, app, data, env):
+    if not env.get("PEEL_GAME_SETTINGS"):
+        options = runpy.run_path(str(SCRIPT.with_name("sa-settings-lizahar.py")))
+        env["PEEL_GAME_SETTINGS"] = str(options["peel_profile"](data/"banana", rom))
+    launch = app/"run-peel.banana-pinned"
+    os.execve("/bin/sh", ["/bin/sh", str(launch), rom], env)
+
+
+def mounted_launch(mode, rom, ancestor_ns, lock_fd, app, data=DATA):
+    app = installed_app(data, app)
+    mounted_save_view(ancestor_ns, lock_fd, data)
+    env = dict(os.environ, PEEL_MENU_TRIM="0", PEEL_BANANA_LOCK_FD=str(lock_fd),
+               PEEL_BANANA_MOUNT_NS=str(os.stat("/proc/self/ns/mnt").st_ino),
+               PEEL_BANANA_RUNTIME=str(app), PEEL_SAVE=str(data/"peel/save"))
+    os.chdir(app)
+    if mode == "library":
+        os.execve(str(app/"library"), [str(app/"library")], env)
+    else:
+        launch_game(rom, app, data, env)
 
 
 def game(rom):
-    source=Path(rom)
+    source = Path(rom)
     if not source.is_file():
         raise ValueError("Peel requires an existing game file")
+    # The integrated picker hands off to a game in the same isolated session.
+    # Acquiring a second independent lock here would deadlock on the picker.
+    fd = int(os.environ.get("PEEL_BANANA_LOCK_FD", "-1"))
+    if fd >= 0:
+        if int(os.environ.get("PEEL_BANANA_MOUNT_NS", "-1")) != os.stat("/proc/self/ns/mnt").st_ino:
+            raise OSError("Peel picker and game do not share a mount namespace.")
+        checked_lock(fd)
+        for shared, target in plan(DATA):
+            if not os.path.samefile(shared, target):
+                raise OSError("Peel game lost its shared save mount.")
+        app = installed_app(DATA, os.environ["PEEL_BANANA_RUNTIME"])
+        launch_game(str(source.resolve()), app, DATA, dict(os.environ, PEEL_MENU_TRIM="0"))
+    return session("direct", str(source.resolve()), provision())
+
+
+def session(mode, rom, app):
+    if mode == "direct" and not Path(rom).is_file():
+        raise ValueError("Peel requires an existing game file")
     with STORAGE["session"](RUN) as fd:
-        ns=os.stat("/proc/self/ns/mnt").st_ino
-        command=["/usr/bin/unshare","--mount","--propagation","private",
-                 "/usr/bin/python3","-B",str(SCRIPT),"_mounted",str(source.resolve()),str(ns),str(fd)]
-        proc = subprocess.Popen(command,pass_fds=(fd,))
-        # The library's existing supervisor normally forwards termination; keep
-        # the lock held by the actual session as well.
-        for sig in (signal.SIGHUP,signal.SIGINT,signal.SIGTERM):
-            signal.signal(sig,lambda s,_: proc.send_signal(s) if proc.poll() is None else None)
+        ns = os.stat("/proc/self/ns/mnt").st_ino
+        command = ["/usr/bin/unshare", "--mount", "--propagation", "private",
+                   "/usr/bin/python3", "-B", str(SCRIPT), "_mounted", mode, rom,
+                   str(ns), str(fd), str(app)]
+        proc = subprocess.Popen(command, pass_fds=(fd,))
+        for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda s,_: proc.send_signal(s) if proc.poll() is None else None)
         return proc.wait()
 
 
@@ -221,14 +285,11 @@ def main(args):
             os.dup2(log.fileno(),1)
             os.dup2(log.fileno(),2)
             app=provision()
-            os.chdir(app)
-            if args[0]=="direct":
-                return game(args[1])
-            os.execv(str(app/"library"),[str(app/"library")])
+            return session(args[0], args[1] if args[0]=="direct" else "", app)
     if len(args)==2 and args[0]=="game":
         return game(args[1])
-    if len(args)==4 and args[0]=="_mounted":
-        mounted_launch(args[1],int(args[2]),int(args[3]))
+    if len(args)==6 and args[0]=="_mounted" and args[1] in {"library", "direct"}:
+        mounted_launch(args[1], args[2], int(args[3]), int(args[4]), args[5])
     return 64
 
 
