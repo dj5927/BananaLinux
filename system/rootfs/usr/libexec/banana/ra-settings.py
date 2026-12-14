@@ -519,7 +519,7 @@ class Settings:
         # The order is also part of persisted manual choice IDs: do not reorder.
         return (bios/'pcenginecd',bios/'pcecd',sd/'pcenginecd',sd/'pcecd')
 
-    def pce_auto_card(self, cards):
+    def pce_auto_card(self, cards, original, backend):
         roots=self.pce_card_roots()
         game=Path(self.game)
         sd_roms=Path('/run/sd2/roms')
@@ -540,7 +540,30 @@ class Settings:
                 if not candidates: continue
                 exact=[c for c in candidates if (c[0].name if candidates is full else c[0].stem)==base]
                 return exact[0] if len(exact)==1 else candidates[0] if len(candidates)==1 else None
+        # syscard3.pce in a system-specific folder is a fallback for the
+        # standard card only. Never guess an arbitrarily named patched card.
+        if original.get('core.'+PCE_CORE_BIOS, 'System Card 3') != 'System Card 3':
+            return None
+        shared=self.pce_shared_root(original,backend)/'syscard3.pce'
+        try:
+            if shared.is_file() and 0 < shared.stat().st_size <= PCE_CARD_LIMIT and os.access(shared,os.R_OK):
+                return None
+        except OSError:
+            pass
+        for root in roots:
+            stock=[c for c in cards.values() if c[0].parent==root and folded(c[0].name)=='syscard3.pce']
+            exact=next((c for c in stock if c[0].name=='syscard3.pce'),None)
+            if exact or len(stock)==1:
+                return exact or stock[0]
         return None
+
+    def pce_shared_root(self, original, backend):
+        shared=self.data.parent/'bios'
+        configured=original.get('ra.system_directory')
+        if backend=='retroarch' and configured and Path(configured).is_absolute():
+            shared=Path(configured)
+            if not shared.is_relative_to(ROOT): shared=system_path(shared)
+        return shared
 
     def pce_card_stage(self, stage, card, original, backend):
         """Snapshot the selected card under the core's stock filename for this launch only."""
@@ -558,11 +581,7 @@ class Settings:
             # A removable card can disappear between reading the choice and launch.
             return None
         bios=stage/'pce-cd-bios';bios.mkdir()
-        shared=self.data.parent/'bios'
-        configured=original.get('ra.system_directory')
-        if backend=='retroarch' and configured and Path(configured).is_absolute():
-            shared=Path(configured)
-            if not shared.is_relative_to(ROOT): shared=system_path(shared)
+        shared=self.pce_shared_root(original,backend)
         try: siblings=list(shared.iterdir())
         except OSError: siblings=[]
         for path in siblings:
@@ -687,14 +706,14 @@ class Settings:
         if self.pce_card_supported():
             ko=self.args.language=='ko'
             cards=self.pce_cards()
-            matched=self.pce_auto_card(cards)
+            matched=self.pce_auto_card(cards,self.original(True),self.frontend)
             auto=('자동' if ko else 'Automatic') + (' · '+matched[1] if matched else '')
             common.insert(0,{'key':PCE_CARD,'label':'시스템카드' if ko else 'System Card',
                 'category':'run','default':PCE_CARD_AUTO,'origin':'frontend',
                 'values':[[PCE_CARD_AUTO,auto],[PCE_CARD_SHARED,'공용 BIOS만' if ko else 'Shared BIOS only']]
                          +[[k,label] for k,(_,label) in cards.items()],
-                'help': ('자동은 게임 파일명과 같은 시스템카드를 bios/pcenginecd에서 찾습니다.'
-                         if ko else 'Automatic matches the game filename to a card in bios/pcenginecd.')})
+                'help': ('자동은 게임명과 같은 카드를 우선 찾고, 공용 카드가 없으면 시스템 폴더의 syscard3.pce를 찾습니다.'
+                         if ko else 'Automatic prefers a game-named card, then checks the system folders when the shared System Card 3 is missing.')})
         if self.system=='pc98' and (self.core_id=='kairo98' or (self.game and self.core_id=='np2kai')):
             ko=self.args.language=='ko'
             folders=self.pc98_folders()
@@ -852,7 +871,10 @@ class Settings:
             cards=self.pce_cards()
             selection=own.get(PCE_CARD)
             if selection!=PCE_CARD_SHARED:
-                chosen=cards.get(selection) or self.pce_auto_card(cards)
+                effective=self.original(True)
+                if 'core.'+PCE_CORE_BIOS in values:
+                    effective['core.'+PCE_CORE_BIOS]=values['core.'+PCE_CORE_BIOS]
+                chosen=cards.get(selection) or self.pce_auto_card(cards,effective,backend)
         values.pop(PC98_BIOS,None)
         is_pc98=self.system=='pc98' and self.core_id in PC98_CORES
         chosen98=None
@@ -985,9 +1007,10 @@ def main():
         if a.command=='prepare':
             store=Path(a.data)/'ra-settings'
             game=os.path.normpath(a.game) if a.game else ''
-            # PC-98 selects its BIOS/font even when the user has never saved a profile.
+            # Auto BIOS lookup must run even when the user has never saved a profile.
             needed=bool(game) and (
                 (a.system=='pc98' and a.core in PC98_CORES) or
+                (a.system=='pcenginecd' and a.core=='mednafen_pce_fast') or
                 (a.system=='psx' and a.core=='swanstation' and a.frontend=='retroarch'))
             profiles=[store/'defaults'/a.system/(a.core+'.json')]
             if game:profiles.append(store/'games'/a.system/a.core/(digest(game)+'.json'))

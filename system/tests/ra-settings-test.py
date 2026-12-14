@@ -403,6 +403,55 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(staged(other,'bananafront'),b'sd')
         self.assertEqual((bios/'syscard3.pce').read_bytes(),b'untouched shared BIOS')
 
+    def test_pce_launch_cli_applies_auto_without_saved_profile(self):
+        bios=self.data.parent/'bios'
+        cards=bios/'pcenginecd';cards.mkdir(parents=True)
+        sd=self.root/'run/sd2/bios/pcecd';sd.mkdir(parents=True)
+        stock=bios/'syscard3.pce'
+        (cards/'seiya_kor.PCE').write_bytes(b'game card')
+        (cards/'SysCard3.PCE').write_bytes(b'data folder system card')
+        (sd/'syscard3.pce').write_bytes(b'SD folder system card')
+        store=self.data/'ra-settings'
+
+        def boot(game,frontend='bananafront'):
+            env=subprocess.check_output([os.sys.executable,str(HELPER),'prepare','--shell',
+                '--data',str(self.data),'--system','pcenginecd','--core','mednafen_pce_fast',
+                '--game',game,'--frontend',frontend,'--run',str(self.root/'launch')],text=True).strip()
+            if not env: return None
+            stage=Path(env).parent
+            path=stage/'pce-cd-bios/syscard3.pce'
+            if frontend=='bananafront' and path.is_file():
+                self.assertIn('BANANA_RA_PROFILE_BIOS=',Path(env).read_text())
+            return path.read_bytes() if path.is_file() else None
+
+        for frontend in ('bananafront','retroarch'):
+            for ext in ('cue','chd'):
+                self.assertEqual(boot('/data/roms/pcenginecd/seiya_kor.'+ext,frontend),b'game card')
+            self.assertEqual(boot('/data/roms/pcenginecd/unmatched.cue',frontend),b'data folder system card')
+            self.assertEqual(boot('/run/sd2/roms/pcenginecd/unmatched.chd',frontend),b'SD folder system card')
+        self.assertFalse(store.exists())
+
+        stock.write_bytes(b'keep existing shared card')
+        game='/data/roms/pcenginecd/unmatched.cue'
+        self.assertIsNone(boot(game))
+        self.assertEqual(stock.read_bytes(),b'keep existing shared card')
+        stock.unlink()
+
+        rules=self.ra/'config/TestCore';rules.mkdir(parents=True)
+        opts=rules/'unmatched.opt'
+        opts.write_text('pce_fast_cdbios = "Games Express"\n')
+        self.assertIsNone(boot(game))
+        opts.unlink()
+
+        s=self.settings(game,system='pcenginecd')
+        s.edit(M.PCE_CARD,M.PCE_CARD_SHARED)
+        self.assertIsNone(boot(game))
+        token=next(k for k,label in self.option(s.view(),M.PCE_CARD)['values'] if label=='seiya_kor.PCE')
+        s.edit(M.PCE_CARD,token)
+        self.assertEqual(boot(game),b'game card')
+        s.edit(M.PCE_CARD,M.PCE_CARD_AUTO)
+        self.assertEqual(boot(game),b'data folder system card')
+
     def test_pce_card_automatic_does_not_guess_between_equal_filenames(self):
         _,cards,_=self.pce_bios()
         s=self.settings('/data/roms/pcenginecd/game.v2.cue',system='pcenginecd')
