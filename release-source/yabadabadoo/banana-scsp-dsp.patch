@@ -1,0 +1,293 @@
+diff --git a/yabause/src/libretro/libretro.c b/yabause/src/libretro/libretro.c
+index 28aec3a..9f52ea2 100644
+--- a/yabause/src/libretro/libretro.c
++++ b/yabause/src/libretro/libretro.c
+@@ -1907,6 +1907,11 @@ bool retro_load_game(const struct retro_game_info *info)
+    yinit.regionid             = REGION_AUTODETECT;
+    yinit.buppath              = bup_path;
+    yinit.use_new_scsp         = 0;
++   {
++      struct retro_variable dsp = { "yabadabadoo_accurate_dsp", NULL };
++      scsp_accurate_dsp = environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &dsp)
++                         && dsp.value && strcmp(dsp.value, "enabled") == 0;
++   }
+    yinit.mpegpath             = NULL;
+    yinit.videoformattype      = VIDEOFORMATTYPE_NTSC;
+    yinit.frameskip            = 0; /* see init_frameskip() */
+diff --git a/yabause/src/libretro/libretro_core_options.h b/yabause/src/libretro/libretro_core_options.h
+index 289d3c0..1d3e3ad 100644
+--- a/yabause/src/libretro/libretro_core_options.h
++++ b/yabause/src/libretro/libretro_core_options.h
+@@ -246,6 +246,15 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "enabled"
+    },
++   {
++      "yabadabadoo_accurate_dsp",
++      "Saturn Sound DSP (Experimental)",
++      NULL,
++      "Run the Saturn sound DSP to restore audio that some games route through it. May reduce performance. Applies on next launch.",
++      NULL, NULL,
++      { { "disabled", NULL }, { "enabled", NULL }, { NULL, NULL } },
++      "disabled"
++   },
+    {
+       "yabadabadoo_sound_thread",
+       "Sound CPU on Second Core",
+diff --git a/yabause/src/scsp.c b/yabause/src/scsp.c
+index 0c06a30..d1e12a9 100644
+--- a/yabause/src/scsp.c
++++ b/yabause/src/scsp.c
+@@ -129,6 +129,7 @@
+ #endif
+ 
+ int use_new_scsp = 0;
++int scsp_accurate_dsp = 0;
+ int new_scsp_outbuf_pos = 0;
+ s32 new_scsp_outbuf_l[900] = { 0 };
+ s32 new_scsp_outbuf_r[900] = { 0 };
+@@ -3876,8 +3877,86 @@ scsp_dsp_reads_exts (void)
+    CD is added unscaled after this stage, as before: a fallback, not the
+    chip. With MVOL 15, DAC18B off and the CD at full level panned left to
+    left and right to right, this is the plain mix. */
++/* The fast legacy mixer keeps its exact path by default. The optional
++ * DSP path advances the same slots sample by sample so DSP sound-RAM
++ * writes are visible to the next sample. Slot 16/17 still mix the CD feed
++ * once via the ordinary output stage; these also feed DSP EXTS. */
+ static void
+-scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
++scsp_dsp_advance_slot(slot_t *slot)
++{
++   if (slot->lfofms != 31) { SCSP_UPDATE_PHASE_LFO }
++   else { SCSP_UPDATE_PHASE }
++   SCSP_UPDATE_ENV
++   if (slot->lfofms != 31 || slot->lfoems != 31) { SCSP_UPDATE_LFO }
++}
++
++static void
++scsp_update_dsp_slots(s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
++{
++   s32 fx[16][2];
++   u8 direct_l[32], direct_r[32], send_level[32], send_bus[32];
++   int i, j;
++   for (i = 0; i < 32; ++i)
++   {
++      const u16 send = *(u16 *)&scsp_isr[(i * 0x20 + 0x14) ^ 2];
++      direct_l[i] = scsp.slot[i].disll;
++      direct_r[i] = scsp.slot[i].dislr;
++      send_level[i] = send & 7;
++      send_bus[i] = (send >> 3) & 15;
++      if (i < 16)
++      {
++         const u16 r = *(u16 *)&scsp_isr[(i * 0x20 + 0x16) ^ 2];
++         scsp_sdl_pan_volume(fx[i], (r >> 5) & 7, r & 31);
++      }
++   }
++   dsp_inf.set_rbl_rbp(scsp.rbl, scsp.rbp);
++   for (u32 n = 0; n < len; ++n)
++   {
++      for (i = 0; i < 32; ++i)
++      {
++         slot_t *slot = &scsp.slot[i];
++         s32 out;
++         if (slot->ecnt >= SCSP_ENV_DE) continue;
++         if (slot->ssctl)
++         {
++            if ((slot->fcnt += slot->finc) > slot->lea)
++            {
++               if (slot->lpctl) slot->fcnt = slot->lsa;
++               else slot->ecnt = SCSP_ENV_DE;
++            }
++            continue;
++         }
++         if (slot->pcm8b) { SCSP_GET_OUT_8B out *= 256; }
++         else { SCSP_GET_OUT_16B }
++         if (slot->lfoems != 31) { SCSP_GET_ENV_LFO }
++         else { SCSP_GET_ENV }
++         out *= slot->sdir ? (1 << SCSP_ENV_HB) : (slot->env > 0 ? slot->env : 0);
++         if (direct_l[i] != 31) bufL[n] += out >> direct_l[i];
++         if (direct_r[i] != 31) bufR[n] += out >> direct_r[i];
++         if (send_level[i]) dsp_inf.set_mixs(send_bus[i], (u32)(out >> (SCSP_ENV_HB + 7 - send_level[i])));
++         scsp_dsp_advance_slot(slot);
++      }
++      if (n < cdlen)
++      {
++         const u8 *p = &cddabuf.data[cdstart];
++         dsp_inf.set_exts((s16)((p[1] << 8) | p[0]), (s16)((p[3] << 8) | p[2]));
++         cdstart += 4;
++         if (cdstart == sizeof(cddabuf.data)) cdstart = 0;
++      }
++      else dsp_inf.set_exts(0, 0);
++      dsp_inf.exec();
++      for (j = 0; j < 16; ++j)
++      {
++         if (!fx[j][0] && !fx[j][1]) continue;
++         const s32 sample = (s16)dsp_inf.get_effect_out(j);
++         bufL[n] += (sample * fx[j][0]) >> 14;
++         bufR[n] += (sample * fx[j][1]) >> 14;
++      }
++   }
++}
++
++static void
++scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart, int dsp_active)
+ {
+    u16 r16 = *(u16 *)&scsp_isr[(16 * 0x20 + 0x16) ^ 2];
+    u16 r17 = *(u16 *)&scsp_isr[(17 * 0x20 + 0x16) ^ 2];
+@@ -3888,7 +3967,7 @@ scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
+    int fallback = 0;
+    u32 i;
+ 
+-   if (plain_cd || (!l16 && !l17 && (fallback = scsp_dsp_reads_exts())))
++   if (plain_cd || (!dsp_active && !l16 && !l17 && (fallback = scsp_dsp_reads_exts())))
+       ;
+    else if (cdlen)
+    {
+@@ -3945,13 +4024,23 @@ scsp_mix_output (s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
+       scsp_mix_cdda(bufL, bufR, cdlen, cdstart);
+ }
+ 
++static void
++scsp_render(s32 *bufL, s32 *bufR, u32 len, u32 cdlen, u32 cdstart)
++{
++   int active = 0;
++   if (scsp_accurate_dsp)
++      for (int i = 0; i < 128; ++i)
++         if (dsp_inf.get_mpro(i)) { active = 1; break; }
++   if (active) scsp_update_dsp_slots(bufL, bufR, len, cdlen, cdstart);
++   else scsp_update_slots(bufL, bufR, len);
++   scsp_mix_output(bufL, bufR, len, cdlen, cdstart, active);
++}
++
+ void
+ scsp_update (s32 *bufL, s32 *bufR, u32 len)
+ {
+-   u32 start, n;
+-   scsp_update_slots(bufL, bufR, len);
+-   n = scsp_take_cdda(len, &start);
+-   scsp_mix_output(bufL, bufR, len, n, start);
++   u32 start, n = scsp_take_cdda(len, &start);
++   scsp_render(bufL, bufR, len, n, start);
+ }
+ 
+ void
+@@ -5402,8 +5491,7 @@ M68KQueueRunOne (void)
+     s32 *bufR = (s32 *)&scspchannel[1].data32[m68kq_gen[g].pos];
+     memset(bufL, 0, sizeof(u32) * m68kq_gen[g].len);
+     memset(bufR, 0, sizeof(u32) * m68kq_gen[g].len);
+-    scsp_update_slots(bufL, bufR, m68kq_gen[g].len);
+-    scsp_mix_output(bufL, bufR, m68kq_gen[g].len, m68kq_gen[g].cdlen, m68kq_gen[g].cdstart);
++    scsp_render(bufL, bufR, m68kq_gen[g].len, m68kq_gen[g].cdlen, m68kq_gen[g].cdstart);
+     scsp_update_monitor();
+     break;
+   }
+@@ -6221,7 +6309,7 @@ SoundSaveState (void ** stream)
+   u8 nextphase;
+   IOCheck_struct check = { 0, 0 };
+ 
+-  offset = MemStateWriteHeader(stream, "SCSP", 4);
++  offset = MemStateWriteHeader(stream, "SCSP", scsp_accurate_dsp ? 5 : 4);
+ 
+ #ifdef HAVE_MUSASHI
+   M68KMusashiIdleSync();
+@@ -6413,6 +6501,9 @@ SoundSaveState (void ** stream)
+     MemStateWrite((void *)extra, 4, 4, stream);
+   }
+ 
++  if (scsp_accurate_dsp)
++    scsp_dsp_save(stream);
++
+   return MemStateFinishHeader(stream, offset);
+ }
+ 
+@@ -6673,6 +6764,11 @@ SoundLoadState (const void * stream, int version, int size)
+         M68K->SetExtraState(extra);
+     }
+ 
++  if (version == 5)
++    scsp_dsp_load(stream);
++  else if (scsp_accurate_dsp)
++    scsp_dsp_int_init();
++
+   return size;
+ }
+ 
+diff --git a/yabause/src/scsp.h b/yabause/src/scsp.h
+index 0357d44..83783c3 100644
+--- a/yabause/src/scsp.h
++++ b/yabause/src/scsp.h
+@@ -86,6 +86,7 @@ extern SoundInterface_struct SNDDummy;
+ extern SoundInterface_struct SNDWave;
+ extern u8 *SoundRam;
+ extern int use_new_scsp;
++extern int scsp_accurate_dsp;
+ 
+ u8 FASTCALL SoundRamReadByte(u32 addr);
+ u16 FASTCALL SoundRamReadWord(u32 addr);
+diff --git a/yabause/src/scspdsp.c b/yabause/src/scspdsp.c
+index 46481a1..10da818 100644
+--- a/yabause/src/scspdsp.c
++++ b/yabause/src/scspdsp.c
+@@ -89,7 +89,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
+    else if (instruction.part.ira >= 0x20 && instruction.part.ira <= 0x2f)
+       dsp->inputs = dsp->mixs[instruction.part.ira - 0x20] << 4;
+    else if (instruction.part.ira == 0x30 || instruction.part.ira == 0x31)
+-      dsp->inputs = dsp->exts[(instruction.part.ira - 0x30) & 1];
++      dsp->inputs = (u32)((s32)dsp->exts[instruction.part.ira & 1] * 256) & 0xffffff;
+ 
+    if (instruction.part.iwt)
+       dsp->mems[instruction.part.iwa] = dsp->mrd_value;
+@@ -147,7 +147,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
+       shift_temp = saturate_24(dsp->acc * 2);
+    else if (instruction.part.shift == 2)
+       shift_temp = (dsp->acc * 2) & 0xffffff;
+-   else if (instruction.part.shift == 2)
++   else if (instruction.part.shift == 3)
+       shift_temp = dsp->acc & 0xffffff;
+ 
+    if (instruction.part.ewt)
+@@ -209,7 +209,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
+ 
+    if (dsp->need_read)
+    {
+-      u16 temp = sound_ram_16[dsp->io_addr & 0x7ffff];
++      u16 temp = sound_ram_16[dsp->io_addr & 0x3ffff];
+       if (dsp->need_nofl)
+          dsp->mrd_value = temp << 8;
+       else
+@@ -220,7 +220,7 @@ void ScspDspExec(struct ScspDsp* dsp, int addr, u8 * sound_ram)
+ 
+    if (dsp->need_write)
+    {
+-      sound_ram_16[dsp->io_addr] = dsp->write_data;
++      sound_ram_16[dsp->io_addr & 0x3ffff] = dsp->write_data;
+       dsp->need_write = 0;
+    }
+ 
+@@ -794,3 +794,15 @@ void scsp_dsp_int_init()
+    dsp_inf.exec = scsp_dsp_int_exec;
+ }
+ 
++
++void scsp_dsp_save(void **stream)
++{
++   MemStateWrite(&scsp_dsp, sizeof(scsp_dsp), 1, stream);
++}
++
++void scsp_dsp_load(const void *stream)
++{
++   MemStateRead(&scsp_dsp, sizeof(scsp_dsp), 1, stream);
++   scsp_dsp.rbl &= 3;
++   scsp_dsp.rbp &= 63;
++}
+diff --git a/yabause/src/scspdsp.h b/yabause/src/scspdsp.h
+index 75bc21f..ca7e244 100644
+--- a/yabause/src/scspdsp.h
++++ b/yabause/src/scspdsp.h
+@@ -137,4 +137,6 @@ struct ScspDspInterface
+ extern struct ScspDspInterface dsp_inf;
+ 
+ void scsp_dsp_int_init();
++void scsp_dsp_save(void **stream);
++void scsp_dsp_load(const void *stream);
+ #endif

@@ -116,6 +116,9 @@ def prepare_yab(data, work, rom, game, root):
     key=hashlib.sha256(game.encode("utf-8","surrogateescape")).hexdigest()[:24]
     saves=data/"saves/saturn/yabadabadoo"/key
     states=data/"states/saturn/yabadabadoo"/key
+    if options["accurate_dsp"] == "enabled":
+        # Never overwrite old states whose SCSP payload lacks DSP registers.
+        states=states/"dsp"
     for d in (saves,states): d.mkdir(parents=True,exist_ok=True)
     env={k:v for k,v in os.environ.items() if k not in {
         "LD_PRELOAD","LD_LIBRARY_PATH","LD_AUDIT","BANANAFRONT_OPTIONS",
