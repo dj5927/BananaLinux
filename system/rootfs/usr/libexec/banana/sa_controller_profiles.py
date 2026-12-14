@@ -175,11 +175,13 @@ def game_prefix(key):
     return key.encode("utf-8", "surrogateescape").hex() + "."
 
 
-def scopes(data, system, key):
+def scopes(data, system, key, psp_engine=""):
     base = data / "emulator-defaults.conf"
     _, defaults = read_conf(base)
     _, legacy = read_conf(data / "easypsp-trial.conf")
     psp20 = system == "psp" and defaults.get("psp.easypsp_trial", "on" if legacy.get("mode") in ("on", "firmware", "xmb") else "off") == "on"
+    if system == "psp" and psp_engine in ("easypsp_old", "easypsp_20"):
+        psp20 = psp_engine == "easypsp_20"
     platform = "psp20" if psp20 else system
     if not key:
         return base, platform + ".", base, platform + "."
@@ -197,8 +199,8 @@ def _native_psp_path(data, system, key, disc, default_prefix):
     return native_psp.location(data, default_prefix == "psp20.", disc)
 
 
-def view(data, system, key="", disc=""):
-    ownpath, prefix, defaultpath, defaultprefix = scopes(data, system, key)
+def view(data, system, key="", disc="", psp_engine=""):
+    ownpath, prefix, defaultpath, defaultprefix = scopes(data, system, key, psp_engine)
     _, own = read_conf(ownpath)
     _, platform = read_conf(defaultpath)
     profile = _native_psp_path(data, system, key, disc, defaultprefix)
@@ -219,13 +221,13 @@ def view(data, system, key="", disc=""):
             "scope": str(ownpath), "categories": {}, "options": options, "modified": sum(x["own"] for x in options)}
 
 
-def batch(data, system, key, edits, disc="", defer=False):
+def batch(data, system, key, edits, disc="", defer=False, psp_engine=""):
     if not isinstance(edits, dict) or set(edits)-{"values", "reset"}:
         raise ValueError("Invalid settings batch")
     values, reset = edits.get("values", {}), edits.get("reset", False)
     if not isinstance(values, dict) or not isinstance(reset, bool):
         raise ValueError("Invalid settings batch")
-    path, prefix, _, defaultprefix = scopes(data, system, key)
+    path, prefix, _, defaultprefix = scopes(data, system, key, psp_engine)
     native = _native_psp_path(data, system, key, disc, defaultprefix)
     allowed = {k: dict(native_psp.menu_choices(k, choices) if native and k in native_psp.FIELDS else choices)
                for k, _, _, _, choices, _ in rows_for(system)}
@@ -244,15 +246,15 @@ def batch(data, system, key, edits, disc="", defer=False):
                 native_psp.update_many(native, shared, defer)
             lines, _ = read_conf(path)
             atomic(path, lines, {prefix+k:None if k in shared else v for k,v in edits.items()})
-    return view(data, system, key, disc)
+    return view(data, system, key, disc, psp_engine)
 
 
-def resolved(data, system, key):
-    return {row["key"]: row["current"] for row in view(data, system, key)["options"]}
+def resolved(data, system, key, psp_engine=""):
+    return {row["key"]: row["current"] for row in view(data, system, key, psp_engine=psp_engine)["options"]}
 
 
-def launch_options(data, system, key):
-    values = resolved(data, system, key)
+def launch_options(data, system, key, psp_engine=""):
+    values = resolved(data, system, key, psp_engine)
     mapping = {k[4:]:v for k,v in values.items() if k.startswith("pad_") and k != "pad_type" and v != "native"}
     extra = []
     if system == "dreamcast" and values["pad_type"] in ("0", "4", "8"):
@@ -476,6 +478,7 @@ def main(system, platform=None):
     parser.add_argument("--game", default="")
     parser.add_argument("--profile-key", default="")
     parser.add_argument("--disc-id", default="")
+    parser.add_argument("--psp-engine", choices=("easypsp_old", "easypsp_20"), default="")
     parser.add_argument("--defer", action="store_true")
     parser.add_argument("--key", default="")
     parser.add_argument("--edits", default="{}")
@@ -488,12 +491,12 @@ def main(system, platform=None):
         data = Path(args.data)
         key = game_key(platform,args.game,args.profile_key) if args.game or args.profile_key else ""
         if args.command == "get":
-            value = resolved(data,system,key).get(args.key)
+            value = resolved(data,system,key,args.psp_engine).get(args.key)
             if value is not None:
                 print(value)
                 return 0
             return 1
-        result = batch(data,system,key,json.loads(args.edits),args.disc_id,args.defer) if args.command == "batch" else view(data,system,key,args.disc_id)
+        result = batch(data,system,key,json.loads(args.edits),args.disc_id,args.defer,args.psp_engine) if args.command == "batch" else view(data,system,key,args.disc_id,args.psp_engine)
     except (OSError, ValueError) as exc:
         result = {"ok": False, "error": str(exc)}
     if system == "yabadabadoo" and args.language == "ko":

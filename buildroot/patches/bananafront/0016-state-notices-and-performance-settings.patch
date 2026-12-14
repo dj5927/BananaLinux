@@ -1,0 +1,91 @@
+--- a/src/frontend.c
++++ b/src/frontend.c
+@@ -416,5 +416,25 @@
+ void frontend_event(int ev, int arg)
+ {
+     if (ev == BF_EV_SLOT) bf_log("state slot %d", arg);
++    const char* system = getenv("BANANA_SYSTEM");
++    if (!system || strcmp(system, "nds")) {
++        const char* code = getenv("BANANA_LANGUAGE");
++        const bool ko = !code || !strcmp(code,"ko");
++        const char* msg = NULL;
++        switch (ev) {
++        case BF_EV_STATE_SAVED:       msg = ko ? "상태 저장 완료" : "State saved"; break;
++        case BF_EV_STATE_LOADED:      msg = ko ? "상태 불러오기 완료" : "State loaded"; break;
++        case BF_EV_STATE_FAILED:      msg = ko ? "상태 저장 실패" : "State save failed"; break;
++        case BF_EV_STATE_MISSING:     msg = ko ? "저장된 상태 없음" : "No saved state"; break;
++        case BF_EV_STATE_LOAD_FAILED: msg = ko ? "상태 불러오기 실패" : "State load failed"; break;
++        }
++        if (msg) {
++            char slot[40];
++            snprintf(slot,sizeof slot,"%s %d",ko?"슬롯":"Slot",arg);
++            const bool ok = ev==BF_EV_STATE_SAVED || ev==BF_EV_STATE_LOADED;
++            bf_popup_push(msg,slot,ok?0x68e4c1:0xffa26f,2200);
++            bf_log("state notice: %s (%s)",msg,slot);
++        }
++    }
+     bf_popup(ev, arg);
+ }
+--- a/src/frontend.h
++++ b/src/frontend.h
+@@ -6,7 +6,7 @@
+ 
+ #include "bf.h"
+ 
+-enum { BF_EV_STATE_SAVED = 1, BF_EV_STATE_LOADED, BF_EV_STATE_FAILED, BF_EV_STATE_MISSING, BF_EV_SLOT, BF_EV_SHOT };
++enum { BF_EV_STATE_SAVED = 1, BF_EV_STATE_LOADED, BF_EV_STATE_FAILED, BF_EV_STATE_MISSING, BF_EV_SLOT, BF_EV_SHOT, BF_EV_STATE_LOAD_FAILED };
+ 
+ extern bf_paths g_paths;
+ 
+--- a/src/main.c
++++ b/src/main.c
+@@ -442,12 +442,12 @@
+ bool bf_state_save(int s)
+ {
+     size_t n = g_core.serialize_size();
+-    if (!n) { bf_log("state: the core can't save states"); return false; }
++    if (!n) { bf_log("state: the core can't save states"); frontend_event(BF_EV_STATE_FAILED, s); return false; }
+     bf_cpugov_boost(1000);
+     state_job* j = calloc(1, sizeof *j);
+-    if (!j || !(j->core = malloc(n))) { free(j); return false; }
++    if (!j || !(j->core = malloc(n))) { free(j); frontend_event(BF_EV_STATE_FAILED, s); return false; }
+     j->t0 = bf_now_ms();
+-    if (!g_core.serialize(j->core, n)) { free(j->core); free(j); bf_log("state: the core's save failed"); return false; }
++    if (!g_core.serialize(j->core, n)) { free(j->core); free(j); bf_log("state: the core's save failed"); frontend_event(BF_EV_STATE_FAILED, s); return false; }
+     j->n = n;
+     j->slot = s;
+     j->px = bf_frame_rgb(&j->w, &j->h);
+@@ -469,14 +469,20 @@
+     bf_path_state(&g_paths, s, p, sizeof p);
+     size_t fs = 0, cs = 0;
+     void* f = bf_read_file(p, &fs);
+-    if (!f) { bf_log("state: no %s", p); frontend_event(BF_EV_STATE_MISSING, s); return false; }
++    if (!f) {
++        struct stat st;
++        const bool missing = stat(p, &st) < 0 && (errno == ENOENT || errno == ENOTDIR);
++        bf_log("state %s: %s", missing ? "missing" : "unreadable", p);
++        frontend_event(missing ? BF_EV_STATE_MISSING : BF_EV_STATE_LOAD_FAILED, s);
++        return false;
++    }
+     void* c = bf_state_unpack(f, fs, &cs);
+     free(f);
+     bool ok = c && g_core.unserialize(c, cs);
+     free(c);
+     if (ok) ra_state_loaded();
+     bf_log("state %s: %s", ok ? "loaded" : "NOT loaded", p);
+-    frontend_event(ok ? BF_EV_STATE_LOADED : BF_EV_STATE_FAILED, s);
++    frontend_event(ok ? BF_EV_STATE_LOADED : BF_EV_STATE_LOAD_FAILED, s);
+     return ok;
+ }
+ 
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -975,7 +975,7 @@
+             const char *const *ic = id == ROW_MIC ? IC_MIC : IC_SLIDERS;
+             int k = S(2) < 2 ? 2 : S(2);
+             bitmap(c, ic, 12, gx0 + S(16), y + (rh - 12 * k) / 2, k, sel ? C_ONSEL : C_LIGHT);
+-            const char *lab = id == ROW_MIC ? "Microphone" : id == ROW_CHEAT ? "Cheats" : id == ROW_GAME_SETTINGS ? "Game settings" : H.opt_label(H.ctx, id - ROW_OPT);
++            const char *lab = id == ROW_MIC ? "Microphone" : id == ROW_CHEAT ? "Cheats" : id == ROW_GAME_SETTINGS ? "Performance settings" : H.opt_label(H.ctx, id - ROW_OPT);
+             text(c, &F_MED, lab, gx0 + S(56), y + (rh - S(20)) / 2.0f - S(1), S(20), sel ? C_ONSEL : C_LIGHT, 0, 0);
+             char v[32] = "";
+             if (id == ROW_MIC) snprintf(v, sizeof v, "Test / blow");

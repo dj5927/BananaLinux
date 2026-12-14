@@ -2,6 +2,7 @@
 // isolated child; this page never starts RetroArch or a game.
 #include "settings.h"
 #include "psp_icon.h"
+#include "rpg_projects.h"
 #include "settings_draw.h"
 #include "json.h"
 #include <algorithm>
@@ -104,6 +105,37 @@ void Settings::openRaSettings(const std::string& system,const std::string& game,
     raError.clear();raCoreName.clear();raModified=0;raResetAsk=false;raChanges=false;
     raEdits.clear();raRemoved.clear();raResetPending=raCloseAfterSave=raSaving=false;
     page=RASETTINGS;
+    if(raStandalone=="rpg-profile") {
+        // Reuse the same validated RPG choices and per-game store used by
+        // the X menu. Never promote these settings to emulator defaults.
+        raCoreName=system=="mkxp"?"MKXP":"EasyRPG";
+        raCategories.clear();
+        for(const auto& c:pgRpgChoices) {
+            RaOption o;
+            o.key=c.key; o.label=c.label; o.help=c.help;
+            if(o.key=="midi" || o.key=="midi_sf" || o.key=="soundfont" ||
+               o.key.find("sound")!=std::string::npos) o.category="audio";
+            else if(o.key=="performance" || o.key=="ruby_runtime" || o.key=="rgss") o.category="run";
+            else if(o.key=="patches") o.category="advanced";
+            else o.category="screen";
+            const std::string inheritFile=data+"/emulator-defaults.conf";
+            o.base=getConfValue(inheritFile,system+"."+c.key,
+                c.values.empty() || c.values.front().empty()?"auto":c.values.front());
+            const auto picked=perGame("rpg-per-game.conf",rpg::key(gameKey)+"."+c.key);
+            for(size_t i=0;i<c.values.size();++i) if(!c.values[i].empty()) {
+                o.values.push_back(c.values[i]);o.names.push_back(c.names[i]);
+            }
+            if(o.values.empty()) continue;
+            if(std::find(o.values.begin(),o.values.end(),o.base)==o.values.end()) o.base=o.values[0];
+            o.own=!picked.empty() && std::find(o.values.begin(),o.values.end(),picked)!=o.values.end();
+            o.current=o.own?picked:o.base;raModified+=o.own;
+            raOptions.push_back(std::move(o));
+        }
+        // MKXP keeps its existing per-game visual key editor accessible as a category.
+        if(system=="mkxp") raOptions.push_back({"rpg.visual_keys","Visual key bindings","Change the controls only for this game.","input","","",{}, {},false,true});
+        rebuildRaRows();
+        return;
+    }
     if(raBusy && raDiscardResult) raReopenAfterDiscard=true;
     else startRaJob("view");
 }
@@ -117,7 +149,9 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
                               raStandalone=="nanods"?"BANANA_SA_NANODS_SETTINGS_HELPER":
                               raStandalone=="psp"?"BANANA_SA_PSP_SETTINGS_HELPER":
                               raStandalone=="dreamcast"?"BANANA_SA_DREAMCAST_SETTINGS_HELPER":
-                              raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
+                              raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":
+                              raStandalone=="saturn"?"BANANA_SA_SATURN_SETTINGS_HELPER":
+                              raStandalone=="yabadabadoo"?"BANANA_SA_YABADABADOO_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
     const std::string installed=raStandalone.empty()?"/usr/libexec/banana/ra-settings.py":
         "/usr/libexec/banana/sa-settings-"+(raStandalone=="3ds"?std::string("lizahar"):raStandalone)+".py";
     std::string cmd="/usr/bin/python3 "+raQuote(helper&&*helper?helper:installed)+" "+action+
@@ -129,6 +163,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
     if(raStandalone=="yabadabadoo") cmd+=" --language "+raQuote(lang::current().code);
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(raStandalone=="psp" && !raGame.empty()) {
+        if(raCoreOverride=="easypsp_old" || raCoreOverride=="easypsp_20") cmd+=" --psp-engine "+raQuote(raCoreOverride);
         const auto disc=readPspDiscId(raGame);
         if(!disc.empty()) cmd+=" --disc-id "+raQuote(disc)+(pgRunning?" --defer":"");
     }
@@ -259,6 +294,19 @@ Settings::Result Settings::pressRaSettings(Key k) {
             return MOVED;
         }
         if(raResetPending||!raEdits.empty()||!raRemoved.empty()) {
+            if(raStandalone=="rpg-profile") {
+                bool ok=true;
+                for(const auto& o:raOptions) if(!o.locked) {
+                    auto edit=raEdits.find(o.key);
+                    if(edit!=raEdits.end()) ok=setRpgGameOption(raSystem,gameKey,o.key,edit->second,true)&&ok;
+                    else if(raResetPending||raRemoved.count(o.key))
+                        ok=setRpgGameOption(raSystem,gameKey,o.key,"",true)&&ok;
+                }
+                if(!ok) {raError="Could not save game settings.";return MOVED;}
+                pgChanged=true;
+                finishRaSettings();
+                return MOVED;
+            }
             std::string edits="{\"reset\":"+std::string(raResetPending?"true":"false")+",\"values\":{";
             bool first=true;
             for(const auto& e:raEdits) {if(!first)edits+=',';first=false;edits+=raJsonQuote(e.first)+":"+raJsonQuote(e.second);}
@@ -305,6 +353,10 @@ Settings::Result Settings::pressRaSettings(Key k) {
         return MOVED;
     }
     auto& o=raOptions[row.option];
+    if(raStandalone=="rpg-profile" && o.key=="rpg.visual_keys") {
+        if(k==Key::A) {openMkxpPad(RASETTINGS);return MOVED;}
+        return NONE;
+    }
     if(o.locked)return NONE;
     if(isBiosKey(o.key) && (k==Key::A || k==Key::RIGHT)) {
         raGroup=o.key;
@@ -357,7 +409,7 @@ Settings::Result Settings::touchRaSettings(float x,float y) {
 void Settings::renderRaSettings() {
     const SPal p=pal(light);
     const RaRow* row=raRows.empty()?nullptr:&raRows[raSel];
-    const RaOption* opt=row&&row->option>=0?&raOptions[row->option]:nullptr;
+    const RaOption* opt=row&&row->option>=0&&row->id!="rpg.visual_keys"?&raOptions[row->option]:nullptr;
     const bool cards=pceCardPicker(raGroup);
     const bool direct=raGroup==pceCardDirect;
     const bool ko=lang::current().code=="ko";
@@ -396,7 +448,7 @@ void Settings::renderRaSettings() {
     };
     be->beginScreen(1);box("screen",false,0,0,640,480);
     box("bubble",false,18,14,604,42);
-    const char* paneTitle=raFromGame?"Game settings":"Emulator defaults";
+    const char* paneTitle=pgRunning?"Performance settings":raFromGame?"Game settings":"Emulator defaults";
     text(paneTitle,true,21,34,lowerY(paneTitle,23),p.ink);
     const auto status=raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
         (raResetPending||!raEdits.empty()||!raRemoved.empty())?lang::tr("Unsaved changes"):

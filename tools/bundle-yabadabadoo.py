@@ -11,7 +11,7 @@ import urllib.request
 target, cache = map(pathlib.Path, sys.argv[1:3])
 record = pathlib.Path(__file__).resolve().parents[1] / "release-source/yabadabadoo/runtime.sha256"
 expected, name = record.read_text().split()
-url = "https://github.com/dj5927/BananaLinux/releases/download/v0.7.35/" + name
+url = "https://github.com/dj5927/BananaLinux/releases/download/v0.7.36/" + name
 cache.mkdir(parents=True, exist_ok=True)
 asset = cache / name
 

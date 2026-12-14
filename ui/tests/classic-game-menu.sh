@@ -14,11 +14,13 @@ for size in 640x480 1024x768; do
     for sys in pcengine pcenginecd wonderswan wonderswancolor msx ngp ngpc; do
         script="$script; classicpanel $sys; gtouch 310 345 menu"
     done
-    script="$script; classicpanel scummvm; gtouch 270 345 none; computerassert banana-menu; gshot scumm-grid; gtouch 100 270 none; computerassert quick; gtouch 555 89 none; gshot scumm-options"
+    script="$script; classicpanel scummvm; gtouch 270 345 none; computerassert banana-menu; gshot scumm-grid; gtouch 100 270 none; computerassert performance; gshot scumm-options; press right; press b; gshot scumm-saved; computerassert banana-menu"
+    BANANA_SA_SCUMMVM_SETTINGS_HELPER="$here/system/rootfs/usr/libexec/banana/sa-settings-scummvm.py" BANANA_RA_SETTINGS_SYNC=1 \
     "$@" "$ui" --assets "$here/ui/assets/rnds" --systems "$here/system/rootfs/etc/banana/systems.conf" \
         --roms "$dest/roms" --data "$dest/data" --headless "$dest/" --size "$size" --script "$script" >"$dest/log" 2>&1 ||
       { cat "$dest/log" >&2; exit 1; }
-    grep -qxF 'scummvm.aspect = on' "$dest/data/emulator-defaults.conf"
+    ! grep -q '^scummvm\.' "$dest/data/emulator-defaults.conf" 2>/dev/null
+    grep -E '^[a-f0-9]+\.[a-z_]+ = (on|off|as_is|combined|menu|mouse|keyboard|nearest|linear|keep|stretch)$' "$dest/data/rpg-per-game.conf"
     for shot in dos-tiles scumm-grid scumm-options; do test -s "$dest/$shot-bot.png"; done
-    echo "$size: eight cores use the shared menu command; ScummVM keeps its SA settings"
+    echo "$size: eight cores use the shared menu command; ScummVM saves performance to this game only"
 done

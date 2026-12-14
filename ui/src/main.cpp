@@ -1591,16 +1591,30 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameTouch(500*k,240*k,true); settings.gameTouch(500*k,240*k,false);
             if(!settings.rpgMenuActive()) return 2;
             tap(Key::DOWN,BTN_DPAD_DOWN); tap(Key::DOWN,BTN_DPAD_DOWN); tap(Key::A,BTN_EAST);
+            if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) return 2;
+            settings.update(nowMs()); settings.render();
+            // Performance controls live on logical panel 1, then the launcher
+            // composites them onto its upper overlay before restoring the dashboard.
+            if(!save(1,o.headless+"yab-upper-options.png")) return 2;
             settings.gameRender();
-            if(!save(0,o.headless+"yab-upper-options.png") || !save(1,o.headless+"yab-below-options.png")) return 2;
-            tap(Key::RIGHT,BTN_DPAD_RIGHT); tap(Key::RIGHT,BTN_DPAD_RIGHT); // inherit -> off -> auto
-            tap(Key::B,BTN_SOUTH); tap(Key::B,BTN_SOUTH);
+            if(!save(1,o.headless+"yab-below-options.png")) return 2;
+            settings.press(Key::B);
+            if(settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) return 2;
+            tap(Key::B,BTN_SOUTH);
             if(settings.rpgPauseRequested()) return 2;
-            key(Key::MENU,BTN_MODE,true);
-            const auto saved=key(Key::OTHER,BTN_TR2,true);
-            key(Key::OTHER,BTN_TR2,false); key(Key::MENU,BTN_MODE,false);
-            if(saved!=Settings::G_SAVE || settings.rpgMenuActive()) return 2;
-            logf("PASS Yabadabadoo F, upper options, lower dashboard, and state shortcut");
+            auto chord=[&](Key k,int c,Settings::GameAction expect) {
+                key(Key::MENU,BTN_MODE,true);
+                auto a=key(k,c,true);
+                // Repeated press without release must not trigger a second save or toggle.
+                auto repeat=key(k,c,true);
+                key(k,c,false); key(Key::MENU,BTN_MODE,false);
+                return a==expect && repeat==Settings::G_NONE && !settings.rpgMenuActive();
+            };
+            if(!chord(Key::R,BTN_TR,Settings::G_SAVE) ||
+               !chord(Key::L,BTN_TL,Settings::G_LOAD) ||
+               !chord(Key::OTHER,BTN_TL2,Settings::G_FPS) ||
+               !chord(Key::OTHER,BTN_TR2,Settings::G_FFWD)) return 2;
+            logf("PASS Yabadabadoo F, upper options, lower dashboard, and four shoulder shortcuts");
         }
         else if(op=="duckstation-dashboard-check")
         {
@@ -1608,6 +1622,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameClose();
             settings.gameSystem("duckstation");
             settings.gameRom("/data/roms/psx/Fixture.chd");
+            settings.gameProjectKey("psx/Fixture.chd");
             settings.gameOpen("DuckStation QA","PlayStation",1,true);
             settings.rpgSetTopMenu(true);
             auto finger=[&](float x,float y,bool top) {
@@ -1627,13 +1642,13 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameRender();
             if(!save(0,o.headless+"duck-menu-after-touch.png")) return 2;
             finger(90,185,true); // upper performance settings
+            if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) return 2;
+            settings.update(nowMs()); settings.render();
+            if(!save(1,o.headless+"duck-performance.png")) return 2;
             settings.gameRender();
-            if(!save(1,o.headless+"duck-performance-below.png") || !save(0,o.headless+"duck-performance.png")) return 2;
-            finger(90,268,true); // the old duplicate fourth row
-            if(settings.runningGameSettingsOpen()) return 2;
-            settings.gameRender();
-            if(!save(0,o.headless+"duck-performance-after-touch.png")) return 2;
-            finger(80,443,true); // back to main
+            if(!save(1,o.headless+"duck-performance-below.png")) return 2;
+            settings.press(Key::B);
+            if(settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) return 2;
             finger(80,325,true); // restart confirmation (upper only)
             settings.gameRender();
             if(!save(1,o.headless+"duck-restart-below.png")) return 2;
@@ -1707,13 +1722,14 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameProjectKey("mkxp/SharedGame/Game.exe");
             settings.gameOpen("Shared Game","mkxp",1,true);
             settings.rpgMenuToggle();
-            settings.rpgMenuKey(Key::UP); // wraps from the first quick option to Game settings
+            // The only settings entry opens the categorized per-game editor directly.
             settings.rpgMenuKey(Key::A);
             if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) {
                 logf("FAIL running Game settings did not open above paused quick menu");
                 return 2;
             }
             settings.render();
+            settings.press(Key::RIGHT); // First Screen option: RPG screen scale.
             settings.press(Key::B);
             if(settings.runningGameSettingsOpen() || !settings.rpgMenuActive() || !settings.rpgPauseRequested()) {
                 logf("FAIL running Game settings did not return to paused quick menu");
@@ -1769,12 +1785,17 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			settings.gameKeyboard(id == "dos" || id == "scummvm" || id == "pc98" ? &testKeyboard : nullptr);
 			settings.gameMouse(id == "dos" || id == "scummvm" || id == "pc98" ? &testMouse : nullptr);
 			settings.swanNative(op == "classicpanel" && id == "scummvm");
+			settings.gameRom("/data/roms/"+id+"/Fixture."+id);
+			settings.gameProjectKey(id+"/Fixture."+id);
 			settings.gameOpen(id == "dos" ? "DOS Test" : id == "scummvm" ? "ScummVM Test" : "PC Engine Test", id, 1, true);
 			settings.gameComputerPanel(mode);
 		}
 		else if (op == "computerassert")
 		{
 			std::string expected; cs >> expected;
+			if (expected=="performance" && settings.runningGameSettingsOpen()) {
+				logf("PASS per-game performance editor");continue;
+			}
 			if (settings.gamePanelView() != expected) {
 				logf("FAIL computer panel: expected %s, found %s", expected.c_str(), settings.gamePanelView().c_str());
 				return 2;
@@ -2110,7 +2131,8 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		{
 			std::string name; cs >> name;
 			settings.gameUpdate(now);
-			settings.gameRender();
+			if(settings.runningGameSettingsOpen()) {settings.update(now);settings.render();}
+			else settings.gameRender();
 			if (!save(0, o.headless + name + "-top.png") || !save(1, o.headless + name + "-bot.png")) { logf("can't write %s", name.c_str()); return 1; }
 			logf("gshot %s", name.c_str());
 		}
@@ -3760,7 +3782,7 @@ syncRpgPause();
                         // Page 1 is the shared editor's controls; on reverse layout copy
                         // that list into the one physical screen retained by Banana.
                         settingsView.render();
-                        bool topEditor=easyVmu && settingsView.rpgTopMenu();
+                        bool topEditor=nativeEasy && settingsView.rpgTopMenu();
                         if(topEditor) {
                             // The shared editor draws its controls on logical pane 1.
                             // Present those controls on the game's overlay, then restore the VMU dashboard below.
@@ -3769,7 +3791,7 @@ syncRpgPause();
                                 settingsView.gameUpdate(t);
                                 settingsView.gameRender();
                             } else {
-                                logf("EasyCast top editor unavailable; using accessible bottom settings");
+                                logf("Top-screen performance editor unavailable; using accessible bottom settings");
                                 settingsView.rpgSetTopMenu(false);
                                 topEditor=false;
                             }
@@ -3992,7 +4014,7 @@ syncRpgPause();
 						}
                         if(paint && settingsView.runningGameSettingsOpen()) {
                             if(!ev.touchPrimary || ev.touchCancelled) return;
-                            const int editorScreen=easyVmu && settingsView.rpgTopMenu()?gameScreen:panelScreen;
+                            const int editorScreen=nativeEasy && settingsView.rpgTopMenu()?gameScreen:panelScreen;
                             if((!bfSettingsOpen || bfSettingsAcceptInput) && ev.screen==editorScreen &&
                                 (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
                                 std::lock_guard<std::mutex> l(worker.uiLock);

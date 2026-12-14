@@ -22,6 +22,7 @@ setting() {
     [ -n "$v" ] || v=$(sed -n "/^ *$1 *= */{s///;h};\${x;p}" /etc/banana/settings.conf 2>/dev/null)
     printf '%s' "$v"
 }
+export BANANA_LANGUAGE="${BANANA_LANGUAGE:-$(setting language)}"
 # the core Settings > Other systems picked for the system (as run-retroarch: the image's, then the card's)
 if [ -n "$BANANA_SYSTEM" ] && [ "${1#/}" = "$1" ]; then
     c=${BANANA_GAME_CORE:-$(setting "core.$BANANA_SYSTEM")}

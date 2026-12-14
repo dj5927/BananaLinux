@@ -826,7 +826,8 @@ def run(system, rom, data, key, log, logf):
                 pad_stage = None
             child_env = env.copy()
             psp_profiles = None
-            mapping, extra_args = launch_options(data / "banana", system, key)
+            active_psp_engine = ("easypsp_20" if trial_mode else "easypsp_old") if system == "psp" else ""
+            mapping, extra_args = launch_options(data / "banana", system, key, active_psp_engine)
             if system == "psp" and trial_mode:
                 layout, mapping = psp_trial_pad_mapping(data, mapping, xmb=trial_mode == "xmb")
                 child_env["BANANA_EASYPSP20_FACE_LAYOUT"] = layout

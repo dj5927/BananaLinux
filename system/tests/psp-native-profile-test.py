@@ -65,6 +65,12 @@ with TemporaryDirectory() as tmp:
     assert "panel" not in profile.read_native(new)
     status = menus.batch(banana,"psp",key,{"values":{"filter":"inherit"}},disc="ULUS12345")
     assert "filter" not in profile.read_native(new)
+    # A game running on Old while the global selector is New uses Old's native game profile.
+    other = Path(profile.location(banana,False,"ULUS67890"))
+    menus.batch(banana,"psp","psp/Override.iso",{"values":{"resolution":"3","pad_l":"Circle"}},disc="ULUS67890",psp_engine="easypsp_old")
+    assert profile.read_native(other)["resolution"]=="3"
+    assert menus.resolved(banana,"psp","psp/Override.iso","easypsp_20")["pad_l"]!="Circle"
+    assert menus.launch_options(banana,"psp","psp/Override.iso","easypsp_old")[0]["l"]=="Circle"
     assert not profile.location(banana,True,"ULUS67890").exists()
     try:
         profile.location(banana,True,"../ULUS12345")

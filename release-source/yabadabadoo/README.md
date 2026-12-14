@@ -15,3 +15,5 @@ For 0.7.32, also apply `bananafront-armhf-options.patch` **after** `bananafront-
 For 0.7.33, apply `banana-scsp-dsp.patch` to the pinned Yabadabadoo source. It routes the existing SCSP DSP interpreter into the existing fast-mixer sound engine only if the experimental option is on and the game has written an active DSP program. The unchanged default is off. DSP-enabled states use a separate subdirectory and preserve interpreter data in SCSP chunk version 5. In-game saves remain shared between DSP modes.
 
 0.7.35 also converts the legacy mixer’s byte-addressed RBP to the DSP interpreter’s seven-bit page index. The exact on-device test core was reused; no temporary launcher or forced DSP selection ships.
+
+In 0.7.36 also apply `bananafront-armhf-hotkeys.patch` after the two private frontend patches. Controls when BananaOS owns the menu, and the private frontend fallback otherwise, use F+R1/L1 for state save/load and F+L2/R2 for the FPS display and fast-forward.

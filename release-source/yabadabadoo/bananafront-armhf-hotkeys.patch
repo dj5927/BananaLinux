@@ -1,0 +1,19 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -633,13 +633,11 @@
+         if (id >= 0 && id < 16 && jobs[id][0]) job(jobs[id]);
+         return;
+     }
+-    // The isolated Saturn armhf frontend follows Pirry's hardware shortcuts.
+     if (getenv("SATURN_YABADABADOO_READY")) {
+-        // The Banana panel already dispatches these hotkeys with its selected slot.
++        // Let the Banana panel dispatch commands only once with its selected slot.
+         if (getenv("BANANA_EASY_STATUS_FILE") && id != BF_HK_ALONE) return;
+-        if (id == RETRO_DEVICE_ID_JOYPAD_R2) { bf_state_save(slot); return; }
+-        if (id == RETRO_DEVICE_ID_JOYPAD_L2) { bf_state_load(slot); return; }
+-        if (id == RETRO_DEVICE_ID_JOYPAD_L) { frontend_fps_toggle(); return; }
++        // R1/L1 save/load and R2 fast-forward use the standard cases below.
++        if (id == RETRO_DEVICE_ID_JOYPAD_L2) { frontend_fps_toggle(); return; }
+     }
+     // F + a button: RetroArch's hotkeys on this pad (retrogame_joypad.cfg), so hands already know them; with
+     // Settings > Other systems > RetroArch hotkeys off (ra_hotkeys), only the two needed to get out: F + X and F + START

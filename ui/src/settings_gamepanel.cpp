@@ -1510,46 +1510,10 @@ namespace banana
 
 	// SwanStation keeps RetroArch's rendering and state handling, while
 	// Banana owns its visible menu and performance settings.
-	const std::vector<SwanOption>& Settings::swanMenuOptions() const
-	{
-		static const std::vector<SwanOption> scumm{
-			{"aspect","inherit","Aspect ratio correction","Correct the aspect ratio of the original game.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
-			{"filtering","inherit","Texture filtering","Smooth the image when it is enlarged.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
-			{"subtitles","inherit","Subtitles","Show subtitles in games that support them.",{"inherit","on","off"},{"ScummVM default","On","Off"}},
-			{"computer_panel","combined","Bottom screen at startup","Start with the Banana menu or combined keyboard and trackpad.",{"menu","combined"},{"Game panel","Keyboard + trackpad"}},
-		};
-		if (gSysId=="scummvm") return scumm;
-		return swanOptions();
-	}
-
-	std::string Settings::swanMenuFile() const
-	{
-		return data + (gSysId=="scummvm" ? "/emulator-defaults.conf" : "/swanstation.conf");
-	}
-
-	std::string Settings::swanMenuOptionKey(const SwanOption& opt) const
-	{
-		return gSysId=="scummvm" ? gSysId+"."+opt.key : opt.key;
-	}
-
-	void Settings::swanMenuRead()
-	{
-		gSwanValues.clear();
-		for(const auto& opt:swanMenuOptions()) {
-			auto v=getConfValue(swanMenuFile(),swanMenuOptionKey(opt),opt.def);
-			if(opt.key=="computer_panel" && (v=="mouse" || v=="keyboard")) v="combined";
-			auto it=std::find(opt.values.begin(),opt.values.end(),v);
-			if(it==opt.values.end()) it=std::find(opt.values.begin(),opt.values.end(),opt.def);
-			gSwanValues.push_back(it==opt.values.end()?0:int(it-opt.values.begin()));
-		}
-	}
-
 	void Settings::swanMenuToggle()
 	{
 		gSwanMenu=!gSwanMenu; gSwanOptions=false; gSwanConfirm=0;
 		gSwanRow=0; gSwanDown=gDown=gFlash=-1;
-		gSwanValues.clear();
-		if(gSwanMenu) swanMenuRead();
 	}
 	bool Settings::swanKeyEvent(const InputEvent& ev, GameAction& action)
 	{
@@ -1590,15 +1554,11 @@ namespace banana
 			return G_NONE;
 		}
 		if(key==Key::B) {
-			if(gSwanOptions) { gSwanOptions=false; gSwanRow=1; }
-			else swanMenuToggle();
+			swanMenuToggle();
 			return G_NONE;
 		}
-		const auto& opts=swanMenuOptions();
-		const bool fullSettings=!gRomPath.empty();
-		const int count=gSwanOptions?int(opts.size())+fullSettings:6;
-		if(count==0) { gSwanOptions=false; gSwanRow=1; return G_NONE; }
-		if(!gSwanOptions && gSysId=="scummvm") {
+		constexpr int count=6;
+		if(gSysId=="scummvm") {
 			int ix=int(std::find(std::begin(SA_GRID_ACTIONS),std::end(SA_GRID_ACTIONS),gSwanRow)-std::begin(SA_GRID_ACTIONS));
 			const int delta=key==Key::LEFT?-1:key==Key::RIGHT?1:key==Key::UP?-3:key==Key::DOWN?3:0;
 			if(delta) { gSwanRow=SA_GRID_ACTIONS[(ix+delta+6)%6]; return G_NONE; }
@@ -1607,19 +1567,13 @@ namespace banana
 			gSwanRow=(gSwanRow+count+(key==Key::UP?-1:1))%count;
 		if(key==Key::L || key==Key::R)
 			gSwanRow=std::clamp(gSwanRow+(key==Key::L?-5:5),0,count-1);
-		if(gSwanOptions && (key==Key::LEFT || key==Key::RIGHT || key==Key::A)) {
-            if(gSwanRow==int(opts.size())) {
-                if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,gSysId=="psx"?"swanstation":"",true);
-                return G_NONE;
-            }
-			const auto& c=opts[gSwanRow];
-			int& v=gSwanValues[gSwanRow];
-			v=(v+int(c.values.size())+(key==Key::LEFT?-1:1))%int(c.values.size());
-			setConfValue(swanMenuFile(),swanMenuOptionKey(c),c.values[v]);
-		} else if(!gSwanOptions && key==Key::A) {
+		if(key==Key::A) {
 			switch(gSwanRow) {
 			case 0: swanMenuToggle(); break;
-			case 1: if(!opts.empty()) { gSwanOptions=true; gSwanRow=0; } break;
+			case 1:
+                openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,
+                    gSysId=="psx"?"swanstation":"",true);
+                break;
 			case 2: swanMenuToggle(); return G_SAVE;
 			case 3: swanMenuToggle(); return G_LOAD;
 			case 4: gSwanConfirm=1; break;
@@ -1641,12 +1595,9 @@ namespace banana
 				if(x>=tx && x<tx+190 && y>=ty && y<ty+128) hit=SA_GRID_ACTIONS[i];
 			}
 		} else if(x>=18 && x<622 && y>=rowY) {
-			int pitch=gSwanOptions?58:55;
-			int index=int((y-rowY)/pitch);
-			int n=gSwanOptions?5:6;
-			if(index<n && y<rowY+index*pitch+pitch-5)
-				hit=gSwanOptions?(gSwanRow/5)*5+index:index;
-			if(gSwanOptions && hit>=int(swanMenuOptions().size())+!gRomPath.empty()) hit=-1;
+			constexpr int pitch=55;
+			const int index=int((y-rowY)/pitch);
+			if(index<6 && y<rowY+index*pitch+pitch-5) hit=index;
 		}
 		if(down) { gSwanDown=hit; return G_NONE; }
 		int was=gSwanDown; gSwanDown=-1;
@@ -1654,11 +1605,6 @@ namespace banana
 		if(hit==-2) return swanMenuKey(Key::B);
 		if(hit==-3) return swanMenuKey(Key::A);
 		gSwanRow=hit;
-		if(gSwanOptions) {
-            if(gSwanRow==int(swanMenuOptions().size())) return swanMenuKey(Key::A);
-			if(x>=325) return swanMenuKey(x<470?Key::LEFT:Key::RIGHT);
-			return G_NONE;
-		}
 		return swanMenuKey(Key::A);
 	}
 	void Settings::swanMenuFrame()
@@ -1668,7 +1614,7 @@ namespace banana
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,10,604,48);
 		const bool classic=gSysId=="scummvm";
-		text(gSwanOptions?(classic?"Quick settings":"Performance settings"):(classic?"Game menu":"SwanStation menu"),true,24,30,23,p.ink);
+		text(classic?"Game menu":"SwanStation menu",true,24,30,23,p.ink);
 		if(classic) text(fit(gTitle,false,17,294),false,17,306,27,p.muted);
 		if(gSwanConfirm) {
 			wrapped(gSwanConfirm==1?"Restart this game? Unsaved progress will be lost.":"Quit this game? Unsaved progress will be lost.",23,30,110,580,4,p.ink);
@@ -1677,34 +1623,8 @@ namespace banana
 				box("slot",false,x,365,294,54);
 				text(i?"Confirm":"Cancel",true,21,x+78,381,p.ink);
 			}
-		} else if(gSwanOptions) {
-			const auto& opts=swanMenuOptions();
-			for(int j=0;j<5;j++) {
-				int i=(gSwanRow/5)*5+j;
-                const bool entry=i==int(opts.size())&&!gRomPath.empty();
-                if(i>=int(opts.size()) && !entry) break;
-				float y=68+j*58; bool on=i==gSwanRow;
-				auto fg=on?p.onPick:p.ink;
-                if(entry) {
-                    box(on?"pick":"slot",on,18,y,604,53);
-                    text("Game settings",true,18,30,y+16,fg);
-                    arrow(true,592,y+19,fg);
-                    continue;
-                }
-				const auto& c=opts[i];
-				box(on?"pick":"slot",on,18,y,604,53);
-				text(fit(lang::tr(c.label),true,18,276),true,18,30,y+16,fg);
-				auto v=fit(lang::tr(c.names[gSwanValues[i]]),true,17,245);
-				float vw=text(v,true,17,0,0,fg,false,0,true);
-				arrow(false,320,y+19,fg);
-				text(v,true,17,460-vw/2,y+17,fg);
-				arrow(true,592,y+19,fg);
-			}
-			if(gSwanRow<int(opts.size())) wrapped(lang::tr(opts[gSwanRow].help),15,24,364,592,2,p.muted);
-			wrapped("Changes apply the next time a game starts.",15,135,430,475,1,p.muted);
-			if(!classic) text(std::to_string(gSwanRow/5+1)+"/"+std::to_string((opts.size()+4+!gRomPath.empty())/5),true,15,550,26,p.muted);
 		} else if(gSysId=="scummvm") {
-			const char* const labels[]={"Resume","Save","Load","Quick settings","Restart","Quit"};
+			const char* const labels[]={"Resume","Save","Load","Performance settings","Restart","Quit"};
 			for(int i=0;i<6;i++) {
 				const float x=24+i%3*201, y=67+i/3*140;
 				const bool on=gSwanRow==SA_GRID_ACTIONS[i];
@@ -1749,62 +1669,7 @@ namespace banana
             (core.empty() && getConfValue(data+"/settings.conf","saturn_engine","pirry")=="yabadabadoo"));
         auto saved=getConfValue(data+"/sa-quick.conf",gSaYab?"yabadabadoo.slot":gSysId+".slot","1");
         if(saved.size()==1 && saved[0]>='1' && saved[0]<='5') gSaSlot=saved[0]-'0';
-        if(gSaYab) {
-            const char* h=std::getenv("BANANA_SA_YABADABADOO_SETTINGS_HELPER");
-            auto quote=[](const std::string& in) {
-                std::string out="'"; for(char c:in) out+=c=='\''?"'\\''":std::string(1,c); return out+"'";
-            };
-            auto command="python3 "+quote(h&&*h?h:"/usr/libexec/banana/sa-settings-yabadabadoo.py")+
-                " view --data "+quote(data)+" --game "+quote(gRomPath)+
-                " --profile-key "+quote(gProjectKey)+" --language "+quote(lang::current().code)+" 2>/dev/null";
-            std::string response;
-            if(FILE* f=popen(command.c_str(),"r")) {
-                char line[2048];
-                while(fgets(line,sizeof line,f) && response.size()<65536) response+=line;
-                if(pclose(f)!=0) response.clear();
-            }
-            auto doc=parseJson(response);
-            if(doc && doc->flag("ok")) if(const auto* rows=doc->get("options")) for(const auto& item:rows->arr) {
-                if(!item || !item->isObj()) continue;
-                const auto* vals=item->get("values"); if(!vals) continue;
-                const auto base=item->str("base"), current=item->str("current");
-                SaChoice c{item->str("key"),item->str("label"),item->str("help"),{"As in Settings"},{""},true};
-                int chosen=0;
-                for(const auto& pair:vals->arr) if(pair && pair->arr.size()==2) {
-                    const auto val=pair->arr[0]->s, label=pair->arr[1]->s;
-                    if(val==base) c.names[0]=lang::tr("As in Settings")+" ("+label+")";
-                    if(item->flag("own") && val==current) chosen=int(c.values.size());
-                    c.values.push_back(val);c.names.push_back(label);
-                }
-                if(c.values.size()>1) { gSaChoices.push_back(std::move(c)); gSaValues.push_back(chosen); }
-            }
-            return;
-        }
-		if(gSysId!="duckstation") {
-			for(const auto& c:pgRpgChoices) {
-				gSaChoices.push_back({c.key,c.label,c.help,c.names,c.values,true});
-				gSaValues.push_back(pgRpg[c.row]);
-			}
-		} else {
-			const char* fixture=std::getenv("BANANA_DUCK_OPTIONS");
-			std::ifstream f(fixture?fixture:"/usr/share/banana/duckstation-options.tsv");
-			const std::set<std::string> wanted={"panel","GPU.Renderer","GPU.ResolutionScale","CPU.FastmemMode",
-				"GPU.PGXPEnable","GPU.Multisamples","GPU.TextureFilter","Display.VSync",
-				"Display.AspectRatio","Display.ShowFPS","Display.ShowSpeed","Audio.OutputVolume","Audio.OutputMuted"};
-			std::string line;
-			while(std::getline(f,line)) {
-				if(!line.empty() && line.back()=='\r') line.pop_back();
-				auto a=swanSplit(line,'\t');
-				if(a.size()!=6 || !wanted.count(a[0])) continue;
-				auto v=swanSplit(a[4],'|'), n=swanSplit(a[5],'|');
-				if(v.empty() || v.size()!=n.size()) continue;
-				auto current=getConfValue(data+"/duckstation.conf",a[0],a[1]);
-				auto it=std::find(v.begin(),v.end(),current);
-				if(it==v.end()) it=std::find(v.begin(),v.end(),a[1]);
-				gSaValues.push_back(it==v.end()?0:int(it-v.begin()));
-				gSaChoices.push_back({a[0],a[2],a[3],n,v,false});
-			}
-		}
+
 	}
 	void Settings::saSlotStep(int step)
 	{
@@ -1860,6 +1725,13 @@ namespace banana
 			}
 			if(!gRpgMenu && !gRpgConfirm) {
 				if(ev.key==Key::LEFT || ev.key==Key::RIGHT) {saSlotStep(ev.key==Key::LEFT?-1:1);return true;}
+				if(gSaYab) {
+					if(ev.code==BTN_TR || ev.key==Key::R) {action=saTile(0);return true;}
+					if(ev.code==BTN_TL || ev.key==Key::L) {action=saTile(1);return true;}
+					if(ev.code==BTN_TL2) {action=G_FPS;return true;}
+					if(ev.code==BTN_TR2) {action=saTile(3);return true;}
+					return false;
+				}
 				if(gSysId=="saturn") {
 					if(ev.code==BTN_TL2) {action=saTile(1);return true;}
 					if(ev.code==BTN_TR2) {action=saTile(0);return true;}
@@ -1883,46 +1755,23 @@ namespace banana
 		if(gRpgMenu) {action=saMenuKey(ev.key);return true;}
 		return false;
 	}
-	static bool saGameSettingsLink(const std::string& system, const std::string& rom)
-	{
-		// PSP and DuckStation expose their own controls; keep the library editor, not a duplicate link here.
-		return system!="psp" && system!="duckstation" && !rom.empty();
-	}
 	Settings::GameAction Settings::saMenuKey(Key key)
 	{
-		if(key==Key::B) {
-			if(gSaOptions) {gSaOptions=false;gSaRow=2;}
-			else gRpgMenu=false;
-			return G_NONE;
-		}
-		const int count=gSaOptions?int(gSaChoices.size())+saGameSettingsLink(gSysId,gRomPath):7;
-		if(count==0) {gSaOptions=false;gSaRow=2;return G_NONE;}
-		if(key==Key::UP || key==Key::DOWN) gSaRow=(gSaRow+count+(key==Key::UP?-1:1))%count;
-		if(gSaOptions) {
-			if(key==Key::L || key==Key::R) gSaRow=std::clamp(gSaRow+(key==Key::L?-5:5),0,count-1);
-			if(key==Key::LEFT || key==Key::RIGHT || key==Key::A) {
-                if(gSaRow==int(gSaChoices.size())) {
-                    if(key==Key::A && saGameSettingsLink(gSysId,gRomPath)) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"",true);
-                    return G_NONE;
-                }
-				const auto& c=gSaChoices[gSaRow];int& v=gSaValues[gSaRow];
-				const int size=int(c.values.size()), step=key==Key::LEFT?-1:1;
-				int next=(v+size+step)%size;
-				if(c.names[next]=="Native custom setting") next=(next+size+step)%size;
-				if(c.perGame) {
-					if(setRpgGameOption(gSaYab?"yabadabadoo":gSysId,gProjectKey,c.key,c.values[next],true)) v=next;
-				} else {
-					v=next;
-					setConfValue(data+"/duckstation.conf",c.key,c.values[v]);
-				}
-				gRpgDirty=true;
-			}
-		} else if(gSaRow==1 && (key==Key::LEFT || key==Key::RIGHT || key==Key::A)) {
+		if(key==Key::B) {gRpgMenu=false; return G_NONE;}
+		if(key==Key::UP || key==Key::DOWN)
+			gSaRow=(gSaRow+7+(key==Key::UP?-1:1))%7;
+		if(gSaRow==1 && (key==Key::LEFT || key==Key::RIGHT || key==Key::A)) {
 			saSlotStep(key==Key::LEFT?-1:1);
 		} else if(key==Key::A) {
 			switch(gSaRow) {
 			case 0:gRpgMenu=gRpgPaused=false;break;
-			case 2:if(!gSaChoices.empty() || saGameSettingsLink(gSysId,gRomPath)){gSaOptions=true;gSaRow=0;}break;
+			case 2:
+                if(gSysId=="duckstation")
+                    openRunningGameSettings(gTitle,gRomPath,gProjectKey,"psx","duckstation_sa",true);
+                else
+                    openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,
+                        gSysId=="saturn"?(gSaYab?"yabadabadoo":"pirry"):"",true);
+                break;
 			case 3:if(gSaYab) return G_FPS; gRpgMenu=gRpgPaused=false;return G_MENU;
 			case 4:gRpgMenu=false;gRpgPaused=true;break;
 			case 5:gRpgConfirm=1;break;
@@ -1954,12 +1803,11 @@ namespace banana
 		} else if(gRpgMenu) {
 			if(y>=425 && x>=18 && x<622) hit=-2;
 			else if(x>=18 && x<622 && y>=78) {
-				const int pitch=gSaOptions?58:48;
-				int i=int((y-78)/pitch);
-				if(i<(gSaOptions?5:7) && y<78+i*pitch+pitch-4) {
-					hit=gSaOptions?(gSaRow/5)*5+i:i;
-					if(gSaOptions && hit>=int(gSaChoices.size())+saGameSettingsLink(gSysId,gRomPath)) hit=-1;
-					if(!gSaOptions && hit==1 && x>=320 && x<620) {
+				constexpr int pitch=48;
+				const int i=int((y-78)/pitch);
+				if(i<7 && y<78+i*pitch+pitch-4) {
+					hit=i;
+					if(hit==1 && x>=320 && x<620) {
 						int slot=int((x-320)/60);
 						if(slot<5 && x<320+slot*60+54) hit=20+slot;
 						else hit=-1;
@@ -1989,7 +1837,7 @@ namespace banana
 		if(gRpgMenu) {
 			if(hit>=20 && hit<25) {
 				gSaRow=1;gSaSlot=hit-19;
-				setConfValue(data+"/sa-quick.conf",gSysId+".slot",std::to_string(gSaSlot));
+				setConfValue(data+"/sa-quick.conf",gSaYab?"yabadabadoo.slot":gSysId+".slot",std::to_string(gSaSlot));
 				return G_NONE;
 			}
 			if(hit>=30 && hit<36) {
@@ -1998,8 +1846,7 @@ namespace banana
 			}
 			if(hit==-2) return saMenuKey(Key::B);
 			gSaRow=hit;
-            if(gSaOptions && saGameSettingsLink(gSysId,gRomPath) && hit==int(gSaChoices.size())) return saMenuKey(Key::A);
-			if(gSaOptions || hit==1) {
+			if(hit==1) {
 				if(x>=320) return saMenuKey(x<470?Key::LEFT:Key::RIGHT);
 				return G_NONE;
 			}
@@ -2007,7 +1854,7 @@ namespace banana
 		}
 		if(hit>=10 && hit<15) {
 			gSaSlot=hit-9;
-			setConfValue(data+"/sa-quick.conf",gSysId+".slot",std::to_string(gSaSlot));
+			setConfValue(data+"/sa-quick.conf",gSaYab?"yabadabadoo.slot":gSysId+".slot",std::to_string(gSaSlot));
 			return G_NONE;
 		}
 		return saTile(hit);
@@ -2018,7 +1865,7 @@ namespace banana
 		gamePanelBegin(screen);
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,14,604,54);
-		text(gSaOptions?(gSaYab?(lang::current().code=="ko"?"코어 옵션":"Core options"):"Performance settings"):"Menu",true,25,36,27,p.ink);
+		text("Menu",true,25,36,27,p.ink);
         if(gRpgConfirm && saKeepDashboard()) {
             wrapped("Restart this game? Unsaved progress will be lost.",24,32,110,576,5,p.ink);
             box("slot",false,20,365,292,60); text("Cancel",true,21,98,383,p.ink);
@@ -2026,33 +1873,12 @@ namespace banana
             gamePanelEnd();
             return;
         }
-		if(gSaOptions) {
-			for(int j=0;j<5;j++) {
-				int i=(gSaRow/5)*5+j;
-                if(i==int(gSaChoices.size()) && saGameSettingsLink(gSysId,gRomPath)) {
-                    const float y=78+j*58;const bool on=i==gSaRow;
-                    auto fg=on?p.onPick:p.ink;
-                    box(on?"pick":"slot",on,18,y,604,54);
-                    text("Game settings",true,19,32,y+17,fg);arrow(true,592,y+20,fg);
-                    break;
-                }
-				if(i>=int(gSaChoices.size())) break;
-				const auto& c=gSaChoices[i];float y=78+j*58;
-				bool on=i==gSaRow;auto fg=on?p.onPick:p.ink;
-				box(on?"pick":"slot",on,18,y,604,54);
-				text(fit(lang::tr(c.label),true,19,278),true,19,32,y+17,fg);
-				auto v=fit(lang::tr(c.names[gSaValues[i]]),true,17,244);
-				float vw=text(v,true,17,0,0,fg,false,0,true);
-				arrow(false,320,y+20,fg);text(v,true,17,460-vw/2,y+17,fg);arrow(true,592,y+20,fg);
-			}
-			if(gSaRow<int(gSaChoices.size())) wrapped(lang::tr(gSaChoices[gSaRow].help),15,24,371,592,2,p.muted);
-			wrapped(gSysId=="duckstation"?"Global settings apply next launch.":"Settings apply next launch.",15,140,430,475,1,p.muted);
-		} else {
+		{
 			const char* labels[]={"Resume","State slot","Performance settings","Open emulator menu","Pause","Restart","Quit"};
 			for(int i=0;i<7;i++) {
 				float y=78+i*48;bool on=i==gSaRow;auto fg=on?p.onPick:p.ink;
 				box(on?"pick":"slot",on,18,y,604,44);
-				text(gSaYab && i==3?"FPS":gSaYab && i==2?(lang::current().code=="ko"?"코어 옵션":"Core options"):labels[i],true,20,36,y+11,fg);
+				text(gSaYab && i==3?"FPS":labels[i],true,20,36,y+11,fg);
 				if(i==1) {
 					for(int j=0;j<5;j++) {
 						float x=320+j*60;
@@ -2079,12 +1905,10 @@ namespace banana
 		text("Menu",true,25,36,27,p.ink);
 		box("hero",false,18,82,604,96);
 		const char* labels[]={"Resume","State slot","Performance settings","Open emulator menu","Pause","Restart","Quit"};
-		const bool saEdit=gSaOptions && gSaRow<int(gSaChoices.size());
-		std::string selected=gSaOptions?lang::tr(saEdit?gSaChoices[gSaRow].label:(saGameSettingsLink(gSysId,gRomPath)?"Game settings":"Performance settings")):lang::tr(labels[gSaRow]);
+		const auto selected=lang::tr(gSaYab && gSaRow==3?"FPS":labels[gSaRow]);
 		text(fit(selected,true,24,564),true,24,36,96,p.ink);
 		std::string value;
-		if(saEdit) value=lang::tr(gSaChoices[gSaRow].names[gSaValues[gSaRow]]);
-		else if(gSaRow==1) value=std::to_string(gSaSlot)+" / 5";
+		if(gSaRow==1) value=std::to_string(gSaSlot)+" / 5";
 		else value=lang::tr("Upper screen menu");
 		text(fit(value,true,23,564),true,23,36,137,p.accent);
 		const char* nav[]={"<","^",">","B","v","A"};
@@ -2186,25 +2010,8 @@ namespace banana
 	{
 		if (!gRpgMenu) return;
 		if (gRpgConfirm) { if (key==Key::B) gRpgConfirm=0; return; }
-		if (key == Key::B) { gRpgMenu=false; return; }
-		const int count=int(pgRpgChoices.size())+!gRomPath.empty();
-		if (!count) return;
-		if (key == Key::UP) gRpgRow=(gRpgRow+count-1)%count;
-		if (key == Key::DOWN) gRpgRow=(gRpgRow+1)%count;
-		if (key == Key::LEFT || key == Key::RIGHT || key == Key::A) {
-            if(gRpgRow==int(pgRpgChoices.size())) {
-                if(key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"",true);
-                return;
-            }
-			const auto& c=pgRpgChoices[gRpgRow];
-			const int n=int(c.values.size());
-			if (n>0) {
-				int& v=pgRpg[c.row]; v=(v+(key==Key::LEFT?-1:1)+n)%n;
-				setPerGame("rpg-per-game.conf",rpg::key(gProjectKey)+"."+c.key,c.values[v]);
-				gRpgDirty=true;
-			}
-		}
-		gRpgPage=gRpgRow/(gRpgTopMenu?5:4);
+		if (key==Key::B) { gRpgMenu=false; return; }
+		if (key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"",true);
 	}
 	namespace {
 		// Actions keep their original IDs; only the five-tile MKXP row is reordered.
@@ -2240,17 +2047,10 @@ namespace banana
 			return G_NONE;
 		}
 		if (gRpgMenu && !gRpgTopMenu) {
-			if (down) return G_NONE;
-			if (y>=420) { gRpgMenu=false; return G_NONE; }
-			if (y>=78 && y<318) {
-				int i=(gRpgRow/4)*4+int((y-78)/60);
-                if (i==int(pgRpgChoices.size())&&!gRomPath.empty()) {
-                    gRpgRow=i;rpgMenuKey(Key::A);
-                } else if (i>=0 && i<int(pgRpgChoices.size())) {
-					gRpgRow=i;
-					if (x>=325) rpgMenuKey(x<470?Key::LEFT:Key::RIGHT);
-				}
-			}
+			const int row=y>=425?-2:(x>=18 && x<622 && y>=78 && y<132)?1:-1;
+			if(down) {gDown=row;return G_NONE;}
+			const int was=gDown;gDown=-1;
+			if(row!=-1 && was==row) rpgMenuKey(row==-2?Key::B:Key::A);
 			return G_NONE;
 		}
 		if (down) { gDown=gFlash=hit; return G_NONE; }
@@ -2259,7 +2059,8 @@ namespace banana
 		if (hit==0) { if (gRpgMenu) { gRpgMenu=false; gRpgPaused=false; } else gRpgPaused=!gRpgPaused; }
 		else if (hit==1) {
 			if(gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) { gRpgPaused=false; return G_MENU; }
-			rpgMenuToggle();
+			if(gRpgMenu && gRpgTopMenu) rpgMenuKey(Key::A);
+			else rpgMenuToggle();
 		}
 		else if(hit==2) gRpgConfirm=1;
 		else if (hit==4 && keyboard) {
@@ -2276,34 +2077,10 @@ namespace banana
 		box("bubble",false,18,14,604,54);
 		text("Menu",true,25,36,27,p.ink);
 		text(fit(gTitle,false,18,380),false,18,215,30,p.muted);
-		const int perPage=gRpgTopMenu?5:4;
-		const int currentPage=gRpgRow/perPage;
-		for (int j=0;j<perPage;j++) {
-			int i=currentPage*perPage+j;
-            if(i==int(pgRpgChoices.size())&&!gRomPath.empty()) {
-                const float y=78+j*60;const bool on=i==gRpgRow;
-                auto fg=on?p.onPick:p.ink;
-                box(on?"pick":"slot",on,18,y,604,54);
-                text("Game settings",true,19,32,y+17,fg);arrow(true,592,y+20,fg);
-                break;
-            }
-			if (i>=int(pgRpgChoices.size())) break;
-			const auto& c=pgRpgChoices[i];
-			float y=78+j*60; bool on=i==gRpgRow;
-			box(on?"pick":"slot",on,18,y,604,54);
-			Color fg=on?p.onPick:p.ink;
-			text(fit(lang::tr(c.label),true,19,278),true,19,32,y+17,fg);
-			const auto v=fit(lang::tr(c.names[pgRpg[c.row]]),true,18,246);
-			float vw=text(v,true,18,0,0,fg,false,0,true);
-			arrow(false,320,y+20,fg);
-			text(v,true,18,460-vw/2,y+17,fg);
-			arrow(true,592,y+20,fg);
-		}
-		int pages=std::max(1,int(pgRpgChoices.size()+!gRomPath.empty()+perPage-1)/perPage);
-		if (!gRpgTopMenu && gRpgRow>=0 && gRpgRow<int(pgRpgChoices.size()))
-			wrapped(lang::tr(pgRpgChoices[gRpgRow].help),15,24,326,592,4,p.muted);
-		else text(std::to_string(currentPage+1)+" / "+std::to_string(pages),true,18,290,386,p.muted);
-		wrapped("Settings apply next launch.",16,145,431,465,1,p.muted);
+		box("pick",true,18,78,604,54);
+		text("Performance settings",true,20,32,95,p.onPick);
+		arrow(true,592,98,p.onPick);
+		wrapped("Changes apply only to this game.",17,25,151,585,2,p.muted);
 		face("B","Back",18,faceWidth("B","Back"));
 		gamePanelEnd();
 	}
@@ -2411,7 +2188,8 @@ namespace banana
 				auto label=fit(saturn&&!gSaYab&&i==3?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
 				float tw=text(label,true,19,0,0,fg,false,0,true);
 				text(label,true,19,x+(w-tw)/2,y+60,fg);
-				std::string keys=gSaYab&&i==2?"F":saturn&&i==0?"F + R2":saturn&&i==1?"F + L2":saturn&&i==3?"F + L1":GTILES[i].keys;
+				std::string keys=gSaYab&&i==0?"F + R1":gSaYab&&i==1?"F + L1":gSaYab&&i==2?"F":
+                    saturn&&!gSaYab&&i==0?"F + R2":saturn&&!gSaYab&&i==1?"F + L2":saturn&&!gSaYab&&i==3?"F + L1":GTILES[i].keys;
 				float sw=text(keys,false,14,0,0,fg,false,0,true);
 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
 			}

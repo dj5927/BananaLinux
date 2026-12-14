@@ -3636,21 +3636,12 @@ namespace banana
 			gameProjectKey(std::string(system)+"/fixture.iso");
 			gameRom(rom);
 			gameOpen("Performance rows",system,1,true);
-			if(gSaChoices.empty()) return false;
 			gRpgMenu=true; gRpgTopMenu=false;
 			gSaRow=2;
 			saMenuKey(Key::A);
-			if(!gSaOptions || gSaRow!=0) return false;
-			saMenuKey(Key::UP);
-			const int end=int(gSaChoices.size())-1+(gSysId!="psp");
-			if(gSaRow!=end) return false;
-			if(gSysId=="psp" && (end%5)!=4) {
-				const int y=90+(end%5+1)*58;
-				saTouch(350,y,true); saTouch(350,y,false);
-				if(gSaRow!=end || !gSaOptions) return false;
-			}
-			saMenuKey(Key::DOWN);
-			if(gSaRow!=0) return false;
+			if(!runningGameSettingsOpen() || page!=RASETTINGS || !raFromGame ||
+			   raGame!=rom || raStandalone!=system || !pgRunningDirect) return false;
+			close();
 			gameClose();
 		}
 		return true;
@@ -7689,12 +7680,17 @@ namespace banana
 	bool Settings::openRunningGameSettings(const std::string& title,const std::string& romPath,
 		const std::string& libraryKey,const std::string& system,const std::string& activeEngine,bool direct)
 	{
-		if (romPath.empty() || system.empty()) return false;
+		if (romPath.empty() || system.empty() || libraryKey.empty()) return false;
 		const auto base = std::filesystem::path(romPath).filename().string();
 		if (base.empty()) return false;
 		openGame(title,base,system=="nds",libraryKey,"","",romPath,"",system,true,activeEngine);
 		// Unsupported standalone/ports must not offer entries that cannot be saved.
 		if (pgRows.empty()) { close(); return false; }
+		if (direct && rpg::isSystem(system)) {
+			pgRunningDirect=true;
+			openRaSettings(system,romPath,true,"rpg-profile");
+			return true;
+		}
 		if (direct) {
 			const auto entry=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
 			if (entry!=pgRows.end()) {
@@ -7822,7 +7818,8 @@ namespace banana
 				pgRows.insert(pgRows.begin(),PG_CORE);
 			}
 		}
-		if (!path.empty() && (raSettingsAvailable(system) || !standaloneSettings(system).empty())) pgRows.push_back(PG_RA_SETTINGS);
+		if (!path.empty() && (raSettingsAvailable(system) || !standaloneSettings(system).empty() ||
+            (running && system=="psx" && activeEngine=="duckstation_sa"))) pgRows.push_back(PG_RA_SETTINGS);
 		if (!pgRunning && !path.empty()) pgRows.push_back(PG_RESET);
 		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
@@ -7990,6 +7987,12 @@ namespace banana
 				return MOVED;
 			}
 			if(k==Key::A && row==PG_RA_SETTINGS) {
+				if (pgSystem=="psp") {
+					const auto engine=pgRunning && !pgActiveEngine.empty()?pgActiveEngine:
+					    (psp20ForGame(pgPath)?"easypsp_20":"easypsp_old");
+					openRaSettings(pgSystem,pgPath,true,"psp",engine);
+					return MOVED;
+				}
 				if (pgSystem=="n3ds") {
 					const auto chosen=gameCoreOverride(pgSystem,pgPath);
 					const bool peel=chosen=="peel" || (chosen.empty() && getConfValue(data+"/settings.conf","n3ds_emulator","lizahar")=="peel");
@@ -7997,9 +8000,10 @@ namespace banana
 					return MOVED;
 				}
 				if (pgSystem=="saturn") {
-                    const auto choice=gameCoreOverride(pgSystem,pgPath);
-                    const bool yab=yabadabadooAvailable() && (choice=="yabadabadoo" ||
-                        (choice.empty() && getConfValue(data+"/settings.conf","saturn_engine","pirry")=="yabadabadoo"));
+                    const auto choice=pgRunning && !pgActiveEngine.empty()?pgActiveEngine:gameCoreOverride(pgSystem,pgPath);
+                    const bool yab=(pgRunning && pgActiveEngine=="yabadabadoo") ||
+                        (yabadabadooAvailable() && (choice=="yabadabadoo" ||
+                         (choice.empty() && getConfValue(data+"/settings.conf","saturn_engine","pirry")=="yabadabadoo")));
                     openRaSettings(pgSystem,pgPath,true,yab?"yabadabadoo":"saturn");
                     return MOVED;
                 }
@@ -8409,7 +8413,7 @@ namespace banana
     {
         mkxpPadBack=back;
         const auto path=data+"/emulator-defaults.conf";
-        auto val=back==GAME?perGame("rpg-per-game.conf",rpg::key(gameKey)+".pad_profile"):"";
+        auto val=(back==GAME || (back==RASETTINGS && pgRunning))?perGame("rpg-per-game.conf",rpg::key(gameKey)+".pad_profile"):"";
         if(val.empty() || val=="inherit") val=getConfValue(path,"mkxp.pad_profile","");
         const auto sep=val.find(':');
         mkxpPadMap=mkxpDecode(val.substr(0,sep));
@@ -8424,7 +8428,7 @@ namespace banana
             const bool forced=getConfValue(data+"/settings.conf","face_layout","nintendo")!="individual";
             for(int i:indices) mkxpPadMap[i]=0;
             for(int i=0;i<8;++i) {
-                std::string legacy=back==GAME?perGame("rpg-per-game.conf",rpg::key(gameKey)+"."+keys[i]):"";
+                std::string legacy=(back==GAME || (back==RASETTINGS && pgRunning))?perGame("rpg-per-game.conf",rpg::key(gameKey)+"."+keys[i]):"";
                 if(legacy.empty() || legacy=="inherit") legacy=getConfValue(path,std::string("mkxp.")+keys[i],"");
                 int to=i;
                 for(int j=0;j<8;++j) if(legacy==names[j]) to=j;
@@ -8454,7 +8458,7 @@ namespace banana
                 auto profile=mkxpPadInherit?std::string():mkxpEncode(mkxpPadMap);
                 if(!profile.empty() && std::any_of(mkxpHoldMap.begin(),mkxpHoldMap.end(),[](unsigned x){return x!=0;}))
                     profile+=":"+mkxpEncode(mkxpHoldMap);
-                if(mkxpPadBack==GAME) {
+                if((mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))) {
                     const auto key=rpg::key(gameKey)+".pad_profile";
                     setPerGame("rpg-per-game.conf",key,profile);
                     if(perGame("rpg-per-game.conf",key)!=profile) { mkxpPadError="Could not save"; return MOVED; }
@@ -8468,7 +8472,7 @@ namespace banana
             page=mkxpPadBack;
             return MOVED;
         }
-        if(k==Key::X && !mkxpPadPicking && mkxpPadBack==GAME) {
+        if(k==Key::X && !mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))) {
             auto imported=mkxpImport(std::filesystem::path(pgPath).parent_path());
             if(imported.empty()) { mkxpPadError="No single valid keybindings.mkxp file beside this game."; return MOVED; }
             mkxpPadMap=std::move(imported);
@@ -8522,7 +8526,7 @@ namespace banana
         if(mkxpPadPicking && y>=53 && y<=91) {
             mkxpPadLong=x>=320; return MOVED;
         }
-        if(!mkxpPadPicking && mkxpPadBack==GAME && x>=468 && y>=8 && y<=50)
+        if(!mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning)) && x>=468 && y>=8 && y<=50)
             return pressMkxpPad(Key::X);
         if(y>=420) return pressMkxpPad(x<220?Key::B:x<410?Key::Y:Key::START);
         if(mkxpPadPicking) {
@@ -8555,14 +8559,14 @@ namespace banana
         box("screen",false,0,0,640,480); box("hero",false,18,20,604,436);
         icon("gamepad",50,HEAD_ICON_Y,3);
         text("Visual key bindings",true,17,170,HEAD_SECTION_Y,p.muted);
-        textFit(mkxpPadBack==GAME?pgTitle:std::string("MKXP"),true,30,170,HEAD_LABEL_Y,420,p.ink,true);
+        textFit((mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))?pgTitle:std::string("MKXP"),true,30,170,HEAD_LABEL_Y,420,p.ink,true);
         textFit(std::string(b.label)+"  ·  "+(summary.empty()?lang::tr("Unassigned"):summary),true,22,170,HEAD_VALUE_Y,420,p.accent,true);
         helpText(mkxpPadError.empty()?"Select a button, then toggle one or more RGSS inputs. Applies next launch.":mkxpPadError,HELP_TOP,HELP_BOTTOM,p.muted);
         be->endScreen();
         be->beginScreen(1);
         box("screen",false,0,0,640,480);
         text(mkxpPadPicking?"RGSS inputs":"Visual key bindings",true,22,24,16,p.ink);
-        if(!mkxpPadPicking && mkxpPadBack==GAME) {
+        if(!mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))) {
             box("bubble",false,468,8,150,42);
             text("X  "+lang::tr("Import"),true,17,484,20,p.ink);
         }
