@@ -1,0 +1,11 @@
+--- a/src/main.c
++++ b/src/main.c
+@@ -767,6 +767,8 @@
+     signal(SIGPIPE, SIG_IGN);
+ 
+     arcade_picture_load();
++    // Some cores cache the system directory during retro_init.
++    if (A.bios && *A.bios) bf_env_system_dir = A.bios;
+     if (!bf_core_open(A.core)) return 1;
+     bf_paths_init(&g_paths, A.rom, g_core.sys.library_name, A.saves, A.states, A.shots, A.bios, A.save_dir);
+     bf_env_system_dir = g_paths.system_dir;
