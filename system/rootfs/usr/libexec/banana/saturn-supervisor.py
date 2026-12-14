@@ -123,6 +123,10 @@ def prepare_yab(data, work, rom, game, root):
     env.update(SATURN_YABADABADOO_READY=str(work/"ready"),
                BANANAFRONT_DATA=str(work/"frontend"),
                BANANA_FACE_LAYOUT=read_conf(data/"banana/settings.conf")[1].get("face_layout","nintendo"))
+    # ARM32 must not load the system speaker EQ shared object (AArch64).
+    audio_config = root / "alsa.conf"
+    if audio_config.is_file():
+        env["ALSA_CONFIG_PATH"] = str(audio_config)
     (work/"frontend").mkdir()
     args=[str(root/"lib/ld-linux-armhf.so.3"),"--inhibit-cache","--library-path",str(root/"lib"),
           str(root/"bananafront"),"--system","saturn","--bios",str(bios),
