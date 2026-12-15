@@ -20,14 +20,15 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.1.7"
+TAG = "v0.1.8"
 FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
-SHA = "fc693cd0bb88092e612614c32c6960c701781c3b1a2b597e7a8c8300248ce7a7"
+SHA = "387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b"
 FALLBACKS = (
+    ("v0.1.7", "fc693cd0bb88092e612614c32c6960c701781c3b1a2b597e7a8c8300248ce7a7"),
     ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
     ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
 )
-SIZE = 34409483
+SIZE = 34465869
 PREFIX = ("store", "apps", "peel3ds")
 URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
 BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
@@ -148,6 +149,10 @@ def installed(path, sha=SHA, required=CURRENT_REQUIRED):
             and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
 
 
+class DownloadUnavailable(OSError):
+    pass
+
+
 def provision(data=DATA, run=RUN):
     base = directory(data / BIN_DIR)
     app = app_path(data)
@@ -171,14 +176,14 @@ def provision(data=DATA, run=RUN):
                     subprocess.run(["/usr/bin/curl","-fL","--silent","--show-error","--proto","=https",
                                     "--proto-redir","=https","--connect-timeout","12","--max-time","150",
                                     "--max-filesize",str(SIZE),"--output",str(package),URL],check=True)
-                except subprocess.CalledProcessError:
+                except (OSError, subprocess.CalledProcessError) as error:
                     for tag, sha in FALLBACKS:
                         previous = checked(base / f"runtime-{tag}")
-                        required = CURRENT_REQUIRED if tag == "v0.1.6" else REQUIRED
+                        required = CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED
                         if installed(previous, sha, required):
                             print(f"Download unavailable; using installed Peel {tag}", flush=True)
                             return previous
-                    raise
+                    raise DownloadUnavailable("Could not download the official Peel package.") from error
             verify(package)
             dest=directory(tmp/"app")
             extract(package,dest)
@@ -200,7 +205,7 @@ def installed_app(data, path):
     if app == base / f"runtime-{TAG}" and installed(app):
         return app
     for tag, sha in FALLBACKS:
-        required = CURRENT_REQUIRED if tag == "v0.1.6" else REQUIRED
+        required = CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED
         if app == base / f"runtime-{tag}" and installed(app, sha, required):
             return app
     raise OSError("Peel's selected runtime is not installed.")
@@ -311,7 +316,12 @@ if __name__=="__main__":
         print(f"Peel 3DS: {e}",file=sys.stderr)
         if sys.argv[1:2] in (["library"],["direct"]):
             try:
-                checked(RUN/"peel-3ds.error").write_text("Peel 3DS 설치 또는 실행에 실패했어요. 첫 실행엔 Wi-Fi가 필요해요. peel/banana-integration.log를 확인하세요.\n",encoding="utf-8")
+                if isinstance(e, DownloadUnavailable):
+                    notice = "Peel 3DS 설치 파일을 내려받지 못했어요. Wi-Fi 연결을 확인하세요."
+                else:
+                    notice = "Peel 3DS 설치 또는 실행에 실패했어요. 저장공간과 설치 파일을 확인하세요."
+                checked(RUN/"peel-3ds.error").write_text(
+                    notice + " peel/banana-integration.log를 확인하세요.\n", encoding="utf-8")
             except OSError:
                 pass
         raise SystemExit(69)
