@@ -7833,7 +7833,7 @@ namespace banana
 			}
 		}
 		if (!path.empty() && (raSettingsAvailable(system) || !standaloneSettings(system).empty() ||
-            (running && system=="psx" && activeEngine=="duckstation_sa"))) pgRows.push_back(PG_RA_SETTINGS);
+            (running && ((system=="psx" && activeEngine=="duckstation_sa") || (system=="pc98" && activeEngine=="kyuhachi_sa"))))) pgRows.push_back(PG_RA_SETTINGS);
 		if (!pgRunning && !path.empty()) pgRows.push_back(PG_RESET);
 		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
@@ -7996,7 +7996,7 @@ namespace banana
 			if(k==Key::A && row==PG_MKXP_PAD) { openMkxpPad(GAME); return MOVED; }
 			if(k==Key::A && row==PG_PCE_CARD) {
                 if(kyuhachi::selected(pgSystem,gameCoreOverride(pgSystem,pgPath),getConfValue(data+"/settings.conf","core.pc98",""),kyuhachi::installed())) {
-                    message=lang::current().code=="ko"?"Kyuhachi X는 자체 PC-98 BIOS를 사용합니다.":"Kyuhachi X uses its built-in PC-98 BIOS.";
+                    openRaSettings(pgSystem,pgPath,true,"kyuhachi");
                     return MOVED;
                 }
 				openRaSettings(pgSystem,pgPath,true,"",pgSystem=="pc98"?gameCoreOverride(pgSystem,pgPath):"");
@@ -8005,8 +8005,8 @@ namespace banana
 				return MOVED;
 			}
 			if(k==Key::A && row==PG_RA_SETTINGS) {
-                if(pgSystem=="pc98" && kyuhachi::selected(pgSystem,pgRunning?pgActiveEngine:gameCoreOverride(pgSystem,pgPath),
-                    getConfValue(data+"/settings.conf","core.pc98",""),kyuhachi::installed())) {
+                if(pgSystem=="pc98" && ((pgRunning && pgActiveEngine=="kyuhachi_sa") || (!pgRunning && kyuhachi::selected(pgSystem,gameCoreOverride(pgSystem,pgPath),
+                    getConfValue(data+"/settings.conf","core.pc98",""),kyuhachi::installed())))) {
                     openRaSettings(pgSystem,pgPath,true,"kyuhachi");return MOVED;
                 }
 				if (pgSystem=="psp") {

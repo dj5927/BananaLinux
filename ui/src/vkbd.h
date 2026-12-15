@@ -4,6 +4,7 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <functional>
 #include <thread>
 
 namespace banana
@@ -22,13 +23,16 @@ namespace banana
 	public:
 		~VirtualMouse() { close(); }
 		bool open();
-		bool ready() const { return fd >= 0; }
+		bool ready() const { return fd >= 0 || bool(bridge); }
+		using Bridge = std::function<void(int,int,int)>;
+		bool openBridge(Bridge send);
 		void move(int dx, int dy);
 		void button(int index, bool down);
 		void close();
 	private:
 		void event(int type, int code, int value);
 		int fd = -1;
+		Bridge bridge;
 	};
 
 	class VirtualKeyboard
@@ -37,7 +41,9 @@ namespace banana
 		~VirtualKeyboard() { close(); }
 		// the device for this game (its name on the emulator's side); false: no /dev/uinput or no permission
 		bool open(const char* name = "Banana on-screen keyboard");
-		bool ready() const { return fd >= 0; }
+		bool ready() const { return fd >= 0 || bool(bridge); }
+		using Bridge = std::function<void(int,int,int)>;
+		bool openBridge(Bridge send);
 		// one key, by its Linux key code (KEY_A, KEY_1, KEY_ENTER...); shift holds the left shift around it. The
 		// press goes out at once, the release KEY_HOLD_MS later (on the keyboard's own thread)
 		void tap(int code, bool shift = false);
@@ -49,6 +55,7 @@ namespace banana
 		void sync();
 		void worker();
 		int fd = -1;
+		Bridge bridge;
 		std::thread th;
 		std::mutex mu;
 		std::condition_variable cv;

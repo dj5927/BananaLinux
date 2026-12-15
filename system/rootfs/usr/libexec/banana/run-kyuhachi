@@ -50,6 +50,11 @@ fit=$(readopt fit); case "$fit" in int|1610) ;; *) fit=43;; esac
 ems=$(readopt ems); case "$ems" in on) set -- --ems;; off) set -- --noems;; *) set --;; esac
 echo "Kyuhachi profile: shader=$shader fit=$fit ems=$ems"
 export BANANA_KYUHACHI_SHADER="$shader" BANANA_KYUHACHI_FIT="$fit"
+export BANANA_KYUHACHI_FONT_ROM="$(readopt fontrom)" BANANA_KYUHACHI_FONT_BMP="$(readopt fontbmp)" BANANA_KYUHACHI_SOUND_ROM="$(readopt soundrom)"
+for kind in fontrom fontbmp soundrom; do
+  file=$(readopt "$kind")
+  [ -z "$file" ] || printf 'Kyuhachi firmware %s: %s\n' "$kind" "$file"
+done
 # Restart only on the native RESET command. Avoid a crash/restart loop.
 restarts=0
 while :; do

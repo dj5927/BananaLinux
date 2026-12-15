@@ -139,6 +139,10 @@ namespace banana
 		// has no game id from the emulator yet
 		void gameSystem(const std::string& id) { gSysId = id; }
 		void swanNative(bool on) { gSwanNative=on; }
+		bool kyuhachiMenu=false;
+		void kyuhachiMenuToggle() { swanMenuToggle(); }
+		GameAction kyuhachiMenuPress(Key key) { return swanMenuKey(key); }
+		GameAction kyuhachiMenuTouch(int x,int y,bool down) { return swanMenuTouch(x/s,y/s,down); }
 		bool swanMenuActive() const { return gSwanNative && gSwanMenu; }
 		bool swanKeyEvent(const InputEvent& ev, GameAction& action);
 		void gameProjectKey(const std::string& key) { gProjectKey = key; }
@@ -1051,7 +1055,7 @@ namespace banana
 		void swanMenuRead();
 		GameAction swanMenuKey(Key key);
 		GameAction swanMenuTouch(float x,float y,bool down);
-		void swanMenuFrame();
+		void swanMenuFrame(int screen);
 		struct SaChoice { std::string key,label,help; std::vector<std::string> names,values; bool perGame; };
 		std::vector<SaChoice> gSaChoices;
 		std::vector<int> gSaValues;

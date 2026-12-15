@@ -1260,7 +1260,7 @@ namespace banana
 		switch (combinedKey(hit,scumm,pc98Mode,gCombinedSymbols).key) {
 			case PanelSymbolToggle: gCombinedSymbols=!gCombinedSymbols; gKeyShift=0; break;
 			case pc98::Menu:
-				if (scumm && gSwanNative) swanMenuToggle();
+				if ((scumm || kyuhachiMenu) && gSwanNative) swanMenuToggle();
 				else gCombinedOpen = false;
 				break;
 			case pc98::Save: return G_SAVE;
@@ -1505,6 +1505,7 @@ namespace banana
 	{
 		frame++;	// (a frame of the cache's, as render()'s: evict() after it)
 		gameFrame();
+        if(kyuhachiMenu && swanMenuActive() && gRpgTopMenu) swanMenuFrame(1-gScreen);
 		evict();
 	}
 
@@ -1558,7 +1559,7 @@ namespace banana
 			return G_NONE;
 		}
 		constexpr int count=6;
-		if(gSysId=="scummvm") {
+		if(gSysId=="scummvm" || kyuhachiMenu) {
 			int ix=int(std::find(std::begin(SA_GRID_ACTIONS),std::end(SA_GRID_ACTIONS),gSwanRow)-std::begin(SA_GRID_ACTIONS));
 			const int delta=key==Key::LEFT?-1:key==Key::RIGHT?1:key==Key::UP?-3:key==Key::DOWN?3:0;
 			if(delta) { gSwanRow=SA_GRID_ACTIONS[(ix+delta+6)%6]; return G_NONE; }
@@ -1572,12 +1573,12 @@ namespace banana
 			case 0: swanMenuToggle(); break;
 			case 1:
                 openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,
-                    gSysId=="psx"?"swanstation":"",true);
+                    kyuhachiMenu?"kyuhachi_sa":gSysId=="psx"?"swanstation":"",true);
                 break;
 			case 2: swanMenuToggle(); return G_SAVE;
 			case 3: swanMenuToggle(); return G_LOAD;
 			case 4: gSwanConfirm=1; break;
-			case 5: gameRequestQuit(); break;
+			case 5: if(kyuhachiMenu) gSwanConfirm=2; else gameRequestQuit(); break;
 			}
 		}
 		return G_NONE;
@@ -1589,7 +1590,7 @@ namespace banana
 		if(y>=425 && y<480 && x>=18 && x<622) hit=-2;
 		else if(gSwanConfirm) {
 			if(y>=365 && y<425 && x>=18 && x<622) hit=x<320?-2:-3;
-		} else if(!gSwanOptions && gSysId=="scummvm") {
+		} else if(!gSwanOptions && (gSysId=="scummvm" || kyuhachiMenu)) {
 			for(int i=0;i<6;i++) {
 				const float tx=24+i%3*201, ty=67+i/3*140;
 				if(x>=tx && x<tx+190 && y>=ty && y<ty+128) hit=SA_GRID_ACTIONS[i];
@@ -1607,13 +1608,13 @@ namespace banana
 		gSwanRow=hit;
 		return swanMenuKey(Key::A);
 	}
-	void Settings::swanMenuFrame()
+	void Settings::swanMenuFrame(int screen)
 	{
 		SPal p=pal(light);
-		gamePanelBegin(gScreen);
+		gamePanelBegin(screen);
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,10,604,48);
-		const bool classic=gSysId=="scummvm";
+		const bool classic=gSysId=="scummvm" || kyuhachiMenu;
 		text(classic?"Game menu":"SwanStation menu",true,24,30,23,p.ink);
 		if(classic) text(fit(gTitle,false,17,294),false,17,306,27,p.muted);
 		if(gSwanConfirm) {
@@ -1623,7 +1624,7 @@ namespace banana
 				box("slot",false,x,365,294,54);
 				text(i?"Confirm":"Cancel",true,21,x+78,381,p.ink);
 			}
-		} else if(gSysId=="scummvm") {
+		} else if(classic) {
 			const char* const labels[]={"Resume","Save","Load","Performance settings","Restart","Quit"};
 			for(int i=0;i<6;i++) {
 				const float x=24+i%3*201, y=67+i/3*140;
@@ -2224,7 +2225,7 @@ namespace banana
 
 	void Settings::gameFrame()
 	{
-		if(swanMenuActive()) { swanMenuFrame(); return; }
+		if(swanMenuActive() && !(kyuhachiMenu && gRpgTopMenu)) { swanMenuFrame(gScreen); return; }
 		if (rpg::isSystem(gSysId) || gSysId=="ports" || gSysId=="psp" || gSysId=="dreamcast" || (gSysId=="duckstation" || gSysId=="saturn")) { rpgPanelFrame(); return; }
 		SPal p = pal(light);
 		int state;

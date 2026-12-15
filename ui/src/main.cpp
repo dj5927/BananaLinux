@@ -1624,6 +1624,49 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             }
             logf("PASS Yabadabadoo F, upper options, lower dashboard, and four shoulder shortcuts");
         }
+        else if(op=="kyuhachi-native-ui-check")
+        {
+            settings.gameClose();
+            settings.gameSystem("pc98");
+            settings.gameRom("/data/roms/pc98/시험 이미지.HDI");
+            settings.gameProjectKey("pc98/시험 이미지.HDI");
+            settings.kyuhachiMenu=true;
+            settings.swanNative(true);
+            VirtualKeyboard vk;
+            VirtualMouse vm;
+            vk.openBridge([](int,int,int){});
+            vm.openBridge([](int,int,int){});
+            settings.gameKeyboard(&vk);
+            settings.gameMouse(&vm);
+            settings.gameOpen("PC-98 시험", "NEC PC-98",1,true);
+            settings.gameComputerPanel("pc98");
+            settings.rpgSetTopMenu(true);
+            settings.gameRender();
+            if(!save(1,o.headless+"kyuhachi-keyboard-before.png")) return 2;
+            settings.kyuhachiMenuToggle();
+            settings.gameRender();
+            if(!save(0,o.headless+"kyuhachi-menu.png") || !save(1,o.headless+"kyuhachi-keyboard-menu.png")) return 2;
+            settings.kyuhachiMenuPress(Key::DOWN);
+            settings.kyuhachiMenuPress(Key::A);
+            if(!settings.runningGameSettingsOpen()) {logf("FAIL Kyuhachi per-game editor");return 2;}
+            for(int i=0;i<15;i++) {settings.update(nowMs()); std::this_thread::sleep_for(std::chrono::milliseconds(15));}
+            settings.render();
+            if(!save(1,o.headless+"kyuhachi-settings.png")) return 2;
+            settings.press(Key::B);
+            if(settings.runningGameSettingsOpen() || !settings.swanMenuActive()) return 2;
+            settings.kyuhachiMenuPress(Key::B);
+            if(settings.swanMenuActive()) return 2;
+            settings.rpgSetTopMenu(false);
+            settings.kyuhachiMenuToggle();
+            settings.gameRender();
+            if(!save(1,o.headless+"kyuhachi-fallback.png")) return 2;
+            settings.kyuhachiMenuPress(Key::B);
+            settings.gameClose();
+            settings.kyuhachiMenu=false;
+            settings.gameKeyboard(nullptr);
+            settings.gameMouse(nullptr);
+            logf("PASS Kyuhachi upper menu, lower keyboard, direct editor, resume and bottom fallback");
+        }
         else if(op=="duckstation-dashboard-check")
         {
             const float k=o.h/480.0f;
@@ -3620,6 +3663,11 @@ int main(int argc, char** argv)
 		bool topVolumeFailed=false;
 		double nextVolumeFrame=0;
 		auto syncRpgPause=[&]() {
+            if(nativeKyuhachi) {
+                const bool pause=settingsView.swanMenuActive() || settingsView.runningGameSettingsOpen() || settingsView.gameQuitPending();
+                if(pause!=pauseApplied && swanSend(pause?"BANANA_PAUSE\n":"BANANA_RESUME\n")) pauseApplied=pause;
+                return;
+            }
 			if (scummPanel && swanNative) {
 				const bool pause=settingsView.swanMenuActive() || settingsView.gameQuitPending();
 				if(pause!=scummPaused && swanSend(pause?"PAUSE\n":"RESUME\n")) scummPaused=pause;
@@ -3671,7 +3719,8 @@ int main(int argc, char** argv)
 			settingsView.gameRom(gameRomPath);
 			settingsView.gameSystem(gameSysId);
 			settingsView.gameProjectKey(projectKey);
-			settingsView.swanNative(swanNative);
+			settingsView.kyuhachiMenu=nativeKyuhachi;
+			settingsView.swanNative(swanNative || nativeKyuhachi);
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
 			settingsView.gameMkxpKeyboard(gameSysId=="mkxp" ? mkxpTextWrite : -1);
 			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
@@ -3684,6 +3733,7 @@ int main(int argc, char** argv)
                     view=getConfValue(o.data+"/emulator-defaults.conf",gameSysId+".computer_panel","combined");
                 settingsView.gameComputerPanel(view);
             }
+			if(nativeKyuhachi) settingsView.rpgSetTopMenu(paint && disp.rpgMenuAvailable());
 			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && paint && disp.rpgMenuAvailable());
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
@@ -3762,7 +3812,7 @@ int main(int argc, char** argv)
                     want=true;
                 }
 syncRpgPause();
-				if(!nativeControl && !scummPanel) {
+				if(!nativeControl && !scummPanel && !nativeKyuhachi) {
 					swanPause.request((swanNative && settingsView.swanMenuActive()) || settingsView.gameQuitPending());
                     // BananaFront has no GET_STATUS reply; closing an unacknowledged popup must stop polling.
                     if(!swanNative && !settingsView.gameQuitPending() && !swanPause.known) swanPause=SwanMenuPause{};
@@ -3775,10 +3825,10 @@ syncRpgPause();
 					if (std::getline(f,phase) && std::getline(f,runtime) &&
 						phase.size()<32 && runtime.size()<32 && settingsView.rpgLaunchStatus(phase,runtime)) want=true;
 				}
-				if (nativeControl && overlayShown && t>=nextOverlayRefresh) {
+				if ((nativeControl || nativeKyuhachi) && overlayShown && t>=nextOverlayRefresh) {
 					want=true; nextOverlayRefresh=t+2000;
 				}
-				if (nativeControl && overlayShown && !settingsView.rpgMenuActive() && !(volume && volume->active(t))) {
+				if ((nativeControl || nativeKyuhachi) && overlayShown && !editing && !(nativeKyuhachi?settingsView.swanMenuActive():settingsView.rpgMenuActive()) && !(volume && volume->active(t))) {
 					disp.rpgMenuHide(); overlayShown=false;
 				}
                 if (editing ? (settingsView.update(t) || settingsView.animating())
@@ -3791,7 +3841,7 @@ syncRpgPause();
                         // Page 1 is the shared editor's controls; on reverse layout copy
                         // that list into the one physical screen retained by Banana.
                         settingsView.render();
-                        bool topEditor=nativeEasy && settingsView.rpgTopMenu();
+                        bool topEditor=(nativeEasy || nativeKyuhachi) && settingsView.rpgTopMenu();
                         if(topEditor) {
                             // The shared editor draws its controls on logical pane 1.
                             // Present those controls on the game's overlay, then restore the VMU dashboard below.
@@ -3821,7 +3871,7 @@ syncRpgPause();
                     } else {
                         settingsView.gameRender();
                         const bool volumeActive=volume && volume->active(t);
-					const bool topMenu=(nativeRpg || nativeEasy) && settingsView.rpgMenuActive() && settingsView.rpgTopMenu();
+					const bool topMenu=((nativeRpg || nativeEasy) && settingsView.rpgMenuActive() || nativeKyuhachi && settingsView.swanMenuActive()) && settingsView.rpgTopMenu();
 					if (topMenu) {
 						const uint32_t* frame=be.pixels(gameScreen);
 						std::vector<uint32_t> menu;
@@ -3982,6 +4032,11 @@ syncRpgPause();
                             }
                             if(nativeKyuhachi && !settingsView.gameQuitPending()) {
                                 if(ev.key==Key::MENU) { kyuhachiF.down(); return; }
+                                if(settingsView.swanMenuActive()) {
+                                    swanAction(settingsView.kyuhachiMenuPress(ev.key));
+                                    syncRpgPause();
+                                    want=true; bottomIdle.activity(nowMs()); return;
+                                }
                                 if(kyuhachiF.chord()) {
                                     const char* command=ev.code==BTN_TR?"SAVE_STATE\n":ev.code==BTN_TL?"LOAD_STATE\n":
                                         ev.code==BTN_TL2?"TOGGLE_FPS\n":ev.code==BTN_TR2?"FAST_FORWARD\n":
@@ -4015,7 +4070,9 @@ syncRpgPause();
 						}
 						if (ev.type == InputEvent::RELEASE) {
                             if(nativeKyuhachi && ev.key==Key::MENU && kyuhachiF.up() && !settingsView.gameQuitPending()) {
-                                swanSend("MENU_TOGGLE\n"); bottomIdle.activity(nowMs()); want=true;
+                                std::lock_guard<std::mutex> l(worker.uiLock);
+                                settingsView.kyuhachiMenuToggle(); syncRpgPause();
+                                bottomIdle.activity(nowMs()); want=true;
                             }
 							if(scummPanel && ev.key==Key::MENU) scummHotkey=false;
 							if(!nativeControl && !swanNative) {std::lock_guard<std::mutex> l(worker.uiLock);Settings::GameAction a;settingsView.gameConfirmKey(ev,a);}
@@ -4035,12 +4092,21 @@ syncRpgPause();
 						}
                         if(paint && settingsView.runningGameSettingsOpen()) {
                             if(!ev.touchPrimary || ev.touchCancelled) return;
-                            const int editorScreen=nativeEasy && settingsView.rpgTopMenu()?gameScreen:panelScreen;
+                            const int editorScreen=(nativeEasy || nativeKyuhachi) && settingsView.rpgTopMenu()?gameScreen:panelScreen;
                             if((!bfSettingsOpen || bfSettingsAcceptInput) && ev.screen==editorScreen &&
                                 (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
                                 std::lock_guard<std::mutex> l(worker.uiLock);
                                 settingsView.touch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN);
                                 bottomIdle.activity(nowMs());want=true;
+                            }
+                            return;
+                        }
+                        if(nativeKyuhachi && settingsView.swanMenuActive()) {
+                            if(ev.screen==(settingsView.rpgTopMenu()?gameScreen:panelScreen) &&
+                                ev.touchPrimary && (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
+                                std::lock_guard<std::mutex> l(worker.uiLock);
+                                swanAction(settingsView.kyuhachiMenuTouch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN));
+                                syncRpgPause(); want=true; bottomIdle.activity(nowMs());
                             }
                             return;
                         }
@@ -4095,6 +4161,7 @@ syncRpgPause();
             settingsView.closeRunningGameSettings();
         }
 		if (pidFd >= 0) ::close(pidFd);
+		if(nativeKyuhachi && paint) disp.rpgMenuClose();
 		if (nativeControl) { if(paint) disp.rpgMenuClose(); unlink(pausePath.c_str()); unlink(launchStatusPath.c_str()); }
 		if(easyVmu) { unlink(vmuPath.c_str()); unlink((vmuPath+".tmp").c_str()); }
 		gameNoticeScreen = -1;
@@ -4299,7 +4366,7 @@ syncRpgPause();
 				leaseFd = cmdFd = -1;
 				panel = false;
 			}
-			if (panel && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
+			if (panel && (nativeRpg || nativePort || nativeEasy || nativeKyuhachi) && !disp.prepareRpgMenu(leaseFd))
 				logf("RPG menu: no suitable leased overlay plane; bottom menu fallback");
 		}
 		// The hotkey command channel remains available in single-screen mode.
@@ -4326,11 +4393,22 @@ syncRpgPause();
 			else
 			{
 				errno = 0;
+                if(nativeKyuhachi) {
+                    const auto bridge=[cmdFd](int type,int code,int value) {
+                        char line[64];
+                        const int n=snprintf(line,sizeof line,"PANEL_INPUT %d %d %d\n",type,code,value);
+                        if(n>0 && n<int(sizeof line)) pipeWrite(cmdFd,line,n);
+                    };
+                    keysOn=vkbd.openBridge(bridge);
+                    mouseOn=vmouse.openBridge(bridge);
+                    logf("Kyuhachi: keyboard and relative trackpad use the lower-panel command channel");
+                } else {
 				keysOn = vkbd.open();
 				if (pointerPanel && !(mouseOn = vmouse.open()))
 					logf("touch mouse: virtual pointer unavailable");
 				if (keysOn) logf("on-screen keyboard: the game panel's Keys tile (a virtual keyboard on /dev/uinput)");
 				else logf("on-screen keyboard: no virtual keyboard: %s", strerror(errno ? errno : EINVAL));
+                }
 			}
 		}
 		// Settings > Other systems > Second screen > Pokémon companion, for a Pokémon game it knows (the ROM header): RetroArch's stdout
@@ -4486,6 +4564,7 @@ syncRpgPause();
 			if (fbneoDual) setenv("BANANA_FBNEO_DUAL", "1", 1);
 			else unsetenv("BANANA_FBNEO_DUAL");
 			setenv("BANANA_GAME_KEY", gameKey.c_str(), 1);
+            if(nativeKyuhachi && panel) setenv("BANANA_KYUHACHI_BANANA_MENU","1",1);
 			if(nativeDcDuo)
 				setenv("BANANA_EASYCAST_DUO_PANEL",easyPanel=="off"?"off":easyPanel=="on"?"on":"auto",1);
 			else unsetenv("BANANA_EASYCAST_DUO_PANEL");

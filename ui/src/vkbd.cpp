@@ -73,9 +73,11 @@ namespace banana
 		usleep(60000);
 		return true;
 	}
+	bool VirtualMouse::openBridge(Bridge send) { close(); bridge=std::move(send); return ready(); }
 	void VirtualMouse::event(int type, int code, int value)
 	{
 		if (!ready()) return;
+		if(bridge) { if(type!=EV_SYN) bridge(type,code,value); return; }
 		input_event ev{};
 		ev.type = type; ev.code = code; ev.value = value;
 		put(fd, ev);
@@ -93,7 +95,8 @@ namespace banana
 	}
 	void VirtualMouse::close()
 	{
-		if (!ready()) return;
+		bridge={};
+		if (fd<0) return;
 		ioctl(fd, UI_DEV_DESTROY);
 		::close(fd);
 		fd = -1;
@@ -127,8 +130,14 @@ namespace banana
 		return true;
 	}
 
+	bool VirtualKeyboard::openBridge(Bridge send)
+	{
+		close(); bridge=std::move(send); if(!bridge) return false;
+		stop=false; th=std::thread(&VirtualKeyboard::worker,this); return true;
+	}
 	void VirtualKeyboard::emit(int code, int value)
 	{
+		if(bridge) { bridge(EV_KEY,code,value); return; }
 		if (fd < 0) return;
 		input_event ev{};
 		ev.type = EV_KEY;
@@ -148,7 +157,7 @@ namespace banana
 
 	void VirtualKeyboard::tap(int code, bool shift)
 	{
-		if (fd < 0 || code == 0) return;
+		if (!ready() || code == 0) return;
 		if (shift) { emit(KEY_LEFTSHIFT, 1); sync(); }
 		emit(code, 1);
 		sync();
@@ -179,7 +188,7 @@ namespace banana
 
 	void VirtualKeyboard::close()
 	{
-		if (fd < 0) return;
+		if (!ready()) return;
 		{
 			std::lock_guard<std::mutex> l(mu);
 			stop = true;
@@ -187,8 +196,8 @@ namespace banana
 		}
 		cv.notify_all();
 		if (th.joinable()) th.join();
-		ioctl(fd, UI_DEV_DESTROY);
-		::close(fd);
+		bridge={};
+		if(fd>=0) { ioctl(fd, UI_DEV_DESTROY); ::close(fd); }
 		fd = -1;
 	}
 }
