@@ -151,7 +151,8 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
                               raStandalone=="dreamcast"?"BANANA_SA_DREAMCAST_SETTINGS_HELPER":
                               raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":
                               raStandalone=="saturn"?"BANANA_SA_SATURN_SETTINGS_HELPER":
-                              raStandalone=="yabadabadoo"?"BANANA_SA_YABADABADOO_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
+                              raStandalone=="yabadabadoo"?"BANANA_SA_YABADABADOO_SETTINGS_HELPER":
+                              raStandalone=="kyuhachi"?"BANANA_SA_KYUHACHI_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
     const std::string installed=raStandalone.empty()?"/usr/libexec/banana/ra-settings.py":
         "/usr/libexec/banana/sa-settings-"+(raStandalone=="3ds"?std::string("lizahar"):raStandalone)+".py";
     std::string cmd="/usr/bin/python3 "+raQuote(helper&&*helper?helper:installed)+" "+action+
@@ -160,7 +161,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
         cmd+=" --systems "+raQuote(systemsConf)+" --language "+raQuote(lang::current().code);
         if(!raCoreOverride.empty()) cmd+=" --core "+raQuote(raCoreOverride);
     }
-    if(raStandalone=="yabadabadoo") cmd+=" --language "+raQuote(lang::current().code);
+    if(raStandalone=="yabadabadoo" || raStandalone=="kyuhachi") cmd+=" --language "+raQuote(lang::current().code);
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(raStandalone=="psp" && !raGame.empty()) {
         if(raCoreOverride=="easypsp_old" || raCoreOverride=="easypsp_20") cmd+=" --psp-engine "+raQuote(raCoreOverride);

@@ -1,3 +1,4 @@
+#include "kyuhachirun.h"
 #include "classic_menu.h"
 #include "psp_icon.h"
 // banana-ui: Banana's frontend. ROCKNIXDS Pixel's engine (ui/rnds, imported unchanged) drawn in software straight
@@ -3579,7 +3580,7 @@ int main(int argc, char** argv)
 	bool mouseOn = false;
 	bool keysOn = false;
 	int mkxpTextWrite = -1;
-	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu)
+	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi)
 	{
 		auto markMkxpQuit = [&]() {
 			if (gameSysId != "mkxp") return;
@@ -3595,6 +3596,7 @@ int main(int argc, char** argv)
 		const bool scummPanel=gameSysId=="scummvm";
 		bool scummPaused=false;
 		bool scummHotkey=false;
+		kyuhachi::FTap kyuhachiF;
 		SwanMenuPause swanPause;
 		std::string swanReply;
 		bool bfSettingsOpen=false, bfSettingsAcceptInput=false;
@@ -3978,6 +3980,15 @@ syncRpgPause();
                                 bottomIdle.activity(nowMs());want=true;
                                 return;
                             }
+                            if(nativeKyuhachi && !settingsView.gameQuitPending()) {
+                                if(ev.key==Key::MENU) { kyuhachiF.down(); return; }
+                                if(kyuhachiF.chord()) {
+                                    const char* command=ev.code==BTN_TR?"SAVE_STATE\n":ev.code==BTN_TL?"LOAD_STATE\n":
+                                        ev.code==BTN_TL2?"TOGGLE_FPS\n":ev.code==BTN_TR2?"FAST_FORWARD\n":
+                                        ev.key==Key::START?"QUIT\n":nullptr;
+                                    if(command) { swanSend(command); bottomIdle.activity(nowMs()); want=true; return; }
+                                }
+                            }
 							if(swanNative) {
 								Settings::GameAction a;
 								if(settingsView.swanKeyEvent(ev,a)) {
@@ -4003,6 +4014,9 @@ syncRpgPause();
 							return;
 						}
 						if (ev.type == InputEvent::RELEASE) {
+                            if(nativeKyuhachi && ev.key==Key::MENU && kyuhachiF.up() && !settingsView.gameQuitPending()) {
+                                swanSend("MENU_TOGGLE\n"); bottomIdle.activity(nowMs()); want=true;
+                            }
 							if(scummPanel && ev.key==Key::MENU) scummHotkey=false;
 							if(!nativeControl && !swanNative) {std::lock_guard<std::mutex> l(worker.uiLock);Settings::GameAction a;settingsView.gameConfirmKey(ev,a);}
 							if(swanNative) {
@@ -4137,7 +4151,20 @@ syncRpgPause();
 		const auto gameCore=settingsView.gameCoreOverride(sd.id,rom);
         const bool peelGame=sd.id=="n3ds" && (gameCore=="peel" ||
             (gameCore.empty() && getConfValue(o.data+"/settings.conf","n3ds_emulator","lizahar")=="peel"));
-        const std::string run = peelGame ? "/usr/libexec/banana/peel-3ds direct %ROM%" :
+        const bool nativeKyuhachi=kyuhachi::selected(sd.id,gameCore,
+            sd.id=="pc98"?getConfValue(o.data+"/settings.conf","core.pc98",""):"",
+            sd.id=="pc98" && kyuhachi::installed());
+        if (nativeKyuhachi && !kyuhachi::supported(rom)) {
+            std::lock_guard<std::mutex> l(worker.uiLock);
+            ui->setLibrary(lib.currentShelf(),game);
+            settingsView.popup("Kyuhachi X",lang::current().code=="ko" ?
+                "압축을 풀고 지원되는 PC-98 디스크 이미지를 선택하세요." :
+                "Choose a supported, uncompressed PC-98 disk image.");
+            dirty=true;
+            return false;
+        }
+        const std::string run = nativeKyuhachi ? "/usr/libexec/banana/run-kyuhachi %ROM%" :
+            peelGame ? "/usr/libexec/banana/peel-3ds direct %ROM%" :
             sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
 		std::string cmd = replaceAll(replaceAll(run, "%ROM%", shellQuote(rom)), "%SYSTEM%", shellQuote(sd.id));
 		const double letGo = nowMs();
@@ -4251,7 +4278,7 @@ syncRpgPause();
 			(fbneoFrontend=="bananafront" || (fbneoFrontend!="retroarch" &&
 			 getConfValue("/data/retroarch/retroarch.cfg","cheevos_hardcore_mode_enable","false")!="true")) &&
 			fbneoLayout=="2";
-		bool panel = !fbneoDual && ((ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || wantsSwanPanel || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || (nativeScumm && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle && (!nativeDcDuo || dcBananaVmu))) && disp.isOpen();
+		bool panel = !fbneoDual && ((ra && (nativeRpg || (sd.id == "dos" || sd.id == "pc98") || wantsSwanPanel || emulatorDefault("retroarch_panel",settings["retroarch_panel"]) != "off")) || ((nativeScumm || nativeKyuhachi) && access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0) || portPanel || (nativeEasy && easyPanel!="off" && !forcePortSingle && (!nativeDcDuo || dcBananaVmu))) && disp.isOpen();
 		int gameScreen = 0, leaseFd = -1, cmdFd = -1, outFd = -1;
 		const char* OUT = "/run/banana/retroarch.out";	// RetroArch's stdout, for the Pokémon companion
 		if (panel)
@@ -4262,7 +4289,7 @@ syncRpgPause();
 			leaseFd = disp.lease(gameScreen);
 			unlink(FIFO);
 			unlink("/run/banana/retroarch.log");	// (the last game's: the panel must not read it as this one's)
-			if (!nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !compLink.create()) logf("companion: no shared memory: %s", strerror(errno));
+			if (!nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !nativeKyuhachi && !compLink.create()) logf("companion: no shared memory: %s", strerror(errno));
 			if (leaseFd >= 0 && mkfifo(FIFO, 0600) == 0) cmdFd = ::open(FIFO, O_RDWR | O_NONBLOCK | O_CLOEXEC);	// (read too: RetroArch never sees an end)
 			if (leaseFd < 0 || cmdFd < 0)
 			{
@@ -4317,13 +4344,13 @@ syncRpgPause();
 		// folder, words put over the English definition (which is still the one matched and read).
 		bool pkOn = panel && sd.id == "gba" && settings["pokemon_companion"] == "on" && companion.open(rom);
 		// (any system with a definition: the GBA's in the folder itself, another system's in <folder>/<system>/, schema 2)
-		bool gcOn = !wantsSwan && !nativeScumm && !nativeRpg && !nativePort && !nativeEasy && !pkOn && panel && settings["game_companion"] == "on" &&
+		bool gcOn = !wantsSwan && !nativeScumm && !nativeKyuhachi && !nativeRpg && !nativePort && !nativeEasy && !pkOn && panel && settings["game_companion"] == "on" &&
 			((access("/data/banana/companions", F_OK) == 0 && gameComp.open(rom, "/data/banana/companions", sd.id)) ||
 				gameComp.open(rom, "/usr/share/banana/companions", sd.id));	// (the card's own first)
         // BananaFront signals its paused Quick Settings from the same stdout
         // pipe as the companion. No lease/panel means no bridge capability.
         const bool settingsBridge=panel && ra && !nativeRpg && !nativeScumm && !nativeEasy && !wantsSwan;
-		if (pkOn || gcOn || (wantsSwanPanel && panel) || settingsBridge)
+		if (pkOn || gcOn || (wantsSwanPanel && panel) || (nativeKyuhachi && panel) || settingsBridge)
 		{
 			unlink(OUT);
 			if (mkfifo(OUT, 0600) == 0) outFd = ::open(OUT, O_RDWR | O_NONBLOCK | O_CLOEXEC);
@@ -4532,7 +4559,7 @@ syncRpgPause();
 			}
 			if (panel || nativePort || nativeEasy)
 			{
-				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel);
+				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi);
 			}
 			else if (ndsPage)
 			{
@@ -4654,6 +4681,10 @@ syncRpgPause();
 			double ms = nowMs() - stormFrom;
 			if (c >= 0 && ms > 50 && (c - stormIrqs) * 1000 / ms > 20000) disp.stormCheck();	// (calm: ~120 a second)
 		}
+        if (nativeKyuhachi && pid>0 && (!WIFEXITED(status) || WEXITSTATUS(status)!=0))
+            settingsView.popup("Kyuhachi X",lang::current().code=="ko" ?
+                "실행에 실패했어요. /data/banana/logs/kyuhachi.log를 확인하세요." :
+                "Launch failed. See /data/banana/logs/kyuhachi.log.");
 		if (nativeScumm && pid > 0 && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
 			settingsView.popup("ScummVM", "Launch failed. See /data/banana/logs/scummvm.log.");
 		if (sd.id == "3ds_native") {

@@ -178,6 +178,8 @@ class Reset:
         for p in profiles.glob('*/'+digest(self.game)+'.json'):self.remove(p)
         # A native filename can apply to multiple games or even another folder.
         # Keep shared defaults, unknown core directories, and ambiguous stems.
+        if self.system=='pc98':
+            self.remove(self.data/'kyuhachix'/'profiles'/(digest(str(self.rom.resolve()))+'.json'))
         if self.system in RA_NAMES:
             conf=self.root/'retroarch/config';stem=self.rom.stem
             paths=[]

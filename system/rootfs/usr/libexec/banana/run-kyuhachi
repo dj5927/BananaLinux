@@ -1,0 +1,62 @@
+#!/bin/sh
+# Native Kyuhachi X. Never override the existing libretro launches or data.
+set -eu
+umask 077
+data=${BANANA_KYUHACHI_DATA:-/data}
+runtime="${BANANA_KYUHACHI_RUNTIME:-/usr/lib/banana/kyuhachix/runtime-0.8.0-rgds}"
+rom=${1:-}
+case "$rom" in /*) ;; *) echo 'Kyuhachi X needs an absolute disk path.' >&2; exit 2;; esac
+[ "$#" -eq 1 ] && [ -f "$rom" ] || exit 2
+ext=$(printf '%s' "${rom##*.}" | tr A-Z a-z)
+case "$ext" in hdm|hdi|fdi|nhd|nfd|d88|d77|88d|98d|img|ima|xdf|dsk|hdd) ;; *) exit 2;; esac
+rom=$(realpath "$rom")
+work="$data/banana/kyuhachix"
+uid=$(printf '%s' "$rom" | sha256sum)
+uid=${uid%% *}
+game="$work/games/$uid"
+log="$data/banana/logs/kyuhachi.log"
+mkdir -p "$game/saves" "$game/log" "$work/config" "$work/soundfonts" "${log%/*}"
+exec >"$log" 2>&1
+[ -x "$runtime/kyuhachi-x" ] && [ -r "$runtime/lib/libfluidsynth.so.3" ] || { echo 'Kyuhachi X runtime is missing.'; exit 127; }
+export BANANA_KYUHACHI_DIRECT=1
+export BANANA_KYUHACHI_HOME="$work/config"
+export LANG=C.UTF-8 LC_CTYPE=C.UTF-8 HOME="$work/config"
+export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-kmsdrm}"
+export SDL_KMSDRM_FIRST="${BANANA_TOP:-DSI-2}"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run}"
+export BANANA_KYUHACHI_PANEL=0
+export LD_LIBRARY_PATH="$runtime/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+lease=${BANANA_DRM_LEASE_FD:-}
+if [ -n "$lease" ]; then
+  case "$lease" in *[!0-9]*) exit 2;; esac
+  ports="${BANANA_KYUHACHI_PORTS_LIB:-/usr/lib/banana/ports/lib}"
+  [ -r "$ports/libSDL2-2.0.so.0" ] || { echo 'DRM lease SDL is missing.'; exit 1; }
+  export LD_LIBRARY_PATH="$ports:$LD_LIBRARY_PATH"
+  export BANANA_KYUHACHI_PANEL=1
+fi
+defaults="$(dirname "$0")/emulator-defaults"
+if [ -r "$defaults" ]; then
+  . "$defaults"
+  layout=$(BANANA_FACE_SETTINGS="$data/banana/settings.conf" face_layout)
+  face_sdl_mapping "$layout"
+fi
+# This directory owns soundfonts; vendor BIOS, ROMs and samples are not bundled.
+cd "$work"
+# Accept only fixed values from the settings helper. Missing settings use defaults.
+options=$(/usr/bin/python3 "$(dirname "$0")/sa-settings-kyuhachi.py" launch --system pc98 --data "$data/banana" --game "$rom") || options=
+readopt() { printf '%s\n' "$options" | sed -n "s/^$1=//p"; }
+shader=$(readopt shader); case "$shader" in sharp|crt) ;; *) shader=nearest;; esac
+fit=$(readopt fit); case "$fit" in int|1610) ;; *) fit=43;; esac
+ems=$(readopt ems); case "$ems" in on) set -- --ems;; off) set -- --noems;; *) set --;; esac
+echo "Kyuhachi profile: shader=$shader fit=$fit ems=$ems"
+export BANANA_KYUHACHI_SHADER="$shader" BANANA_KYUHACHI_FIT="$fit"
+# Restart only on the native RESET command. Avoid a crash/restart loop.
+restarts=0
+while :; do
+  status=0
+  "$runtime/kyuhachi-x" --gamefile "$rom" --out "$game/log" --savedir "$game/saves" \
+    --state "$game/saves/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader "$shader" --fit "$fit" --shaderdir "$runtime/res/shaders" "$@" || status=$?
+  [ "$status" -eq 75 ] || exit "$status"
+  restarts=$((restarts+1))
+  [ "$restarts" -le 3 ] || exit 75
+done

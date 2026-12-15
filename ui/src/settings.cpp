@@ -1,3 +1,4 @@
+#include "kyuhachirun.h"
 #include <cstdlib>
 #include <unistd.h>
 static bool nanoDsInstalled() {
@@ -432,7 +433,7 @@ namespace banana
 		{ "c64", "Commodore 64", { { "vice_x64sc", "VICE x64sc" }, { "vice_x64", "VICE x64" } } },
 		{ "pcengine", "PC Engine", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
 		{ "pcenginecd", "PC Engine CD", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
-		{ "pc98", "NEC PC-98", { { "np2kai", "Neko Project II kai" }, { "kairo98", "Kairo98" } } },
+		{ "pc98", "NEC PC-98", { { "np2kai", "Neko Project II kai" }, { "kairo98", "Kairo98" }, { "kyuhachi_sa", "Kyuhachi X (SA)" } } },
 		{ "wonderswan", "WonderSwan", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "wonderswancolor", "WonderSwan Color", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "msx", "MSX", { { "bluemsx", "blueMSX" } } },
@@ -446,6 +447,7 @@ namespace banana
 	};
 	static bool coreInstalled(const std::string& core)
 	{
+		if (core=="kyuhachi_sa") return kyuhachi::installed();
 		if(core=="duckstation_sa") return access("/usr/lib/banana/duckstation/duckstation-nogui", X_OK)==0 || std::getenv("BANANA_TEST_DUCKSTATION");
 		if(const char* dirs=std::getenv("BANANA_RA_CORE_DIRS")) {
 			std::istringstream paths(dirs); std::string dir;
@@ -860,7 +862,15 @@ namespace banana
 				names.insert(names.begin(),"Auto"); values.insert(values.begin(),"");
 				add(sec.c_str(),"gamepad","Emulator","Choose an installed core. Auto uses the system's built-in core.",menu,("core."+id).c_str(),names,values);
 				if(id=="gba") add(sec.c_str(),"gamepad","GBA DS settings","GBA DS settings apply on the next launch.","","gbads_settings",{},{},Item::PAGE);
-                add(sec.c_str(),"gamepad","Core & frontend settings","Set core options and frontend defaults without opening RetroArch.","",("ra_settings."+id).c_str(),{},{},Item::PAGE);
+                if(id=="pc98" && kyuhachi::installed())
+                    add(sec.c_str(),"gear",lang::current().code=="ko"?"Kyuhachi X 전역 설정":"Kyuhachi X settings",
+                        "Changes apply the next time a game starts.","","kyuhachi_settings",{},{},Item::PAGE);
+                if(id=="pc98" && kyuhachi::installed()) {
+                    if(coreInstalled("np2kai"))
+                        add(sec.c_str(),"gear",lang::current().code=="ko"?"Neko Project II kai 전역 설정":"Neko Project II kai settings",help,"","pc98_settings.np2kai",{},{},Item::PAGE);
+                    if(coreInstalled("kairo98"))
+                        add(sec.c_str(),"gear",lang::current().code=="ko"?"Kairo98 전역 설정":"Kairo98 settings",help,"","pc98_settings.kairo98",{},{},Item::PAGE);
+                } else add(sec.c_str(),"gamepad","Core & frontend settings","Set core options and frontend defaults without opening RetroArch.","",("ra_settings."+id).c_str(),{},{},Item::PAGE);
 				if(id=="psx" && coreInstalled("swanstation")) {
 					add(sec.c_str(),"gamepad","SwanStation performance","Changes apply the next time a game starts.","","swanstation_performance",{},{},Item::PAGE);
 				}
@@ -1909,6 +1919,10 @@ namespace banana
 				else openRaSettings(system,"",false,"",engine,true);
 				return MOVED;
 			}
+            if(it.key=="pc98_settings.np2kai" || it.key=="pc98_settings.kairo98") {
+                openRaSettings("pc98","",false,"",it.key.substr(14));return MOVED;
+            }
+            if(it.key=="kyuhachi_settings") { openRaSettings("pc98","",false,"kyuhachi"); return MOVED; }
 			if (it.key == "standalone_settings.yabadabadoo") {
                 openRaSettings("saturn","",false,"yabadabadoo");
                 return MOVED;
@@ -7981,12 +7995,20 @@ namespace banana
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
 			if(k==Key::A && row==PG_MKXP_PAD) { openMkxpPad(GAME); return MOVED; }
 			if(k==Key::A && row==PG_PCE_CARD) {
+                if(kyuhachi::selected(pgSystem,gameCoreOverride(pgSystem,pgPath),getConfValue(data+"/settings.conf","core.pc98",""),kyuhachi::installed())) {
+                    message=lang::current().code=="ko"?"Kyuhachi X는 자체 PC-98 BIOS를 사용합니다.":"Kyuhachi X uses its built-in PC-98 BIOS.";
+                    return MOVED;
+                }
 				openRaSettings(pgSystem,pgPath,true,"",pgSystem=="pc98"?gameCoreOverride(pgSystem,pgPath):"");
 				raGroup="pcecd.system_card.direct";
 				raTab=3;
 				return MOVED;
 			}
 			if(k==Key::A && row==PG_RA_SETTINGS) {
+                if(pgSystem=="pc98" && kyuhachi::selected(pgSystem,pgRunning?pgActiveEngine:gameCoreOverride(pgSystem,pgPath),
+                    getConfValue(data+"/settings.conf","core.pc98",""),kyuhachi::installed())) {
+                    openRaSettings(pgSystem,pgPath,true,"kyuhachi");return MOVED;
+                }
 				if (pgSystem=="psp") {
 					const auto engine=pgRunning && !pgActiveEngine.empty()?pgActiveEngine:
 					    (psp20ForGame(pgPath)?"easypsp_20":"easypsp_old");
