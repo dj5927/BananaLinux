@@ -1,8 +1,8 @@
 # Peel 3DS offline seed
-The optional offline payload is the unmodified official Peel 3DS v0.1.8 BananaOS
+The optional offline payload is the unmodified official Peel 3DS v0.1.10 BananaOS
 ZIP. The corresponding source is published by Peel upstream alongside the
 binary, including build scripts and licenses:
-https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.8
+https://github.com/ievy3/Peel-3DS/releases/tag/v0.1.10
 
 For release staging, pass the downloaded ZIP to
 `python3 tools/stage-peel-offline.py ROOTFS_STAGING_DIRECTORY /path/to/official.zip`.

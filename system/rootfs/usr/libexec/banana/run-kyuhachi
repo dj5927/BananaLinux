@@ -43,11 +43,12 @@ fi
 # This directory owns soundfonts; vendor BIOS, ROMs and samples are not bundled.
 cd "$work"
 # Accept only fixed values from the settings helper. Missing settings use defaults.
-options=$(/usr/bin/python3 "$(dirname "$0")/sa-settings-kyuhachi.py" launch --system pc98 --data "$data/banana" --game "$rom") || options=
 readopt() { printf '%s\n' "$options" | sed -n "s/^$1=//p"; }
+load_profile() {
+options=$(/usr/bin/python3 "$(dirname "$0")/sa-settings-kyuhachi.py" launch --system pc98 --data "$data/banana" --game "$rom") || options=
 shader=$(readopt shader); case "$shader" in sharp|crt) ;; *) shader=nearest;; esac
 fit=$(readopt fit); case "$fit" in int|1610) ;; *) fit=43;; esac
-ems=$(readopt ems); case "$ems" in on) set -- --ems;; off) set -- --noems;; *) set --;; esac
+ems=$(readopt ems); case "$ems" in on) ems_arg=--ems;; off) ems_arg=--noems;; *) ems_arg=;; esac
 echo "Kyuhachi profile: shader=$shader fit=$fit ems=$ems"
 export BANANA_KYUHACHI_SHADER="$shader" BANANA_KYUHACHI_FIT="$fit"
 export BANANA_KYUHACHI_FONT_ROM="$(readopt fontrom)" BANANA_KYUHACHI_FONT_BMP="$(readopt fontbmp)" BANANA_KYUHACHI_SOUND_ROM="$(readopt soundrom)"
@@ -55,12 +56,16 @@ for kind in fontrom fontbmp soundrom; do
   file=$(readopt "$kind")
   [ -z "$file" ] || printf 'Kyuhachi firmware %s: %s\n' "$kind" "$file"
 done
+# Newline-separated entries; never evaluated by the shell.
+export BANANA_KYUHACHI_PROFILE="$options"
+}
 # Restart only on the native RESET command. Avoid a crash/restart loop.
 restarts=0
 while :; do
+  load_profile
   status=0
   "$runtime/kyuhachi-x" --gamefile "$rom" --out "$game/log" --savedir "$game/saves" \
-    --state "$game/saves/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader "$shader" --fit "$fit" --shaderdir "$runtime/res/shaders" "$@" || status=$?
+    --state "$game/saves/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader "$shader" --fit "$fit" --shaderdir "$runtime/res/shaders" ${ems_arg:+$ems_arg} || status=$?
   [ "$status" -eq 75 ] || exit "$status"
   restarts=$((restarts+1))
   [ "$restarts" -le 3 ] || exit 75

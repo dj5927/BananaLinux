@@ -28,9 +28,9 @@ std::string raJsonQuote(const std::string& s) {
     return out+"\"";
 }
 const char* raIds[]={"screen","audio","input","run","core","manage"};
-const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Quick settings","Manage"};
-const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","quick","manage"};
-constexpr int raCount=6, saCount=9;
+const char* saTabs[]={"Screen","Audio","Controls","Launch","System","Advanced","Game patches","Quick settings","Key bindings","Manage"};
+const char* saIds[]={"screen","audio","input","run","system","advanced","core/patches","quick","keys","manage"};
+constexpr int raCount=6, saCount=10;
 constexpr const char* pc98BiosKey="pc98.bios_folder";
 constexpr const char* pceCardKey="pcecd.system_card";
 constexpr const char* pceCardDirect="pcecd.system_card.direct";
@@ -467,7 +467,7 @@ void Settings::renderRaSettings() {
         const bool on=i==raTab;
         const float x=18+i*width;
         box(on?"pick":"slot",on,x,64,width-3,44);
-        const auto label=lang::tr(sa?saTabs[visible[i]]:raTabs[i]);
+        const auto label=sa&&visible[i]==8&&ko?std::string("키 설정"):lang::tr(sa?saTabs[visible[i]]:raTabs[i]);
         const float font=sa?17.f:18.f;
         const float w=text(label,true,font,0,0,p.ink,false,0,true);
         text(label,true,font,x+(width-3-w)/2,lowerY(label,76),on?p.onPick:p.muted);
@@ -499,6 +499,8 @@ void Settings::renderRaSettings() {
             textFit(raGroup==frontendHotkeysGroup?frontendHotkeysLabel:gamepadSettingsLabel,true,16,235,382,294,p.ink,false);
         text(std::to_string(raSel/4+1)+" / "+std::to_string((raRows.size()+3)/4),true,16,550,382,p.muted);
     }
+    if(raStandalone=="kyuhachi" && row && !raBusy && !raResetAsk)
+        wrapped(row->help,14,31,403,578,2,p.muted);
     face("B","Back",18,faceWidth("B","Back"));
     const char* middleButton=cards?"A":"X";
     const char* middleLabel=cards?"Select":"Default";

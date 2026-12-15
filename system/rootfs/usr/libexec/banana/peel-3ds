@@ -20,15 +20,16 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.1.8"
+TAG = "v0.1.10"
 FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
-SHA = "387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b"
+SHA = "cba79019f503d27e5bf3831a09b36d9a7ca293d73b5615d71bbdc86c84a4c194"
 FALLBACKS = (
+    ("v0.1.8", "387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b"),
     ("v0.1.7", "fc693cd0bb88092e612614c32c6960c701781c3b1a2b597e7a8c8300248ce7a7"),
     ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
     ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
 )
-SIZE = 34465869
+SIZE = 34629107
 PREFIX = ("store", "apps", "peel3ds")
 URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
 BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
@@ -36,6 +37,7 @@ REQUIRED = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/azahar_li
             "runtime/azahar_dynamic_libretro.so", "runtime/core-options.cfg", "probe.3dsx"}
 CURRENT_REQUIRED = REQUIRED | {"manage.py", "vendor/qrcodegen.py", "runtime/peel-cia", "runtime/opendsp.cdc",
                                "VERSION", "runtime/peel-runtime.json"}
+PACKAGE_REQUIRED = CURRENT_REQUIRED | {"runtime/pinyin.bin", "runtime/whats-new.tsv", "runtime/mesa/libgallium-26.3.1.so"}
 EXECUTABLE = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/peel-cia"}
 WRAPPER = """#!/bin/sh
 exec /usr/libexec/banana/peel-3ds game "$@"
@@ -134,7 +136,7 @@ def extract(zip_path, dest):
             with z.open(member) as src, dest_file.open("xb") as out:
                 shutil.copyfileobj(src, out)
             dest_file.chmod(0o755 if name in EXECUTABLE else 0o644)
-        if not CURRENT_REQUIRED <= seen:
+        if not PACKAGE_REQUIRED <= seen:
             raise ValueError("Incomplete Peel app package")
     upstream = dest / "run-peel.banana-pinned"
     upstream.write_text(patch_launcher((dest/"run-peel").read_text(encoding="utf-8")),encoding="utf-8")
@@ -143,7 +145,7 @@ def extract(zip_path, dest):
     (dest/".banana-ready").write_text(SHA+"\n")
 
 
-def installed(path, sha=SHA, required=CURRENT_REQUIRED):
+def installed(path, sha=SHA, required=PACKAGE_REQUIRED):
     return (path.is_dir() and checked(path/".banana-ready").is_file()
             and (path/".banana-ready").read_text().strip() == sha
             and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
@@ -249,6 +251,7 @@ def mounted_launch(mode, rom, ancestor_ns, lock_fd, app, data=DATA):
     mounted_save_view(ancestor_ns, lock_fd, data)
     env = dict(os.environ, PEEL_MENU_TRIM="0", PEEL_BANANA_LOCK_FD=str(lock_fd),
                PEEL_BANANA_MOUNT_NS=str(os.stat("/proc/self/ns/mnt").st_ino),
+               PEEL_BANANA_HOST_MOUNT_NS=str(ancestor_ns),
                PEEL_BANANA_RUNTIME=str(app), PEEL_SAVE=str(data/"peel/save"))
     os.chdir(app)
     if mode == "library":
@@ -265,8 +268,14 @@ def game(rom):
     # Acquiring a second independent lock here would deadlock on the picker.
     fd = int(os.environ.get("PEEL_BANANA_LOCK_FD", "-1"))
     if fd >= 0:
-        if int(os.environ.get("PEEL_BANANA_MOUNT_NS", "-1")) != os.stat("/proc/self/ns/mnt").st_ino:
-            raise OSError("Peel picker and game do not share a mount namespace.")
+        # Upstream recovery may create a nested private namespace for a single
+        # launch without mods. Reject the host namespace and verify the mounts
+        # below instead of requiring the session namespace ID to stay identical.
+        ns = os.stat("/proc/self/ns/mnt").st_ino
+        host_ns = int(os.environ.get("PEEL_BANANA_HOST_MOUNT_NS", "-1"))
+        session_ns = int(os.environ.get("PEEL_BANANA_MOUNT_NS", "-1"))
+        if session_ns < 0 or (ns == host_ns or (host_ns < 0 and ns != session_ns)):
+            raise OSError("Peel game is not in an isolated mount namespace.")
         checked_lock(fd)
         for shared, target in plan(DATA):
             if not os.path.samefile(shared, target):
