@@ -1,0 +1,76 @@
+--- a/yabause/src/vdp2.c
++++ b/yabause/src/vdp2.c
+@@ -219,40 +219,62 @@
+ 
+ //////////////////////////////////////////////////////////////////////////////
+ 
+-void FASTCALL Vdp2ColorRamWriteByte(u32 addr, u8 val) {
+-   addr &= 0xFFF;
++/* CRAM mode 0 (RGB555, 1024 colors) writes both physical banks.
++ * Keep the stored copies: a later switch to mode 1 exposes both banks. */
++static INLINE void Vdp2ColorRamStoreByte(u32 addr, u8 val)
++{
+    if (T2ReadByte(Vdp2ColorRam, addr) != val)
+    {
+       vdp2_cram_changed = 3;
+       VDP2_CRAM_VCHG(addr);
++      T2WriteByte(Vdp2ColorRam, addr, val);
+    }
+-   T2WriteByte(Vdp2ColorRam, addr, val);
+ }
+ 
+-//////////////////////////////////////////////////////////////////////////////
+-
+-void FASTCALL Vdp2ColorRamWriteWord(u32 addr, u16 val) {
+-   addr &= 0xFFF;
++static INLINE void Vdp2ColorRamStoreWord(u32 addr, u16 val)
++{
+    if (T2ReadWord(Vdp2ColorRam, addr) != val)
+    {
+       vdp2_cram_changed = 3;
+       VDP2_CRAM_VCHG(addr);
++      T2WriteWord(Vdp2ColorRam, addr, val);
+    }
+-   T2WriteWord(Vdp2ColorRam, addr, val);
+-//   if (Vdp2Internal.ColorMode == 0)
+-//      T1WriteWord(Vdp2ColorRam, addr + 0x800, val);
++}
++
++void FASTCALL Vdp2ColorRamWriteByte(u32 addr, u8 val) {
++   addr &= 0xFFF;
++   Vdp2ColorRamStoreByte(addr, val);
++   if (Vdp2Internal.ColorMode == 0)
++      Vdp2ColorRamStoreByte(addr ^ 0x800, val);
++}
++
++//////////////////////////////////////////////////////////////////////////////
++
++void FASTCALL Vdp2ColorRamWriteWord(u32 addr, u16 val) {
++   addr &= 0xFFF;
++   Vdp2ColorRamStoreWord(addr, val);
++   if (Vdp2Internal.ColorMode == 0)
++      Vdp2ColorRamStoreWord(addr ^ 0x800, val);
+ }
+ 
+ //////////////////////////////////////////////////////////////////////////////
+ 
+ void FASTCALL Vdp2ColorRamWriteLong(u32 addr, u32 val) {
+    addr &= 0xFFF;
++   if (Vdp2Internal.ColorMode == 0 || addr >= 0xFFE)
++   {
++      /* Preserve SH-2 word order and mirror each word within its bank. */
++      Vdp2ColorRamWriteWord(addr, val >> 16);
++      Vdp2ColorRamWriteWord(addr + 2, val & 0xFFFF);
++      return;
++   }
+    if (T2ReadLong(Vdp2ColorRam, addr) != val)
+    {
+       vdp2_cram_changed = 3;
+       VDP2_CRAM_VCHG(addr);
++      VDP2_CRAM_VCHG(addr + 2);
++      T2WriteLong(Vdp2ColorRam, addr, val);
+    }
+-   T2WriteLong(Vdp2ColorRam, addr, val);
+ }
+ 
+ //////////////////////////////////////////////////////////////////////////////

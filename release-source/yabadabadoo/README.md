@@ -22,3 +22,8 @@ For 0.7.38 apply banana-vdp1-framebuffer-state.patch after the audio
 patch. It saves both logical VDP1 framebuffers in an optional V1FB
 state-tail chunk. Older snapshots are still readable, but cannot
 recreate framebuffer contents that were never serialized.
+
+For 0.7.40, apply `banana-vdp2-cram-mode0.patch` after the VDP1
+patch. It mirrors palette writes to both physical banks in VDP2 CRAM
+mode 0, retaining the values after a mode switch, and marks both banks
+dirty. Modes 1/2 and the save-state format are unchanged.

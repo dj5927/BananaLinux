@@ -30,6 +30,7 @@ FALLBACKS = (
 SIZE = 34409483
 PREFIX = ("store", "apps", "peel3ds")
 URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
+BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
 REQUIRED = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/azahar_libretro.so",
             "runtime/azahar_dynamic_libretro.so", "runtime/core-options.cfg", "probe.3dsx"}
 CURRENT_REQUIRED = REQUIRED | {"manage.py", "vendor/qrcodegen.py", "runtime/peel-cia", "runtime/opendsp.cdc",
@@ -158,7 +159,11 @@ def provision(data=DATA, run=RUN):
             raise OSError("An incomplete Peel runtime already exists; it was not overwritten.")
         with tempfile.TemporaryDirectory(prefix=".peel-download-", dir=base) as tmp:
             tmp = Path(tmp)
-            package = checked(base/FILE)
+            # Firmware-owned package is immutable and already on the device.
+            # Prefer it to a cached download on the writable data partition.
+            package = checked(BUNDLED)
+            if not package.is_file():
+                package = checked(base/FILE)
             if not package.is_file():
                 package = tmp/FILE
                 print("First launch: downloading the official Peel 3DS package", flush=True)

@@ -3,6 +3,11 @@
 #   post-build.sh <target dir> <board: rgds | rgds-plus>
 set -e
 T=$1
+# Release builders can include the exact offline Peel package without
+# downloading during a normal source build.
+if [ -n "${BANANA_PEEL_OFFLINE_ZIP:-}" ]; then
+    python3 "$(dirname "$0")/../../../tools/stage-peel-offline.py" "$T" "$BANANA_PEEL_OFFLINE_ZIP"
+fi
 # init's own scripts replace Buildroot's (rcS here starts everything)
 rm -f "$T"/etc/init.d/S[0-9]*
 # the data partition's mount point, and the boot partition's
