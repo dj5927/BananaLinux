@@ -20,16 +20,17 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.1.10"
+TAG = "v0.2.0"
 FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
-SHA = "cba79019f503d27e5bf3831a09b36d9a7ca293d73b5615d71bbdc86c84a4c194"
+SHA = "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"
 FALLBACKS = (
+    ("v0.1.10", "cba79019f503d27e5bf3831a09b36d9a7ca293d73b5615d71bbdc86c84a4c194"),
     ("v0.1.8", "387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b"),
     ("v0.1.7", "fc693cd0bb88092e612614c32c6960c701781c3b1a2b597e7a8c8300248ce7a7"),
     ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
     ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
 )
-SIZE = 34629107
+SIZE = 34697503
 PREFIX = ("store", "apps", "peel3ds")
 URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
 BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
