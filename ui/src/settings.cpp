@@ -7700,6 +7700,11 @@ namespace banana
 		openGame(title,base,system=="nds",libraryKey,"","",romPath,"",system,true,activeEngine);
 		// Unsupported standalone/ports must not offer entries that cannot be saved.
 		if (pgRows.empty()) { close(); return false; }
+		if (direct && system=="pc98" && activeEngine=="kyuhachi_sa") {
+			pgRunningDirect=true;
+			openRaSettings(system,romPath,true,"kyuhachi");
+			return true;
+		}
 		if (direct && rpg::isSystem(system)) {
 			pgRunningDirect=true;
 			openRaSettings(system,romPath,true,"rpg-profile");
@@ -7720,7 +7725,10 @@ namespace banana
 
 	void Settings::finishRaSettings()
 	{
-		if (pgRunningDirect) { close(); return; }
+		if (pgRunningDirect) {
+			if(kyuhachiPausePage()) {kyuhachiAction=kyuhachiAfterSave;kyuhachiAfterSave=G_NONE;}
+			close(); return;
+		}
 		page=raFromGame?GAME:LIST;
 		if (!raFromGame) for (auto& item:items) load(item);
 	}

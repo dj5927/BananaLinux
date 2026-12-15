@@ -662,6 +662,7 @@ namespace banana
 	{
 		clearPc98Touch();
 		gSwanNative=gSwanMenu=gSwanOptions=false;
+		kyuhachiAction=kyuhachiAfterSave=G_NONE; kyuhachiConfirm=0;
 		gLibretroFast = false;
 		gPortCover.reset();
         gEasyVmu.clear(); gEasyVmuFrame.fill(0);
@@ -1260,7 +1261,8 @@ namespace banana
 		switch (combinedKey(hit,scumm,pc98Mode,gCombinedSymbols).key) {
 			case PanelSymbolToggle: gCombinedSymbols=!gCombinedSymbols; gKeyShift=0; break;
 			case pc98::Menu:
-				if ((scumm || kyuhachiMenu) && gSwanNative) swanMenuToggle();
+				if (kyuhachiMenu) kyuhachiMenuToggle();
+				else if (scumm && gSwanNative) swanMenuToggle();
 				else gCombinedOpen = false;
 				break;
 			case pc98::Save: return G_SAVE;

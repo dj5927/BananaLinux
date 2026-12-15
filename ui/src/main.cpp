@@ -1644,28 +1644,49 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameRender();
             if(!save(1,o.headless+"kyuhachi-keyboard-before.png")) return 2;
             settings.kyuhachiMenuToggle();
-            settings.gameRender();
-            if(!save(0,o.headless+"kyuhachi-menu.png") || !save(1,o.headless+"kyuhachi-keyboard-menu.png")) return 2;
-            settings.kyuhachiMenuPress(Key::DOWN);
-            settings.kyuhachiMenuPress(Key::A);
-            if(!settings.runningGameSettingsOpen()) {logf("FAIL Kyuhachi per-game editor");return 2;}
-            for(int i=0;i<15;i++) {settings.update(nowMs()); std::this_thread::sleep_for(std::chrono::milliseconds(15));}
-            settings.render();
-            if(!save(1,o.headless+"kyuhachi-settings.png")) return 2;
-            settings.press(Key::B);
-            if(settings.runningGameSettingsOpen() || !settings.swanMenuActive()) return 2;
-            settings.kyuhachiMenuPress(Key::B);
-            if(settings.swanMenuActive()) return 2;
+            if(!settings.runningGameSettingsOpen() || settings.swanMenuActive()) {
+                logf("FAIL Kyuhachi F did not open the unified page immediately");return 2;
+            }
+            const auto settle=[&]() {
+                for(int i=0;i<30;i++) {settings.update(nowMs());std::this_thread::sleep_for(std::chrono::milliseconds(10));}
+            };
+            const auto count=size_t(o.w)*o.h;
+            const auto capture=[&](const char* name) {
+                settings.render();
+                if(settings.rpgTopMenu()) {
+                    std::memcpy(be.canvas(0),be.pixels(1),count*sizeof(uint32_t));
+                    if(!save(0,o.headless+name)) return false;
+                    settings.gameRender();
+                    return save(1,o.headless+"kyuhachi-keyboard-menu.png");
+                }
+                return save(1,o.headless+name);
+            };
+            settle();
+            if(!capture("kyuhachi-pause.png")) return 2;
+            for(int i=0;i<3;i++) settings.press(Key::DOWN);
+            settings.press(Key::A);
+            if(settings.kyuhachiTakeAction()!=Settings::G_SAVE || !settings.runningGameSettingsOpen()) return 2;
+            settings.press(Key::DOWN);settings.press(Key::A);
+            if(settings.kyuhachiTakeAction()!=Settings::G_LOAD) return 2;
+            settings.press(Key::R);
+            if(!capture("kyuhachi-screen.png")) return 2;
+            for(int i=0;i<5;i++) settings.press(Key::R);
+            if(!capture("kyuhachi-keys.png")) return 2;
+            settings.press(Key::DOWN);settings.press(Key::RIGHT);
+            settings.kyuhachiMenuToggle();settle();
+            if(settings.runningGameSettingsOpen() || settings.swanMenuActive()) return 2;
             settings.rpgSetTopMenu(false);
-            settings.kyuhachiMenuToggle();
-            settings.gameRender();
-            if(!save(1,o.headless+"kyuhachi-fallback.png")) return 2;
-            settings.kyuhachiMenuPress(Key::B);
+            settings.kyuhachiMenuToggle(); settle();
+            if(!capture("kyuhachi-fallback.png")) return 2;
+            settings.press(Key::UP);settings.press(Key::A);settings.press(Key::B);
+            if(settings.kyuhachiTakeAction()!=Settings::G_NONE || !settings.runningGameSettingsOpen()) return 2;
+            settings.press(Key::A);settings.press(Key::A);
+            if(settings.kyuhachiTakeAction()!=Settings::G_QUIT || settings.runningGameSettingsOpen()) return 2;
             settings.gameClose();
             settings.kyuhachiMenu=false;
             settings.gameKeyboard(nullptr);
             settings.gameMouse(nullptr);
-            logf("PASS Kyuhachi upper menu, lower keyboard, direct editor, resume and bottom fallback");
+            logf("PASS Kyuhachi direct F tabs, save/load, per-game edit, F resume, confirmed quit and fallback");
         }
         else if(op=="duckstation-dashboard-check")
         {
@@ -3650,7 +3671,8 @@ int main(int argc, char** argv)
 		};
 		auto swanAction=[&](Settings::GameAction a) {
 			const char* c=a==Settings::G_SAVE?"SAVE_STATE\n":a==Settings::G_LOAD?"LOAD_STATE\n":
-				a==Settings::G_RESET?"RESET\n":a==Settings::G_QUIT?"QUIT\n":nullptr;
+				a==Settings::G_RESET?"RESET\n":a==Settings::G_QUIT?"QUIT\n":
+				a==Settings::G_FFWD?"FAST_FORWARD\n":a==Settings::G_FPS?"TOGGLE_FPS\n":nullptr;
 			if(c && !swanSend(c)) logf("SwanStation: command pipe full or closed");
 		};
 		const std::string pausePath="/run/banana/rpg-pause-"+std::to_string(pid);
@@ -3811,7 +3833,8 @@ int main(int argc, char** argv)
                     bfSettingsOpen=bfSettingsAcceptInput=false;
                     want=true;
                 }
-syncRpgPause();
+if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
+                syncRpgPause();
 				if(!nativeControl && !scummPanel && !nativeKyuhachi) {
 					swanPause.request((swanNative && settingsView.swanMenuActive()) || settingsView.gameQuitPending());
                     // BananaFront has no GET_STATUS reply; closing an unacknowledged popup must stop polling.
@@ -4023,6 +4046,7 @@ syncRpgPause();
 						if (ev.type == InputEvent::PRESS)
 						{
 							std::lock_guard<std::mutex> l(worker.uiLock);
+                            if(nativeKyuhachi && ev.key==Key::MENU) {kyuhachiF.down();return;}
                             if(settingsView.runningGameSettingsOpen()) {
                                 // F remains reserved and cannot become a remappable game input.
                                 if(ev.key!=Key::MENU && (!bfSettingsOpen || bfSettingsAcceptInput))
@@ -4031,12 +4055,6 @@ syncRpgPause();
                                 return;
                             }
                             if(nativeKyuhachi && !settingsView.gameQuitPending()) {
-                                if(ev.key==Key::MENU) { kyuhachiF.down(); return; }
-                                if(settingsView.swanMenuActive()) {
-                                    swanAction(settingsView.kyuhachiMenuPress(ev.key));
-                                    syncRpgPause();
-                                    want=true; bottomIdle.activity(nowMs()); return;
-                                }
                                 if(kyuhachiF.chord()) {
                                     const char* command=ev.code==BTN_TR?"SAVE_STATE\n":ev.code==BTN_TL?"LOAD_STATE\n":
                                         ev.code==BTN_TL2?"TOGGLE_FPS\n":ev.code==BTN_TR2?"FAST_FORWARD\n":
@@ -4098,15 +4116,6 @@ syncRpgPause();
                                 std::lock_guard<std::mutex> l(worker.uiLock);
                                 settingsView.touch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN);
                                 bottomIdle.activity(nowMs());want=true;
-                            }
-                            return;
-                        }
-                        if(nativeKyuhachi && settingsView.swanMenuActive()) {
-                            if(ev.screen==(settingsView.rpgTopMenu()?gameScreen:panelScreen) &&
-                                ev.touchPrimary && (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
-                                std::lock_guard<std::mutex> l(worker.uiLock);
-                                swanAction(settingsView.kyuhachiMenuTouch(ev.x,ev.y,ev.type==InputEvent::TOUCH_DOWN));
-                                syncRpgPause(); want=true; bottomIdle.activity(nowMs());
                             }
                             return;
                         }

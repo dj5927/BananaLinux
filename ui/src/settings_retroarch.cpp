@@ -58,7 +58,8 @@ bool saCategory(const std::string& name,int index) {
     return name==saIds[index] || (index==5 && name.compare(0,5,"core/")==0 && name!="core/patches");
 }
 template<class Options>
-std::vector<int> visibleSaTabs(const Options& options,bool nintendo3ds) {
+std::vector<int> visibleSaTabs(const Options& options,bool nintendo3ds,bool kyuhachi=false) {
+    if(kyuhachi) return {-1,0,1,2,3,4,8,9};
     std::vector<int> tabs;
     for(int i=0;i<saCount-1;++i) {
         if(i==6&&!nintendo3ds) continue;
@@ -136,6 +137,7 @@ void Settings::openRaSettings(const std::string& system,const std::string& game,
         rebuildRaRows();
         return;
     }
+    if(kyuhachiPausePage()) {kyuhachiAction=kyuhachiAfterSave=G_NONE;kyuhachiConfirm=0;rebuildRaRows();}
     if(raBusy && raDiscardResult) raReopenAfterDiscard=true;
     else startRaJob("view");
 }
@@ -194,6 +196,7 @@ bool Settings::pollRaJob() {
     std::string why;auto doc=parseJson(output,&why);
     if(!doc||!doc->flag("ok")) {
         raCloseAfterSave=raSaving=false;
+        kyuhachiAfterSave=G_NONE;
         raError=doc?doc->str("error"):"Core settings could not be read.";
         return true;
     }
@@ -213,7 +216,7 @@ bool Settings::pollRaJob() {
     }
     if(raOpenControls) {
         if(!raStandalone.empty()) {
-            const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
+            const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds",kyuhachiPausePage());
             const auto input=std::find(visible.begin(),visible.end(),2);
             raTab=input==visible.end()?0:int(input-visible.begin());
         } else raTab=2;
@@ -234,11 +237,25 @@ bool Settings::pollRaJob() {
 void Settings::rebuildRaRows() {
     raRows.clear();
     const bool sa=!raStandalone.empty();
-    const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
+    const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds",kyuhachiPausePage());
     raTab=std::min(raTab,sa?int(visible.size())-1:raCount-1);
     const bool input=sa?visible[raTab]==2:raTab==2;
     const bool flatInput=sa&&input&&!hasFrontendHotkeys(raOptions);
-    if(pceCardPicker(raGroup)) {
+    if(kyuhachiPausePage() && raTab==0) {
+        raRows={{-1,"play","계속하기","게임으로 돌아갑니다."},
+                {-1,"fps","FPS 표시 전환","게임의 프레임 표시를 켜거나 끕니다."},
+                {-1,"fast","빨리 감기 전환","배속을 켜거나 끕니다."},
+                {-1,"save","상태 저장","현재 진행 상태를 빠른 저장 슬롯에 저장합니다."},
+                {-1,"load","상태 불러오기","빠른 저장 슬롯을 불러옵니다."},
+                {-1,"reset-game","다시 시작","게임을 처음부터 다시 실행합니다."},
+                {-1,"quit","끝내기","게임을 종료하고 목록으로 돌아갑니다."}};
+        if(lang::current().code!="ko") {
+            const char* labels[]={"Resume","Toggle FPS","Toggle fast-forward","Save state","Load state","Restart","Quit"};
+            const char* hints[]={"Return to the game.","Toggle the frame-rate display.","Toggle fast-forward.",
+                "Save progress to the quick slot.","Restore the quick slot.","Restart this game.","Return to the game list."};
+            for(int i=0;i<7;++i) {raRows[i].label=labels[i];raRows[i].help=hints[i];}
+        }
+    } else if(pceCardPicker(raGroup)) {
         const auto card=std::find_if(raOptions.begin(),raOptions.end(),[&](const RaOption& o){return o.key==(raSystem=="pc98"?pc98BiosKey:pceCardKey);});
         if(card!=raOptions.end()) for(size_t i=0;i<card->values.size();++i)
             raRows.push_back({-1,card->values[i],
@@ -270,11 +287,21 @@ void Settings::rebuildRaRows() {
         }
     }
     raSel=std::max(0,std::min(raSel,int(raRows.size())-1));
-    raTop=raSel/4*4;
+    const int pageSize=kyuhachiPausePage()?8:4;
+    raTop=raSel/pageSize*pageSize;
 }
 
 Settings::Result Settings::pressRaSettings(Key k) {
-    if(raBusy) return NONE;
+    if(kyuhachiPausePage() && raTab==0 && k!=Key::L && k!=Key::R &&
+       k!=Key::START && k!=Key::MENU && (k!=Key::B || kyuhachiConfirm!=0)) return pressKyuhachiPause(k);
+    if(raBusy) {
+        if(kyuhachiPausePage() && !raSaving && (k==Key::B||k==Key::MENU||k==Key::START)) {
+            finishRaSettings();return MOVED;
+        }
+        return NONE;
+    }
+    if(kyuhachiPausePage() && k==Key::MENU) {kyuhachiConfirm=0;raResetAsk=false;k=Key::START;}
+    if(kyuhachiPausePage() && kyuhachiConfirm) return NONE;
     if(raResetAsk) {
         if(k==Key::B) {raResetAsk=false;return MOVED;}
         if(k==Key::A) {
@@ -319,13 +346,14 @@ Settings::Result Settings::pressRaSettings(Key k) {
     }
     if(k==Key::L||k==Key::R) {
         if(raGroup==pceCardDirect) return NONE;
-        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds").size());
+        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds",kyuhachiPausePage()).size());
         raTab=(raTab+(k==Key::L?tabs-1:1))%tabs;raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
     }
     const int n=int(raRows.size());
     if(!n) return NONE;
     if(k==Key::UP||k==Key::DOWN) {
-        raSel=(raSel+(k==Key::UP?n-1:1))%n;raTop=raSel/4*4;return MOVED;
+        raSel=(raSel+(k==Key::UP?n-1:1))%n;
+        const int pageSize=kyuhachiPausePage()?8:4;raTop=raSel/pageSize*pageSize;return MOVED;
     }
     const auto row=raRows[raSel];
     if(pceCardPicker(raGroup)) {
@@ -380,8 +408,61 @@ Settings::Result Settings::pressRaSettings(Key k) {
     return NONE;
 }
 
+void Settings::kyuhachiMenuToggle() {
+    if(kyuhachiPausePage()) {pressRaSettings(Key::MENU);return;}
+    clearPc98Touch();
+    openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"kyuhachi_sa",true);
+}
+
+Settings::Result Settings::pressKyuhachiPause(Key key) {
+    if(raSaving) return NONE;
+    if(kyuhachiConfirm) {
+        if(key==Key::B) {kyuhachiConfirm=0;return MOVED;}
+        if(key==Key::A) {
+            kyuhachiAfterSave=kyuhachiConfirm==1?G_RESET:G_QUIT;
+            kyuhachiConfirm=0;
+            return pressRaSettings(Key::START);
+        }
+        return NONE;
+    }
+    if(key==Key::UP||key==Key::DOWN) {
+        const int n=int(raRows.size());
+        if(n) raSel=(raSel+(key==Key::UP?n-1:1))%n;
+        return MOVED;
+    }
+    if(key!=Key::A || raRows.empty()) return NONE;
+    switch(raSel) {
+        case 0: return pressRaSettings(Key::START);
+        case 1: kyuhachiAction=G_FPS;break;
+        case 2: kyuhachiAction=G_FFWD;break;
+        case 3: kyuhachiAction=G_SAVE;break;
+        case 4: kyuhachiAction=G_LOAD;break;
+        case 5: kyuhachiConfirm=1;break;
+        case 6: kyuhachiConfirm=2;break;
+    }
+    return MOVED;
+}
+
 Settings::Result Settings::touchRaSettings(float x,float y) {
-    if(raBusy) return NONE;
+    if(kyuhachiPausePage()) {
+        if(y>=443) return pressRaSettings(x<205?Key::B:x<415?Key::X:Key::START);
+        if(raSaving) return NONE;
+        if(kyuhachiConfirm) return y>=250&&y<=320?pressRaSettings(x<320?Key::B:Key::A):NONE;
+        if(!raResetAsk && y>=10&&y<52&&x>=16&&x<624&&!raBusy) {
+            raTab=int((x-16)/76);raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
+        }
+        if(!raResetAsk && raTab!=0 && y>=399&&y<433&&x>=543 && raRows.size()>8) {
+            const int pages=(int(raRows.size())+7)/8;
+            raSel=raTop=((raTop/8+(x<581?pages-1:1))%pages)*8;return MOVED;
+        }
+        if(!raResetAsk && y>=62&&y<398&&x>=16&&x<624 && (!raBusy||raTab==0)) {
+            const int row=raTop+int((y-62)/42);
+            if(row>=int(raRows.size())) return NONE;
+            if(row!=raSel) {raSel=row;return MOVED;}
+            return pressRaSettings(raTab==0||pceCardPicker(raGroup)||x<340?Key::A:x<426?Key::LEFT:Key::RIGHT);
+        }
+    }
+    if(raBusy || (kyuhachiPausePage() && !raResetAsk)) return NONE;
     if(y>=418&&y<=466) return pressRaSettings(x<200?Key::B:x<410?(pceCardPicker(raGroup)?Key::A:Key::X):Key::START);
     if(raResetAsk) {
         if(y>=250&&y<=320) return pressRaSettings(x<320?Key::B:Key::A);
@@ -389,7 +470,7 @@ Settings::Result Settings::touchRaSettings(float x,float y) {
     }
     if(y>=64&&y<=108) {
         if(raGroup==pceCardDirect) return NONE;
-        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds").size());
+        const int tabs=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds",kyuhachiPausePage()).size());
         const float tabWidth=raStandalone.empty()?101.f:606.f/tabs;
         raTab=std::max(0,std::min(tabs-1,int((x-18)/tabWidth)));raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
     }
@@ -447,6 +528,74 @@ void Settings::renderRaSettings() {
         }
         return y;
     };
+    if(kyuhachiPausePage()) {
+        be->beginScreen(1);box("screen",false,0,0,640,480);
+        box("bubble",false,14,10,612,42);
+        const auto visible=visibleSaTabs(raOptions,false,true);
+        const char* tabKo[]={"일시정지","화면","소리","조작","구동","시스템","키 설정","관리"};
+        for(int i=0;i<8;++i) {
+            const bool on=i==raTab;
+            const float x=16+76*i;
+            if(on) box("pick",true,x,11,75,39);
+            const std::string title=ko?tabKo[i]:i==0?"Pause":i==6?"Keys":saTabs[visible[i]];
+            const auto w=text(title,false,16,0,0,p.ink,false,0,true);
+            text(title,false,16,x+(75-w)/2,lowerY(title,22),on?p.onPick:p.muted,on);
+        }
+        if(kyuhachiConfirm || raResetAsk) {
+            const bool reset=kyuhachiConfirm==1;
+            const std::string ask=raResetAsk?(ko?"이 범위의 설정을 초기화할까요?":"Reset these settings?"):
+                reset?(ko?"게임을 다시 시작할까요?":"Restart this game?"):(ko?"게임을 끝낼까요?":"Quit this game?");
+            textFit(ask,false,26,34,161,572,p.ink,true);
+            const std::string hint=ko?"저장하지 않은 게임 진행은 사라질 수 있습니다.":"Unsaved game progress may be lost.";
+            if(!raResetAsk) textFit(hint,false,17,34,215,572,p.muted,false);
+            box("slot",false,38,265,270,54);text("Cancel",true,22,110,280,p.ink);
+            box("pick",true,332,265,270,54);text(raResetAsk?"Reset":"Confirm",true,22,410,280,p.onPick);
+        } else {
+            for(int i=raTop;i<int(raRows.size())&&i<raTop+8;++i) {
+                const auto& r=raRows[i];const bool on=i==raSel;const auto c=on?p.onPick:p.ink;
+                const float y=62+(i-raTop)*42;box(on?"pick":"slot",on,16,y,608,39);
+                const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
+                float left=34;
+                if(raTab==0) {
+                    // Monochrome action marks follow the selected row and current theme.
+                    static constexpr unsigned glyph[7][9]={
+                        {64,96,112,120,124,120,112,96,64},
+                        {0,60,66,129,137,145,129,255,0},
+                        {0,136,204,238,255,238,204,136,0},
+                        {126,147,147,255,129,189,165,165,255},
+                        {0,24,24,24,126,60,24,129,255},
+                        {30,33,64,128,135,129,66,60,0},
+                        {248,136,138,137,159,137,138,136,248}
+                    };
+                    for(int yy=0;yy<9;++yy) for(int xx=0;xx<8;++xx)
+                        if(glyph[i][yy]&(128>>xx)) be->fill(X(27+2*xx),X(y+10+2*yy),X(2),X(2),c);
+                    left=55;
+                }
+                textFit(r.label,!cards,18,left,lowerY(r.label,y+9),o?293:542,c,on);
+                if(o) {
+                    const auto v=lang::tr(valueName(*o,o->current));
+                    textFit(v,false,17,375,lowerY(v,y+10),192,c,on,true);
+                    if(!o->locked){if(!isBiosKey(o->key)) arrow(false,352,y+12,c);arrow(true,590,y+12,c);}
+                } else if(raTab!=0 && !cards) arrow(true,590,y+12,c);
+            }
+            const bool dirty=raResetPending||!raEdits.empty()||!raRemoved.empty();
+            const auto detail=!raError.empty()?lang::tr(raError):raSaving?(ko?"저장 중…":"Saving…"):
+                row?lang::tr(row->help):raBusy?(ko?"설정 읽는 중…":"Loading settings…"):
+                (ko?"이 항목에는 설정이 없습니다.":"No settings in this category.");
+            wrapped(detail,14,19,407,raRows.size()>8?510:600,2,p.muted);
+            if(raRows.size()>8) {
+                const auto pages=std::to_string(raTop/8+1)+"/"+std::to_string((raRows.size()+7)/8);
+                text(pages,false,15,557,405,p.muted);
+            }
+            if(dirty && raTab==0) text(ko?"변경됨":"Edited",false,13,275,437,p.accent);
+        }
+        face("B","Back",16,faceWidth("B","Back"));
+        const float aw=faceWidth("START","Save and close");face("START","Save and close",624-aw,aw);
+        if(raTab!=0 && !raResetAsk) {
+            const float xw=faceWidth("X","Default");face("X","Default",320-xw/2,xw);
+        }
+        be->endScreen();return;
+    }
     be->beginScreen(1);box("screen",false,0,0,640,480);
     box("bubble",false,18,14,604,42);
     const char* paneTitle=pgRunning?"Performance settings":raFromGame?"Game settings":"Emulator defaults";
@@ -456,7 +605,7 @@ void Settings::renderRaSettings() {
         std::to_string(raModified)+" "+lang::tr("assigned");
     textFit(status,true,16,400,lowerY(status,26),200,p.muted,false,true);
     const bool sa=!raStandalone.empty();
-    const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds");
+    const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds",kyuhachiPausePage());
     const int tabs=sa?int(visible.size()):raCount;
     const float width=sa?606.f/tabs:101.f;
     if(direct) {

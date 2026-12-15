@@ -140,9 +140,8 @@ namespace banana
 		void gameSystem(const std::string& id) { gSysId = id; }
 		void swanNative(bool on) { gSwanNative=on; }
 		bool kyuhachiMenu=false;
-		void kyuhachiMenuToggle() { swanMenuToggle(); }
-		GameAction kyuhachiMenuPress(Key key) { return swanMenuKey(key); }
-		GameAction kyuhachiMenuTouch(int x,int y,bool down) { return swanMenuTouch(x/s,y/s,down); }
+		void kyuhachiMenuToggle();
+		GameAction kyuhachiTakeAction() { auto action=kyuhachiAction;kyuhachiAction=G_NONE;return action; }
 		bool swanMenuActive() const { return gSwanNative && gSwanMenu; }
 		bool swanKeyEvent(const InputEvent& ev, GameAction& action);
 		void gameProjectKey(const std::string& key) { gProjectKey = key; }
@@ -365,6 +364,10 @@ namespace banana
 		bool pollRaJob();
 		void rebuildRaRows();
 		Result pressRaSettings(Key k);
+		GameAction kyuhachiAction=G_NONE, kyuhachiAfterSave=G_NONE;
+		int kyuhachiConfirm=0;
+		bool kyuhachiPausePage() const { return pgRunning && raStandalone=="kyuhachi"; }
+		Result pressKyuhachiPause(Key key);
 		void finishRaSettings();
 		Result touchRaSettings(float x,float y);
 		void renderRaSettings();
