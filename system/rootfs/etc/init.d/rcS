@@ -195,6 +195,8 @@ mark "rcS: bananad ready"
     grep -q '^ *ssh *= *on' /data/banana/settings.conf 2>/dev/null && /usr/libexec/banana/ssh up
     /usr/libexec/banana/panel-tune
 ) &
+# Motion is optional and must not hold up the display, input, GPU or network.
+[ ! -x /usr/libexec/banana/rgds-imu ] || /usr/libexec/banana/rgds-imu </dev/null >/run/banana/imu.log 2>&1 &
 # the boot, to read on a computer (logs/boot.txt, logs/dmesg.txt), once it has settled; rcK writes it again at shutdown
 ( sleep 20; /usr/libexec/banana/boot-log ) &
 exit 0

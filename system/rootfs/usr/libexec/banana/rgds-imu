@@ -1,0 +1,28 @@
+#!/bin/sh
+# Optional RG DS/Plus motion sensor. Invoked in the background; absence,
+# driver mismatch, or a failed probe never delays banana-ui or other drivers.
+node=/sys/firmware/devicetree/base/i2c@fe5b0000/imu@68/compatible
+[ -r "$node" ] || exit 0
+tr '\000' '\n' < "$node" | grep -Fxq 'invensense,icm42607p' || exit 0
+status=/run/banana/imu-status
+if ! modprobe inv_icm42607_i2c; then
+    printf '%s\n' 'driver unavailable' > "$status"
+    exit 0
+fi
+# A successful module load is not proof of a physical sensor: check both
+# IIO devices actually registered by the chip. Leave the axes and sampling alone.
+accel=0 gyro=0
+for d in /sys/bus/iio/devices/iio:device*/name; do
+    [ -r "$d" ] || continue
+    read -r name < "$d" || continue
+    case "$name" in
+        icm42607p-accel) accel=1 ;;
+        icm42607p-gyro) gyro=1 ;;
+    esac
+done
+if [ "$accel$gyro" = 11 ]; then
+    printf '%s\n' 'accelerometer and gyroscope ready' > "$status"
+else
+    printf '%s\n' 'driver loaded; sensors not confirmed' > "$status"
+fi
+exit 0
