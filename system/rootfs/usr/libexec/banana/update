@@ -111,6 +111,7 @@ slot_root_ok() {
     slot_part=$(partition "$1")
     case "$slot_root" in
         root=PARTLABEL=banana-root-"$1")
+            grep -Fqx "PARTNAME=banana-root-$1" "/sys/class/block/${slot_part##*/}/uevent" 2>/dev/null || return 1
             for u in /sys/class/block/*/uevent; do
                 n=${u%/uevent}; n=${n##*/}
                 [ "$n" = "${slot_part##*/}" ] && continue
@@ -316,7 +317,17 @@ apply|reinstall)
     esac
     slot_root_ok "$SLOT" || fail "slot $SLOT's root is ambiguous or doesn't name its own partition: nothing was written"
     PN=$(sed -n 's/^PARTNAME=//p' /sys/class/block/${PART##*/}/uevent 2>/dev/null)
-    [ -z "$PN" ] || [ "$PN" = banana-root-$TO ] || fail "$PART is named $PN, not banana-root-$TO: nothing was written"
+    case "$PN" in
+        ""|banana-root-"$TO") ;;  # SD and older layouts
+        banana-emmc-"$TO")
+            # Internal eMMC uses its own slot labels but still boots by unique PARTUUID.
+            # Do not accept the label on removable media or on a mismatched A/B pair.
+            [ "$(cat "/sys/class/block/${DISK##*/}/device/type" 2>/dev/null)" = MMC ] &&
+            grep -Fqx "PARTNAME=banana-emmc-$SLOT" "/sys/class/block/$(basename "$(partition "$SLOT")")/uevent" 2>/dev/null ||
+                fail "$PART has an eMMC slot name but is not paired with its internal eMMC slot: nothing was written"
+            ;;
+        *) fail "$PART is named $PN, not the expected $TO slot: nothing was written" ;;
+    esac
     # the slot about to be written isn't a system until its root, kernel and device tree are whole again: not the
     # default (a second apply before the restart writes the slot the first one made the default: cut off, the next
     # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
