@@ -1515,6 +1515,9 @@ namespace
 		}
 		for (auto& rel : gone)
 		{
+			// a state entry is the server's word for a path: one that leaves the card's folder is not a game (and
+			// unlink would take anything root can write)
+			if (!safeRel(rel)) { res.errors.push_back(rel + ": not a game path, left"); c.files.erase(rel); c.where.erase(rel); continue; }
 			bool sd = c.where.count(rel) > 0;
 			if (sd && sd2.empty())
 			{

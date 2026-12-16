@@ -24,11 +24,15 @@ namespace banana
 			int min, max;				// INTEGER
 			bool emulator = false;		// EMULATOR scope (also true for Type CORE below)
 			bool perSystem = false;		// <key>.<system> too: a system's own (findSystem)
+			bool general = true;		// the template has a general line (not only <key>.<system>)
 		};
 
 		// each list ends in nullptr: valid() walks it to the end
 		const char* const ON_OFF[] = { "on", "off", nullptr };
 		const char* const FACE_LAYOUT[] = { "individual", "nintendo", "xbox", nullptr };
+		// nds_companion also takes test: the DS Pokémon companion's test page for any game (developer use)
+		const char* const NDS_COMPANION[] = { "off", "on", "test", nullptr };
+		const char* const SOUNDS[] = { "on", "quiet", "off", nullptr };
 		const char* const DS_CART_ART[] = { "box", "icon", nullptr };
 		const char* const ALL_CHOSEN[] = { "all", "chosen", nullptr };
 		const char* const BSHARE_RECEIVE[] = { "off", "ask", "auto", nullptr };
@@ -65,16 +69,20 @@ namespace banana
 			{ "motion", "on", ENUM, ON_OFF, 0, 0 },
 			{ "ds_cart_art", "box", ENUM, DS_CART_ART, 0, 0 },
 			{ "homesync_games", "all", ENUM, ALL_CHOSEN, 0, 0 },
-			{ "sounds", "on", ENUM, ON_OFF, 0, 0 },
+			{ "sounds", "on", ENUM, SOUNDS, 0, 0 },
 			{ "speaker_eq", "on", ENUM, ON_OFF, 0, 0 },
 			{ "speaker_eq_profile", "tuned", TEXT, nullptr, 0, 0 },
 			{ "speaker_eq_bands", "0,0,0,0,0,0,0", TEXT, nullptr, 0, 0 },
 			{ "battery", "icon", TEXT, nullptr, 0, 0 },
 			{ "clock", "24h", TEXT, nullptr, 0, 0 },
+			{ "date_format", "md", TEXT, nullptr, 0, 0 },
+			{ "home_endless", "on", ENUM, ON_OFF, 0, 0 },
+			{ "apps_tile", "on", ENUM, ON_OFF, 0, 0 },
 			{ "splash", "on", ENUM, ON_OFF, 0, 0 },
-			{ "bottom_idle_mode", "dim", ENUM, IDLE, 0, 0 },
-			{ "bottom_idle_seconds", "30", INTEGER, nullptr, 0, 3600 },
-			{ "bottom_dim_percent", "25", INTEGER, nullptr, 0, 100 },
+			{ "arcade_tile", "off", ENUM, ON_OFF, 0, 0 },
+			{ "bottom_idle_mode", "dim", ENUM, IDLE, 0, 0, true },
+			{ "bottom_idle_seconds", "30", INTEGER, nullptr, 0, 3600, true },
+			{ "bottom_dim_percent", "25", INTEGER, nullptr, 0, 100, true },
 			{ "wifi", "on", ENUM, ON_OFF, 0, 0 },
 			{ "bluetooth", "off", ENUM, ON_OFF, 0, 0 },
 			// Bluetooth audio is also defined in the image template.
@@ -91,11 +99,11 @@ namespace banana
 			{ "ra_audio_latency", "64", ENUM, LATENCY, 0, 0, true },
 			{ "ra_vsync", "on", ENUM, ON_OFF, 0, 0, true },
 			// (only as <key>.<system>, a system's own: these are their values; the template has R2's fast-forward)
-			{ "ra_btn_l2", "game", ENUM, RA_BTN, 0, 0, true, true },
-			{ "ra_btn_r2", "game", ENUM, RA_BTN, 0, 0, true, true },
-			{ "ra_btn_l3", "game", ENUM, RA_BTN, 0, 0, true, true },
-			{ "ra_btn_r3", "game", ENUM, RA_BTN, 0, 0, true, true },
-			{ "ra_btn_back", "companion", ENUM, RA_BTN_BACK, 0, 0, true, true },	// (the Game Boy Advance's row alone: banana-ui's)
+			{ "ra_btn_l2", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_r2", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_l3", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_r3", "game", ENUM, RA_BTN, 0, 0, true, true, false },
+			{ "ra_btn_back", "companion", ENUM, RA_BTN_BACK, 0, 0, true, true, false },	// (the Game Boy Advance's row alone: banana-ui's)
 			// Swap A and B, Swap X and Y: one row for both before #343 (ra_swap_ab), two now; a card from before has
 			// ra_swap_xy.<system> made from its ra_swap_ab.<system> at the start (normalizeSettings)
 			{ "ra_swap_ab", "off", ENUM, ON_OFF, 0, 0, true, true },
@@ -117,6 +125,9 @@ namespace banana
 			{ "retroarch_panel_theme", "theme", ENUM, PANEL_THEME, 0, 0 },
 			{ "pokemon_companion", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "game_companion", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "nds_companion", "off", ENUM, NDS_COMPANION, 0, 0, true },
+			{ "nds_challenge", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "gba_challenge", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "boxart_source", "libretro", ENUM, BOXART, 0, 0 },
 			{ "boxart_top", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
 			{ "boxart_bottom", "auto", ENUM, BOXART_SCREEN, 0, 0, false, true },
@@ -260,7 +271,14 @@ namespace banana
 			while (std::getline(f, ln))
 				if (split(ln, key, value)) out.emplace_back(key, value);
 			if (!f && out.empty())
-				for (const auto& k : KEYS) out.emplace_back(k.key, k.def);
+			{
+				for (const auto& k : KEYS) if (k.general) out.emplace_back(k.key, k.def);
+				// (the template's per-system button defaults too: R2 fast-forwards in the 2D systems, Back is the Companion
+				// switch on the Game Boy Advance; keep in step with system/rootfs/etc/banana/settings.conf)
+				out.emplace_back("ra_btn_back.gba", "companion");
+				for (const char* sys : { "gba", "gbc", "gb", "nes", "snes", "megadrive", "pcengine", "pcenginecd", "ngp", "ngpc", "c64", "fbneo", "zxspectrum" })
+					out.emplace_back(std::string("ra_btn_r2.") + sys, "ff");
+			}
 			return out;
 		}
 
@@ -292,7 +310,8 @@ namespace banana
 
 	bool settingIsEmulator(const std::string& key)
 	{
-		if (key.rfind("core.", 0) == 0 || findSystem(key)) return true;
+		if (key.rfind("core.", 0) == 0) return true;
+		if (const KeyDef* k = findSystem(key)) return k->emulator || k->type == CORE;
 		const KeyDef* k = find(key);
 		return k && (k->emulator || k->type == CORE);
 	}

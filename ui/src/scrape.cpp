@@ -55,6 +55,10 @@
 #include "json.h"
 #include "pbp.h"
 
+#include "artsystems.h"
+
+#include "artsystems.h"
+
 namespace
 {
 	// where things are (the handheld's, or the PC test's)
@@ -306,12 +310,13 @@ namespace
 		r.ok = b || t;
 		return r;
 	}
-	// a metadat DAT's games: name -> the field's value (genre "Role-Playing", releaseyear "2009")
+	// a metadat DAT's games: name -> the field's value (genre "Role-Playing", releaseyear "2009"; maxusers' users 2,
+	// unquoted)
 	std::map<std::string, std::string> datField(const std::string& dat, const char* field)
 	{
 		std::map<std::string, std::string> out;
 		std::istringstream in(dat);
-		std::string ln, name, key = std::string(field) + " \"";
+		std::string ln, name, key = std::string(field) + " \"", bare = std::string(field) + " ";
 		while (std::getline(in, ln))
 		{
 			size_t a = ln.find_first_not_of(" \t");
@@ -323,6 +328,12 @@ namespace
 			{
 				size_t e = ln.find('"', a + key.size());
 				if (e != std::string::npos) { std::string v = ln.substr(a + key.size(), e - a - key.size()); out.emplace(norm(name), v); out.emplace(words(name), v); }
+			}
+			else if (!ln.compare(a, bare.size(), bare) && !name.empty())
+			{
+				size_t b = a + bare.size(), e = ln.find_first_of(" \t\r)", b);
+				std::string v = ln.substr(b, e == std::string::npos ? std::string::npos : e - b);
+				if (!v.empty()) { out.emplace(norm(name), v); out.emplace(words(name), v); }
 			}
 			else if (ln[a] == ')') name.clear();
 		}
@@ -371,15 +382,86 @@ namespace
 
 	// ---- the card ---------------------------------------------------------------------------------------------------
 	struct System { std::string id, name, folder; std::vector<std::string> exts; };
-	const std::map<std::string, std::string> LIBRETRO = {
-		{ "nds", "Nintendo - Nintendo DS" }, { "gba", "Nintendo - Game Boy Advance" }, { "gbc", "Nintendo - Game Boy Color" },
-		{ "gb", "Nintendo - Game Boy" }, { "nes", "Nintendo - Nintendo Entertainment System" },
-		{ "snes", "Nintendo - Super Nintendo Entertainment System" }, { "megadrive", "Sega - Mega Drive - Genesis" },
-		{ "c64", "Commodore - 64" }, { "zxspectrum", "Sinclair - ZX Spectrum" },
-		{ "pc98", "NEC - PC-98" }, { "pcengine", "NEC - PC Engine - TurboGrafx 16" }, { "pcenginecd", "NEC - PC Engine CD - TurboGrafx-CD" },
-		{ "wonderswan", "Bandai - WonderSwan" }, { "wonderswancolor", "Bandai - WonderSwan Color" },
-		{ "msx", "Microsoft - MSX" }, { "ngp", "SNK - Neo Geo Pocket" }, { "ngpc", "SNK - Neo Geo Pocket Color" },
-		{ "psx", "Sony - PlayStation" }, { "n64", "Nintendo - Nintendo 64" } };
+	const std::map<std::string, std::string>& LIBRETRO = banana::artCollections();	// (artsystems.h)
+	// the arcade systems: their games' files are the sets' short names (sf2.zip), the collection's pictures are named
+	// after the games ("Street Fighter II_ The World Warrior (World 910522)"); FBNeo's DAT in libretro-database's
+	// metadat (fbneo-split) gives one from the other, and the year
+	const std::set<std::string> ARCADE = { "arcade", "fbneo", "neogeo", "cps1", "cps2", "cps3" };
+	// a DAT's sets: short name -> the game's name and year ("sf2" -> "Street Fighter II: The World Warrior (World
+	// 910522)", "1991"; the set's own, not another release's of the same name)
+	struct Set { std::string name, year; };
+	std::map<std::string, Set> setNames(const std::string& dat)
+	{
+		std::map<std::string, Set> out;
+		std::istringstream in(dat);
+		std::string ln, name, year;
+		while (std::getline(in, ln))
+		{
+			size_t a = ln.find_first_not_of(" \t");
+			if (a == std::string::npos) continue;
+			if (!ln.compare(a, 6, "name \"")) { size_t e = ln.find('"', a + 6); if (e != std::string::npos) name = ln.substr(a + 6, e - a - 6); }
+			else if (!ln.compare(a, 13, "releaseyear \"")) year = ln.substr(a + 13, 4);
+			else if (!ln.compare(a, 11, "rom ( name ") && !name.empty())
+			{
+				size_t b = a + 11, e = ln.find(' ', b);
+				std::string f = ln.substr(b, e == std::string::npos ? std::string::npos : e - b);
+				out.emplace(f.substr(0, f.rfind('.')), Set{ name, year });
+			}
+			else if (ln[a] == ')') { name.clear(); year.clear(); }
+		}
+		return out;
+	}
+	// the logos libretro's thumbnails have none of (PSP, arcade): LaunchBox's games database's, by the list of its
+	// names and logo files the image carries (tools/launchbox-logos.py makes it), one logo fetched a game
+	const std::map<std::string, std::vector<std::string>> LAUNCHBOX = {
+		{ "psp", { "Sony PSP", "Sony PSP Minis" } }, { "arcade", { "Arcade" } }, { "cps1", { "Arcade" } },
+		{ "cps2", { "Arcade" } }, { "cps3", { "Arcade" } }, { "neogeo", { "SNK Neo Geo MVS", "SNK Neo Geo AES", "Arcade" } } };
+	struct Logos { std::map<std::string, std::string> byNorm, byWords; };	// norm() / words() of a name -> its file
+	Logos launchboxLogos(const std::string& sysId)
+	{
+		Logos x;
+		auto p = LAUNCHBOX.find(sysId);
+		if (p == LAUNCHBOX.end()) return x;
+		std::ifstream f(getenv("BANANA_LAUNCHBOX") ? getenv("BANANA_LAUNCHBOX") : "/usr/share/banana/launchbox-logos.tsv");
+		// (the platforms in their order: a Neo Geo game's own logo before the arcade's)
+		std::map<std::string, std::vector<std::pair<std::string, std::string>>> rows;
+		for (std::string ln; std::getline(f, ln);)
+		{
+			size_t a = ln.find('\t'), b = a == std::string::npos ? a : ln.find('\t', a + 1);
+			if (b == std::string::npos) continue;
+			rows[ln.substr(0, a)].push_back({ ln.substr(a + 1, b - a - 1), ln.substr(b + 1) });
+		}
+		for (auto& plat : p->second)
+			for (auto& [name, file] : rows[plat]) { x.byNorm.emplace(norm(name), file); x.byWords.emplace(words(name), file); }
+		return x;
+	}
+	// a game's logo there: the same name, the same words in another order, else one name the start of the other (at
+	// least 8 letters, the closest in length); its URL, or ""
+	std::string launchboxLogo(const Logos& x, const std::string& name)
+	{
+		std::string k = norm(name), file;
+		if (auto a = x.byNorm.find(k); a != x.byNorm.end()) file = a->second;
+		else if (auto w = x.byWords.find(words(name)); w != x.byWords.end()) file = w->second;
+		else if (k.size() >= 8)
+		{
+			size_t bestD = 1000;
+			for (auto it = x.byNorm.lower_bound(k.substr(0, 8)); it != x.byNorm.end() && it->first.compare(0, 8, k, 0, 8) == 0; ++it)
+			{
+				const std::string& c = it->first;
+				size_t n = std::min(c.size(), k.size());
+				if (c.compare(0, n, k, 0, n) != 0) continue;
+				size_t d = c.size() > k.size() ? c.size() - k.size() : k.size() - c.size();
+				if (d < bestD) { bestD = d; file = it->second; }
+			}
+		}
+		return file.empty() ? "" : "https://images.launchbox-app.com/" + esc(file);
+	}
+	// a name as the collection's files write it (libretro's thumbnails put _ for &*/:`<>?\\|)
+	std::string thumbName(std::string s)
+	{
+		for (auto& c : s) if (strchr("&*/:`<>?\\|", c)) c = '_';
+		return s;
+	}
 	// a connection to the covers: the site's root, else one of the collections' repositories on GitHub's API (its
 	// bare /repos/libretro-thumbnails is no API address and always answers 404, so a repository is asked, #371)
 	bool reachable()
@@ -795,9 +877,13 @@ int main(int argc, char** argv)
 	}
 
 	// want: the sources a screen names for the game (media/box-<source>); ig: IGDB's answer, once asked
-	struct Job { System sys; std::string dir, rel, stem, matchName, box, title, logo; std::set<std::string> want; bool igAsked = false; IgdbGame ig; };
+	struct Job { System sys; std::string dir, rel, stem, matchName, box, title, logo, name, year; std::set<std::string> want; bool igAsked = false; IgdbGame ig; };
 	std::vector<Job> jobs;
+	// the games' details, per system: norm name -> value (the field's own metadat folder; a system it has none for: none)
+	static const std::vector<std::pair<const char*, const char*>> DETAILS = { { "genre", "genre" }, { "releaseyear", "releaseyear" },
+		{ "developer", "developer" }, { "publisher", "publisher" }, { "maxusers", "users" }, { "esrb", "esrb_rating" } };
 	std::map<std::string, std::map<std::string, std::string>> genres, years;	// per system: norm name -> value
+	std::map<std::string, std::map<std::string, std::map<std::string, std::string>>> details;	// system -> folder -> name -> value
 	int total = 0;
 	// the card's roms folder, and the second card's while it's in (the RG DS Plus: the folder bananad's sd2 script
 	// offers in /run/banana/sd2/roms, as the library reads it); its art goes on that card, beside its games
@@ -816,6 +902,7 @@ int main(int argc, char** argv)
 	{
 		auto lr = LIBRETRO.find(sys.id);
 		if (lr == LIBRETRO.end()) continue;
+		if (setting(("art." + sys.id).c_str(), "on") == "off") continue;	// (Scrape artworks > Systems: Skip)
 		struct Place { std::string dir; std::vector<std::string> rels; bool sd2; };	// a folder and the games in it
 		std::vector<Place> places;
 		int count = 0;
@@ -835,6 +922,7 @@ int main(int argc, char** argv)
 		LibretroIndex li = libretroIndex(lr->second, sys.id != "nds");
 		std::string base = li.picBase;
 		std::vector<std::string> boxes = li.boxes, titles = li.titles, logos = li.logos;
+		Logos lb = logos.empty() ? launchboxLogos(sys.id) : Logos();
 		if (!li.ok) indexFailed = true;
 		std::map<std::string, std::vector<std::string>> byBox, byTitle, byBoxW, byTitleW, byLogo, byLogoW;
 		for (auto& n : boxes) { byBox[norm(n)].push_back(n); byBoxW[words(n)].push_back(n); }
@@ -843,6 +931,9 @@ int main(int argc, char** argv)
 		std::string meta = META_URL + "/";
 		genres[sys.id] = datField(get(meta + "genre/" + esc(lr->second) + ".dat"), "genre");
 		years[sys.id] = datField(get(meta + "releaseyear/" + esc(lr->second) + ".dat"), "releaseyear");
+		for (auto& [folder, field] : DETAILS) details[sys.id][folder] = datField(get(meta + folder + "/" + esc(lr->second) + ".dat"), field);
+		std::map<std::string, Set> sets;
+		if (ARCADE.count(sys.id)) sets = setNames(get(meta + "fbneo-split/" + esc(lr->second) + ".dat"));
 		auto best = [](const std::vector<std::string>& c, const std::string& stem)
 		{
 			std::string b;
@@ -857,6 +948,8 @@ int main(int argc, char** argv)
 			j.sys = sys; j.dir = dir; j.rel = rel;
 			std::string fname = rel.substr(rel.rfind('/') == std::string::npos ? 0 : rel.rfind('/') + 1);
 			j.stem = fname.substr(0, fname.rfind('.'));
+			auto si = sets.find(j.stem);
+			if (si != sets.end()) { j.name=si->second.name; j.year=si->second.year; }
 			// (a PBP has no game name in its file name, EBOOT.PBP: its PARAM.SFO's TITLE, the file's name when it has none)
 			j.matchName = banana::pbp::scrapeName(dir + "/" + rel, j.stem);
 			// (the menu's key for it: "<system>/<rel>", "@sd2/" before a second card's)
@@ -871,10 +964,12 @@ int main(int argc, char** argv)
 				j.box = base + "Named_Boxarts/" + esc(mi->second) + ".png";
 				j.title = base + "Named_Titles/" + esc(mi->second) + ".png";
 				if (!logos.empty()) j.logo = base + "Named_Logos/" + esc(mi->second) + ".png";
+				else if (!lb.byNorm.empty()) j.logo=launchboxLogo(lb,mi->second);
 				jobs.push_back(j);
 				continue;
 			}
-			std::string k = norm(j.matchName), kw = words(j.matchName);
+			const std::string thumb = j.name.empty() ? j.matchName : thumbName(j.name);
+			std::string k = norm(thumb), kw = words(thumb);
 			// the same name; the same words in another order; then, as a last try, one name the start of the other
 			// ("Aero the Acro-Bat" and "Aero the Acro-Bat - Rascal Rival Revenge", "Rayman 3 - Hoodlum Havoc" and
 			// "Rayman 3"), at least 8 letters, the closest in length
@@ -900,6 +995,7 @@ int main(int argc, char** argv)
 			if (auto v = find(byBox, byBoxW)) j.box = base + "Named_Boxarts/" + esc(best(*v, j.matchName)) + ".png";
 			if (auto v = find(byTitle, byTitleW)) j.title = base + "Named_Titles/" + esc(best(*v, j.matchName)) + ".png";
 			if (auto v = find(byLogo, byLogoW)) j.logo = base + "Named_Logos/" + esc(best(*v, j.matchName)) + ".png";
+			if (j.logo.empty() && !lb.byNorm.empty()) j.logo=launchboxLogo(lb,thumb);
 			jobs.push_back(j);
 		}
 		total += count;
@@ -997,31 +1093,66 @@ int main(int argc, char** argv)
 		{ std::ofstream f(IGDB_MISSES); for (auto& m : igdbMisses) f << m << "\n"; }
 	}
 
-	// genres and years into each folder's gamelist.xml (new entries only)
+	// the games' details into each folder's gamelist.xml: a new entry for a game it hasn't, and in a game's entry the
+	// details it lacks (an entry from before: genre and year only, then). What an entry has is never changed: the
+	// user's own, another tool's, a game page's
 	std::map<std::string, std::vector<const Job*>> byDir;
 	for (auto& j : jobs) byDir[j.dir].push_back(&j);
 	for (auto& kv : byDir)
 	{
 		std::string path = kv.first + "/gamelist.xml", x;
 		{ std::ifstream f(path); std::stringstream ss; ss << f.rdbuf(); x = ss.str(); }
+		const std::string orig = x;
 		std::string add;
 		for (const Job* j : kv.second)
 		{
-			if (x.find("<path>./" + xmlEsc(j->rel) + "</path>") != std::string::npos || x.find("<path>" + xmlEsc(j->rel) + "</path>") != std::string::npos) continue;
-			std::string k = norm(j->stem), kw = words(j->stem), g, y;
+			const std::string& key = j->name.empty() ? j->stem : j->name;
+			std::string k = norm(key), kw = words(key), g, y;
 			auto& G = genres[j->sys.id];
 			auto& Y = years[j->sys.id];
 			auto gi = G.find(k); if (gi == G.end()) gi = G.find(kw); if (gi != G.end()) g = gi->second;
 			auto yi = Y.find(k); if (yi == Y.end()) yi = Y.find(kw); if (yi != Y.end()) y = yi->second;
+			if (!j->year.empty()) y = j->year;
+			auto& D = details[j->sys.id];
+			auto look = [&](const char* folder)
+			{
+				auto& m = D[folder];
+				auto i = m.find(k); if (i == m.end()) i = m.find(kw);
+				return i == m.end() ? std::string() : i->second;
+			};
+			if (g.empty()) g = look("genre");
 			if (g.empty()) g = j->ig.genre;	// (IGDB's, for a game it was asked about, where libretro's DATs have none)
+			if (y.empty()) y = look("releaseyear");
 			if (y.empty()) y = j->ig.year;
-			if (g.empty() && y.empty()) continue;
+			// the tags this game's entry gets, each with its value ("" none)
+			std::vector<std::pair<std::string, std::string>> tags = {
+				{ "genre", g }, { "releasedate", y.size() == 4 ? y + "0101T000000" : "" },
+				{ "developer", look("developer") }, { "publisher", look("publisher") },
+				{ "players", look("maxusers") }, { "esrb", look("esrb") } };
+			size_t at = x.find("<path>./" + xmlEsc(j->rel) + "</path>");
+			if (at == std::string::npos) at = x.find("<path>" + xmlEsc(j->rel) + "</path>");
+			if (at != std::string::npos)
+			{
+				// its entry: the details it lacks, before its </game>
+				size_t open = x.rfind("<game", at), close = x.find("</game>", at);
+				if (open == std::string::npos || close == std::string::npos) continue;
+				std::string entry = x.substr(open, close - open), more;
+				for (auto& [t, v] : tags)
+					if (!v.empty() && entry.find("<" + t + ">") == std::string::npos) more += "\t\t<" + t + ">" + xmlEsc(v) + "</" + t + ">\n";
+				if (!more.empty()) x.insert(close, more.substr(1) + "\t");
+				continue;
+			}
+			// an arcade game's name, its (tags) left out: "Street Fighter II: The World Warrior", not "sf2"
+			std::string name = j->name.substr(0, j->name.find(" ("));
+			bool any = !name.empty();
+			for (auto& tv : tags) any |= !tv.second.empty();
+			if (!any) continue;
 			add += "\t<game>\n\t\t<path>./" + xmlEsc(j->rel) + "</path>\n";
-			if (!g.empty()) add += "\t\t<genre>" + xmlEsc(g) + "</genre>\n";
-			if (y.size() == 4) add += "\t\t<releasedate>" + y + "0101T000000</releasedate>\n";
+			if (!name.empty()) add += "\t\t<name>" + xmlEsc(name) + "</name>\n";
+			for (auto& [t, v] : tags) if (!v.empty()) add += "\t\t<" + t + ">" + xmlEsc(v) + "</" + t + ">\n";
 			add += "\t</game>\n";
 		}
-		if (add.empty()) continue;
+		if (add.empty() && x == orig) continue;
 		size_t end = x.rfind("</gameList>");
 		// a list that is there but has no end we know (another tool's, cut short, unreadable): left as it is, not
 		// replaced by one with only these games (the user's own entries would be lost)
