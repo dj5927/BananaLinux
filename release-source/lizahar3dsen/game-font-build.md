@@ -1,0 +1,1 @@
+Use the Lizahar3DSEN-9d320b9 corresponding source from the previous release of this integration. Apply banana-3ds-font-0752.patch with patch -p1 in the azahar-rf tree, then build the lizahar3dsen Release target with its existing AArch64 toolchain. Only the applet shared font loader is changed; the runtime reuses the existing verified font asset and does not alter NAND or SDMC.

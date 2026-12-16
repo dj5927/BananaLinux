@@ -3966,3 +3966,6 @@ settings		Choose the default Nintendo 3DS emulator.	Nintendo 3DS 기본 에뮬�
 settings		Lizahar3DSEN settings	Lizahar3DSEN 전역 설정
 settings		Peel 3DS settings	Peel 3DS 전역 설정
 settings		Edit this emulator's global defaults.	이 에뮬레이터의 전역 기본값을 설정합니다.
+
+settings		Game font	게임 폰트
+settings		Used by both 3DS emulators for this game. Restart the game to apply.	이 게임의 두 3DS 에뮬레이터에 공통으로 적용합니다. 변경 후 게임을 새로 실행하세요.

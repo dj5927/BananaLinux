@@ -1,0 +1,29 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+import runpy
+import sys
+from pathlib import Path
+
+def main(args):
+    if len(args) not in (2, 3):
+        return 64
+    data, rom = map(Path, args[:2])
+    if not data.is_absolute() or not rom.is_absolute():
+        return 64
+    opts = runpy.run_path(str(Path(__file__).with_name("sa-settings-lizahar.py")))
+    try:
+        path = opts["checked"](opts["peel_font_profile"](data, rom))
+        if len(args) == 3:
+            if args[2] == "uxbx":
+                opts["atomic"](path, "uxbx\n")
+            elif args[2] == "default":
+                path.unlink(missing_ok=True)
+            else:
+                return 64
+        print(opts["peel_font_choice"](data, rom))
+    except (OSError, ValueError):
+        return 1
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

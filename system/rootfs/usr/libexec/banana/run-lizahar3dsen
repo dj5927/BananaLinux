@@ -98,6 +98,17 @@ def main():
         return 69
     try:
         with session_view() as env:
+            env.pop("BANANA_3DS_SHARED_FONT", None)
+            try:
+                opts = runpy.run_path(str(HERE / "sa-settings-lizahar.py"))
+                if opts["peel_font_choice"](DATA / "banana", Path(sys.argv[1])) == "uxbx":
+                    font = runpy.run_path(str(HERE / "peel-3ds"))["installed_uxbx"](DATA)
+                    if font is not None:
+                        env["BANANA_3DS_SHARED_FONT"] = str(font)
+                    else:
+                        print("Lizahar: UX/BX unavailable; using default", file=sys.stderr)
+            except (OSError, ValueError):
+                print("Lizahar: shared font setup unavailable; using default", file=sys.stderr)
             lease = env.get("BANANA_DRM_LEASE_FD", "")
             if lease and (not lease.isdecimal() or int(lease) < 3):
                 raise OSError("Invalid DRM lease descriptor")

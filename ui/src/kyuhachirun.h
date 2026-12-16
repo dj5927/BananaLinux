@@ -14,8 +14,8 @@ public:
 };
 inline bool installed() {
     return access("/usr/libexec/banana/run-kyuhachi", X_OK)==0 &&
-           access("/usr/lib/banana/kyuhachix/runtime-0.8.0-rgds/kyuhachi-x", X_OK)==0 &&
-           access("/usr/lib/banana/kyuhachix/runtime-0.8.0-rgds/lib/libfluidsynth.so.3", R_OK)==0;
+           access("/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds/kyuhachi-x", X_OK)==0 &&
+           access("/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds/lib/libfluidsynth.so.3", R_OK)==0;
 }
 inline bool supported(std::string path) {
     const auto ext=path.find_last_of('.');
