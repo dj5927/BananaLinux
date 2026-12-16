@@ -1387,7 +1387,7 @@ namespace banana
 		static const std::vector<std::pair<std::string, std::vector<std::string>>> ORDER = {
 			{ "", { "Nintendo DS", "Other systems", "Display & sound", "Network", "Sleep & power", "System" } },	// the tiles
 			{ "Nintendo DS", { "Emulator", "Buttons", "SuperDrastic", "BananaDS", "Quick resume", "DS language", "DS name" } },
-			{ "Other systems", { "Emulators", "Buttons", "Picture & sound", "Frontend", "Second screen", "Screen", "Quick resume", "RetroAchievements", "Reset RetroArch" } },
+			{ "Other systems", { "Emulators", "Buttons", "Picture & sound", "Frontend", "Second screen", "Screen", "Quick resume", "RetroAchievements", "Open RetroArch", "Reset RetroArch" } },
 			{ "Display & sound", { "Theme", "Theme options", "Home row", "Scrape artworks", "Screens", "Sound", "Clock", "Date", "Battery", "Boot animation", "Download Perfect Overlays" } },
 			{ "Home row", { "Shown systems", "Arcade systems", "Apps", "Endless row" } },
 			{ "Theme options", { "Accent colour", "Text on accent", "Game pictures", "Motion", "Reset theme options" } },

@@ -17,7 +17,7 @@ CORE=/usr/lib/libretro/$1_libretro.so
 . "$(dirname "$0")/emulator-defaults"
 [ ! -f "$(dirname "$0")/ra-settings-launch" ] || . "$(dirname "$0")/ra-settings-launch"
 setting() {
-    if command -v ra_profile_override >/dev/null 2>&1; then
+    if [ "$MENU" = 0 ] && command -v ra_profile_override >/dev/null 2>&1; then
         v=$(ra_profile_override "$1")
         if [ -n "$v" ]; then printf '%s' "$v"; return; fi
     fi
