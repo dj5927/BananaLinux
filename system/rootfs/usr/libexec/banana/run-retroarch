@@ -138,6 +138,17 @@ set_cfg() {
     printf '%s = "%s"\n' "$1" "$2" >> $CFG
     sync    # (a power cut must not leave the card's config half written)
 }
+# Recover the previous save directory before any launcher-level save migration.
+# Only consume this launcher-owned value, never a whole config file.
+GKEEP=/data/retroarch/.banana-savefile-dir.keep
+if [ -f "$GKEEP" ]; then
+    old_dir=$(sed -n '1s/^savefile_directory = "\(.*\)"$/\1/p' "$GKEEP")
+    [ -z "$old_dir" ] || set_cfg savefile_directory "$old_dir" || exit 1
+    rm -f "$GKEEP"
+fi
+# Migration for an older interrupted run that left no marker.
+grep -qxF 'savefile_directory = "/data/saves/gba"' "$CFG" && set_cfg savefile_directory /data/saves
+
 # the saves in the one folder the Home server syncs (saves-flat: a card's core folders migrated once per boot)
 [ -x /usr/libexec/banana/saves-flat ] && /usr/libexec/banana/saves-flat
 set_cfg sort_savefiles_enable false   # (always: BananaFront reads the same flat folder, whether or not the move finished)
@@ -281,6 +292,21 @@ ONCE=0
 [ -f /run/banana/resume-once ] && [ "$(cat /run/banana/resume-once 2>/dev/null)" = "${BANANA_ROM:-$2}" ] && { ONCE=1; rm -f /run/banana/resume-once; echo "run-retroarch: resuming after Power off after sleeping" >&2; }
 # (the slot as it was before the game: bananad's save leaves -1, the automatic one, and RetroArch writes it on exit)
 SLOT=$(sed -n '/^state_slot = "\(-*[0-9]*\)"/{s//\1/;h};${x;p}' $CFG); SLOT=${SLOT:-0}
+# A power-off save can leave the automatic slot (-1) in the global config.
+# Keep the last manual slot across that restart, independent of per-game options.
+STATE_KEEP=/data/retroarch/.banana-state-slot
+if [ "$SLOT" = -1 ]; then
+    SLOT=$(cat "$STATE_KEEP" 2>/dev/null)
+    case $SLOT in ""|*[!0-9]*) SLOT=0 ;; esac
+    set_cfg state_slot "$SLOT"
+    echo "run-retroarch: restored state slot $SLOT after an interrupted game" >&2
+fi
+case $SLOT in
+    ""|*[!0-9]*) ;;
+    *) if [ "$(cat "$STATE_KEEP" 2>/dev/null)" != "$SLOT" ]; then
+        printf '%s\n' "$SLOT" > "$STATE_KEEP.new" && mv -f "$STATE_KEEP.new" "$STATE_KEEP" && sync || exit 1
+    fi ;;
+esac
 # the RetroAchievements account from the setup (banana/accounts.conf) for RetroArch: its name in retroarch.cfg, but its
 # password, and the token RetroArch gets with it, only in a config appended from /run, never in retroarch.cfg, which
 # file sharing shows (it hides accounts.conf). What RetroArch saves of them on exit (a login in its own menu too) goes
@@ -322,7 +348,14 @@ if [ -f $KEEP ]; then
     sed -i -E "/$HKKEYS/d" $CFG && cat $KEEP >> $CFG && rm -f $KEEP && sync
     echo "run-retroarch: the hotkey lines of a run cut short put back" >&2
 fi
-grep -q '^joypad_autoconfig_dir = "/run/' $CFG && set_cfg joypad_autoconfig_dir /usr/share/libretro/autoconfig
+# The Plus's unused right axes jitter; N64 still uses R2 + A/B/X/Y for C buttons.
+joypad_dir() {
+    case "$1:$2" in
+        rgds-plus:*|*:n64) echo /usr/share/libretro/autoconfig-one-stick ;;
+        *) echo /usr/share/libretro/autoconfig ;;
+    esac
+}
+set_cfg joypad_autoconfig_dir "$(joypad_dir "$(/usr/libexec/banana/board)" "$BANANA_SYSTEM")"
 # Other systems > Buttons > the system > Swap A and B, Swap X and Y (ra_swap_ab.<system>, ra_swap_xy.<system>; one row
 # for both before #343, so no ra_swap_xy line: ra_swap_ab's): the RetroPad's A on the pad's B and so on (the profile's
 # A 1, B 0, X 2, Y 3), in the game and in RetroArch's menu. Prints the binds for the system
@@ -503,6 +536,8 @@ if [ "$BANANA_SYSTEM" = gba ]; then
     fi
     SVD=$(sed -n '/^savefile_directory = "\(.*\)"/{s//\1/;h};${x;p}' $CFG)
     SVS=$(sed -n '/^sort_savefiles_enable = "\(.*\)"/{s//\1/;h};${x;p}' $CFG)
+    printf 'savefile_directory = "%s"\n' "${SVD:-/data/saves}" > "$GKEEP.new" &&
+        mv -f "$GKEEP.new" "$GKEEP" && sync || exit 1
 fi
 # anything RetroArch keeps that retroarch.cfg doesn't place (remaps, core options, playlists...) under the card's
 # retroarch folder, not ~/.config on the read-only root
@@ -602,12 +637,25 @@ else
     printf 'stdin_cmd_enable = "true"\n' > $L
     [ $ONCE = 1 ] && echo 'savestate_auto_load = "true"' >> $L
     [ -n "$GBASAVE" ] && printf 'savefile_directory = "%s"\nsort_savefiles_enable = "false"\n' $GBASAVE >> $L
-    retroarch --config $CFG --appendconfig "$L|$RA$BA$RBA$SA$PA" -L "$CORE" "$2" < $FIFO &
+    rm -f /run/banana/retroarch.log
+    retroarch --config $CFG --appendconfig "$L|$RA$BA$RBA$SA$PA" --verbose \
+        --log-file /run/banana/retroarch.log -L "$CORE" "$2" < $FIFO &
     P=$!
 fi
 trap 'kill -TERM $P 2>/dev/null' TERM INT HUP
 wait $P; S=$?
-while kill -0 $P 2>/dev/null; do wait $P; S=$?; done	# a trap interrupted the wait: until RetroArch has quit
+while kill -0 $P 2>/dev/null; do wait $P; W=$?; [ $W = 127 ] && break; S=$W; done
+if [ "$S" -ne 0 ] && [ -s /run/banana/retroarch.log ]; then
+    # The menu can show the actual core load error, rather than the core banner.
+    err=$(awk '
+        /^\[libretro ERROR\] / { sub(/^\[libretro ERROR\] /, ""); if ($0 != "") { found = 1; print; exit } }
+        /^\[INFO\] \[Environ\] SET_MESSAGE: / { sub(/^\[INFO\] \[Environ\] SET_MESSAGE: /, ""); if (msg == "") msg = $0 }
+        /^\[ERROR\] \[Core\] / { sub(/^\[ERROR\] \[Core\] /, ""); if (cor == "") cor = $0 }
+        /^\[ERROR\] \[Content\] / { sub(/^\[ERROR\] \[Content\] /, ""); if (cnt == "") cnt = $0 }
+        END { if (!found) { if (msg != "") print msg; else if (cor != "") print cor; else if (cnt != "") print cnt } }
+    ' /run/banana/retroarch.log)
+    [ -z "$err" ] || echo "run-retroarch: error: $err" >&2
+fi
 /usr/libexec/banana/ra-secrets scrub; rm -f $RA
 # the lines put back after the game, all in one rewrite of retroarch.cfg (RetroArch has just rewritten it on its exit
 # anyway): each set_cfg was a read and a rewrite of the ~110 KB file, ~10 ms each, while the menu waited
@@ -641,8 +689,12 @@ else
     fix stdin_cmd_enable false
     one_panel_restore
 fi
-[ -n "$fix_d" ] && sed -i "$fix_d" $CFG && printf '%s' "$fix_l" >> $CFG
+saved=1
+if [ -n "$fix_d" ]; then
+    sed -i "$fix_d" $CFG && printf '%s' "$fix_l" >> $CFG || saved=0
+fi
 restore_system_defaults
 rm -f "$SCFG"
-sync    # (the slot, save folder and hotkeys are back on the card before the menu returns)
+sync || saved=0    # (the slot, save folder and hotkeys are back on the card before the menu returns)
+[ "$saved" = 1 ] && [ -n "$GBASAVE" ] && rm -f "$GKEEP"
 exit $S

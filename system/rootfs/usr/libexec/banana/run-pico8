@@ -12,8 +12,25 @@ if [ -f $DIR/pico8_64 ] && [ "$(emu_override pico_engine)" != fake08 ]; then
     # its settings and saves in the folder itself; SDL straight to the panels (KMS) and ALSA
     export HOME=$DIR SDL_VIDEODRIVER=kmsdrm SDL_AUDIODRIVER=alsa
     face_sdl_mapping "$(face_layout)"
-    if [ -n "$SPLORE" ]; then exec $DIR/pico8_64 -home $DIR -root_path $DIR -joystick 0 -splore
-    else exec $DIR/pico8_64 -home $DIR -root_path $DIR -joystick 0 -run "$1"; fi
+    # Splore uses wget for its HTTPS BBS. Keep the shim local to this launch.
+    export PATH=/usr/libexec/banana/pico8-bin:$PATH
+    R=/run/banana
+    rm -f "$R/pico8-splore" "$R/pico8-back"
+    [ -z "$SPLORE" ] && exec "$DIR/pico8_64" -home "$DIR" -root_path "$DIR" -joystick 0 -run "$1"
+    # Back once (bananad) restarts Splore after ending the cart. An ordinary
+    # quit or a signal to the launcher ends the session and drops its markers.
+    touch "$R/pico8-splore" || exit 1
+    trap 'rm -f "$R/pico8-splore" "$R/pico8-back"' EXIT
+    Q=
+    while :; do
+        "$DIR/pico8_64" -home "$DIR" -root_path "$DIR" -joystick 0 -splore &
+        P=$!
+        trap 'Q=1; kill -TERM "$P" 2>/dev/null' TERM INT HUP
+        wait "$P"; S=$?
+        while kill -0 "$P" 2>/dev/null; do wait "$P"; W=$?; [ "$W" = 127 ] && break; S=$W; done
+        [ -z "$Q" ] && rm "$R/pico8-back" 2>/dev/null || break
+    done
+    exit "$S"
 fi
 [ -n "$SPLORE" ] && { echo "Splore needs the official PICO-8 (pico8_64) in roms/pico-8" >&2; exit 1; }
 exec /usr/libexec/banana/run-retroarch fake08 "$1"

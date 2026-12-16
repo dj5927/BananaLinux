@@ -51,16 +51,19 @@ play() {
     cd "$G" || return 1
     "$1/pocket-native" "$G/game.3ds" > "$G/data/log.txt" 2>&1 &
     P=$!
-    trap 'kill -TERM $P 2>/dev/null' TERM INT HUP
+    trap 'Q=1; kill -TERM $P 2>/dev/null' TERM INT HUP
     wait $P; S=$?
-    while kill -0 $P 2>/dev/null; do wait $P; S=$?; done
+    while kill -0 $P 2>/dev/null; do wait $P; W=$?; [ $W = 127 ] && break; S=$W; done
     trap - TERM INT HUP
     return $S
 }
 echo "run-3ds: $ID with $R/pocket-native" >&2
+Q=
 while true; do
     T0=$(cut -d. -f1 /proc/uptime)
     play "$R"; S=$?
+    # An outside quit must never be taken for a failed launch and restart the kit.
+    [ -z "$Q" ] || break
     # the game's menu Reset asks for a new start (status 3)
     [ $S -eq 3 ] && continue
     # BananaOS's program didn't take the game (built for a newer interface than it reads, or gone within 10 s of

@@ -67,7 +67,7 @@ if [ -n "${BANANA_DRM_LEASE_FD:-}" ]; then
     # dependencies. Ports which bundle an incompatible SDL can use one panel.
     export LD_LIBRARY_PATH="/usr/lib/banana/ports/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 else
-    one_panel_dark top
+    one_panel_dark top follow
 fi
 export BANANA_PORT_DARK_BACKLIGHT="$ONE_PANEL_BL"
 exec /usr/bin/python3 /usr/libexec/banana/port-supervisor.py "$1"
