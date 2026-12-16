@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.7.54",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.7.54 한글 시험판\n\n- Peel 3DS 0.2.3 공식 런타임을 포함했습니다. RG DS·RG DS Plus에서 Wi-Fi 없이 처음 설치할 수 있습니다.\n- 0.2.1~0.2.3 변경을 포함합니다: 프레임 대기 개선, 메뉴 음량, 저장 슬롯 미리보기, 게임별 설정 확인, 목록 정렬, 메뉴 애니메이션 끄기, 글자 정렬 개선, 메뉴 복귀 후 입력 수정, 게임별 공유 글꼴.\n- 3DS 게임 목록에서 X → **게임 폰트**의 기존 **UX/BX**를 유지합니다. UX/BX를 선택하면 그 게임에 우선 적용되며, **기본값**이면 Peel 자체의 게임별 특수폰트 선택을 따릅니다. 두 설정 파일은 서로 덮어쓰지 않습니다.\n- 폰트를 바꾼 뒤에는 기존 상태 저장을 불러오지 말고 게임을 처음부터 실행하세요. Lizahar3DSEN과 공유 NAND·SDMC 경로는 바꾸지 않았습니다.\n",
+    "assets": [
+      {
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.54/banana-rgds-0.7.54.update.tar",
+        "size": 573962240
+      },
+      {
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.54/banana-rgds-plus-0.7.54.update.tar",
+        "size": 573992960
+      },
+      {
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.54/SHA256SUMS-512-rgds.txt",
+        "size": 96
+      },
+      {
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.54/SHA256SUMS-512-rgds-plus.txt",
+        "size": 101
+      }
+    ]
+  },
+  {
     "tag_name": "v0.7.53",
     "draft": false,
     "prerelease": true,
