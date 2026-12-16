@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.7.53",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.7.53 한글 시험판\n\n- 키우하치 X 0.8.1: PCM86 FIFO full 상태가 실제 논리 용량에서 표시되도록 수정했습니다. 데이터 버퍼 크기, 샘플링 속도와 CD-DA는 변경하지 않았습니다.\n- MIDI: 사용자 사운드폰트(.sf2)를 /data/banana/kyuhachix/soundfonts에서 읽습니다. 사운드폰트는 기본 포함하지 않습니다.\n- 경계 회귀 시험과 MIDI 샘플 출력 시험을 통과했습니다. RG DS·Plus 시험 OTA이며, 잡음영역 실기 대사는 미확인입니다.",
+    "assets": [
+      {
+        "size": 594575360,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.53/banana-rgds-0.7.53.update.tar"
+      },
+      {
+        "size": 594616320,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.53/banana-rgds-plus-0.7.53.update.tar"
+      },
+      {
+        "size": 96,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.53/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 101,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.7.53/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.7.52",
     "draft": false,
     "prerelease": true,
