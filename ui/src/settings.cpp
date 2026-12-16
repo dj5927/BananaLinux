@@ -2907,7 +2907,8 @@ namespace banana
 
 	void Settings::box(const std::string& kind, bool on, float x, float y, float w, float h)
 	{
-		if (glassLook.blur > 0 && glassBox(kind, on, x, y, w, h)) return;
+		const bool pc98Row = kind == "pc98-row" || kind == "pc98-tab";
+		if (!pc98Row && glassLook.blur > 0 && glassBox(kind, on, x, y, w, h)) return;
 		SPal p = pal(light);
 		int dw = (int)std::lround(X(w)), dh = (int)std::lround(X(h));
 		std::string key = "box:" + kind + (on ? "1" : "0") + ":" + std::to_string(dw) + "x" + std::to_string(dh);
@@ -2918,7 +2919,15 @@ namespace banana
 			auto inset = [](float dx, float dy, float sp, Color c) { return rnds::Shadow{ dx, dy, sp, c, true }; };
 			auto outer = [](float dx, float dy, Color c) { return rnds::Shadow{ dx, dy, 0, c, false }; };
 			float b3 = s == 1 ? 3 : std::max(1.0f, std::floor(3 * s));
-			if (kind == "screen")
+			if (pc98Row)
+			{
+				// Flat, lightly rounded rows, without the regular 3px capsule border.
+				st.radius = X(7);
+				st.bg = on ? p.pick : p.panelBody;
+				st.border = std::max(1.f, std::round(s));
+				st.borderColor = on ? p.pick : (light ? Color(0,0,0,.12f) : Color(1,1,1,.13f));
+			}
+			else if (kind == "screen")
 			{
 				st.radius = X(2); st.bg = p.screenBg; st.dither = true;
 				st.shadows = { inset(0, 0, X(4), p.screenFrame), inset(0, X(8), 0, p.screenBand) };
@@ -2962,7 +2971,7 @@ namespace banana
 				st.shadows = { outer(X(2), X(2), Color(0, 0, 0, 0.25f)) };
 			}
 			st.ditherScale = s; st.ditherA = p.ditherA; st.ditherB = p.ditherB;
-			if (cleanFonts && kind.compare(0, 8, "timeleft") != 0)
+			if (!pc98Row && cleanFonts && kind.compare(0, 8, "timeleft") != 0)
 			{
 				// the Carts theme: flat panels, a hairline edge, no dither, bands or hard shadows
 				rnds::BoxStyle c;

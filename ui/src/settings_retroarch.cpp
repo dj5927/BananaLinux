@@ -507,22 +507,24 @@ void Settings::renderRaSettings() {
         auto i=std::find(o.values.begin(),o.values.end(),v);
         return i==o.values.end()?v:o.names[i-o.values.begin()];
     };
-    be->beginScreen(0);
-    box("screen",false,0,0,640,480);box("hero",false,18,20,604,436);
-    icon("gamepad",50,HEAD_ICON_Y,3);
-    text(raFromGame?"Game settings":"Emulator defaults",true,17,170,HEAD_SECTION_Y,p.muted);
-    textFit(raCoreName.empty()?raSystem:raCoreName,true,28,170,HEAD_LABEL_Y,420,p.ink,true);
-    textFit(!raStandalone.empty()?"Standalone emulator":raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
-    textFit(raFromGame?pgTitle:lang::tr(raCoreOverride.empty()&&raStandalone.empty()?"Default for this platform":"Default for this emulator"),true,21,50,154,540,p.ink,true);
-    textFit(row?row->label:lang::tr(raBusy?"Reading core options...":"No available settings"),!cards,24,50,199,540,p.ink,true);
-    std::string help=!raError.empty()?raError:raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
-        row?lang::tr(row->help):lang::tr("This frontend does not provide options in this category.");
-    helpText(help,241,354,p.muted);
-    if(opt) {
-        textFit(lang::tr("Inherited value")+": "+lang::tr(valueName(*opt,opt->base)),true,18,50,365,540,p.muted,false);
-        textFit(opt->locked?"Locked for compatibility":opt->own?"Assigned to this scope":"Following defaults",true,18,50,397,540,p.accent,false);
-    } else textFit(raFromGame?"Changes apply only to this game.":"Games without overrides follow these defaults.",true,17,50,397,540,p.muted,false);
-    be->endScreen();
+    if(!kyuhachiPausePage()) {
+        be->beginScreen(0);
+        box("screen",false,0,0,640,480);box("hero",false,18,20,604,436);
+        icon("gamepad",50,HEAD_ICON_Y,3);
+        text(raFromGame?"Game settings":"Emulator defaults",true,17,170,HEAD_SECTION_Y,p.muted);
+        textFit(raCoreName.empty()?raSystem:raCoreName,true,28,170,HEAD_LABEL_Y,420,p.ink,true);
+        textFit(!raStandalone.empty()?"Standalone emulator":raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
+        textFit(raFromGame?pgTitle:lang::tr(raCoreOverride.empty()&&raStandalone.empty()?"Default for this platform":"Default for this emulator"),true,21,50,154,540,p.ink,true);
+        textFit(row?row->label:lang::tr(raBusy?"Reading core options...":"No available settings"),!cards,24,50,199,540,p.ink,true);
+        std::string help=!raError.empty()?raError:raBusy?lang::tr(raSaving?"Saving settings...":"Reading core options..."):
+            row?lang::tr(row->help):lang::tr("This frontend does not provide options in this category.");
+        helpText(help,241,354,p.muted);
+        if(opt) {
+            textFit(lang::tr("Inherited value")+": "+lang::tr(valueName(*opt,opt->base)),true,18,50,365,540,p.muted,false);
+            textFit(opt->locked?"Locked for compatibility":opt->own?"Assigned to this scope":"Following defaults",true,18,50,397,540,p.accent,false);
+        } else textFit(raFromGame?"Changes apply only to this game.":"Games without overrides follow these defaults.",true,17,50,397,540,p.muted,false);
+        be->endScreen();
+    }
 
     // Only the in-game editor's lower pane needs the Korean baseline correction.
     // Screen coordinates are logical; keep the correction two physical pixels on both panels.
@@ -551,7 +553,7 @@ void Settings::renderRaSettings() {
         for(int i=0;i<8;++i) {
             const bool on=i==raTab;
             const float x=16+76*i;
-            if(on) box("pick",true,x,kPc98TabY,72,kPc98TabH);
+            box("pc98-tab",on,x,kPc98TabY,72,kPc98TabH);
             const std::string title=ko?tabKo[i]:i==0?"Pause":i==6?"Keys":saTabs[visible[i]];
             const auto w=text(title,false,15,0,0,p.ink,false,0,true);
             textFit(title,false,15,x+std::max(4.f,(72.f-w)/2),lowerY(title,kPc98TabY+8),64,on?p.onPick:p.muted,on);
@@ -569,7 +571,7 @@ void Settings::renderRaSettings() {
             for(int i=raTop;i<int(raRows.size())&&i<raTop+kPc98Rows;++i) {
                 const auto& r=raRows[i];const bool on=i==raSel;const auto c=on?p.onPick:p.ink;
                 const float y=kPc98ListY+(i-raTop)*kPc98RowH;
-                if(on) box("pick",true,16,y,608,32);
+                box("pc98-row",on,16,y,608,31);
                 const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
                 float left=34;
                 if(raTab==0) {
@@ -591,7 +593,7 @@ void Settings::renderRaSettings() {
                 if(o) {
                     const auto v=lang::tr(valueName(*o,o->current));
                     textFit(v,false,16,374,lowerY(v,y+6),186,on?p.onPick:(o->own?p.accent:p.ink),on,true);
-                    if(!o->locked && on) {
+                    if(!o->locked) {
                         if(!isBiosKey(o->key)) arrow(false,340,y+8,c);
                         arrow(true,586,y+8,c);
                     }

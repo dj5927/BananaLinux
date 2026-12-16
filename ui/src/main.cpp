@@ -1640,7 +1640,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameMouse(&vm);
             settings.gameOpen("PC-98 시험", "NEC PC-98",1,true);
             settings.gameComputerPanel("pc98");
-            settings.rpgSetTopMenu(true);
+            settings.rpgSetTopMenu(false);
             settings.gameRender();
             if(!save(1,o.headless+"kyuhachi-keyboard-before.png")) return 2;
             settings.kyuhachiMenuToggle();
@@ -1651,16 +1651,16 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
                 for(int i=0;i<30;i++) {settings.update(nowMs());std::this_thread::sleep_for(std::chrono::milliseconds(10));}
             };
             const auto count=size_t(o.w)*o.h;
+            // The top panel belongs to the game, even while menu tabs are on the touch display.
+            std::fill_n(be.canvas(0),count,uint32_t(0xff13579b));
             const auto capture=[&](const char* name) {
                 settings.render();
-                if(settings.rpgTopMenu()) {
-                    std::memcpy(be.canvas(0),be.pixels(1),count*sizeof(uint32_t));
-                    if(!save(0,o.headless+name)) return false;
-                    settings.gameRender();
-                    return save(1,o.headless+"kyuhachi-keyboard-menu.png");
-                }
-                return save(1,o.headless+name);
+                const bool gameFrameUnchanged=std::all_of(be.pixels(0),be.pixels(0)+count,
+                    [](uint32_t p){return p==0xff13579b;});
+                return gameFrameUnchanged && save(1,o.headless+name);
             };
+            const float k=o.h/480.f;
+            auto tap=[&](float x,float y) {settings.touch(x*k,y*k,true);settings.touch(x*k,y*k,false);};
             settle();
             if(!capture("kyuhachi-pause.png")) return 2;
             for(int i=0;i<3;i++) settings.press(Key::DOWN);
@@ -1668,14 +1668,15 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             if(settings.kyuhachiTakeAction()!=Settings::G_SAVE || !settings.runningGameSettingsOpen()) return 2;
             settings.press(Key::DOWN);settings.press(Key::A);
             if(settings.kyuhachiTakeAction()!=Settings::G_LOAD) return 2;
-            settings.press(Key::R);
+            tap(128,78); // Screen tab on the lower touchscreen.
             if(!capture("kyuhachi-screen.png")) return 2;
             for(int i=0;i<5;i++) settings.press(Key::R);
             if(!capture("kyuhachi-keys.png")) return 2;
             settings.press(Key::DOWN);settings.press(Key::RIGHT);
             settings.kyuhachiMenuToggle();settle();
             if(settings.runningGameSettingsOpen() || settings.swanMenuActive()) return 2;
-            settings.rpgSetTopMenu(false);
+            settings.gameRender();
+            if(!save(1,o.headless+"kyuhachi-keyboard-after.png")) return 2;
             settings.kyuhachiMenuToggle(); settle();
             if(!capture("kyuhachi-fallback.png")) return 2;
             settings.press(Key::UP);settings.press(Key::A);settings.press(Key::B);
@@ -1686,7 +1687,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.kyuhachiMenu=false;
             settings.gameKeyboard(nullptr);
             settings.gameMouse(nullptr);
-            logf("PASS Kyuhachi direct F tabs, save/load, per-game edit, F resume, confirmed quit and fallback");
+            logf("PASS Kyuhachi lower touchscreen tabs, upper frame preserved, save/load, per-game edit, F resume, confirmed quit");
         }
         else if(op=="duckstation-dashboard-check")
         {
@@ -3755,7 +3756,7 @@ int main(int argc, char** argv)
                     view=getConfValue(o.data+"/emulator-defaults.conf",gameSysId+".computer_panel","combined");
                 settingsView.gameComputerPanel(view);
             }
-			if(nativeKyuhachi) settingsView.rpgSetTopMenu(paint && disp.rpgMenuAvailable());
+			if(nativeKyuhachi) settingsView.rpgSetTopMenu(false);
 			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && paint && disp.rpgMenuAvailable());
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
@@ -3864,7 +3865,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                         // Page 1 is the shared editor's controls; on reverse layout copy
                         // that list into the one physical screen retained by Banana.
                         settingsView.render();
-                        bool topEditor=(nativeEasy || nativeKyuhachi) && settingsView.rpgTopMenu();
+                        bool topEditor=nativeEasy && settingsView.rpgTopMenu();
                         if(topEditor) {
                             // The shared editor draws its controls on logical pane 1.
                             // Present those controls on the game's overlay, then restore the VMU dashboard below.
@@ -4110,7 +4111,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 						}
                         if(paint && settingsView.runningGameSettingsOpen()) {
                             if(!ev.touchPrimary || ev.touchCancelled) return;
-                            const int editorScreen=(nativeEasy || nativeKyuhachi) && settingsView.rpgTopMenu()?gameScreen:panelScreen;
+                            const int editorScreen=nativeEasy && settingsView.rpgTopMenu()?gameScreen:panelScreen;
                             if((!bfSettingsOpen || bfSettingsAcceptInput) && ev.screen==editorScreen &&
                                 (ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_UP)) {
                                 std::lock_guard<std::mutex> l(worker.uiLock);
@@ -4375,7 +4376,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				leaseFd = cmdFd = -1;
 				panel = false;
 			}
-			if (panel && (nativeRpg || nativePort || nativeEasy || nativeKyuhachi) && !disp.prepareRpgMenu(leaseFd))
+			if (panel && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
 				logf("RPG menu: no suitable leased overlay plane; bottom menu fallback");
 		}
 		// The hotkey command channel remains available in single-screen mode.
