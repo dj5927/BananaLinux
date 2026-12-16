@@ -11,7 +11,7 @@ namespace banana
 {
 	inline bool playtimeApp(const std::string& system, const std::string& rel)
 	{
-		static const char* const APPS[] = { "rocknixdsstore", "activity", "storeapps", "rocknixdsbank", "bshare", "files" };
+		static const char* const APPS[] = { "rocknixdsstore", "activity", "storeapps", "rocknixdsbank", "bshare", "files", "retroarch" };
 		for (const char* a : APPS) if (system == a) return true;
 		if (system != "ports") return false;
 		std::string r;

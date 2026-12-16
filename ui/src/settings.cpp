@@ -1056,6 +1056,8 @@ namespace banana
 		}
 		// L2, R2, L3 and R3 alone in RetroArch's games (the page below; run-retroarch, bananad)
 		add(O, "gamepad", "Buttons", "Choose a platform and an installed emulator to set its game controls. Banana shortcuts also stay here.", "", "ra_buttons", {}, {}, Item::PAGE);
+		add(O, "gamepad", "Open RetroArch", "RetroArch's own menu: cores, playlists and its updater. F + Start comes back.",
+			"", "ra_open", {}, {}, Item::ACTION);
 		add(O, "gamepad", "Reset RetroArch", "Puts RetroArch's settings back to Banana's. Saves, states and your account stay. Press A twice.",
 			"", "ra_reset", { "" }, { "" }, Item::ACTION);
 		const char* W = "Network";

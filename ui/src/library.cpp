@@ -411,6 +411,15 @@ namespace banana
             d.exts={"sh"}; d.run="/usr/libexec/banana/run-store-app %ROM%"; d.perf="balanced"; d.flat=true;
             defs.push_back(std::move(d));
         }
+		// Keep bundled RetroArch reachable on cards whose custom systems.conf predates it.
+		if (std::none_of(defs.begin(), defs.end(), [](const SystemDef& d) { return d.id == "retroarch"; }))
+		{
+			SystemDef d;
+			d.id = "retroarch"; d.name = "RetroArch"; d.maker = "Libretro";
+			d.folder = "/usr/share/banana/apps/retroarch"; d.exts = { "app" };
+			d.run = "/usr/libexec/banana/run-ra-menu %ROM%"; d.perf = "balanced";
+			defs.push_back(std::move(d));
+		}
 		// the menu's own Files page on a user's copy too: banana/systems.conf replaces this file, and one made before
 		// Files came has no [files] (no way to it otherwise). A [files] of the user's own is taken as it is (an empty
 		// folder and always = no hide the tile)
@@ -887,7 +896,7 @@ namespace banana
 		apps.apps = true;
 		apps.order = 1 << 22;
 		apps.def.id = "storeapps"; apps.def.name = "Apps"; apps.def.maker = "Apps & tools";
-		auto isApp = [this](const SystemDef& d) { return lookOf(d.id).app || d.id == "storeapps" || d.run.compare(0, 7, "banana:") == 0; };
+		auto isApp = [this](const SystemDef& d) { return lookOf(d.id).app || d.id == "storeapps" || d.id == "retroarch" || d.run.compare(0, 7, "banana:") == 0; };
 		for (auto& def : defs)
 		{
 			if (hidden.count(def.id)) continue;
