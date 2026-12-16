@@ -21,24 +21,24 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.2.0"
+TAG = "v0.2.3"
 FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
-SHA = "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"
+SHA = "a638133cda9757c07afe4e405bb7ca020fe539ccc992ea2e8f284b2cb3636d8e"
 FALLBACKS = (
+    ("v0.2.0", "6d52eeffe2ce5448c4b55345e5aa68baf015dab00d6f4d6e26dd6d415ab715ef"),
     ("v0.1.10", "cba79019f503d27e5bf3831a09b36d9a7ca293d73b5615d71bbdc86c84a4c194"),
     ("v0.1.8", "387d6d22a7ac88c9eb670b1e9df8fefdce2579b782ddc9d5d170bdb64096116b"),
     ("v0.1.7", "fc693cd0bb88092e612614c32c6960c701781c3b1a2b597e7a8c8300248ce7a7"),
     ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
     ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
 )
-SIZE = 34697503
+SIZE = 34719065
 PREFIX = ("store", "apps", "peel3ds")
 URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
 BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
-FONT_CORE = BUNDLED.parent / "font-core-r29"
 FONT_SIZE = 1416704
 FONT_SHA = "e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e"
-FONT_PATTERN = b"CFNT\xff\xfe\x14\x00"
+FONT_NAME = "BananaOS-UX-BX-e4994bf8.bin"
 FONT_ARCHIVE = Path("/usr/share/banana/offline-runtimes/banana-nintendo-3ds-r19.tar.gz")
 
 REQUIRED = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/azahar_libretro.so",
@@ -117,6 +117,21 @@ def patch_launcher(text):
     if text.count(needle)!=1:
         raise ValueError("Unexpected Peel option-file failure path")
     text=text.replace(needle,'                '+fail+'\n                exit 1\n            fi\n        else\n            exit 1\n        fi',1)
+    # The shared BananaOS choice is a launch-only override for the official core.
+    # Stock per-game choices remain in the original Peel profile.
+    start = '# No global font override. APT validates the selected name, size and contents.'
+    end = 'if [ -r "$settings" ]; then'
+    before, sep, rest = text.partition(start)
+    orig, sep2, after = rest.partition(end)
+    if not sep or not sep2 or 'unset PEEL_SHARED_FONT' not in orig:
+        raise ValueError("Unexpected stock Peel font handling")
+    override = (
+        'case "${PEEL_BANANA_FONT:-}" in\n'
+        '    fonts/BananaOS-UX-BX-e4994bf8.bin) export PEEL_SHARED_FONT="$PEEL_BANANA_FONT" ;;\n'
+        'esac\n'
+        'unset PEEL_BANANA_FONT\n'
+    )
+    text = before + sep + orig + override + sep2 + after
     return text.replace(legacy_config+"\n","",1).replace(
         option, '    add_override citra_use_libretro_save_path "LibRetro Default"\n'
                 '    add_override citra_use_virtual_sd enabled\n'+option, 1)
@@ -298,38 +313,51 @@ def installed_uxbx(data, archive=None):
     return None
 
 
-def font_launcher(text):
-    fixed='core=$runtime/azahar_libretro.so'
-    dynamic='export PEEL_DYNAMIC_CORE="$runtime/azahar_dynamic_libretro.so"'
-    if text.count(fixed)!=1 or text.count(dynamic)!=1:
-        raise ValueError("Unrecognized Peel v0.2.0 launcher")
-    return text.replace(fixed,'core="$PEEL_BANANA_FIXED_CORE"',1).replace(
-        dynamic,'export PEEL_DYNAMIC_CORE="$PEEL_BANANA_DYNAMIC_CORE"',1)
+def stage_uxbx(data, font):
+    """Reuse the original bytes without changing a user-provided font or profile."""
+    fonts = directory(data / "peel/save/Azahar/sysdata/fonts")
+    target = checked(fonts / FONT_NAME)
+    if os.path.lexists(target):
+        if valid_font(target):
+            return "fonts/" + FONT_NAME
+        raise ValueError("Reserved BananaOS font name already exists")
+    with checked(font).open("rb") as src:
+        blob = src.read(FONT_SIZE + 1)
+    if len(blob) != FONT_SIZE or hashlib.sha256(blob).hexdigest() != FONT_SHA:
+        raise ValueError("Unexpected BananaOS font content")
+    # The 3DS session lock serializes all integrated launches. An atomic rename
+    # keeps an interrupted write from leaving an incomplete font in the picker.
+    with tempfile.NamedTemporaryFile(dir=fonts, prefix=".banana-font-", delete=False) as fp:
+        tmp = Path(fp.name)
+        try:
+            fp.write(blob)
+            fp.flush()
+            os.fsync(fp.fileno())
+            if os.path.lexists(target):
+                raise ValueError("Reserved BananaOS font name already exists")
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return "fonts/" + FONT_NAME
+
 
 def launch_game(rom, app, data, env):
     options = runpy.run_path(str(SCRIPT.with_name("sa-settings-lizahar.py")))
     if not env.get("PEEL_GAME_SETTINGS"):
         env["PEEL_GAME_SETTINGS"] = str(options["peel_profile"](data/"banana", rom))
     launch = app/"run-peel.banana-pinned"
-    for key in ("PEEL_BANANA_SHARED_FONT","PEEL_BANANA_FIXED_CORE","PEEL_BANANA_DYNAMIC_CORE"):
-        env.pop(key,None)
+    for key in ("PEEL_BANANA_FONT", "PEEL_BANANA_SHARED_FONT",
+                "PEEL_BANANA_FIXED_CORE", "PEEL_BANANA_DYNAMIC_CORE"):
+        env.pop(key, None)
     if app.name == f"runtime-{TAG}":
         try:
-            if options["peel_font_choice"](data/"banana",rom)=="uxbx":
-                font=installed_uxbx(data)
-                fixed=checked(FONT_CORE/"azahar_libretro.so")
-                dynamic=checked(FONT_CORE/"azahar_dynamic_libretro.so")
-                if font is not None and fixed.is_file() and dynamic.is_file():
-                    text=font_launcher(checked(launch).read_text(encoding="utf-8"))
-                    env.update(PEEL_BANANA_SHARED_FONT=str(font), PEEL_BANANA_FIXED_CORE=str(fixed),
-                               PEEL_BANANA_DYNAMIC_CORE=str(dynamic))
-                    # Use the existing launcher's directory as $0; don't rewrite installed files.
-                    os.execve("/bin/sh",["/bin/sh","-c",text,str(launch),rom],env)
-                print("Peel: UX/BX font or matching core unavailable; using the default font",file=sys.stderr)
-        except (OSError,ValueError):
-            for key in ("PEEL_BANANA_SHARED_FONT","PEEL_BANANA_FIXED_CORE","PEEL_BANANA_DYNAMIC_CORE"):
-                env.pop(key,None)
-            print("Peel: custom font setup unavailable; using the default font",file=sys.stderr)
+            if options["peel_font_choice"](data/"banana", rom) == "uxbx":
+                font = installed_uxbx(data)
+                if font is None:
+                    raise ValueError("BananaOS font unavailable")
+                env["PEEL_BANANA_FONT"] = stage_uxbx(data, font)
+        except (OSError, ValueError):
+            print("Peel: UX/BX unavailable; using the native Peel font setting", file=sys.stderr)
     os.execve("/bin/sh", ["/bin/sh", str(launch), rom], env)
 
 
