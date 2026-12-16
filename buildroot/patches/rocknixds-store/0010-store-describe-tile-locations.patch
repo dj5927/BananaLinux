@@ -1,0 +1,25 @@
+Subject: [PATCH] store: name all three places where app tiles can appear
+
+--- a/store/src/main.c
++++ b/store/src/main.c
+@@ -27,5 +27,5 @@
+ #define STORE_NAME "Store"
+ #define OS_NAME "BananaOS"
+-#define WHERE_TILE "on the menu's home screen"
++#define WHERE_TILE "on the home row, in Apps, or in Ports"
+ #define AUTO_CHECK "Open the Store again to look for updates: START looks now."
+ #else
+@@ -204,5 +204,5 @@
+     if (!a) return;
+     if (a->state == ST_INSTALL || a->state == ST_UPDATE) start_job(a->state == ST_INSTALL ? "install" : "update", a);
+-    else if (a->state == ST_INSTALLED) toast(K("Installed: its tile is " WHERE_TILE, "설치됨: 홈 화면에서 실행하세요."));
++    else if (a->state == ST_INSTALLED) toast(K("Installed: its tile is " WHERE_TILE, "설치됨: 홈, 앱 또는 포트에서 실행할 수 있어요."));
+     else if (a->state == ST_NEEDS) toast(K("It needs a newer " OS_NAME ": update it from the menu first", "최신 BananaOS가 필요합니다. 시스템을 먼저 업데이트하세요."));
+     else if (a->state == ST_UNSUPPORTED) toast(K("It isn't made for this handheld", "이 기종은 지원하지 않습니다."));
+@@ -621,5 +621,5 @@
+                 else if (!strcmp(job_args(), "update ")) snprintf(t, sizeof t, K("Everything is up to date.", "모두 최신 상태입니다."));
+                 else if (!strncmp(job_args(), "update", 6)) snprintf(t, sizeof t, K("Updated to version %s. What it keeps (saves, settings) stayed.", "%s 버전으로 업데이트했습니다. 저장 데이터와 설정은 유지됩니다."), step);
+-                else snprintf(t, sizeof t, K("Done%s%s. Its tile is " WHERE_TILE " when you leave the Store.", "완료%s%s. 스토어를 나가면 홈 화면에 표시됩니다."),
++                else snprintf(t, sizeof t, K("Done%s%s. Its tile is " WHERE_TILE " when you leave the Store.", "완료%s%s. 스토어를 나가면 홈, 앱 또는 포트에 표시됩니다."),
+                               step[0] ? K(": version ", ": 버전 ") : "", step);
+                 rectf(s, bx + 10, by + 30, 6, 6, C_GREEN);
