@@ -88,6 +88,10 @@ namespace banana
 		if (dy) event(EV_REL, REL_Y, dy);
 		if (dx || dy) event(EV_SYN, SYN_REPORT, 0);
 	}
+    void VirtualMouse::tapPosition(int x,int y)
+    {
+        if(bridge && x>=0 && x<640 && y>=0 && y<400) bridge(EV_ABS,ABS_MISC,y*640+x);
+    }
 	void VirtualMouse::button(int index, bool down)
 	{
 		event(EV_KEY, index == 1 ? BTN_RIGHT : BTN_LEFT, down);

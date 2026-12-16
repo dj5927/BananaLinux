@@ -3,7 +3,7 @@
 set -eu
 umask 077
 data=${BANANA_KYUHACHI_DATA:-/data}
-runtime="${BANANA_KYUHACHI_RUNTIME:-/usr/lib/banana/kyuhachix/runtime-0.8.0-rgds}"
+runtime="${BANANA_KYUHACHI_RUNTIME:-/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds}"
 rom=${1:-}
 case "$rom" in /*) ;; *) echo 'Kyuhachi X needs an absolute disk path.' >&2; exit 2;; esac
 [ "$#" -eq 1 ] && [ -f "$rom" ] || exit 2
@@ -51,6 +51,11 @@ fit=$(readopt fit); case "$fit" in int|1610) ;; *) fit=43;; esac
 ems=$(readopt ems); case "$ems" in on) ems_arg=--ems;; off) ems_arg=--noems;; *) ems_arg=;; esac
 echo "Kyuhachi profile: shader=$shader fit=$fit ems=$ems"
 export BANANA_KYUHACHI_SHADER="$shader" BANANA_KYUHACHI_FIT="$fit"
+export BANANA_KYUHACHI_OVERLAY=
+case "$(readopt overlay)" in
+  crt-gray) BANANA_KYUHACHI_OVERLAY="$runtime/res/overlays/crt-gray.png";;
+  crt-navy) BANANA_KYUHACHI_OVERLAY="$runtime/res/overlays/crt-navy.png";;
+esac
 export BANANA_KYUHACHI_FONT_ROM="$(readopt fontrom)" BANANA_KYUHACHI_FONT_BMP="$(readopt fontbmp)" BANANA_KYUHACHI_SOUND_ROM="$(readopt soundrom)"
 for kind in fontrom fontbmp soundrom; do
   file=$(readopt "$kind")

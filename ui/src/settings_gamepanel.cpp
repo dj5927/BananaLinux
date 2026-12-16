@@ -1128,11 +1128,14 @@ namespace banana
 	namespace {
 		constexpr int PanelSymbolToggle = -16;
 		constexpr int PanelSymbolButton = pc98::count;
+        constexpr int PanelTouchMode = -17;
 
-		pc98::Key combinedKey(int i, bool scumm, bool pc98Mode, bool symbols)
+		pc98::Key combinedKey(int i, bool scumm, bool pc98Mode, bool symbols, bool kyuhachi)
 		{
-			if (i == PanelSymbolButton)
-				return {582,177,49,40,PanelSymbolToggle,symbols?"ABC":"SYM"};
+			if (i == PanelSymbolButton && kyuhachi)
+                return {582,177,49,40,PanelTouchMode,"Touch","터치"};
+            if (i == PanelSymbolButton)
+                return {582,177,49,40,PanelSymbolToggle,symbols?"ABC":"SYM"};
 			auto k = pc98::keys[i];
 			if (scumm && i < 3) { k.x=10+i*207; k.w=204; }
 			if (scumm && k.key==pc98::Speed) { k.w=0; return k; }
@@ -1158,9 +1161,9 @@ namespace banana
 	{
 		const bool ko = lang::current().code == "ko";
 		const bool pc98Mode=gSysId=="pc98", scumm=gSysId=="scummvm";
-		const int n=pc98::count+(!pc98Mode);
+		const int n=pc98::count+(!pc98Mode || kyuhachiMenu);
 		for (int i = 0; i < n; ++i) {
-			const auto k = combinedKey(i,scumm,pc98Mode,gCombinedSymbols);
+			const auto k = combinedKey(i,scumm,pc98Mode,gCombinedSymbols,kyuhachiMenu);
 			if (!k.w) continue;
 			const bool on = (k.key == -1 && gKeyShift) || gCombinedDown == i ||
 				(k.key == pc98::Left && (gMouseButton == 0 || gPc98Pointer.pressed(0))) || (k.key == pc98::Right && (gMouseButton == 1 || gPc98Pointer.pressed(1))) ||
@@ -1175,7 +1178,8 @@ namespace banana
 			text(label, true, pt, k.x + (k.w - w) / 2, k.y + (k.h - h) / 2, fg);
 		}
 		box("slot", false, pc98::padX, pc98::padY, pc98::padWidth+1, pc98::padHeight+1);
-		const auto label = ko ? "트랙패드" : "Trackpad";
+		const auto label = kyuhachiMenu && kyuhachiDirectTap
+            ? (ko ? "직접 탭" : "Direct tap") : (ko ? "트랙패드" : "Trackpad");
 		const float w = text(label, true, 26, 0, 0, p.muted, false, 0, true);
 		text(label, true, 26, pc98::padX + (pc98::padWidth - w) / 2, pc98::padY + pc98::padHeight / 2 - 18, p.muted);
 	}
@@ -1184,6 +1188,7 @@ namespace banana
     {
         gPc98Pointer.clear([&](int b,bool down){if(vmouse) vmouse->button(b,down);});
         gPc98KeyFinger=-1;
+        kyuhachiTapFinger=-1;
     }
 
     bool Settings::pc98Touch(const InputEvent& ev,GameAction& action)
@@ -1195,6 +1200,22 @@ namespace banana
         const int id=ev.touchId<0?TouchSlots::capacity:ev.touchId;
         const float x=ev.x/s,y=ev.y/s;
         auto button=[&](int b,bool down){vmouse->button(b,down);};
+        if(kyuhachiMenu && kyuhachiDirectTap) {
+            if(id==kyuhachiTapFinger) {
+                if(ev.type==InputEvent::TOUCH_MOVE && (std::abs(x-kyuhachiTapX)+std::abs(y-kyuhachiTapY)>14))
+                    kyuhachiTapFinger=-1;
+                if(ev.type==InputEvent::TOUCH_UP) {
+                    kyuhachiTapFinger=-1;
+                    if(pc98::inPad(x,y)) vmouse->tapPosition(
+                        pc98::axis(x,pc98::padX,pc98::padWidth,640),pc98::axis(y,pc98::padY,pc98::padHeight,400));
+                }
+                return true;
+            }
+            if(ev.type==InputEvent::TOUCH_DOWN && pc98::inPad(x,y)) {
+                if(kyuhachiTapFinger<0) {kyuhachiTapFinger=id;kyuhachiTapX=x;kyuhachiTapY=y;}
+                return true;
+            }
+        }
         if(ev.type==InputEvent::TOUCH_DOWN && gPc98Pointer.down(id,x,y,now)) {
             gPc98Pointer.sync(now,button);
             return true;
@@ -1223,8 +1244,8 @@ namespace banana
 	{
 		const bool pc98Mode=gSysId=="pc98", scumm=gSysId=="scummvm";
 		int hit = -1;
-		for(int i=0;i<pc98::count+(!pc98Mode);++i) {
-			const auto k=combinedKey(i,scumm,pc98Mode,gCombinedSymbols);
+		for(int i=0;i<pc98::count+(!pc98Mode || kyuhachiMenu);++i) {
+			const auto k=combinedKey(i,scumm,pc98Mode,gCombinedSymbols,kyuhachiMenu);
 			if(x>=k.x && x<k.x+k.w && y>=k.y && y<k.y+k.h) {hit=i; break;}
 		}
 		if (down) {
@@ -1235,7 +1256,7 @@ namespace banana
 				gMouseX = pc98::axis(x, pc98::padX, pc98::padWidth, pc98::travelX);
 				gMouseY = pc98::axis(y, pc98::padY, pc98::padHeight, pc98::travelY);
 			} else if (hit >= 0) {
-				const auto k = combinedKey(hit,scumm,pc98Mode,gCombinedSymbols);
+				const auto k = combinedKey(hit,scumm,pc98Mode,gCombinedSymbols,kyuhachiMenu);
 				if (k.key == pc98::Left || k.key == pc98::Right) {
 					if (gMouseTapUntil > 0) { vmouse->button(0, false); gMouseTapUntil = 0; }
 					gMouseButton = k.key == pc98::Left ? 0 : 1;
@@ -1258,7 +1279,8 @@ namespace banana
 		const int was = gCombinedDown;
 		gCombinedDown = -1;
 		if (hit < 0 || hit != was) return G_NONE;
-		switch (combinedKey(hit,scumm,pc98Mode,gCombinedSymbols).key) {
+		switch (combinedKey(hit,scumm,pc98Mode,gCombinedSymbols,kyuhachiMenu).key) {
+			case PanelTouchMode: return G_TOUCHMODE;
 			case PanelSymbolToggle: gCombinedSymbols=!gCombinedSymbols; gKeyShift=0; break;
 			case pc98::Menu:
 				if (kyuhachiMenu) kyuhachiMenuToggle();

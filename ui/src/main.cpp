@@ -1635,7 +1635,10 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             VirtualKeyboard vk;
             VirtualMouse vm;
             vk.openBridge([](int,int,int){});
-            vm.openBridge([](int,int,int){});
+            int directPoint=-1;
+            vm.openBridge([&](int type,int code,int value){
+                if(type==EV_ABS && code==ABS_MISC) directPoint=value;
+            });
             settings.gameKeyboard(&vk);
             settings.gameMouse(&vm);
             settings.gameOpen("PC-98 시험", "NEC PC-98",1,true);
@@ -1643,6 +1646,19 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.rpgSetTopMenu(false);
             settings.gameRender();
             if(!save(1,o.headless+"kyuhachi-keyboard-before.png")) return 2;
+            const float scale=o.h/480.f;
+            const auto tapPc98=[&](float x,float y) {
+                InputEvent e{InputEvent::TOUCH_DOWN};e.x=x*scale;e.y=y*scale;e.touchId=2;
+                Settings::GameAction a=Settings::G_NONE;
+                settings.pc98Touch(e,a);
+                e.type=InputEvent::TOUCH_UP;settings.pc98Touch(e,a);
+                return a;
+            };
+            if(tapPc98(606,194)!=Settings::G_TOUCHMODE) return 2;
+            settings.setKyuhachiDirectTap(true);
+            if(tapPc98(217,371)!=Settings::G_NONE || std::abs(directPoint%640-320)>1 || std::abs(directPoint/640-200)>1) return 2;
+            settings.setKyuhachiDirectTap(false);
+            logf("PASS Kyuhachi touch toggle and direct coordinate mapping");
             settings.kyuhachiMenuToggle();
             if(!settings.runningGameSettingsOpen() || settings.swanMenuActive()) {
                 logf("FAIL Kyuhachi F did not open the unified page immediately");return 2;
@@ -3666,14 +3682,15 @@ int main(int argc, char** argv)
 		std::string swanReply;
 		bool bfSettingsOpen=false, bfSettingsAcceptInput=false;
 		bool fastForwardSupported=false;
-		double nextFastForwardCheck=0;
+		double nextFastForwardCheck=0, nextTouchQuery=0;
 		auto swanSend=[&](const char* c) {
 			return pipeWrite(cmdFd,c,strlen(c));
 		};
 		auto swanAction=[&](Settings::GameAction a) {
 			const char* c=a==Settings::G_SAVE?"SAVE_STATE\n":a==Settings::G_LOAD?"LOAD_STATE\n":
 				a==Settings::G_RESET?"RESET\n":a==Settings::G_QUIT?"QUIT\n":
-				a==Settings::G_FFWD?"FAST_FORWARD\n":a==Settings::G_FPS?"TOGGLE_FPS\n":nullptr;
+				a==Settings::G_FFWD?"FAST_FORWARD\n":a==Settings::G_FPS?"TOGGLE_FPS\n":
+                a==Settings::G_TOUCHMODE && nativeKyuhachi?"BANANA_TOGGLE_TOUCH\n":nullptr;
 			if(c && !swanSend(c)) logf("SwanStation: command pipe full or closed");
 		};
 		const std::string pausePath="/run/banana/rpg-pause-"+std::to_string(pid);
@@ -3743,6 +3760,7 @@ int main(int argc, char** argv)
 			settingsView.gameSystem(gameSysId);
 			settingsView.gameProjectKey(projectKey);
 			settingsView.kyuhachiMenu=nativeKyuhachi;
+            settingsView.setKyuhachiDirectTap(false);
 			settingsView.swanNative(swanNative || nativeKyuhachi);
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
 			settingsView.gameMkxpKeyboard(gameSysId=="mkxp" ? mkxpTextWrite : -1);
@@ -3975,7 +3993,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				want = true;
 				logf("panel tap %s %.0f %.0f", w.c_str(), tx, ty);
 			}
-			pollfd fds[40];
+			if(nativeKyuhachi && nowMs()>=nextTouchQuery) {
+                swanSend("BANANA_GET_TOUCH\n");
+                nextTouchQuery=nowMs()+1000;
+            }
+            pollfd fds[40];
 			int in[32], ni = input.fds(in, 32), nf = 0;
 			int outAt = -1, pidAt = -1;
 			fds[nf++] = { paint?disp.pollFd():-1, POLLIN, 0 };
@@ -4019,6 +4041,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                                     }
                                     if(!bfSettingsOpen) swanSend("BANANA_GAME_SETTINGS_CLOSE\n");
                                 }
+                            }
+                            else if(nativeKyuhachi && (line=="BANANA_TOUCH_MODE 0" || line=="BANANA_TOUCH_MODE 1")) {
+                                std::lock_guard<std::mutex> l(worker.uiLock);
+                                if(settingsView.setKyuhachiDirectTap(line.back()=='1')) want=true;
                             }
                             else if (line=="BANANA_FAST_FORWARD 0" || line=="BANANA_FAST_FORWARD 1") {
                                 fastForwardSupported=true;
@@ -4130,6 +4156,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                             if(pc98Handled) {want=true; bottomIdle.activity(nowMs());}
                         }
                         if(pc98Handled && pc98Action==Settings::G_NONE) return;
+                        if(pc98Handled && pc98Action==Settings::G_TOUCHMODE) {swanAction(pc98Action);return;}
 						if (ev.type == InputEvent::TOUCH_MOVE)	// (the GBA companion's pages scroll by drag)
 						{
 							std::lock_guard<std::mutex> l(worker.uiLock);

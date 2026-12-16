@@ -117,7 +117,7 @@ namespace banana
 		// The game panel (settings.cpp, end): while a RetroArch game runs on one panel through a DRM lease, the other
 		// shows the game's RetroAchievements (progress and the latest unlocks with their badges) and touch tiles for
 		// RetroArch (save, load, its menu, fast forward, quit), in the in-game menu's look.
-		enum GameAction { G_NONE, G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_LOADSLOT, G_RESET, G_FPS };
+		enum GameAction { G_NONE, G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_LOADSLOT, G_RESET, G_FPS, G_TOUCHMODE };
 		void gameOpen(const std::string& title, const std::string& system, int screen, bool touch);
 		// the panel's on-screen keyboard (a computer's game: C64, ZX Spectrum): the virtual keyboard the emulator
 		// reads as a USB one (vkbd.h), made before the game starts. null: no Keys tile on the panel
@@ -161,6 +161,10 @@ namespace banana
 		bool gameConfirmKey(const InputEvent& ev, GameAction& action);
 		void gameRequestQuit();
 		bool pc98Touch(const InputEvent& ev, GameAction& action);
+        bool setKyuhachiDirectTap(bool on) {
+            if(kyuhachiDirectTap==on) return false;
+            clearPc98Touch();kyuhachiDirectTap=on;return true;
+        }
 		GameAction gameTouch(float x, float y, bool down);	// device px on the panel's screen
 		GameAction saTopTouch(float x,float y,bool down);
 		bool rpgMenuActive() const { return gRpgMenu; }
@@ -1020,6 +1024,9 @@ namespace banana
 		double gMouseTapUntil = 0;
 		pc98::Pointer gPc98Pointer;
 		int gPc98KeyFinger=-1;
+        bool kyuhachiDirectTap=false;
+        int kyuhachiTapFinger=-1;
+        float kyuhachiTapX=0,kyuhachiTapY=0;
 		void clearPc98Touch();
 		int gameTileIds(int* ids) const;
 		void gameMouseFrame(const SPal& p);

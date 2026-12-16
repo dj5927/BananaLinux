@@ -27,6 +27,7 @@ namespace banana
 		using Bridge = std::function<void(int,int,int)>;
 		bool openBridge(Bridge send);
 		void move(int dx, int dy);
+		void tapPosition(int x, int y);
 		void button(int index, bool down);
 		void close();
 	private:

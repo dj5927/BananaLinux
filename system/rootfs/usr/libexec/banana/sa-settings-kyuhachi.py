@@ -18,8 +18,13 @@ def add(key,cat,default,ko,en,vals):
 onoff=labels(("끄기","Off"),("켜기","On"))
 for key,ko,en in [
  ("scan","주사선","Scanlines"),("mask","RGB 마스크","RGB mask"),
- ("glow","빛 번짐","Glow"),("bleed","RGB 번짐","Color bleed"),("curve","화면 곡률","Curvature")]:
+ ("glow","빛 번짐 (무거움)","Glow (heavy)"),("bleed","RGB 번짐","Color bleed"),("curve","화면 곡률","Curvature")]:
  add(key,"screen","auto",ko,en,{"auto":("필터 기본값","Filter default"),**nums(0,10)})
+add("overlay","screen","off","오버레이 이미지","Overlay image",{
+ "off":("끄기","Off"),"crt-gray":("회색 CRT","Gray CRT"),"crt-navy":("남색 CRT","Navy CRT")})
+add("vpos","screen",0,"화면 상하 위치","Vertical position",labels(("자동 / 가운데","Auto / center"),("위","Top"),("아래","Bottom")))
+add("vofs","screen",32,"화면 세로 이동","Vertical offset",{
+ str(i+32):(f"{i:+d} px",f"{i:+d} px") for i in range(-32,33,4)})
 add("persist","screen",0,"잔상 지속","Phosphor persistence",labels(*[(str(i)+" ms",str(i)+" ms") for i in (0,8,12,18,27,40)]))
 for key,ko,en in [("bgm","음악","Music"),("se","효과음","Sound effects"),("vo","음성·PCM","Voice / PCM")]:
  add(key,"audio",8,ko,en,nums(0,8))
@@ -140,7 +145,8 @@ def main():
    ("이 버튼이 게임에 보낼 PC-98 키를 골라요. F 조합은 그대로예요. 재실행 후 적용됩니다.","Choose the PC-98 key this button sends. F shortcuts are unchanged. Applies on next launch.")[i]
    if cat=="keys" else
    ("PC-98 안의 CPU 속도입니다. 프레임이 느려지거나 게임 속도가 바뀌면 게임 기본값으로 돌리세요.","Changes emulated CPU cycles. Revert to the game default if game speed or performance changes.")[i]
-   if k=="cpuspd" else bios_help if k=="bios" else help)
+   if k=="cpuspd" else
+   ("4:3과 16:10에 적용합니다. 정사각 화면에서는 자동이 위쪽입니다. 다음 실행부터 적용합니다.", "Applies to 4:3 and 16:10. Auto moves the picture to the top on square displays. Applies on next launch.")[i] if k in ("vpos","vofs") else bios_help if k=="bios" else help)
   opts.append(dict(key=k,label=label[i],help=detail,category=cat,base=inherited,current=current.get(k,inherited),own=k in current,values=[[v,l[i]] for v,l in values.items()]))
  print(json.dumps(dict(ok=True,name="Kyuhachi X (SA)",options=opts,modified=len(current)),ensure_ascii=False))
 if __name__=="__main__":
