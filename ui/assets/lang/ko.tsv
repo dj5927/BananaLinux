@@ -3969,3 +3969,73 @@ settings		Edit this emulator's global defaults.	이 에뮬레이터의 전역 �
 
 settings		Game font	게임 폰트
 settings		Used by both 3DS emulators for this game. Restart the game to apply.	이 게임의 두 3DS 에뮬레이터에 공통으로 적용합니다. 변경 후 게임을 새로 실행하세요.
+settings		Theme options	테마 옵션
+settings		Reset theme options	테마 옵션 초기화
+settings		Game pictures	게임 이미지
+settings		Screens	화면
+settings		Home row	홈 화면
+settings		Arcade systems	아케이드 표시
+settings		In an Arcade tile	아케이드에 모아보기
+settings		With the systems	기종과 함께
+settings		Apps	앱
+settings		In an Apps tile	앱에 모아보기
+settings		Apps & tools	앱 및 도구
+settings		Endless row	홈 목록 순환
+settings		Date	날짜
+settings		Scrape artworks	게임 이미지 받기
+settings		Fetch artworks	이미지 가져오기
+settings		Artworks from	이미지 출처
+settings		Reset options	초기화 옵션
+settings		Which systems' games get artworks.	게임 이미지를 받을 기종을 선택합니다.
+settings		Covers, logos and title screens: fetch them, for the systems you pick.	선택한 기종의 표지, 로고, 타이틀 화면을 받습니다.
+settings		Covers, logos, title screens, genres and years for the systems picked. Needs Wi-Fi.	선택한 기종의 표지, 로고, 타이틀 화면, 장르 및 출시 연도를 받습니다. Wi-Fi가 필요합니다.
+settings		The theme's colours, its game pictures and its motion.	테마의 색상, 게임 이미지, 움직임을 조정합니다.
+settings		Each screen's brightness, and its colours.	위·아래 화면의 밝기와 색상을 조정합니다.
+settings		The volume, the menu's sounds and the speakers' EQ.	볼륨, 메뉴 효과음, 스피커 EQ를 조정합니다.
+settings		Which systems are on it, where the apps go, and whether it goes round.	기종·앱 표시와 목록 순환을 설정합니다.
+settings		Whether the home row goes round, the first system after the last.	마지막 항목에서 첫 항목으로 이어지도록 설정합니다.
+settings		How the date shows on the top screen, in the themes that show it.	상단 화면에 표시하는 날짜 형식입니다.
+settings		Settings back to how they came. Games and saves stay.	설정을 초기화합니다. 게임과 저장 데이터는 유지됩니다.
+settings		The model, the versions, the storage, the battery and the network.	기기, 버전, 저장 공간, 배터리 및 네트워크 정보입니다.
+settings		The game couldn't start	게임을 실행할 수 없어요
+settings		Normal	보통
+settings		Arcade	아케이드
+settings		Recently played	최근 실행
+settings		Top screen	상단 화면
+settings		Bottom screen	하단 화면
+settings		Open RetroArch	RetroArch 열기
+menu		Theme options	테마 옵션
+menu		Reset theme options	테마 옵션 초기화
+menu		Game pictures	게임 이미지
+menu		Screens	화면
+menu		Sound	소리
+menu		Home row	홈 화면
+menu		Arcade systems	아케이드 표시
+menu		In an Arcade tile	아케이드에 모아보기
+menu		With the systems	기종과 함께
+menu		Apps	앱
+menu		In an Apps tile	앱에 모아보기
+menu		Apps & tools	앱 및 도구
+menu		Endless row	홈 목록 순환
+menu		Scrape artworks	게임 이미지 받기
+menu		Fetch artworks	이미지 가져오기
+menu		Artworks from	이미지 출처
+menu		Reset options	초기화 옵션
+menu		Which systems' games get artworks.	게임 이미지를 받을 기종을 선택합니다.
+menu		Covers, logos and title screens: fetch them, for the systems you pick.	선택한 기종의 표지, 로고, 타이틀 화면을 받습니다.
+menu		Covers, logos, title screens, genres and years for the systems picked. Needs Wi-Fi.	선택한 기종의 표지, 로고, 타이틀 화면, 장르 및 출시 연도를 받습니다. Wi-Fi가 필요합니다.
+menu		The theme's colours, its game pictures and its motion.	테마의 색상, 게임 이미지, 움직임을 조정합니다.
+menu		Each screen's brightness, and its colours.	위·아래 화면의 밝기와 색상을 조정합니다.
+menu		The volume, the menu's sounds and the speakers' EQ.	볼륨, 메뉴 효과음, 스피커 EQ를 조정합니다.
+menu		Which systems are on it, where the apps go, and whether it goes round.	기종·앱 표시와 목록 순환을 설정합니다.
+menu		Whether the home row goes round, the first system after the last.	마지막 항목에서 첫 항목으로 이어지도록 설정합니다.
+menu		How the date shows on the top screen, in the themes that show it.	상단 화면에 표시하는 날짜 형식입니다.
+menu		Settings back to how they came. Games and saves stay.	설정을 초기화합니다. 게임과 저장 데이터는 유지됩니다.
+menu		The model, the versions, the storage, the battery and the network.	기기, 버전, 저장 공간, 배터리 및 네트워크 정보입니다.
+menu		The game couldn't start	게임을 실행할 수 없어요
+menu		Normal	보통
+menu		Quiet	조용하게
+menu		Arcade	아케이드
+menu		Top screen	상단 화면
+menu		Bottom screen	하단 화면
+menu		Open RetroArch	RetroArch 열기

@@ -29,6 +29,7 @@ namespace banana
 
 		// each list ends in nullptr: valid() walks it to the end
 		const char* const ON_OFF[] = { "on", "off", nullptr };
+		const char* const TOP_BOTTOM[] = { "top", "bottom", nullptr };
 		const char* const FACE_LAYOUT[] = { "individual", "nintendo", "xbox", nullptr };
 		// nds_companion also takes test: the DS Pokémon companion's test page for any game (developer use)
 		const char* const NDS_COMPANION[] = { "off", "on", "test", nullptr };
@@ -94,8 +95,9 @@ namespace banana
 			{ "ra_frontend", "auto", ENUM, FRONTEND, 0, 0, true },
 			{ "bananafront_cpugov", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "bananafront_lowlat", "on", ENUM, ON_OFF, 0, 0, true },
-			{ "ra_shader", "off", ENUM, SHADERS, 0, 0, true },
-			{ "ra_border", "off", ENUM, ON_OFF, 0, 0, true },
+			{ "ra_shader", "off", ENUM, SHADERS, 0, 0, true, true },
+			{ "ra_border", "off", ENUM, ON_OFF, 0, 0, true, true },
+			{ "ra_screen", "", ENUM, TOP_BOTTOM, 0, 0, true, true, false },
 			{ "ra_audio_latency", "64", ENUM, LATENCY, 0, 0, true },
 			{ "ra_vsync", "on", ENUM, ON_OFF, 0, 0, true },
 			// (only as <key>.<system>, a system's own: these are their values; the template has R2's fast-forward)
@@ -120,9 +122,9 @@ namespace banana
 			{ "share_login", "password", ENUM, LOGIN, 0, 0 },
 			{ "ssh", "off", ENUM, ON_OFF, 0, 0 },
 			{ "timezone", "UTC0", TIMEZONE, nullptr, 0, 0 },
-			{ "retroarch_panel", "panel", ENUM, PANEL, 0, 0 },
+			{ "retroarch_panel", "panel", ENUM, PANEL, 0, 0, true, true },
 			{ "ports_panel", "panel", ENUM, PANEL, 0, 0 },
-			{ "retroarch_panel_theme", "theme", ENUM, PANEL_THEME, 0, 0 },
+			{ "retroarch_panel_theme", "theme", ENUM, PANEL_THEME, 0, 0, true },
 			{ "pokemon_companion", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "game_companion", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "nds_companion", "off", ENUM, NDS_COMPANION, 0, 0, true },
