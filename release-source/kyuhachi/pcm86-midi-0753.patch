@@ -1,0 +1,23 @@
+--- a/compat-linux/src/sound/pcm86io_K117-linux.cpp
++++ b/compat-linux/src/sound/pcm86io_K117-linux.cpp
+@@ -471,7 +471,7 @@
+ 		}
+ 	}
+ 	ret = lrclock & 1;
+-	if (pcm86.realbuf >= PCM86_REALBUFSIZE) {			// バッファフル
++	if (pcm86.realbuf >= PCM86_LOGICALBUF) {			// バッファフル
+ 		ret |= 0x80;
+ 	}
+ 	else if (!pcm86.realbuf) {						// バッファ０
+--- a/source/src/midi/kh_midi_fluid.cpp
++++ b/source/src/midi/kh_midi_fluid.cpp
+@@ -67,6 +67,9 @@
+       if (ip && *ip) appd = ip;
+       std::string r = khd::root_for(appd);
+       if (!r.empty()) user = khd::ujoin(r, "soundfonts"); }
++#elif defined(__linux__)
++    if (const char *dir = std::getenv("BANANA_KYUHACHI_SOUNDFONTS"); dir && dir[0] == '/')
++        user = dir;
+ #endif
+     return user;
+ }

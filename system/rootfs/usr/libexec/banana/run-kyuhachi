@@ -20,6 +20,7 @@ exec >"$log" 2>&1
 [ -x "$runtime/kyuhachi-x" ] && [ -r "$runtime/lib/libfluidsynth.so.3" ] || { echo 'Kyuhachi X runtime is missing.'; exit 127; }
 export BANANA_KYUHACHI_DIRECT=1
 export BANANA_KYUHACHI_HOME="$work/config"
+export BANANA_KYUHACHI_SOUNDFONTS="$work/soundfonts"
 export LANG=C.UTF-8 LC_CTYPE=C.UTF-8 HOME="$work/config"
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-kmsdrm}"
 export SDL_KMSDRM_FIRST="${BANANA_TOP:-DSI-2}"
