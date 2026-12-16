@@ -168,3 +168,6 @@ BR2_PACKAGE_MPG123=y
 
 BR2_PACKAGE_BANANA_NATIVE3DS=y
 BR2_PACKAGE_BANANA_SCUMMVM=y
+
+# PokeDaisy built-in, with the companion on the bottom screen.
+BR2_PACKAGE_POKEDAISY=y
