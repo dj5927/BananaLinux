@@ -34,7 +34,9 @@ for n in $(seq 1 30);do [ -b "${loop}p4" ] && break;sleep .1;done
 qemu-aarch64 -L "$base" "$base/usr/bin/mkfs.fat" -F 32 "${loop}p1" >/dev/null
 mount -t vfat "${loop}p1" "$r/boot"
 mkdir -p "$r/boot/extlinux" "$r/boot/a" "$r/run/banana" "$r/data/banana/updates"
-printf 'DEFAULT a\nLABEL a\n APPEND root=PARTLABEL=banana-root-a\nLABEL b\n APPEND root=PARTLABEL=banana-root-b\n' > "$r/boot/extlinux/extlinux.conf"
+ua=$(blkid -c /dev/null -s PARTUUID -o value "${loop}p2")
+ub=$(blkid -c /dev/null -s PARTUUID -o value "${loop}p3")
+printf 'DEFAULT a\nLABEL a\n LINUX /a/Image\n FDTDIR /a/\n APPEND root=PARTUUID=%s\nLABEL b\n LINUX /b/Image\n FDTDIR /b/\n APPEND root=PARTUUID=%s\n' "$ua" "$ub" > "$r/boot/extlinux/extlinux.conf"
 echo old-kernel > "$r/boot/a/Image"
 echo "$loop" > "$r/run/banana/disk";echo a > "$r/run/banana/slot"
 echo keep-user-settings > "$r/data/banana/settings.conf"
@@ -61,6 +63,13 @@ if do_apply > "$t/rejected-preflight.log" 2>&1;then echo REJECTED_PREFLIGHT_WROT
 test "$(sha256sum "${loop}p3" | cut -d' ' -f1)" = "$inactive"
 grep -Fx 'DEFAULT a' "$r/boot/extlinux/extlinux.conf"
 rm "$r/run/banana/reject-reinstall"
+# Substituting the active partition UUID for slot B must not write anything.
+cp "$r/boot/extlinux/extlinux.conf" "$t/extlinux.good"
+sed "s/$ub/$ua/" "$t/extlinux.good" > "$r/boot/extlinux/extlinux.conf"
+if do_apply > "$t/rejected-root.log" 2>&1; then echo WRONG_ROOT_WROTE_SYSTEM; exit 1; fi
+grep -F 'nothing was written' "$t/rejected-root.log"
+test "$(sha256sum "${loop}p3" | cut -d' ' -f1)" = "$inactive"
+cp "$t/extlinux.good" "$r/boot/extlinux/extlinux.conf"
 do_apply
 grep -Fx "done $version" "$r/run/banana/emmc-reinstall-status"
 grep -Fx VERIFY_UNDER_STORAGE_LOCK "$r/run/banana/reinstall-callback"

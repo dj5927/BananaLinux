@@ -8,11 +8,23 @@ D=/data/banana/ssh
 R=/run/banana/ssh
 HASH=$D/password.hash
 PID=/run/banana/dropbear.pid
+# the pid file's dropbear still running: a pid file left by one that died (killed, crashed) can name another program by
+# now, which was taken for the server (SSH not started again) and killed at the next change
+running() {
+    _p=$(cat $PID 2>/dev/null)
+    case $_p in ''|*[!0-9]*) return 1 ;; esac
+    [ "$(cat /proc/$_p/comm 2>/dev/null)" = dropbear ]
+}
+key_dir() {
+    [ ! -L /data/banana ] || return 1
+    [ -d /data/banana ] || { [ ! -e /data/banana ] && mkdir /data/banana; } || return 1
+    [ ! -L "$D" ] || return 1
+    [ -d "$D" ] || { [ ! -e "$D" ] && mkdir "$D"; } || return 1
+    [ -d "$D" ] && [ ! -L "$D" ] && [ ! -L "$D/authorized_keys" ] && [ ! -L "$D/host_key_ed25519" ] &&
+        [ ! -L "$HASH" ] && [ ! -L "$HASH.new" ]
+}
 valid_hash() {
     printf '%s\n' "$1" | grep -Eq '^\$6\$[./A-Za-z0-9]{1,16}\$[./A-Za-z0-9]{86}$'
-}
-running() {
-    [ -s "$PID" ] && kill -0 "$(cat "$PID")" 2>/dev/null
 }
 configured_on() {
     [ "$(sed -n 's/^[[:space:]]*ssh[[:space:]]*=[[:space:]]*//p' /data/banana/settings.conf 2>/dev/null | tail -n 1 | tr -d ' \r\t')" = on ]
@@ -30,7 +42,8 @@ down() {
 }
 up() {
     running && return 0
-    mkdir -p "$D" "$R"
+    key_dir || return 1
+    mkdir -p "$R"
     chmod 700 "$R"
     drop_shadow
     [ -f "$D/authorized_keys" ] || printf '# public keys (one per line) that may log in as root over SSH\n' > "$D/authorized_keys"
@@ -71,13 +84,14 @@ set-password)
     hash=$(printf '%s\n' "$password" | mkpasswd -m sha512 -P 0) || exit 1
     unset password
     valid_hash "$hash" || exit 1
-    mkdir -p "$D"
+    key_dir || exit 1
     printf '%s\n' "$hash" > "$HASH.new"
     mv -f "$HASH.new" "$HASH"
     sync
     restart_if_on
     ;;
 clear-password)
+    [ ! -L /data/banana ] && [ ! -L "$D" ] || exit 1
     rm -f "$HASH" "$HASH.new"
     sync
     restart_if_on

@@ -146,7 +146,7 @@ game_runs() { [ "$(gstate)" != T ]; }
 start() {   # start [bananad.conf lines]
     echo "s2idle [deep]" > /sys/power/mem_sleep     # the kernel's file always lists both
     printf '%s\n' "autosleep_minutes = 0" "sleep_check_hours = 0" "$@" > /data/banana/bananad.conf
-    BANANAD_TEST_LID=/run/test/lid BANANAD_TEST_TOUCH=/run/test/touch BANANAD_TEST_KEYS=/run/test/keys "$W/bananad-test" & BD=$!
+    BANANAD_TEST_LID=/run/test/lid BANANAD_TEST_TOUCH=/run/test/touch BANANAD_TEST_KEYS=/run/test/keys BANANAD_TEST_PANEL_DRAWN=/run/test/drawn "$W/bananad-test" & BD=$!
     sleep 0.5
 }
 # SIGTERM, and up to 10 s for it to end (a stopped bananad would have held the wait for good)
@@ -185,6 +185,52 @@ asleep && ok "suspended with only a stale pid" || bad "no suspend"
 echo 0 > /run/test/lid; wake
 kill $STALE 2>/dev/null || true
 echo $GAME > /run/banana/game.pid
+stop
+
+echo "1c. a port: run-port in game.pid starts it in a session of its own, stopped while asleep too (#455)"
+# (bananad stopped run-port's group alone: the port played on with the lid shut, its music heard on the charger)
+rm -f /run/test/port.pid
+setsid sh -c 'setsid sleep 600 & echo $! > /run/test/port.pid; wait' & RP=$!
+soon test -s /run/test/port.pid || bad "the stand-in port didn't start"
+PORT=$(cat /run/test/port.pid)
+echo $RP > /run/banana/game.pid
+pstate() { awk '{print $3}' /proc/$PORT/stat 2>/dev/null; }
+port_is() { [ "$(pstate)" = "$1" ]; }     # (for soon: read again at each look)
+port_runs() { [ "$(pstate)" != T ]; }
+start
+echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
+asleep && ok "suspended with a port running" || bad "no suspend"
+soon port_is T && ok "the port stopped while asleep" || bad "the port not stopped ($(pstate))"
+echo 0 > /run/test/lid; wake
+soon port_runs && ok "the port running again after the wake" || bad "the port still stopped"
+kill $PORT $RP 2>/dev/null || true
+echo $GAME > /run/banana/game.pid
+stop
+
+echo "1d. a port that draws on the panel run-port left dark: lit while it draws there, and after a wake"
+# (one_panel_dark top follow: panel-off names the bottom panel's connector; /run/test/drawn stands in for DRM)
+bl0() { cat /sys/class/backlight/backlight0/bl_power; }
+bl0_is() { [ "$(bl0)" = "$1" ]; }     # (for soon: read again at each look)
+echo $GAME > /run/banana/game.pid
+printf '%s\n%s\n' /sys/class/backlight/backlight0 DSI-1 > /run/banana/panel-off
+echo 4 > /sys/class/backlight/backlight0/bl_power
+echo 0 > /run/test/drawn
+start
+sleep 1.5
+[ "$(bl0)" = 4 ] && ok "dark while the port draws on one panel" || bad "lit with nothing drawn there ($(bl0))"
+echo 1 > /run/test/drawn
+soon bl0_is 0 && ok "lit once the port draws there" || bad "still dark with the port drawing there"
+echo 1 > /run/test/lid; ev $EV_SW $SW_LID 1
+asleep && ok "suspended" || bad "no suspend"
+echo 0 > /run/test/lid; wake
+sleep 0.5
+[ "$(bl0)" = 0 ] && ok "still lit after the wake" || bad "dark again after the wake ($(bl0))"
+echo 0 > /run/test/drawn
+soon bl0_is 4 && ok "dark again once the port stops drawing there" || bad "still lit ($(bl0))"
+echo /sys/class/backlight/backlight0 > /run/banana/panel-off     # one line, as RetroArch's: not followed
+echo 1 > /run/test/drawn; sleep 1.5
+[ "$(bl0)" = 4 ] && ok "a launcher that didn't ask to follow: the panel stays dark" || bad "lit for a launcher that didn't ask ($(bl0))"
+rm -f /run/banana/panel-off /run/test/drawn; echo 0 > /sys/class/backlight/backlight0/bl_power
 stop
 
 echo "2. menu asleep, woken with the lid still shut, then opened"

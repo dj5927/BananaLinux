@@ -20,6 +20,7 @@
 #                                   "downloading <bytes> <total>", "verifying", "ready <package>", "cancelled <bytes>
 #                                   <total>", "failed: <why>"; its pid in /run/banana/update-download.pid
 #   update cancel                   stops the download (what came stays in .partial for the next one)
+# This edition uses its own 512 MiB release feed; other images may use a different layout.
 # The beta channel: test builds from the BananaOS site's password-protected folder instead of GitHub (its feed has
 # the shape of GitHub's release list). The password is asked once (Settings > System > Updates > Update > Beta channel), checked
 # with the site, and kept in banana/updates/.beta as a curl config file (curl -K: never on a command line, never in a
@@ -99,6 +100,59 @@ extlinux_ok() {   # extlinux_ok <slot> <new> <old>
         [ "$(grep -c '^LABEL ' "$2")" = "$(grep -c '^LABEL ' "$3")" ] &&
         [ "$(grep -c 'APPEND .*root=' "$2")" = "$(grep -c 'APPEND .*root=' "$3")" ]
 }
+# Verify the selected A/B entry's root names the partition on this boot disk.
+# Duplicate IDs are possible when the same image is flashed to both cards.
+slot_root_ok() {
+    slot_root=$(awk -v slot="$1" '
+        $1 == "LABEL" { active = ($2 == slot); if (active) labels++ }
+        active && $1 == "APPEND" { for (i=2; i<=NF; i++) if ($i ~ /^root=/) { arg=$i; roots++ } }
+        END { if (labels != 1 || roots != 1) exit 1; print arg }
+    ' /boot/extlinux/extlinux.conf) || return 1
+    slot_part=$(partition "$1")
+    case "$slot_root" in
+        root=PARTLABEL=banana-root-"$1")
+            for u in /sys/class/block/*/uevent; do
+                n=${u%/uevent}; n=${n##*/}
+                [ "$n" = "${slot_part##*/}" ] && continue
+                if grep -Fqx "PARTNAME=banana-root-$1" "$u" 2>/dev/null; then return 1; fi
+            done ;;
+        root=PARTUUID=*)
+            slot_uuid=$(blkid -c /dev/null -s PARTUUID -o value "$slot_part" 2>/dev/null | tr 'A-F' 'a-f')
+            [ -n "$slot_uuid" ] || return 1
+            [ "$(printf '%s' "$slot_root" | cut -d= -f3 | tr 'A-F' 'a-f')" = "$slot_uuid" ] || return 1
+            for u in /sys/class/block/mmcblk*p*/uevent; do
+                [ -r "$u" ] || continue
+                n=${u%/uevent}; n=${n##*/}
+                [ "$n" = "${slot_part##*/}" ] && continue
+                if [ "$(blkid -c /dev/null -s PARTUUID -o value "/dev/$n" 2>/dev/null | tr 'A-F' 'a-f')" = "$slot_uuid" ]; then
+                    return 1
+                fi
+            done ;;
+        *) return 1 ;;
+    esac
+}
+# Check all boot-critical package files before the previous slot is touched.
+label_fits() {
+    slot_root_ok "$1" || return 1
+    _fdt=$(awk -v slot="$1" '
+        $1 == "LABEL" { inlabel = ($2 == slot); label = label || inlabel }
+        inlabel && $1 == "LINUX" { kernel = ($2 == "/" slot "/Image") }
+        inlabel && $1 == "FDT" { fdt = $2 }
+        inlabel && $1 == "FDTDIR" { fdtdir = $2 }
+        END {
+            if (!(label && kernel)) exit 1
+            if (fdt != "") { n = fdt; sub(/.*\//, "", n); if (fdt != "/" slot "/" n) exit 1; print n; exit 0 }
+            if (fdtdir == "/" slot || fdtdir == "/" slot "/") exit 0
+            exit 1
+        }
+    ' /boot/extlinux/extlinux.conf) || return 1
+    if [ -n "$_fdt" ]; then
+        [ -f "$2/$_fdt" ] || return 2
+    else
+        for f in "$2"/*.dtb; do [ -f "$f" ] && return 0; done
+        return 1
+    fi
+}
 set_default() {   # set_default <slot>: extlinux.conf rewritten, the small file renamed over the old one
     boot_rw
     E=/boot/extlinux/extlinux.conf
@@ -131,6 +185,8 @@ field() { sed -n "s/^$1=//p" $CHECK 2>/dev/null | head -n 1; }    # a line of th
 num() { case $1 in ''|*[!0-9]*) ;; *) echo "$1" ;; esac; }
 lastchan() { _c=$(field channel); echo ${_c:-github}; }   # the channel it asked (a check from before the beta channel: GitHub)
 size_of() { ls -ln "$1" 2>/dev/null | awk '{ print $5 }'; }      # (busybox has no stat, and its wc -c reads it all)
+# Bind checks/downloads to the exact feed without storing its URL or credentials.
+REPO=$(printf '%s' "$FEED" | sha256sum | cut -d' ' -f1)
 dl() { echo "$*" > $DL.new && mv -f $DL.new $DL; }
 dfail() { dl "failed: $*"; echo "update: $*" >&2; rm -f $DL.pid; unawake; exit 1; }
 # bananad doesn't sleep for idleness while a download runs (its pid in awake.pid, as banana-scrape does it; taken
@@ -187,7 +243,9 @@ status)
 switch)
     install_lock
     to=${2:-$(other $SLOT)}
+    case "$to" in a|b) ;; *) fail "invalid slot: $to" ;; esac
     [ -f /boot/$to/Image ] || fail "slot $to holds no system"
+    label_fits "$to" "/boot/$to" || fail "slot $to doesn't name its own kernel, root and device tree; check for another BananaOS card"
     set_default $to
     status "switched $to"
     echo "the next boot runs slot $to"
@@ -241,7 +299,7 @@ apply|reinstall)
     # and the kernel or a device tree went onto the card unchecked; without the root's line the slot was written whole
     # before "reads back wrong", the other slot's kernel (Previous version) gone by then
     for f in Image rootfs.squashfs $(cd "$DIR" && ls *.dtb); do
-        grep -q "^[0-9a-f]\{64\} [ *]$f\$" "$DIR/sha256sums" || fail "the package's sha256sums doesn't list $f: download it again"
+        awk -v f="$f" '{ p=$2; sub(/^\*/, "", p); if (p==f && length($1)==64 && $1 !~ /[^0-9a-f]/) n++ } END { exit n != 1 }' "$DIR/sha256sums" || fail "the package's sha256sums doesn't list $f: download it again"
     done
     ROOT_HASH=$(sed -n 's/ \+rootfs.squashfs$//p' "$DIR/sha256sums")
     TO=$(other $SLOT); PART=$(partition $TO)
@@ -249,6 +307,16 @@ apply|reinstall)
     SIZE=$(wc -c < "$DIR/rootfs.squashfs")
     LIMIT=$(( $(cat /sys/class/block/${PART##*/}/size) * 512 ))
     [ "$SIZE" -le "$LIMIT" ] || fail "the system ($SIZE bytes) doesn't fit the slot ($LIMIT bytes)"
+    # what the slot boots checked before it is written (a refused package leaves Previous version as it was): the
+    # label's kernel, root and device tree, and the partition written is the one its root= names
+    label_fits $TO "$DIR"; case $? in
+    0) ;;
+    2) fail "the package has no $_fdt, the device tree slot $TO starts with: nothing was written" ;;
+    *) fail "slot $TO's entry in extlinux.conf doesn't name its own kernel, root and device tree: nothing was written" ;;
+    esac
+    slot_root_ok "$SLOT" || fail "slot $SLOT's root is ambiguous or doesn't name its own partition: nothing was written"
+    PN=$(sed -n 's/^PARTNAME=//p' /sys/class/block/${PART##*/}/uevent 2>/dev/null)
+    [ -z "$PN" ] || [ "$PN" = banana-root-$TO ] || fail "$PART is named $PN, not banana-root-$TO: nothing was written"
     # the slot about to be written isn't a system until its root, kernel and device tree are whole again: not the
     # default (a second apply before the restart writes the slot the first one made the default: cut off, the next
     # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
@@ -306,7 +374,11 @@ check)
     # (the beta channel's builds are all test versions: counted whatever Test versions says)
     [ $CHANNEL = beta ] && pre=on
     feed=$UPDATES/.feed$SUFFIX.json; etag=$UPDATES/.feed$SUFFIX.etag; hdr=$RUN/update-feed.hdr
-    [ $CHANNEL = beta ] && { feed=$UPDATES/.feed-beta.json; etag=$UPDATES/.feed-beta.etag; }
+    # Do not reuse cached JSON or send its ETag to an alternate test source.
+    if [ -n "$BANANA_UPDATE_FEED" ] || [ "$CHANNEL" = beta ]; then
+        feed=$UPDATES/.feed-repo-$REPO.json
+        etag=$UPDATES/.feed-repo-$REPO.etag
+    fi
     now=$(date +%s); fetched=$(num "$(field fetched)"); checked=$(num "$(field checked)"); err=
     [ "$(lastchan)" = $CHANNEL ] || fetched=     # the other channel's list: asked again
     # An explicit check must see a newly published build even after a recent check.
@@ -315,6 +387,7 @@ check)
     [ "$2" = --daily ] && reuse=300
     reuse=$(num "${BANANA_UPDATE_REUSE:-$reuse}")
     reuse=${reuse:-0}
+    [ "$(field repo)" = "$REPO" ] || fetched=
     age=$(( now - ${fetched:-0} ))
     if [ -s "$feed" ] && [ -n "$fetched" ] && [ "$age" -ge 0 ] && [ "$age" -lt "$reuse" ]; then
         :
@@ -353,10 +426,10 @@ check)
     if [ -n "$err" ]; then
         # what was found the last time stays (the Update row keeps saying a version is out); checked isn't moved,
         # so the next Wi-Fi connection tries again
-        { printf 'state=error\nerror=%s\nboard=%s\ncurrent=%s\nprerelease_setting=%s\nchannel=%s\n' "$err" "$BOARD" "$VERSION" "$(conf_get update_prerelease on)" $CHANNEL
+        { printf 'state=error\nerror=%s\nboard=%s\ncurrent=%s\nprerelease_setting=%s\nchannel=%s\nrepo=%s\n' "$err" "$BOARD" "$VERSION" "$(conf_get update_prerelease on)" $CHANNEL "$REPO"
           [ -n "$checked" ] && printf 'checked=%s\n' "$checked"
           [ -n "$fetched" ] && printf 'fetched=%s\n' "$fetched"
-          [ "$(lastchan)" = $CHANNEL ] &&      # (what the other channel found doesn't count)
+          [ "$(lastchan)" = $CHANNEL ] && [ "$(field repo)" = "$REPO" ] &&      # (what the other channel or repository found doesn't count)
           awk -F= '$1 == "state" && $2 != "error" { print "last_state=" $2; next }
               $1 ~ /^(last_state|latest|tag|prerelease|file|url|size|sums|notes)$/' $CHECK 2>/dev/null
           :
@@ -373,7 +446,7 @@ check)
         python3 /usr/libexec/banana/update-feed-order.py "$feed" > "$feed.ordered" 2>/dev/null && mv -f "$feed.ordered" "$feed"
     fi
     grep -oE '"(tag_name|draft|prerelease|size|browser_download_url|body)": *("([^"\\]|\\.)*"|true|false|[0-9]+)' "$feed" |
-    awk -v board="$BOARD" -v sums_prefix="$SUMS_PREFIX" -v min_ota="$MIN_OTA" -v cur="${VERSION:-0}" -v pre="$pre" -v now="$now" -v fetched="$fetched" -v chan=$CHANNEL -v preset="$(conf_get update_prerelease on)" '
+    awk -v board="$BOARD" -v sums_prefix="$SUMS_PREFIX" -v min_ota="$MIN_OTA" -v cur="${VERSION:-0}" -v pre="$pre" -v now="$now" -v fetched="$fetched" -v chan=$CHANNEL -v repo="$REPO" -v preset="$(conf_get update_prerelease on)" '
     # versions as 0.4.10 > 0.4.9, and 0.5.0-beta.1 < 0.5.0
     function vcmp(a, b,   x, y, n, m, i, pa, pb, k) {
         sub(/^v/, "", a); sub(/^v/, "", b)
@@ -448,7 +521,7 @@ check)
         c = cur; k = index(bkey, "-")
         if (chan == "beta" && index(cur, "-") == 0 && k && vcmp(substr(bkey, 1, k - 1), cur) == 0) c = cur "-beta.1"
         state = best == "" ? "none" : vcmp(bkey, c) > 0 ? "newer" : "current"
-        printf "state=%s\nchecked=%s\nfetched=%s\nboard=%s\ncurrent=%s\nprerelease_setting=%s\nchannel=%s\n", state, now, fetched, board, cur, preset, chan
+        printf "state=%s\nchecked=%s\nfetched=%s\nboard=%s\ncurrent=%s\nprerelease_setting=%s\nchannel=%s\nrepo=%s\n", state, now, fetched, board, cur, preset, chan, repo
         if (best != "") printf "latest=%s\ntag=%s\nprerelease=%d\nfile=%s\nurl=%s\nsize=%s\nsums=%s\nnotes=%s\n", bver, best, bpre, bpkg, burl, bsize + 0, bsums, bnotes
         printf "skipped_other_board=%d\nskipped_prerelease=%d\nskipped_no_sums=%d\n", wrong, skippedpre, nosums
     }' > $CHECK.new && mv -f $CHECK.new $CHECK || { echo "update: can't write $CHECK" >&2; exit 1; }
@@ -485,6 +558,7 @@ download)
     fi
     # the release's checksum first (small): the package isn't fetched if it can't be checked
     [ "$(lastchan)" = $CHANNEL ] || dfail "the update channel changed since the check: Check for updates again"
+    [ "$(field repo)" = "$REPO" ] || dfail "the update source changed since the check: Check for updates again"
     sum=$(net $CURL -fL $AUTH $BANANA_UPDATE_CURL "$SUMS") || dfail "$(net_error $? "$SRC") (fetching ${SUMS_PREFIX}$BOARD.txt)"
     # Strip a Windows line terminator, not characters in the middle of a filename.
     sum=$(printf '%s\n' "$sum" | awk -v f="$F" '{ sub(/\r$/, "") } $2 == f || $2 == "*" f { print $1; exit }')
