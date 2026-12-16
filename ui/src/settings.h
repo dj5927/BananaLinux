@@ -1153,12 +1153,17 @@ namespace banana
 		int scr = 0;
 		void beginScreen(int n) { scr = n; be->beginScreen(n); }
 		float text(const std::string& t, bool medium, float size, float x, float top, const rnds::Color& c, bool upper = false, float ls = 0, bool measureOnly = false);
+        float textImpl(const std::string&, bool, float, float, float, const rnds::Color&, bool, float, bool, bool);
+        float textCentered(const std::string&, bool, float, float, float, const rnds::Color&);
+        float textFitCentered(const std::string&, bool, float, float, float, float, const rnds::Color&, bool, bool right = false);
+        void wrappedImpl(const std::string&, float, float, float, float, int, const rnds::Color&, bool);
+        void faceImpl(const std::string&, const std::string&, float, float, bool);
 		void wrapped(const std::string& t, float size, float x, float top, float width, int maxLines, const rnds::Color& c);
 		// text in a box of `width`: as it is when it fits, else cut with "...", or scrolling while picked (a marquee);
 		// right: against the box's right edge
 		float textFit(const std::string& t, bool medium, float size, float x, float top, float width, const rnds::Color& c, bool picked, bool right = false);
 		float fileNameFit(const std::string& name, float x, float top, float width, const rnds::Color& c, bool picked, const std::string& location);
-		float textFitImpl(const std::string& t, bool medium, float size, float x, float top, float width, const rnds::Color& c, bool picked, bool right, const std::string& key, double initialAdvance);
+		float textFitImpl(const std::string& t, bool medium, float size, float x, float top, float width, const rnds::Color& c, bool picked, bool right, const std::string& key, double initialAdvance, bool centered = false);
 		void marqueeFrame();
 		static constexpr float FACE_MAX = 196;	// a button chip's widest (the bottom bar's B / Y / A)	// (each render: the marquees drawn this frame start counting)
 		std::map<std::string, std::pair<double, long>> mqSince;	// a marquee's text -> when it was first drawn picked, the frame last drawn

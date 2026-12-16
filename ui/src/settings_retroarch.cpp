@@ -542,11 +542,11 @@ void Settings::renderRaSettings() {
         const bool dirty=raResetPending||!raEdits.empty()||!raRemoved.empty();
         box("bubble",false,16,10,608,43);
         const std::string heading=ko?"PC-98 설정":"PC-98 Settings";
-        text(heading,false,21,30,lowerY(heading,19),p.ink,true);
+        textCentered(heading,false,21,30,31.5f,p.ink);
         const std::string tabsHint=ko?"L/R · 탭 이동":"L/R · Switch tab";
-        text(tabsHint,false,14,250,lowerY(tabsHint,24),p.muted);
+        textCentered(tabsHint,false,14,250,31.5f,p.muted);
         const std::string scope=dirty?(ko?"게임별 · 변경됨":"Per game · Edited"):(ko?"게임별 설정":"Per-game settings");
-        textFit(scope,false,15,430,lowerY(scope,23),178,dirty?p.accent:p.muted,false,true);
+        textFitCentered(scope,false,15,430,31.5f,178,dirty?p.accent:p.muted,false,true);
 
         const auto visible=visibleSaTabs(raOptions,false,true);
         const char* tabKo[]={"일시정지","화면","소리","조작","구동","시스템","키 설정","관리"};
@@ -556,7 +556,7 @@ void Settings::renderRaSettings() {
             box("pc98-tab",on,x,kPc98TabY,72,kPc98TabH);
             const std::string title=ko?tabKo[i]:i==0?"Pause":i==6?"Keys":saTabs[visible[i]];
             const auto w=text(title,false,15,0,0,p.ink,false,0,true);
-            textFit(title,false,15,x+std::max(4.f,(72.f-w)/2),lowerY(title,kPc98TabY+8),64,on?p.onPick:p.muted,on);
+            textFitCentered(title,false,15,x+std::max(4.f,(72.f-w)/2),kPc98TabY+kPc98TabH*.5f,64,on?p.onPick:p.muted,on);
         }
         if(kyuhachiConfirm || raResetAsk) {
             const bool reset=kyuhachiConfirm==1;
@@ -565,13 +565,14 @@ void Settings::renderRaSettings() {
             textFit(ask,false,26,34,161,572,p.ink,true);
             const std::string hint=ko?"저장하지 않은 게임 진행은 사라질 수 있습니다.":"Unsaved game progress may be lost.";
             if(!raResetAsk) textFit(hint,false,17,34,215,572,p.muted,false);
-            box("slot",false,38,265,270,54);text("Cancel",true,22,110,280,p.ink);
-            box("pick",true,332,265,270,54);text(raResetAsk?"Reset":"Confirm",true,22,410,280,p.onPick);
+            box("slot",false,38,265,270,54);textCentered("Cancel",true,22,110,292,p.ink);
+            box("pick",true,332,265,270,54);textCentered(raResetAsk?"Reset":"Confirm",true,22,410,292,p.onPick);
         } else {
             for(int i=raTop;i<int(raRows.size())&&i<raTop+kPc98Rows;++i) {
                 const auto& r=raRows[i];const bool on=i==raSel;const auto c=on?p.onPick:p.ink;
                 const float y=kPc98ListY+(i-raTop)*kPc98RowH;
-                box("pc98-row",on,16,y,608,31);
+                constexpr float rowHeight=31;
+                box("pc98-row",on,16,y,608,rowHeight);
                 const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
                 float left=34;
                 if(raTab==0) {
@@ -589,10 +590,10 @@ void Settings::renderRaSettings() {
                         if(glyph[i][yy]&(128>>xx)) be->fill(X(27+2*xx),X(y+7+2*yy),X(2),X(2),c);
                     left=55;
                 }
-                textFit(r.label,!cards,18,left,lowerY(r.label,y+5),o?286:530,c,on);
+                textFitCentered(r.label,!cards,18,left,y+rowHeight*.5f,o?286:530,c,on);
                 if(o) {
                     const auto v=lang::tr(valueName(*o,o->current));
-                    textFit(v,false,16,374,lowerY(v,y+6),186,on?p.onPick:(o->own?p.accent:p.ink),on,true);
+                    textFitCentered(v,false,16,374,y+rowHeight*.5f,186,on?p.onPick:(o->own?p.accent:p.ink),on,true);
                     if(!o->locked) {
                         if(!isBiosKey(o->key)) arrow(false,340,y+8,c);
                         arrow(true,586,y+8,c);
@@ -603,18 +604,18 @@ void Settings::renderRaSettings() {
             const auto detail=!raError.empty()?lang::tr(raError):raSaving?(ko?"저장 중…":"Saving…"):
                 row?lang::tr(row->help):raBusy?(ko?"설정 읽는 중…":"Loading settings…"):
                 (ko?"이 항목에는 설정이 없습니다.":"No settings in this category.");
-            wrapped(detail,14,29,lowerY(detail,kPc98HelpY+5),raRows.size()>kPc98Rows?496:580,2,p.muted);
+            wrappedImpl(detail,14,29,kPc98HelpY+18.5f,raRows.size()>kPc98Rows?496:580,2,p.muted,true);
             if(raRows.size()>kPc98Rows) {
                 const auto pages=std::to_string(raTop/kPc98Rows+1)+"/"+std::to_string((raRows.size()+kPc98Rows-1)/kPc98Rows);
                 arrow(false,547,kPc98HelpY+12,p.muted);arrow(true,603,kPc98HelpY+12,p.muted);
                 const auto width=text(pages,false,14,0,0,p.ink,false,0,true);
-                text(pages,false,14,580-width/2,kPc98HelpY+11,p.muted);
+                textCentered(pages,false,14,580-width/2,kPc98HelpY+18.5f,p.muted);
             }
         }
-        face("B","Back",16,faceWidth("B","Back"));
-        const float aw=faceWidth("START","Save and close");face("START","Save and close",624-aw,aw);
+        faceImpl("B","Back",16,faceWidth("B","Back"),true);
+        const float aw=faceWidth("START","Save and close");faceImpl("START","Save and close",624-aw,aw,true);
         if(raTab!=0 && !raResetAsk) {
-            const float xw=faceWidth("X","Default");face("X","Default",320-xw/2,xw);
+            const float xw=faceWidth("X","Default");faceImpl("X","Default",320-xw/2,xw,true);
         }
         be->endScreen();return;
     }

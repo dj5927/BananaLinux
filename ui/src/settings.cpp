@@ -2999,12 +2999,22 @@ namespace banana
 	}
 
 	float Settings::text(const std::string& t, bool medium, float size, float x, float top, const Color& c, bool upper, float ls, bool measureOnly)
+    {
+        return textImpl(t, medium, size, x, top, c, upper, ls, measureOnly, false);
+    }
+
+    float Settings::textCentered(const std::string& t, bool medium, float size, float x, float center, const Color& c)
+    {
+        return textImpl(t, medium, size, x, center, c, false, 0, false, true);
+    }
+
+    float Settings::textImpl(const std::string& t, bool medium, float size, float x, float top, const Color& c, bool upper, float ls, bool measureOnly, bool centered)
 	{
 		if (t.empty()) return 0;
 		rnds::TextStyle st;
 		st.font = medium ? M : R; st.size = size; st.letterSpacing = ls; st.upper = upper;
 		if (!st.font) return 0;
-		std::string key = "txt:" + t + (medium ? "|m" : "|r") + std::to_string(size) + (upper ? "u" : "") + std::to_string(ls) + (rawText ? "|raw" : "");
+		std::string key = "txt:" + t + (medium ? "|m" : "|r") + std::to_string(size) + (upper ? "u" : "") + std::to_string(ls) + (rawText ? "|raw" : "") + (centered ? "|center" : "");
 		auto it = cache.find(key);
 		bool fresh = it == cache.end();
 		if (fresh) it = put(key, Cached(), rnds::Bitmap());
@@ -3024,13 +3034,30 @@ namespace banana
 				rnds::TextBitmap tb = rnds::renderLine(l, st, s, asc + std::floor((lh - (asc + desc)) / 2));
 				if (!tb.bmp.empty()) cc.tex = be->upload(tb.bmp, true);
 				cc.ox = tb.padX; cc.oy = tb.padY;
+                if (centered && !tb.bmp.empty())
+                {
+                    // Anchor on actual painted pixels, not the font's line box. Store twice
+                    // the ink midpoint so odd and even glyph heights round only at draw time.
+                    const auto& b = tb.bmp;
+                    int first = b.h, last = -1;
+                    for (int y = 0; y < b.h; ++y)
+                    {
+                        auto row = b.px.begin() + size_t(y) * b.w;
+                        if (std::any_of(row, row + b.w, [](uint8_t a) { return a != 0; }))
+                        {
+                            first = std::min(first, y);
+                            last = y;
+                        }
+                    }
+                    cc.oy = last >= 0 ? first + last + 1 : b.h;
+                }
 				cc.drawn = true;
 				cc.bytes += bytesOf(tb.bmp);
 				cacheBytes += bytesOf(tb.bmp);
 			}
 		}
 		if (!measureOnly && cc.tex)
-			be->draw(cc.tex, std::floor(X(x)) - cc.ox, std::floor(X(top)) - cc.oy, (float)cc.tex->w, (float)cc.tex->h, c);
+			be->draw(cc.tex, std::floor(X(x)) - cc.ox, (centered ? std::round(X(top) - cc.oy * .5f) : std::floor(X(top)) - cc.oy), (float)cc.tex->w, (float)cc.tex->h, c);
 		return cc.w;
 	}
 
@@ -3049,6 +3076,11 @@ namespace banana
 	}
 
 	void Settings::wrapped(const std::string& t, float size, float x, float top, float width, int maxLines, const Color& c)
+    {
+        wrappedImpl(t, size, x, top, width, maxLines, c, false);
+    }
+
+    void Settings::wrappedImpl(const std::string& t, float size, float x, float top, float width, int maxLines, const Color& c, bool centered)
 	{
 		rnds::TextStyle st;
 		st.font = R; st.size = size;
@@ -3056,7 +3088,9 @@ namespace banana
 		std::vector<rnds::TextLine> lines = rnds::layoutWrap(rnds::utf8to32(t), st, (int)width, maxLines);
 		float lh = std::round(size * 1.4f);
 		AsNamed named(*this); // the full sentence was translated before wrapping
-		for (size_t i = 0; i < lines.size(); i++) text(toUtf8(lines[i].text), false, size, x, top + i * lh, c);
+		for (size_t i = 0; i < lines.size(); i++)
+            if (centered) textCentered(toUtf8(lines[i].text), false, size, x, top + (float(i) - float(lines.size()-1) * .5f) * lh, c);
+            else text(toUtf8(lines[i].text), false, size, x, top + i * lh, c);
 	}
 
 	// a theme's own picture for an icon (its "icons" by the icon's name, as the shelf's systems by id): smooth, fitted
@@ -3170,12 +3204,19 @@ namespace banana
 
 	// the menu's B / A chips (RndsUI's drawFace)
 	void Settings::face(const std::string& key, const std::string& label, float x, float w)
+    {
+        faceImpl(key, label, x, w, false);
+    }
+
+    void Settings::faceImpl(const std::string& key, const std::string& label, float x, float w, bool centered)
 	{
 		SPal p = pal(light);
 		box("face", false, x, 422, w, 40);
 		float kw = 12 + text(key, true, 16, 0, 0, p.ink, false, 0, true);
 		box("kbd", false, x + 15, 430.5f, kw, 23);
-		text(key, true, 16, x + 21, 432.5f, glassLook.blur > 0 ? (light ? Color::hex(0xffffff) : Color::hex(0x1e1e24)) : p.kbdInk);
+		const Color kc = glassLook.blur > 0 ? (light ? Color::hex(0xffffff) : Color::hex(0x1e1e24)) : p.kbdInk;
+        if (centered) textCentered(key, true, 16, x + 21, 442, kc);
+        else text(key, true, 16, x + 21, 432.5f, kc);
 		const float room = std::max(0.f, w - (15 + kw + 8) - 18);
 		// Reduce crowded captions before using a static ellipsis. Keep keycap
 		// geometry and the shared touch layout exactly where they were.
@@ -3185,7 +3226,8 @@ namespace banana
 			AsNamed named(*this, rawText || caption != label);
 			float size = 19;
 			while (size > 15 && text(caption, true, size, 0, 0, p.ink, false, 0, true) > room) --size;
-			textFit(caption, true, size, x + 15 + kw + 8, 431 + (19 - size) * 0.5f, room, p.ink, false);
+			if (centered) textFitCentered(caption, true, size, x + 15 + kw + 8, 442, room, p.ink, false);
+            else textFit(caption, true, size, x + 15 + kw + 8, 431 + (19 - size) * 0.5f, room, p.ink, false);
 		}
 	}
 
@@ -3412,17 +3454,26 @@ namespace banana
 		return textFitImpl(t, medium, size, x, top, width, c, picked, right, t, 0);
 	}
 
-	float Settings::fileNameFit(const std::string& name, float x, float top, float width, const Color& c, bool picked, const std::string& location)
+	float Settings::textFitCentered(const std::string& t, bool medium, float size, float x, float center, float width, const Color& c, bool picked, bool right)
+    {
+        return textFitImpl(t, medium, size, x, center, width, c, picked, right, t, 0, true);
+    }
+
+    float Settings::fileNameFit(const std::string& name, float x, float top, float width, const Color& c, bool picked, const std::string& location)
 	{
 		const std::string key = picked ? std::string(1, '\0') + location + '\0' + name : std::string();
 		return textFitImpl(name, true, 20, x, top, width, c, picked, false, key, rnds::MARQUEE_PAUSE - 1000);
 	}
 
-	float Settings::textFitImpl(const std::string& t, bool medium, float size, float x, float top, float width, const Color& c, bool picked, bool right, const std::string& key, double initialAdvance)
-	{
-		float w = text(t, medium, size, 0, 0, c, false, 0, true);
-		if (w <= width) { text(t, medium, size, right ? x + width - w : x, top, c); return w; }
-		if (!picked) { std::string f = fit(t, medium, size, width); float fw = text(f, medium, size, 0, 0, c, false, 0, true); text(f, medium, size, right ? x + width - fw : x, top, c); return fw; }
+	float Settings::textFitImpl(const std::string& t, bool medium, float size, float x, float top, float width, const Color& c, bool picked, bool right, const std::string& key, double initialAdvance, bool centered)
+    {
+        auto draw = [&](const std::string& value, float at) {
+            if (centered) textCentered(value, medium, size, at, top, c);
+            else text(value, medium, size, at, top, c);
+        };
+        float w = text(t, medium, size, 0, 0, c, false, 0, true);
+		if (w <= width) { draw(t, right ? x + width - w : x); return w; }
+		if (!picked) { std::string f = fit(t, medium, size, width); float fw = text(f, medium, size, 0, 0, c, false, 0, true); draw(f, right ? x + width - fw : x); return fw; }
 		double now = steadyMs();
 		auto it = mqSince.find(key);
 		if (it == mqSince.end() || it->second.second + 1 < mqFrame) it = mqSince.insert_or_assign(key, std::make_pair(now - initialAdvance, mqFrame)).first;	// (picked anew: from the start)
@@ -3432,7 +3483,7 @@ namespace banana
 		mqMoving = mqMoving || moving;
 		if (wake >= 0 && (mqWake < 0 || wake < mqWake)) mqWake = wake;
 		be->pushClip(std::round(X(x)), std::floor(X(top - size)), std::round(X(width)), std::ceil(X(size * 3)));
-		text(t, medium, size, x - off, top, c);
+		draw(t, x - off);
 		be->popClip();
 		return width;
 	}
