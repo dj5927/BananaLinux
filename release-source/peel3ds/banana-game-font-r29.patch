@@ -1,0 +1,82 @@
+--- a/src/core/hle/service/apt/apt.cpp
++++ b/src/core/hle/service/apt/apt.cpp
+@@ -1,3 +1,4 @@
++#include <cstdlib>
+ // Copyright 2015-2026 Citra Emulator Project / Azahar Emulator Project
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+@@ -18,6 +19,7 @@
+ #include "core/hle/romfs.h"
+ #include "core/hle/service/am/am.h"
+ #include "core/hle/service/apt/applet_manager.h"
++#include "core/hle/service/apt/peel_banana_font.h"
+ #include "core/hle/service/apt/apt.h"
+ #include "core/hle/service/apt/apt_a.h"
+ #include "core/hle/service/apt/apt_s.h"
+@@ -209,6 +211,23 @@
+ }
+ 
+ bool Module::LoadSharedFont() {
++    // BananaOS supplies an opt-in font path for this launch only. Do not
++    // alter the installed fonts, title archives, or the default load order.
++    if (const char* override_path = std::getenv("PEEL_BANANA_SHARED_FONT");
++        override_path && *override_path) {
++        FileUtil::IOFile custom(override_path, "rb");
++        if (custom.IsOpen() && custom.GetSize() == PeelBananaFont::size) {
++            std::vector<u8> bytes(PeelBananaFont::size);
++            if (custom.ReadBytes(bytes.data(), bytes.size()) == bytes.size() &&
++                PeelBananaFont::Prepare(bytes.data(), bytes.size())) {
++                std::memcpy(shared_font_mem->GetPointer(), bytes.data(), bytes.size());
++                LOG_INFO(Service_APT, "Peel: using the selected BananaOS UX/BX shared font");
++                return true;
++            }
++        }
++        LOG_WARNING(Service_APT, "Peel: optional BananaOS font invalid; using the default font");
++    }
++
+     auto cfg = Service::CFG::GetModule(system);
+     u8 font_region_code;
+     switch (cfg->GetRegionValue(false)) {
+--- /dev/null
++++ b/src/core/hle/service/apt/peel_banana_font.h
+@@ -0,0 +1,40 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++
++namespace PeelBananaFont {
++inline constexpr std::size_t size = 1'416'704; // Pinned BananaOS UX/BX font.
++inline bool Prepare(std::uint8_t* p, std::size_t n) {
++    if (!p || n != size) return false;
++    auto word = [p](std::size_t i) -> std::uint32_t {
++        return std::uint32_t(p[i]) | (std::uint32_t(p[i+1])<<8) |
++               (std::uint32_t(p[i+2])<<16) | (std::uint32_t(p[i+3])<<24);
++    };
++    if (word(0) != 2 || word(4)<1 || word(4)>4 ||
++        word(8) != n-0x80 || word(0x8c) != n-0x80 ||
++        (std::memcmp(p+0x80,"CFNT",4) && std::memcmp(p+0x80,"CFNU",4)) ||
++        std::memcmp(p+0x84,"\xff\xfe\x14\x00",4)) return false;
++    const auto blocks=word(0x90);
++    if(!blocks || blocks>1024) return false;
++    std::size_t at=0x94;
++    unsigned found=0;
++    for(std::uint32_t i=0;i<blocks;++i) {
++        if(at>n || n-at<8) return false;
++        unsigned flag=0, minimum=0;
++        if(!std::memcmp(p+at,"FINF",4)) {flag=1;minimum=28;}
++        else if(!std::memcmp(p+at,"TGLP",4)) {flag=2;minimum=32;}
++        else if(!std::memcmp(p+at,"CWDH",4)) {flag=4;minimum=16;}
++        else if(!std::memcmp(p+at,"CMAP",4)) {flag=8;minimum=20;}
++        else return false;
++        const auto len=word(at+4);
++        if(len<minimum || len>n-at) return false;
++        at+=len;found|=flag;
++    }
++    if(at!=n || found!=15) return false;
++    p[0x83]='U';
++    return true;
++}
++}
++

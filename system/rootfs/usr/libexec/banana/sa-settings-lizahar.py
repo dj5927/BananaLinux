@@ -20,6 +20,7 @@ def scale(*xs):
 
 # Peel v0.2.0 native settings.h, graphics.h, button-editor.h and session-tools.h.
 PEEL = (
+ ("peel_game_font","게임 폰트","quick","default",(("default","기본"),("uxbx","UX/BX"))),
  ("peel_resolution","내부 해상도","quick","1",scale("0.75","1","1.25","1.5","1.75","2")),
  ("peel_screen_fit","상단 화면 맞춤","quick","aspect",(("aspect","비율 유지"),("stretch","늘리기"),("crop","좌우 자르기"),("half","중간"))),
  ("peel_upscaling","업스케일링","quick","off",(("off","끄기"),("sgsr1","SGSR 1"),("sgsr1_edge","SGSR 1 Edge"))),
@@ -68,9 +69,10 @@ PEEL_MAP=tuple(("peel_map_"+key,name,"keys",key,PEEL_AXES if key in ("circle","d
 # The packaged launcher intentionally disables process-level menu memory trim.
 # Mod selection, stick calibration, Copy from game, and performance tools remain in Peel's native UI.
 PEEL_GLOBAL={"language","peel_theme",*PEEL_GLES_KEYS[:-1]}
-PEEL_GAME_ONLY={"peel_dynamic_scale","peel_quick_resume"}
+PEEL_GAME_ONLY={"peel_dynamic_scale","peel_quick_resume","peel_game_font"}
 PEEL_LOCAL_ONLY=PEEL_GAME_ONLY
 PEEL_HELP={
+ "peel_game_font":"공유 글꼴을 쓰는 게임에만 적용합니다. UX/BX는 기존 바나나OS 글꼴입니다. 상태 저장을 불러오지 말고 게임을 새로 실행하세요.",
  "peel_fps":"상단에 표시합니다. FPS + °C는 읽을 수 있는 CPU·GPU 센서 값을 표시합니다. F + Y로 표시를 켜거나 끕니다.",
  "peel_quick_resume":"Peel 앱의 게임 목록에서 실행할 때만 이어하기를 선택할 수 있습니다. 바나나OS 목록의 바로 실행과 상태저장 슬롯에는 영향이 없습니다.",
  "peel_r2_tilt":"R2와 왼쪽 스틱으로 기울입니다. 켜면 R2의 ZR 입력을 대신하며 F + R2 배속은 유지합니다.",
@@ -136,6 +138,15 @@ def peel_profile(data, rom, sd2_file=Path("/run/banana/sd2/roms")):
     for c in os.fsencode(source):
         result=((result ^ c)*1099511628211)&0xffffffffffffffff
     return data.parent/"peel/games"/(str(result)+".conf")
+
+def peel_font_profile(data, rom):
+    # The stock Peel menu may rewrite its own .conf; keep this add-on separate.
+    profile=peel_profile(data,rom)
+    return profile.parent.parent/"game-fonts"/profile.name
+
+def peel_font_choice(data, rom):
+    selected=get_text(peel_font_profile(data,rom)).strip()
+    return selected if selected=="uxbx" else "default"
 
 def checked(path):
     for p in (path,*path.parents):
@@ -229,6 +240,8 @@ def run(a, cover_liz=True):
     own_text=get_text(target,fallback if not rom else None)
     own=dict((k,v) for _,k,v in records(own_text.splitlines(),cover_liz))
     had_file=target.is_file()
+    font_choice=peel_font_choice(data,rom) if rom and not cover_liz else "default"
+    if font_choice!="default": own["peel_game_font"]=font_choice
     gles_path=root/"save"/"peel-gles.cfg"
     gles={}
     gles_own=set()
@@ -266,8 +279,16 @@ def run(a, cover_liz=True):
                     next_gles={**gles,**{k:(v if v is not None else entries[k][3]) for k,v in shared.items()}}
                     if next_gles!=gles:
                         atomic(gles_path,gles_string(next_gles))
+        change_font=not cover_liz and bool(rom) and "peel_game_font" in edits
+        new_font=edits.pop("peel_game_font",None) if change_font else None
         if edits:
             atomic(target,patch(own_text,edits,cover_liz))
+        if change_font:
+            font_path=checked(peel_font_profile(data,rom))
+            if new_font=="uxbx":
+                atomic(font_path,"uxbx\n")
+            else:
+                font_path.unlink(missing_ok=True)
         a.action="view"
         return run(a,cover_liz)
     opts=[]
@@ -278,7 +299,7 @@ def run(a, cover_liz=True):
         # Keep custom driver names/numeric values visible without rewriting them.
         for v in (base,cur):
             if v not in mapping: mapping[v]=v
-        opts.append(dict(key=key,label=label,category=cat,base=base,current=cur,own=(had_file and key in own) or key in gles_own,
+        opts.append(dict(key=key,label=label,category=cat,base=base,current=cur,own=(key in own if key=="peel_game_font" else (had_file and key in own) or key in gles_own),
                          help=((PEEL_HELP.get(key) or ("물리 버튼을 3DS 입력에 연결합니다. F 단축키와 메뉴 버튼에는 영향이 없습니다." if key.startswith("peel_map_") else "")) if not cover_liz else "")
                               or "에뮬레이터 자체 설정에 저장합니다. 다음 실행부터 적용됩니다.",values=list(mapping.items())))
     return dict(ok=True,name="Lizahar3DSEN" if cover_liz else "Peel 3DS",
