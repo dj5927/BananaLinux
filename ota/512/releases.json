@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.9",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.9 ?쒗뿕 OTA | RG DS 쨌 RG DS Plus\n\n### EasyCast 0.3.3\n- **Apps ??EasyCast 0.3.3**?먯꽌 怨듭떇 BananaOS ARM64 鍮뚮뱶瑜??ㅽ뻾?⑸땲?? 湲곗〈 Dreamcast ?듯빀 ?ㅽ뻾 寃쎈줈(0.3.2), 蹂꾨룄 Store ?ㅼ튂蹂멸낵 ???寃쎈줈????뼱?곗? ?딆뒿?덈떎.\n- Vulkan Per Pixel ?щ챸?? ARM64 泥섎━, Windows CE 二쇱냼 蹂??諛??곸긽 ?띿뒪泥??낅줈?쒖쓽 怨듭떇 0.3.3 媛쒖꽑???ы븿?⑸땲?? 怨듭떇 痢≪젙?먯꽌 DOA2 Per Pixel? 32.31??0.13 FPS, Shenmue ?명듃??21.02??9.94 FPS, Sega Rally 2 Full MMU??29.27??8.03 FPS??듬땲?? ???섏튂??媛쒕컻?먯쓽 RG DS ?뱀젙 ?λ㈃ 寃곌낵?대ŉ ??OTA?먯꽌 ?덈줈 痢≪젙???섏튂媛 ?꾨떃?덈떎.\n- [EasyCast 怨듭떇 蹂寃??댁뿭怨?踰ㅼ튂留덊겕](https://github.com/artmanul7/easycast/releases/tag/v0.3.3)\n\n### Peel 3DS 0.2.7\n- r34 怨좎젙쨌?숈쟻 肄붿뼱? r29 ?쒕씪?대쾭. 諛곗냽 以??곸긽 ??대컢, 而⑦듃濡ㅻ윭 ?곗꽑?쒖쐞쨌?ㅽ??쇰윭???낅젰, 硫붾돱 ?ㅻ뵒?? ?ㅻ쪟 ?ㅻ챸怨??깅뒫 吏꾨떒 媛쒖꽑???ы븿?⑸땲?? 諛곗냽 以??뚯꽦 ?뺤긽 ?띾룄???ㅽ뿕 ?듭뀡?낅땲??\n- 湲곗〈 NAND/SDMC쨌寃뚯엫蹂??ㅼ젙쨌UX/BX ?좏깮怨??ㅽ봽?쇱씤 泥??ㅽ뻾???좎??⑸땲?? 蹂꾨룄 ?ㅼ튂??Peel ?깆? 援먯껜?섏? ?딆뒿?덈떎.\n- [Peel 3DS 怨듭떇 蹂寃??댁뿭](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.7)\n\n### ?낅뜲?댄듃\n- BananaOS???쒗뿕??蹂닿린?먯꽌 RG DS ?먮뒗 RG DS Plus???낅뜲?댄듃瑜??좏깮?섏꽭?? ?덉젙 梨꾨꼸? 蹂寃쏀븯吏 ?딆븯?듬땲??\n- 湲곗〈 而ㅻ꼸怨?DTB??蹂寃쏀븯吏 ?딆븯?듬땲?? ???쒗뿕?먯쓽 ?ㅼ젣 寃뚯엫 ?깅뒫쨌?붾㈃? ??湲곗쥌?먯꽌 蹂꾨룄濡??뺤씤???꾩슂?⑸땲??\n- EasyCast? Peel???대떦 踰꾩쟾 怨듭떇 ????뚯뒪瑜??④퍡 泥⑤??덉뒿?덈떎.\n",
+    "assets": [
+      {
+        "size": 609290240,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.9/banana-rgds-0.8.0.9.update.tar"
+      },
+      {
+        "size": 609320960,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.9/banana-rgds-plus-0.8.0.9.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.9/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.9/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.8",
     "draft": false,
     "prerelease": true,
