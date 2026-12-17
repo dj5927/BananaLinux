@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.7",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS 및 RG DS Plus 시험 OTA입니다. EasyPSP의 내장 PPSSPP 엔진을 [공식 2.0.1](https://www.ppsspp.org/news/release-2.0.1/)로 갱신했습니다.\n\n- God of War, WipEout Pure, Burnout Dominator 등 2.0에서 알려진 성능 회귀 수정과 Mali OpenGL·Vulkan 개선을 포함합니다.\n- 하단 패널, 기존 입력 지연 보정, F 메뉴, 게임별 설정, 공유 저장 데이터와 PSP XMB 경로는 유지됩니다.\n- 기존에 **EasyPSP Old**를 직접 골랐다면 그대로 유지됩니다. 2.0.1을 쓰려면 PSP 에뮬레이터 설정에서 **EasyPSP 2.0.1**을 고르세요.\n- 다른 에뮬레이터, 커널과 GPU·센서 드라이버, 안정판 OTA는 변경하지 않았습니다.\n\n기기별 실제 프레임과 지연은 아직 측정하지 않았습니다. 소스 및 빌드 안내는 첨부 압축파일에 있습니다.\n\n[바나나OS 변경 소스](https://github.com/dj5927/BananaLinux/tree/upstream-0.8.0-ppsspp-2.0.1)\n",
+    "assets": [
+      {
+        "size": 574013440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.7/banana-rgds-0.8.0.7.update.tar"
+      },
+      {
+        "size": 574033920,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.7/banana-rgds-plus-0.8.0.7.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.7/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.7/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.6",
     "draft": false,
     "prerelease": true,
