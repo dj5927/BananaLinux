@@ -1,0 +1,24 @@
+#!/usr/bin/python3
+"""Flush only the filesystem named by the caller, not a blocked data mount."""
+
+import ctypes
+import os
+import sys
+
+if len(sys.argv) != 2:
+    raise SystemExit("usage: boot-syncfs <path>")
+
+try:
+    fd = os.open(sys.argv[1], os.O_RDONLY | os.O_CLOEXEC)
+    try:
+        fn = ctypes.CDLL(None, use_errno=True).syncfs
+        fn.argtypes = (ctypes.c_int,)
+        fn.restype = ctypes.c_int
+        if fn(fd) != 0:
+            err = ctypes.get_errno()
+            raise OSError(err, os.strerror(err))
+    finally:
+        os.close(fd)
+except (OSError, AttributeError) as exc:
+    print(f"boot-syncfs: {exc}", file=sys.stderr)
+    raise SystemExit(1)

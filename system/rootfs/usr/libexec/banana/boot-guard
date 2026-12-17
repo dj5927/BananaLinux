@@ -1,0 +1,71 @@
+#!/bin/sh
+# The guard starts before shared-data repair/migration. Never force-reset while those writes may be running.
+R=${BANANA_RUN:-/run/banana}
+D=${BANANA_DATA:-/data/banana}
+U=/usr/libexec/banana/update
+note() {
+    printf 'boot-guard: %s\n' "$*" >> "$R/boot-times"
+    if grep -qw banana.console=1 /proc/cmdline 2>/dev/null; then printf 'boot-guard: %s\n' "$*" >/dev/console; fi
+}
+case "$1" in
+watch)
+    [ -f "$R/boot-volume-verified" ] && [ -f /boot/banana-boot-trial ] || exit 0
+    trial=$("$U" boot-trial start) || { note "trial not started: boot slot or fallback not verified"; exit 0; }
+    read -r token starts <<EOF_TRIAL
+$trial
+EOF_TRIAL
+    data_wait=${BANANA_BOOT_WAIT_DATA:-900}
+    menu_wait=${BANANA_BOOT_WAIT_MENU:-180}
+    note "trial armed; waits ${data_wait}s for shared-data work and ${menu_wait}s for the menu"
+    reason=timeout
+    if [ "$starts" = 2 ]; then reason=interrupted
+    else
+        i=0; j=0
+        while [ "$i" -lt "$data_wait" ]; do
+            if [ -e "$R/boot-ok" ] && [ ! -e "$R/data-failed" ]; then
+                if "$U" boot-trial confirm "$token"; then note "menu confirmed; trial kept"; exit 0; fi
+                [ -f /boot/banana-boot-trial ] || exit 0
+            fi
+            if [ -e "$R/boot-data-ready" ]; then
+                [ "$j" -lt "$menu_wait" ] || break
+                j=$((j + 1))
+            else
+                i=$((i + 1))
+            fi
+            sleep 1
+        done
+    fi
+    # Recheck the token, slot map and actual menu marker under the updater lock.
+    if prev=$("$U" boot-trial rollback "$token" "$reason"); then
+        note "next boot restored to slot $prev ($reason)"
+        # Once system data work has completed, normal reboot can run rcK; no forced reboot.
+        if [ -e "$R/boot-data-ready" ]; then reboot
+        else note "data work may still be running; restored slot takes effect on next restart"
+        fi
+    else
+        note "rollback not applied: trial changed, menu arrived, or fallback no longer verified"
+    fi
+    ;;
+progress)
+    [ ! -e "$R/data-failed" ] || exit 0
+    L=$D/logs; mkdir -p "$L" || exit 0
+    P=$L/boot-progress.txt
+    [ ! -f "$P" ] || mv -f "$P" "$L/boot-progress.1.txt" 2>/dev/null
+    n=0
+    while [ "$n" -lt 540 ]; do
+        up=no; [ ! -e "$R/boot-ok" ] || up=yes
+        {
+            printf '# %s, slot %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$(cat "$R/slot" 2>/dev/null)"
+            cat "$R/boot-times"
+            [ ! -f /boot/banana-rolled-back ] || cat /boot/banana-rolled-back
+            for f in /sys/fs/pstore/*; do [ ! -f "$f" ] || printf 'pstore: %s\n' "${f##*/}"; done
+            if [ "$up" = yes ]; then echo "boot complete: menu displayed"; fi
+        } > "$P.new" 2>/dev/null && mv -f "$P.new" "$P" 2>/dev/null || :
+        [ ! -f "$P" ] || /usr/libexec/banana/boot-syncfs "$P" 2>/dev/null
+        [ "$up" != yes ] || exit 0
+        n=$((n + 1))
+        sleep 2
+    done
+    ;;
+*) exit 2 ;;
+esac

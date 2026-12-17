@@ -78,6 +78,7 @@ root_disk() {
     return 0
 }
 DISK=$(root_disk /proc/self/mountinfo /sys)
+BOOT_FROM_ROOT=$DISK
 # (a root the kernel can't name that way: the card with a banana-root-a, as before)
 [ -n "$DISK" ] || for u in /sys/class/block/*p2/uevent; do
     grep -q '^PARTNAME=banana-root-a$' "$u" 2>/dev/null || continue
@@ -86,17 +87,35 @@ done
 [ -n "$DISK" ] || DISK=/dev/mmcblk0
 echo "$DISK" > /run/banana/disk
 SLOT=a
-case $(readlink /sys/dev/block/$(awk '$5 == "/" {d=$3} END{print d}' /proc/self/mountinfo) 2>/dev/null) in
-    *p3) SLOT=b ;;
+ROOT_LINK=$(readlink /sys/dev/block/$(awk '$5 == "/" {d=$3} END{print d}' /proc/self/mountinfo) 2>/dev/null)
+case "${ROOT_LINK##*/}" in
+    "${DISK##*/}p2") ;;
+    "${DISK##*/}p3") SLOT=b ;;
+    *) BOOT_FROM_ROOT= ;;
 esac
 echo "$SLOT" > /run/banana/slot
 mark "rcS: slot $SLOT booted"
+# Only watch a trial on the boot partition of the kernel's actual root disk.
+mount_boot() {
+    mount -t vfat -o ro,noatime "${DISK}p1" /boot 2>/dev/null || return
+    BOOT_MOUNTED=1
+    if [ -n "$BOOT_FROM_ROOT" ]; then
+        : > /run/banana/boot-volume-verified
+        /usr/libexec/banana/boot-guard watch </dev/null &
+    fi
+}
+# A new card can still need GPT expansion; leave /boot alone until firstboot is done.
+if [ -b ${DISK}p4 ] &&
+   ! grep -q '^PARTNAME=banana-new$' /sys/class/block/${DISK##*/}p4/uevent 2>/dev/null; then
+    mount_boot
+fi
 if [ ! -b ${DISK}p4 ]; then
     /usr/libexec/banana/firstboot "$DISK"
 elif grep -q '^PARTNAME=banana-new$' /sys/class/block/${DISK##*/}p4/uevent 2>/dev/null; then
     # a first boot cut off before the partition was formatted (it is still named banana-new): format it now
     /usr/libexec/banana/firstboot --format "$DISK"
 fi
+[ -n "$BOOT_MOUNTED" ] || mount_boot
 # exFAT, so the card can be read and filled on any computer
 data() { mount -t exfat -o noatime,uid=0,gid=0,fmask=0000,dmask=0000,iocharset=utf8,errors=remount-ro ${DISK}p4 /data 2>/dev/null; }
 data || {
@@ -110,6 +129,8 @@ data || {
     mount -t tmpfs -o mode=0755 tmpfs /data
     echo "${DISK}p4 could not be mounted" > /run/banana/data-failed
 }
+mark "rcS: data mounted"
+[ -e /run/banana/data-failed ] || /usr/libexec/banana/boot-guard progress </dev/null &
 # Apply validated settings before defaults, SD binds and the frontend can write.
 /usr/libexec/banana/userdata-backup apply-pending || :
 /usr/libexec/banana/data-layout
@@ -146,8 +167,7 @@ machine_id() {
 }
 machine_id /data/banana/machine-id /run/banana/machine-id
 mark "rcS: data partition ready"
-# the boot partition, read-only (the panel tuner writes the DTB there once)
-mount -t vfat -o ro,noatime ${DISK}p1 /boot 2>/dev/null
+: > /run/banana/boot-data-ready
 # Stage bundled runtime from the fresh image or OTA without delaying the frontend.
 if [ -f /usr/share/banana/rpg/runtime.json ]; then
     /usr/libexec/banana/rpg-runtime seed >> /run/banana/rpg-runtime.log 2>&1 &

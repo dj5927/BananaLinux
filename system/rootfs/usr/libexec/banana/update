@@ -75,12 +75,19 @@ online_layout_ok() {
 }
 
 status() { echo "$*" > $STATUS.new && mv -f $STATUS.new $STATUS; }
-fail() { status "failed: $*"; echo "update: $*" >&2; rm -rf "$UPDATES/.unpack"; mount -o remount,ro /boot 2>/dev/null; exit 1; }
+fail() {
+    echo "update: $*" >&2
+    if [ -z "${BOOT_TRIAL_MODE:-}" ]; then status "failed: $*"; rm -rf "$UPDATES/.unpack"; fi
+    mount -o remount,ro /boot 2>/dev/null
+    exit 1
+}
 # what was just written, read back from the card and not from memory (the page cache holds what was written, so a
 # card that dropped the writes would still hash right)
 uncache() { sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null; }
 boot_rw() { mount -o remount,rw /boot || fail "the boot partition can't be written"; }
-boot_ro() { sync; mount -o remount,ro /boot 2>/dev/null; }
+trial_flush() { /usr/libexec/banana/boot-syncfs "$1"; }
+boot_flush() { if [ -n "${BOOT_TRIAL_MODE:-}" ]; then trial_flush /boot/; else sync; fi; }
+boot_ro() { boot_flush; mount -o remount,ro /boot 2>/dev/null; }
 default_slot() { sed -n 's/^DEFAULT *//p' /boot/extlinux/extlinux.conf 2>/dev/null | head -n 1; }
 # extlinux.conf with <slot> the default, on stdout. The kernel options for a faster boot (0.4.2: RCU grace periods
 # expedited, the CPU's top clock until the menu sets its own, the touchscreens probed beside the rest) added to every
@@ -154,14 +161,53 @@ label_fits() {
         return 1
     fi
 }
+# Trial records and rewrites use the same updater lock and verified slot map.
+# A legacy updater never writes this record: its first guard-aware upgrade is manual rollback only.
+trial_file() { printf '%s\n' /boot/banana-boot-trial; }
+trial_pair_ok() (
+    d=${DISK#/dev/mmcblk}
+    case "$d" in ''|*[!0-9]*) exit 1 ;; esac
+    slot_a=$(partition a); slot_b=$(partition b)
+    a=$(sed -n 's/^PARTNAME=//p' "/sys/class/block/${slot_a##*/}/uevent" 2>/dev/null)
+    b=$(sed -n 's/^PARTNAME=//p' "/sys/class/block/${slot_b##*/}/uevent" 2>/dev/null)
+    case "$a:$b" in
+    banana-root-a:banana-root-b) ;;
+    banana-emmc-a:banana-emmc-b)
+        [ "$BOARD" = rgds ] &&
+        [ "$(cat "/sys/class/block/${DISK##*/}/device/type" 2>/dev/null)" = MMC ] || exit 1 ;;
+    *) exit 1 ;;
+    esac
+    slot_root_ok a && slot_root_ok b
+)
+trial_store() {  # called with /boot writable and update lock held
+    tf=$(trial_file)
+    printf '%s\n' "$*" > "$tf.new" && trial_flush "$tf.new" &&
+        mv -f "$tf.new" "$tf" && trial_flush "$tf" || fail "can't save boot trial record"
+}
+trial_clear() {
+    tf=$(trial_file)
+    [ ! -e "$tf" ] || { rm -f "$tf" && trial_flush /boot/; } || fail "can't clear boot trial record"
+}
+trial_read() {
+    [ -f "$RUN/boot-volume-verified" ] || return 1
+    tf=$(trial_file)
+    [ -r "$tf" ] || return 1
+    read -r t_new t_prev t_version t_hash t_starts t_extra < "$tf" || return 1
+    case "$t_new:$t_prev" in a:b|b:a) ;; *) return 1 ;; esac
+    case "$t_hash" in *[!0-9a-f]*) return 1 ;; esac
+    case "$t_starts" in 0|1|2) ;; *) return 1 ;; esac
+    [ ${#t_hash} -eq 64 ] && [ -z "$t_extra" ] && [ "$t_version" = "$VERSION" ] &&
+    [ "$t_new" = "$SLOT" ] && [ "$t_new" = "$(default_slot)" ]
+}
 set_default() {   # set_default <slot>: extlinux.conf rewritten, the small file renamed over the old one
     boot_rw
     E=/boot/extlinux/extlinux.conf
-    extlinux_for "$1" $E > $E.new && sync && extlinux_ok "$1" $E.new $E || {
+    extlinux_for "$1" $E > $E.new && boot_flush && extlinux_ok "$1" $E.new $E || {
         # (the options' edit is what could go wrong: DEFAULT alone as before)
-        sed "s/^DEFAULT .*/DEFAULT $1/" $E > $E.new && sync && extlinux_ok "$1" $E.new $E
+        sed "s/^DEFAULT .*/DEFAULT $1/" $E > $E.new && boot_flush && extlinux_ok "$1" $E.new $E
     } || { rm -f $E.new; fail "can't write extlinux.conf"; }
     mv -f $E.new $E || fail "can't write extlinux.conf"
+    [ "${2:-}" != clear-trial ] || trial_clear
     boot_ro
 }
 hash_of() { sha256sum "$1" | cut -d' ' -f1; }
@@ -247,9 +293,43 @@ switch)
     case "$to" in a|b) ;; *) fail "invalid slot: $to" ;; esac
     [ -f /boot/$to/Image ] || fail "slot $to holds no system"
     label_fits "$to" "/boot/$to" || fail "slot $to doesn't name its own kernel, root and device tree; check for another BananaOS card"
-    set_default $to
+    set_default "$to" clear-trial
     status "switched $to"
     echo "the next boot runs slot $to"
+    ;;
+boot-trial)
+    # Internal boot-guard hook. No installer status or unpack queue is touched.
+    [ "$(id -u)" -eq 0 ] || exit 1
+    BOOT_TRIAL_MODE=1
+    install_lock
+    trial_read || exit 1
+    case "$2" in
+    start)
+        trial_pair_ok && label_fits "$t_prev" "/boot/$t_prev" && [ -s "/boot/$t_prev/Image" ] || exit 1
+        if [ "$t_starts" -lt 2 ]; then
+            boot_rw
+            trial_store "$t_new" "$t_prev" "$t_version" "$t_hash" "$(( t_starts + 1 ))"
+            boot_ro
+        fi
+        printf '%s %s\n' "$t_hash" "$t_starts" ;;
+    confirm)
+        [ "$3" = "$t_hash" ] && [ -e "$RUN/boot-ok" ] && [ ! -e "$RUN/data-failed" ] || exit 1
+        boot_rw; trial_clear; boot_ro ;;
+    rollback)
+        case "$4" in timeout|interrupted) ;; *) exit 1 ;; esac
+        [ "$3" = "$t_hash" ] && { [ ! -e "$RUN/boot-ok" ] || [ -e "$RUN/data-failed" ]; } || exit 1
+        trial_pair_ok && label_fits "$t_prev" "/boot/$t_prev" && [ -s "/boot/$t_prev/Image" ] || exit 1
+        set_default "$t_prev" clear-trial
+        if mount -o remount,rw /boot 2>/dev/null; then
+            # Record only after the boot selector has been durably updated.
+            rb=/boot/banana-rolled-back
+            if printf '%s slot %s to %s (%s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$t_new" "$t_prev" "$4" > "$rb.new" &&
+               trial_flush "$rb.new" && mv -f "$rb.new" "$rb"; then trial_flush "$rb"; fi
+            boot_ro
+        fi
+        printf '%s\n' "$t_prev" ;;
+    *) exit 2 ;;
+    esac
     ;;
 apply|reinstall)
     [ "$1" != reinstall ] || STATUS=$RUN/emmc-reinstall-status
@@ -302,6 +382,14 @@ apply|reinstall)
     for f in Image rootfs.squashfs $(cd "$DIR" && ls *.dtb); do
         awk -v f="$f" '{ p=$2; sub(/^\*/, "", p); if (p==f && length($1)==64 && $1 !~ /[^0-9a-f]/) n++ } END { exit n != 1 }' "$DIR/sha256sums" || fail "the package's sha256sums doesn't list $f: download it again"
     done
+    TRIAL_SUPPORTED=
+    if [ -e "$DIR/boot-confirm" ]; then
+        [ "$(cat "$DIR/boot-confirm" 2>/dev/null)" = banana-boot-trial-v1 ] &&
+        awk '$2=="boot-confirm" && length($1)==64 && $1 !~ /[^0-9a-f]/ { n++ } END { exit n != 1 }' "$DIR/sha256sums" ||
+            fail "the package's boot confirmation marker isn't verified: nothing was written"
+        case "$PV" in ''|*[!0-9.]*) fail "invalid version for boot confirmation: nothing was written" ;; esac
+        TRIAL_SUPPORTED=1
+    fi
     ROOT_HASH=$(sed -n 's/ \+rootfs.squashfs$//p' "$DIR/sha256sums")
     TO=$(other $SLOT); PART=$(partition $TO)
     [ -b "$PART" ] || fail "no partition for slot $TO ($PART)"
@@ -332,8 +420,8 @@ apply|reinstall)
     # default (a second apply before the restart writes the slot the first one made the default: cut off, the next
     # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
     # a slot with one: after a cut-off write it went to the half-written root)
-    [ "$(default_slot)" = "$TO" ] && set_default $SLOT
-    boot_rw; rm -f /boot/$TO/Image; boot_ro
+    [ "$(default_slot)" = "$TO" ] && set_default "$SLOT" clear-trial
+    boot_rw; trial_clear; rm -f /boot/$TO/Image; boot_ro
     # the root, in 16 MB pieces so the progress can be told
     CHUNK=16
     pieces=$(( (SIZE + CHUNK * 1048576 - 1) / (CHUNK * 1048576) ))
@@ -356,8 +444,11 @@ apply|reinstall)
     done
     # device trees the package doesn't have would be old ones: they go
     for f in /boot/$TO/*.dtb; do [ -f "$DIR/$(basename "$f")" ] || rm -f "$f"; done
+    if [ -n "$TRIAL_SUPPORTED" ] && trial_pair_ok && label_fits "$SLOT" "/boot/$SLOT" && [ -s "/boot/$SLOT/Image" ]; then
+        trial_store "$TO" "$SLOT" "$PV" "$ROOT_HASH" 0
+    fi
     boot_ro
-    set_default $TO
+    set_default "$TO"
     rm -f $DATA/panel-tune.txt      # the new device tree is tuned on its first boot
     [ -d "$UPDATES/.unpack" ] && rm -rf "$UPDATES/.unpack"
     mkdir -p $DATA/logs; echo "$(date '+%Y-%m-%d %H:%M:%S') $PV to slot $TO from $(basename "$P")" >> $DATA/logs/updates.log

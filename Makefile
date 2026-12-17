@@ -2,6 +2,7 @@
 #
 #   make rgds          the RG DS's SD card image        -> output/rgds/images/banana-rgds.img.gz
 #   make rgds-plus     the RG DS Plus's SD card image   -> output/rgds-plus/images/banana-rgds-plus.img.gz
+#   make both          build both board images (separate targets; common download and ccache directories)
 #   make universal     one card for both                -> output/universal/images/banana-universal.img.gz
 #   make ui            banana-ui for this computer (headless renders, no panels needed), and its helpers when their
 #                      libraries are there (banana-fetch: libcurl, libssh2, OpenSSL; libsmb2 too, or it has no SMB)
@@ -16,9 +17,19 @@
 #
 # The first image build downloads Buildroot (below) and everything it builds: expect an hour or more.
 BUILDROOT_VERSION = 2026.02.3
+# Keep bulky build files off the source disk when requested. BR2_DL_DIR and
+# BR2_CCACHE_DIR are shared Buildroot caches; each board keeps separate output.
+ifdef BANANA_BUILD_ROOT
+BUILDROOT_DIR ?= $(abspath $(BANANA_BUILD_ROOT))/buildroot-$(BUILDROOT_VERSION)
+OUT ?= $(abspath $(BANANA_BUILD_ROOT))/out
+BR2_DL_DIR ?= $(abspath $(BANANA_BUILD_ROOT))/dl
+BR2_CCACHE_DIR ?= $(abspath $(BANANA_BUILD_ROOT))/ccache
+export BR2_DL_DIR BR2_CCACHE_DIR
+else
 BUILDROOT_DIR ?= $(CURDIR)/.buildroot
-ROCKNIXDS_STORE ?=	# (the Store's test: a rocknixds-store checkout with BananaOS's patches)
 OUT ?= $(CURDIR)/output
+endif
+ROCKNIXDS_STORE ?=	# (the Store's test: a rocknixds-store checkout with BananaOS's patches)
 BOARDS = rgds rgds-plus universal
 
 # the comment this file starts with (a bare `make` used to take the first rule below: a Buildroot clone and no more)
@@ -31,13 +42,13 @@ $(BUILDROOT_DIR)/Makefile:
 
 define board
 $(OUT)/$(1)/.config: $(BUILDROOT_DIR)/Makefile buildroot/configs/banana_$(subst -,_,$(1))_defconfig
-	$(MAKE) -C $(BUILDROOT_DIR) O=$(OUT)/$(1) BR2_EXTERNAL=$(CURDIR)/buildroot banana_$(subst -,_,$(1))_defconfig
+	+$(MAKE) -C $(BUILDROOT_DIR) O=$(OUT)/$(1) BR2_EXTERNAL=$(CURDIR)/buildroot banana_$(subst -,_,$(1))_defconfig
 
 $(1): $(OUT)/$(1)/.config
-	$(MAKE) -C $(OUT)/$(1)
+	+$(MAKE) -C $(OUT)/$(1)
 
 %-$(1): $(OUT)/$(1)/.config
-	$(MAKE) -C $(OUT)/$(1) $$*
+	+$(MAKE) -C $(OUT)/$(1) $$*
 endef
 $(foreach b,$(BOARDS),$(eval $(call board,$(b))))
 
@@ -74,4 +85,8 @@ clean:
 	rm -rf $(OUT)
 	$(MAKE) -C ui clean
 
-.PHONY: $(BOARDS) help ui test fuzz theme-studio theme-studio-desktop clean
+# Do not stage RG DS from an already-built Plus target: the Plus post-build
+# prunes RG DS-only eMMC tools, and runtime bundles are selected per board.
+both: rgds rgds-plus
+
+.PHONY: $(BOARDS) both help ui test fuzz theme-studio theme-studio-desktop clean

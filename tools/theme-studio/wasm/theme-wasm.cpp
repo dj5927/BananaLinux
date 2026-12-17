@@ -21,6 +21,7 @@
 #include "../../../ui/src/layout.h"
 #include "../../../ui/src/library.h"
 #include "../../../ui/src/soft.h"
+#include "../../../ui/src/settings_defaults.h"
 #include "../../../ui/src/theme.h"
 #include "../../../ui/src/zip.h"
 
@@ -78,6 +79,9 @@ namespace
 	// a day and ten days ago
 	void freshData()
 	{
+		// the every-system library is for seeing each system's icon: Arcade systems stays off in it, or the arcade
+		// systems would be one tile there and the studio's icon panel would miss some of them (#495)
+		if (FX == "/fxall") std::ofstream(DATA + "/settings.conf") << "arcade_tile = off\n";
 		std::ofstream(DATA + "/favorites.txt") << "nds/Peel Quest.nds\n";
 		remove((DATA + "/favorite-systems.txt").c_str());
 		long now = (long)time(nullptr);
@@ -91,6 +95,8 @@ namespace
 	{
 		freshData();
 		lib.reset(new Host(SYSTEMS, ROMS, DATA, ASSETS));
+		// the every-system library's apps each as a system of their own, as the icon panel needs them (#290)
+		if (FX == "/fxall") lib->appsTile = false;
 		lib->testPower.percent = 76;
 		lib->onCue = [](const std::string& n) { cues += n + "\n"; };
 		lib->scan();
@@ -134,7 +140,9 @@ extern "C"
 		ui.reset();
 		std::string why;
 		// the theme's colours and accent (Settings' palette, the accent hooks), as banana-ui sets them
-		applyTheme("file:" + themeFile, "", &why);
+		const auto settings = banana::readSettings(DATA);
+		rnds::accentTextMode = rnds::accentTextModeOf(settings.at("accent_text"));
+		applyTheme("file:" + themeFile, settings.at("accent"), &why);
 		lastLog.clear();
 		if (!why.empty()) lastLog += "theme: " + why + "\n";
 		if (!isLayoutTheme(themeFile))

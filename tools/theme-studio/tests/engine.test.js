@@ -87,6 +87,12 @@ function png(w, h, rgb) {
     if (r.status !== 0 || !fs.existsSync(path.join(UI, "banana-ui"))) { console.log("  (skipped the native comparison: ui/banana-ui doesn't build here)"); }
   }
   const native = fs.existsSync(path.join(UI, "banana-ui"));
+  // banana-ui draws this PC's battery and Wi-Fi (/sys/class/power_supply, /sys/class/net/wlan0) and the wasm engine
+  // draws neither, so on a laptop every theme differed by the battery and the Wi-Fi bars. banana-ui runs in a mount
+  // namespace of its own with both hidden where the kernel allows one (unshare -rm); CI's runner has neither anyway
+  const HIDE = 'for d in /sys/class/power_supply /sys/class/net; do [ ! -d "$d" ] || mount -t tmpfs none "$d" || exit 1; done; exec "$0" "$@"';
+  let isolated = native && spawnSync("unshare", ["-rm", "sh", "-c", HIDE, "true"]).status === 0;
+  if (native && !isolated) console.log("  (banana-ui runs without a namespace of its own: unshare -rm isn't allowed here)");
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "banana-engine-test-"));
   if (native) execFileSync("sh", [path.join(UI, "tests/fixture.sh"), path.join(work, "fx")], { stdio: "ignore" });
 
@@ -152,10 +158,26 @@ function png(w, h, rgb) {
       fs.copyFileSync(file, path.join(nd, "theme.json"));
       if (fs.existsSync(side) && fs.statSync(side).isDirectory()) fs.cpSync(side, path.join(nd, path.basename(side)), { recursive: true });
       execFileSync("sh", [path.join(UI, "tests/fixture.sh"), path.join(work, "fx")], { stdio: "ignore" });
-      spawnSync(path.join(UI, "banana-ui"), ["--headless", path.join(nd, "out-"), "--size", size,
+      const nativeArgs = ["--headless", path.join(nd, "out-"), "--size", size,
         "--assets", path.join(UI, "assets/rnds"), "--banana", path.join(UI, "assets/banana"),
         "--systems", fxSystems, "--roms", fxRoms,
-        "--data", path.join(work, "fx/data"), "--theme", path.join(nd, "theme.json"), "--script", SCRIPT], { encoding: "utf8" });
+        "--data", path.join(work, "fx/data"), "--theme", path.join(nd, "theme.json"), "--script", SCRIPT];
+      const exe = path.join(UI, "banana-ui");
+      const options = { encoding: "utf8" };
+      let result;
+      if (isolated) {
+        result = spawnSync("unshare", ["-rm", "sh", "-c", HIDE, exe, ...nativeArgs], options);
+        if (result.status === 126) {
+          // Some runtimes can mount the namespace but can't execute binaries in this checkout from it.
+          isolated = false;
+          console.log("  (the namespace could not execute banana-ui; retrying directly)");
+        }
+      }
+      if (!isolated) result = spawnSync(exe, nativeArgs, options);
+      if (result.status !== 0) {
+        fail(name + ": native render failed: " + [result.error, result.stderr, result.stdout].filter(Boolean).join("\n").trim());
+        continue;
+      }
       let worst = 0, where = "";
       for (const shot of shots.trim().split("\n")) {
         for (const s of ["top", "bot"]) {
@@ -208,7 +230,10 @@ function png(w, h, rgb) {
   const every = B.ccall("bt_systemCount", "number", [], []);
   const ids = [];
   for (const ln of fs.readFileSync(path.join(ROOT, "system/rootfs/etc/banana/systems.conf"), "utf8").split("\n")) { const m = /^\[(.+)\]$/.exec(ln.trim()); if (m) ids.push(m[1]); }
-  if (every < ids.length) fail("the every-system library has " + every + " systems, systems.conf " + ids.length);
+  const previewIds = B.ccall("bt_systemIds", "string", [], []).trim().split("\n");
+  const absent = ids.filter((id) => !previewIds.includes(id));
+  if (absent.length) fail("systems hidden from the every-system library: " + absent.join(", "));
+  if (previewIds.includes("apps")) fail("apps were grouped in the every-system library");
   const iconTheme = (icons) => JSON.stringify({ name: "icons", screens: { home: {
     top: [{ type: "rect", fill: "#000" }, { type: "image", x: 0, y: 0, w: 64, h: 64, fit: "pixel", src: "=sys.icon" }],
     bottom: [{ type: "rect", fill: "#000" }] } }, icons: icons });

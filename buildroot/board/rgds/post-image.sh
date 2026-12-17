@@ -52,7 +52,8 @@ cp Image.lz4 "$U/Image"; cp rootfs.squashfs "$U/"; for d in $DTBS; do cp "$d.dtb
 echo "$VERSION" > "$U/VERSION"; echo "$BOARD" > "$U/board"
 if [ -f "$TARGET_DIR/usr/share/banana/rpg/runtime.json" ]; then cp "$RPG" "$U/"; fi
 if [ -f "$EASYCAST_MANIFEST" ]; then cp "$EASYCAST" "$U/"; fi
-(cd "$U" && sha256sum Image *.dtb rootfs.squashfs > sha256sums)
+printf 'banana-boot-trial-v1\n' > "$U/boot-confirm"
+(cd "$U" && sha256sum Image *.dtb rootfs.squashfs boot-confirm > sha256sums)
 if [ -f "$U/$RPG" ]; then (cd "$U" && sha256sum "$RPG" >> sha256sums); fi
 if [ -f "$U/$EASYCAST" ]; then (cd "$U" && sha256sum "$EASYCAST" >> sha256sums); fi
 tar -cf "$U.tar" "$U"

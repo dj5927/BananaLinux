@@ -2988,3 +2988,18 @@ settings		can't clear the old trial mark	无法清除旧的试用标记
 settings		extlinux.conf reads back wrong	extlinux.conf 回读校验失败
 settings		can't write {boot}/{slot}/{file}	无法写入 {boot}/{slot}/{file}
 settings		{boot}/{slot}/{file} reads back wrong	{boot}/{slot}/{file} 回读校验失败
+
+# Non-emulator settings and sync labels from BananaOS 0.8.0.
+settings		Default	默认
+settings		Fit	适应
+settings		Grey	灰色
+settings		Saves	存档
+settings		Conflict	冲突
+settings		All	全部
+settings		Chosen	已选
+settings		Stopped.	已停止。
+settings		Protocol	协议
+settings		Address	地址
+settings		Port	端口
+settings		Its address	其地址
+settings		Copies the server's games to the card and syncs saves both ways. Your own files stay.	把服务器上的游戏复制到卡上，并双向同步存档。你自己的文件会保留。

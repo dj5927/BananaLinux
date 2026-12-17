@@ -38,6 +38,7 @@ namespace banana
 		int height() const { return H; }
 		int pollFd() const { return fd; }
 		bool flipPending() const { return pending > 0; }
+		bool frameSubmitted() const { return submitted; } // a page flip or a synchronous modeset accepted pixels
 		bool masterAtOpen = false;	// the master was had at open() (else another program still held it after the wait)
 		int failedFlips = 0, failedSets = 0;	// page flips refused, and of those not put up by a modeset either (no master)
 		// the composed screens (rows of width() words) and what changed on each since the last present
@@ -75,6 +76,7 @@ namespace banana
 		std::string setColors(const ScreenColors& c);
 
 	private:
+		bool submitted = false;
 		struct Buf { uint32_t handle = 0, fb = 0, pitch = 0; uint64_t size = 0; uint8_t* map = nullptr; };
 		struct Panel { uint32_t conn = 0, crtc = 0; std::string connName; uint8_t mode[68]; Buf buf[2]; int front = 0; Damage missed[2]; int setFails = 0; };
 		int fd = -1, W = 0, H = 0, pending = 0, leased = -1;

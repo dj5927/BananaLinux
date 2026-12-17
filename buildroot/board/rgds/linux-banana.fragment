@@ -3,8 +3,9 @@
 CONFIG_LOCALVERSION="-banana"
 # no initramfs: root=PARTLABEL=banana-root, mounted by the kernel itself
 CONFIG_INITRAMFS_SOURCE=""
-# root on squashfs, LZ4 (the fastest to decompress)
+# root on Zstd squashfs; retain LZ4 for existing A/B slots
 CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_ZSTD=y
 CONFIG_SQUASHFS_LZ4=y
 CONFIG_SQUASHFS_FILE_DIRECT=y
 CONFIG_SQUASHFS_COMPILE_DECOMP_MULTI_PERCPU=y

@@ -1037,7 +1037,7 @@
       into = h("div", { class: "tpl-grid" }); card.appendChild(into);
     };
     const add = (name, desc, t, fn, pic) => {
-      const th = pic ? h("div", { class: "thumb" }, h("img", { src: pic, alt: "", loading: "lazy" })) : thumb(t);
+      const th = pic ? h("div", { class: "thumb" }, h("img", { src: pic, alt: "" })) : thumb(t);
       const b = h("button", { type: "button", class: "tpl" }, th, h("b", null, name), h("span", null, desc)); b.onclick = fn; into.appendChild(b);
     };
     const open = (t) => () => {

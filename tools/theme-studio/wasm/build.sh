@@ -64,6 +64,20 @@ for s in secs:
     else:
         d = os.path.join(roms, folder)
     os.makedirs(d, exist_ok=True)
+    # The fork detects RPG projects by their folder markers, not a bare ROM.
+    # The Studio doesn't launch these; zero-byte markers are enough for scanning.
+    if s["id"] == "easyrpg":
+        project = os.path.join(d, "Example EasyRPG project")
+        os.makedirs(project, exist_ok=True)
+        for marker in ("RPG_RT.ldb", "RPG_RT.lmt"):
+            open(os.path.join(project, marker), "ab").close()
+        continue
+    if s["id"] == "mkxp":
+        project = os.path.join(d, "Example MKXP project")
+        os.makedirs(os.path.join(project, "Data"), exist_ok=True)
+        for marker in ("Game.ini", "Data/Scripts.rxdata"):
+            open(os.path.join(project, marker), "ab").close()
+        continue
     if not any(f.lower().endswith("." + exts[0].lower()) for f in os.listdir(d)):
         name = unicodedata.normalize("NFKD", s.get("name", s["id"])).encode("ascii", "ignore").decode()	# (the packager wants ASCII)
         open(os.path.join(d, name + "." + exts[0]), "wb").write(b"\0" * 1024)
@@ -77,7 +91,7 @@ rm -f "$STAGE"/rnds/fonts/fusion-pixel-*.ttf
 cp "$UI"/assets/banana/fonts/*.ttf "$STAGE/banana/fonts/"
 cp "$UI"/assets/banana/*.png "$STAGE/banana/"
 
-SRC="src/layout.cpp src/expr.cpp src/json.cpp src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/theme.cpp src/soft.cpp src/zip.cpp src/zipdir.cpp rnds/RndsRaster.cpp rnds/RndsUI.cpp"
+SRC="src/layout.cpp src/expr.cpp src/json.cpp src/library.cpp src/ctr_icon.cpp src/psp_icon.cpp src/theme.cpp src/soft.cpp src/zip.cpp src/zipdir.cpp src/parental.cpp src/lang.cpp src/settings_defaults.cpp rnds/RndsRaster.cpp rnds/RndsUI.cpp"
 HASH=$(sh "$HERE/sources.sh")
 STAMP=$(date -u +%Y-%m-%dT%H:%MZ)
 COMMIT=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)

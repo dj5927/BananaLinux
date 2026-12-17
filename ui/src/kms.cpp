@@ -498,6 +498,7 @@ namespace banana
 
 	bool Display::present(const uint32_t* const screens[2], const Damage dmg[2])
 	{
+		submitted = false;
 		if (fd < 0 || pending) return false;
 		bool any = false;
 		for (int s = 0; s < 2; s++)
@@ -536,6 +537,7 @@ namespace banana
 				pending++;
 				pn.front = back;
 				any = true;
+				submitted = true;
 			}
 			else
 			{
@@ -546,6 +548,7 @@ namespace banana
 				failedFlips++;
 				drmSetMaster(fd);
 				if (!setCrtc(s, bf.fb, "flip fallback")) failedSets++;
+				else submitted = true;
 				pn.front = back;
 			}
 		}

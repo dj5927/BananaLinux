@@ -5136,6 +5136,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 	std::string launchLater;	// a launch file's game not in the library yet (the rescan after a copy), tried again until launchLaterUntil
 	double launchLaterUntil = 0;
 	bool wasTyping = false;
+	// Confirm a boot only after the first menu page flip has actually finished.
+	bool menuFrameQueued = false, bootMenuConfirmed = false;
 	while (!quit)
 	{
 		recordView(*ui, lib);	// (the recorder: the menu's screen when it changed)
@@ -5378,6 +5380,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			}
 		}
 
+		if (menuFrameQueued && !bootMenuConfirmed && disp.isOpen() && !disp.flipPending())
+		{
+			if (FILE* f = fopen("/run/banana/boot-ok", "w")) { fclose(f); bootMenuConfirmed = true; }
+		}
 		bool want;
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
@@ -5404,6 +5410,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			Damage dmg[2] = { be.takeDamage(0), be.takeDamage(1) };
 			double t0 = nowMs();
 			bool flipped = disp.present(scr, dmg);
+			menuFrameQueued = menuFrameQueued || disp.frameSubmitted();
 			fstat.present(t0, nowMs() - t0, flipped);
 			drawn = false;
 			// a frame that changed nothing on the panels flips nothing, so no flip event paces the next one: it waits a
