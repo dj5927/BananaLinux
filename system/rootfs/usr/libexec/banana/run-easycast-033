@@ -1,0 +1,14 @@
+#!/bin/sh
+# This app is pinned to the firmware release; no Store update service is run.
+set -eu
+root=/data/banana/easycast-ota/runtime/0.3.3
+if [ ! -x "$root/flycast" ] || [ ! -f "$root/.ready" ]; then
+    /usr/libexec/banana/stage-easycast-033
+fi
+test -x "$root/flycast"
+test "$(cat "$root/.ready")" = "0.3.3"
+test ! -e "$root/easycast_update.py"
+cd "$root"
+export EASYCAST_ASYNC_PRESENT=1 EASYCAST_BANANA_DATA=/data/banana
+unset EASYCAST_UPDATER EASYCAST_ROOT BANANA_DRM_LEASE_FD BANANA_EASYCAST_DUO_PANEL
+exec python3 "$root/run.py" "$@"

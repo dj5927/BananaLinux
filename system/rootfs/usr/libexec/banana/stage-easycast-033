@@ -1,0 +1,182 @@
+#!/usr/bin/python3
+"""Stage the pinned EasyCast OTA app in a separate profile; never change GPU state."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import tarfile
+import tempfile
+
+VERSION = '0.3.3'
+NAME = 'banana-easycast-0.3.3-bananaos-aarch64.tar.gz'
+MANIFEST = Path('/usr/share/banana/easycast-ota/runtime.json')
+PROFILE = 'easycast-ota'
+PREFIX = 'runtime/' + VERSION + '/'
+SKIP = 'easycast_update.py'
+ALLOW_EXTRA = {'tiles/EasyCast.sh': 4096, 'media/easycast.png': 2 * 1024 * 1024}
+BOARDS = ('rgds', 'rgds-plus', 'universal')
+
+
+def file_at(path):
+    return path.is_file() and not path.is_symlink()
+
+
+def directory(path):
+    if path.is_symlink() or (path.exists() and not path.is_dir()):
+        raise ValueError('invalid EasyCast OTA directory: ' + str(path))
+    path.mkdir(exist_ok=True)
+    return path
+
+
+def write_new(path, content, mode=0o644):
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    except FileExistsError:
+        return
+    with os.fdopen(fd, 'wb') as f:
+        f.write(content)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def complete(runtime, m):
+    if runtime.is_symlink() or not file_at(runtime / '.ready'):
+        return False
+    if (runtime / '.ready').read_text().strip() != VERSION:
+        return False
+    if (runtime / SKIP).exists() or (runtime / SKIP).is_symlink():
+        return False
+    return all(file_at(runtime / n) and (runtime / n).stat().st_size == size
+               for n, size in m['members'].items() if n != SKIP) and os.access(runtime / 'flycast', os.X_OK)
+
+
+def unpack(archive, work, m):
+    dest = work / 'files'
+    dest.mkdir()
+    expected = {PREFIX + k: v for k, v in m['members'].items()}
+    seen = set()
+    with tarfile.open(archive, 'r|gz') as tf:
+        for member in tf:
+            name = member.name
+            if name in seen or not member.isfile() or member.size < 0:
+                raise ValueError('invalid EasyCast payload member')
+            seen.add(name)
+            if name in ALLOW_EXTRA and member.size <= ALLOW_EXTRA[name]:
+                continue
+            if name not in expected or member.size != expected[name]:
+                raise ValueError('unexpected EasyCast payload member: ' + name)
+            short = name[len(PREFIX):]
+            if short == SKIP:
+                continue  # pinned OTA installation must not auto-update the Store tile
+            if any(x in ('', '.', '..') for x in short.split('/')):
+                raise ValueError('unsafe EasyCast runtime path')
+            path = dest / short
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with tf.extractfile(member) as src, path.open('xb') as out:
+                shutil.copyfileobj(src, out, 1024 * 1024)
+            path.chmod(0o755 if short == 'flycast' else 0o644)
+    if seen != set(expected) | set(ALLOW_EXTRA) or (dest / 'VERSION').read_text().strip() != VERSION:
+        raise ValueError('incomplete EasyCast 0.3.3 archive')
+    with (dest / 'flycast').open('rb') as f:
+        elf = f.read(20)
+    if elf[:6] != b'\x7fELF\x02\x01' or elf[18:20] != b'\xb7\x00':
+        raise ValueError('not an AArch64 EasyCast executable')
+    write_new(dest / '.ready', (VERSION + '\n').encode())
+    if not complete(dest, m):
+        raise ValueError('incomplete EasyCast 0.3.3 runtime')
+    return dest
+
+
+def install(src, parent, final, m):
+    with tempfile.TemporaryDirectory(dir=parent, prefix='.incoming-') as tmp:
+        work = Path(tmp)
+        a = work / NAME
+        remaining = m['size']
+        digest = hashlib.sha256()
+        with a.open('xb') as out:
+            while remaining:
+                block = src.read(min(remaining, 1024 * 1024))
+                if not block:
+                    raise ValueError('truncated EasyCast OTA payload')
+                out.write(block)
+                digest.update(block)
+                remaining -= len(block)
+        if src.read(1) or digest.hexdigest() != m['sha256']:
+            raise ValueError('EasyCast OTA checksum mismatch')
+        prepared = unpack(a, work, m)
+        if final.is_symlink() or final.exists():
+            raise ValueError('refusing to replace unexpected EasyCast OTA directory')
+        prepared.rename(final)
+
+
+def from_ota(data, board, parent, final, m):
+    updates = data / 'banana' / 'updates'
+    for model in dict.fromkeys((board, 'universal')):
+        stem = 'banana-' + model + '-' + m['version'] + '.update'
+        package = updates / (stem + '.tar')
+        if file_at(package):
+            with tarfile.open(package, 'r:') as t:
+                candidates = [member for member in t if member.name == stem + '/' + NAME]
+                if len(candidates) == 1 and candidates[0].isfile() and candidates[0].size == m['size']:
+                    with t.extractfile(candidates[0]) as stream:
+                        install(stream, parent, final, m)
+                    return True
+                if candidates:
+                    raise ValueError('invalid EasyCast OTA archive member')
+        a = updates / stem / NAME
+        if file_at(a):
+            if a.stat().st_size != m['size']:
+                raise ValueError('EasyCast detached payload size mismatch')
+            with a.open('rb') as stream:
+                install(stream, parent, final, m)
+            return True
+    return False
+
+
+def configure(root, final):
+    user = directory(root / 'userdata')
+    cfg = directory(directory(user / 'config') / 'flycast')
+    mappings = directory(cfg / 'mappings')
+    directory(directory(user / 'data') / 'flycast')
+    for field in ('home', 'bios', 'logs'):
+        directory(user / field)
+    default = (final / 'defaults/emu.cfg').read_text()
+    write_new(cfg / 'emu.cfg', default.replace('@@USERDATA@@', str(user)).encode())
+    write_new(mappings / 'SDL_retrogame_joypad.cfg', (final / 'defaults/SDL_retrogame_joypad.cfg').read_bytes())
+
+
+def provision(data, run, board, m):
+    if board not in BOARDS or (run / 'powering-off').exists():
+        return False
+    fd = os.open(run / 'easycast-033-stage.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        root = directory(directory(data / 'banana') / PROFILE)
+        parent = directory(root / 'runtime')
+        final = parent / VERSION
+        if not complete(final, m) and not from_ota(data, board, parent, final, m):
+            return False
+        configure(root, final)
+        return True
+
+
+def main():
+    data, run = Path('/data'), Path('/run/banana')
+    if (run / 'data-failed').exists() or not os.path.ismount(data):
+        return 0
+    m = json.loads(MANIFEST.read_text())
+    if m['runtime'] != VERSION or m['version'] != '0.8.0.9':
+        raise ValueError('invalid EasyCast manifest')
+    board = Path('/etc/banana/board').read_text().strip()
+    return 0 if provision(data, run, board, m) else 1
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, UnicodeError, KeyError, tarfile.TarError) as exc:
+        print('EasyCast 0.3.3 OTA:', exc, file=sys.stderr)
+        sys.exit(1)
