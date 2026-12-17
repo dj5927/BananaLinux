@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.8",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.8 시험 OTA\n\n- [Peel 3DS 0.2.4](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.4): 고정·동적 r31 코어, GPU 지오메트리 셰이더 기본 켜짐, 그림자 텍스처 전환 중 충돌 수정. 게임에 그래픽 문제가 있으면 해당 게임에서 셰이더만 끄고 다시 실행할 수 있습니다.\n- 16:10 상단 맞춤, 볼륨 표시와 실행 진단 설정. Peel 앱에서는 3GX 선택, 세이브 백업·복원, 마지막 정상 설정으로 다시 실행할 수 있습니다. 플러그인은 미포함·기본 꺼짐입니다.\n- 오프라인 첫 실행, Lizahar와 공유하는 NAND/SDMC, BananaOS 게임별 UX/BX 선택, 기존 Peel 설정·저장 경로를 유지했습니다.\n- RG DS/Plus 시험 채널용입니다. 커널·다른 에뮬레이터·안정판은 변경하지 않았습니다. 실제 게임별 성능은 미측정입니다.\n\n시험 OTA를 켠 사용자만 받습니다. 각 기기용 파일을 사용하세요.\n이 릴리스에 첨부한 Peel 소스는 수정하지 않은 공식 대응 소스입니다.\n",
+    "assets": [
+      {
+        "size": 574208000,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.8/banana-rgds-0.8.0.8.update.tar"
+      },
+      {
+        "size": 574238720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.8/banana-rgds-plus-0.8.0.8.update.tar"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.8/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.8/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.7",
     "draft": false,
     "prerelease": true,
