@@ -22,7 +22,7 @@ def scale(*xs):
 PEEL = (
  ("peel_game_font","게임 폰트","quick","default",(("default","기본"),("uxbx","UX/BX"))),
  ("peel_resolution","내부 해상도","quick","1",scale("0.75","1","1.25","1.5","1.75","2")),
- ("peel_screen_fit","상단 화면 맞춤","quick","aspect",(("aspect","비율 유지"),("stretch","늘리기"),("crop","좌우 자르기"),("half","중간"))),
+ ("peel_screen_fit","상단 화면 맞춤","quick","aspect",(("aspect","비율 유지"),("stretch","늘리기"),("crop","좌우 자르기"),("half","중간"),("16:10","16:10"))),
  ("peel_upscaling","업스케일링","quick","off",(("off","끄기"),("sgsr1","SGSR 1"),("sgsr1_edge","SGSR 1 Edge"))),
  ("peel_frameskip","자동 프레임 건너뛰기","quick","on",ON),
  ("peel_fps","FPS 표시","quick","off",(("off","끄기"),("on","FPS"),("temp","FPS + °C"),("detail","상세 (온도·메모리·프레임 시간)"))),
@@ -31,9 +31,12 @@ PEEL = (
  ("peel_texture_sampling","텍스처 필터링","screen","GameControlled",(("GameControlled","게임 기본값"),("NearestNeighbor","최근접"),("Linear","선형"))),
  ("peel_render_pace","30 FPS 렌더링","advanced","auto",(("off","끄기"),("auto","자동"),("2","절반 고정"))),
  ("peel_shader_freeze","셰이더 컴파일","advanced","wait",(("wait","완료까지 대기"),("skip","일부 그리기 생략"))),
+ ("peel_gpu_gs","GPU 지오메트리 셰이더","advanced","on",ON),
  ("peel_accurate_mul","정밀 곱셈","advanced","off",ON),
  ("peel_shader_cache","셰이더 캐시 한도","advanced","2G",choices("512M","1G","2G")),
  ("language","Peel 인터페이스 언어","system","system",(("system","시스템 기본값"),("en","English"),("ko","한국어"),("zh-cn","简体中文"),("zh-hant","繁體中文"))),
+ ("peel_volume_indicator","게임 중 볼륨 표시","system","on",ON),
+ ("peel_run_diagnostics","실행 진단 기록","system","on",ON),
  ("peel_theme","Peel 메뉴 테마","system","dark",(("dark","다크"),("light","라이트"))),
  ("peel_language","3DS 언어","system","English",choices("English","Korean","Japanese","French","German","Italian","Spanish","Dutch","Portuguese","Russian","Simplified Chinese","Traditional Chinese")),
  ("peel_region","3DS 지역","system","Auto",choices("Auto","Japan","USA","Europe","Australia","China","Korea","Taiwan")),
@@ -68,10 +71,11 @@ PEEL_MAP=tuple(("peel_map_"+key,name,"keys",key,PEEL_AXES if key in ("circle","d
                for key,name in PEEL_AXES[:2]+tuple((v.lower(),label) for v,label in PEEL_KEYS))
 # The packaged launcher intentionally disables process-level menu memory trim.
 # Mod selection, stick calibration, Copy from game, and performance tools remain in Peel's native UI.
-PEEL_GLOBAL={"language","peel_theme",*PEEL_GLES_KEYS[:-1]}
+PEEL_GLOBAL={"language","peel_theme","peel_volume_indicator","peel_run_diagnostics",*PEEL_GLES_KEYS[:-1]}
 PEEL_GAME_ONLY={"peel_dynamic_scale","peel_quick_resume","peel_game_font"}
 PEEL_LOCAL_ONLY=PEEL_GAME_ONLY
 PEEL_HELP={
+ "peel_gpu_gs":"기본 켜짐. 그래픽이 깨지는 게임은 이 옵션만 끄고 게임을 다시 실행하세요.",
  "peel_game_font":"공유 글꼴을 쓰는 게임에만 적용합니다. UX/BX는 기존 바나나OS 글꼴입니다. 상태 저장을 불러오지 말고 게임을 새로 실행하세요.",
  "peel_fps":"상단에 표시합니다. FPS + °C는 읽을 수 있는 CPU·GPU 센서 값을 표시합니다. F + Y로 표시를 켜거나 끕니다.",
  "peel_quick_resume":"Peel 앱의 게임 목록에서 실행할 때만 이어하기를 선택할 수 있습니다. 바나나OS 목록의 바로 실행과 상태저장 슬롯에는 영향이 없습니다.",
