@@ -73,14 +73,8 @@ The original source archive, its hash, and BananaOS SDL input/control patch are 
 that release; no adventure game files are distributed.
 Pocket Native 0.6.1 (both images: `buildroot/package/pocket-native`, for compiled kit launchers; MIT, by whovian64 and fearkov, with the
 third-party licences its build lists in THIRD_PARTY_LICENSES.txt) is downloaded as a prebuilt zip made by
-`tools/pocket-native/make-runtime.sh` from its release tag; it holds no game code or data.
-
-**PokeDaisy** (GPL-3.0, with mGBA/armGBA under MPL-2.0, DSperate under GPL-3.0, and their bundled libraries under
-the terms in `/usr/lib/pokedaisy/licenses`) is built into the Apps menu. Its [v1.7.0 source](https://gitlab.com/pokedaisy/pokedaisy/-/tree/v1.7.0)
-and all core commit pins and the official second-screen patch are documented by `buildroot/package/pokedaisy`.
-Trial OTA builds use the unmodified ARM64 application and cores from [official BananaOS v0.8.0](https://github.com/Bananalinux/BananaLinux/releases/tag/v0.8.0).
-The SDL 2.32.10 touch fixes are only loaded by PokeDaisy. Their source is `buildroot/package/pokedaisy-sdl2`
-together with the base SDL panel patches in `buildroot/patches/sdl2`; all licences and source notes ship with the app.
+`tools/pocket-native/make-runtime.sh` from its release tag; it holds no game code or data. PokeDaisy (GPL-3.0) is not
+in the image: the Store downloads its release from pokedaisy.com.
 
 ### DuckStation SA
 
