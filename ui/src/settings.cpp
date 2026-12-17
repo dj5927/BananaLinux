@@ -1584,7 +1584,9 @@ namespace banana
         };
         if(!open3ds("peel")) return false;
         pgRow=0; pressGame(Key::RIGHT);
-        if(!gameCoreOverride("n3ds",ds).empty() || !open3ds("3ds")) return false;
+        if(!gameCoreOverride("n3ds",ds).empty() || !open3ds("peel")) return false;
+        setConfValue(data+"/settings.conf","n3ds_emulator","lizahar");
+        if(!open3ds("3ds")) return false;
         setConfValue(data+"/settings.conf","n3ds_emulator","peel");
         if(!open3ds("peel")) return false;
         pgRow=0; pressGame(Key::RIGHT);
@@ -8369,7 +8371,7 @@ namespace banana
 				}
 				if (pgSystem=="n3ds") {
 					const auto chosen=gameCoreOverride(pgSystem,pgPath);
-					const bool peel=chosen=="peel" || (chosen.empty() && getConfValue(data+"/settings.conf","n3ds_emulator","lizahar")=="peel");
+					const bool peel=chosen=="peel" || (chosen.empty() && getConfValue(data+"/settings.conf","n3ds_emulator",settingDefault("n3ds_emulator"))=="peel");
 					openRaSettings(pgSystem,pgPath,true,peel?"peel":"3ds");
 					return MOVED;
 				}

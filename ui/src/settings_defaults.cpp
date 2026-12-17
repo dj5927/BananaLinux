@@ -56,6 +56,7 @@ namespace banana
 		// Nintendo DS > Buttons: L2, R2, L3 and R3's job in both DS emulators (nds-buttons)
 		// Other systems > Buttons > a system: L2, R2, L3 and R3 in its RetroArch games (run-retroarch, bananad)
 		const char* const RA_BTN[] = { "game", "ff", "save", "load", "menu", "pause", "screenshot", "companion", "none", nullptr };
+		const char* const N3DS_ENGINE[] = { "peel", "lizahar", nullptr };
 		const char* const RA_BTN_BACK[] = { "companion", "none", nullptr };
 		const char* const NDS_BTN[] = { "a", "b", "x", "y", "l", "r", "start", "select", "swap", "save", "load", "ff", "blow", "menu", "none", nullptr };
 		const char* const ASK[] = { "ask", "always", "never", nullptr };
@@ -92,6 +93,7 @@ namespace banana
 			{ "sd2_roms", "on", ENUM, ON_OFF, 0, 0 },
 			{ "parental", "off", ENUM, ON_OFF, 0, 0 },
 			{ "parental_minutes", "0", INTEGER, nullptr, 0, 1440 },
+			{ "n3ds_emulator", "peel", ENUM, N3DS_ENGINE, 0, 0, true },
 			{ "ra_frontend", "auto", ENUM, FRONTEND, 0, 0, true },
 			{ "bananafront_cpugov", "off", ENUM, ON_OFF, 0, 0, true },
 			{ "bananafront_lowlat", "on", ENUM, ON_OFF, 0, 0, true },

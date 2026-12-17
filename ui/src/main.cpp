@@ -4391,7 +4391,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		gameSysId = sd.id;
 		const auto gameCore=settingsView.gameCoreOverride(sd.id,rom);
         const bool peelGame=sd.id=="n3ds" && (gameCore=="peel" ||
-            (gameCore.empty() && getConfValue(o.data+"/settings.conf","n3ds_emulator","lizahar")=="peel"));
+            (gameCore.empty() && getConfValue(o.data+"/settings.conf","n3ds_emulator",settingDefault("n3ds_emulator"))=="peel"));
         const bool nativeKyuhachi=kyuhachi::selected(sd.id,gameCore,
             sd.id=="pc98"?getConfValue(o.data+"/settings.conf","core.pc98",""):"",
             sd.id=="pc98" && kyuhachi::installed());
