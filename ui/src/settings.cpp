@@ -1003,7 +1003,7 @@ namespace banana
 				if (p.first == "psp") {
 					const auto legacy = getConfValue(data + "/easypsp-trial.conf", "mode", "off");
 					add(sec.c_str(),"gamepad","Emulator","Choose the version that opens PSP games directly.",
-						df,"psp.easypsp_trial",{"EasyPSP Old","EasyPSP 2.0"},{"off","on"});
+						df,"psp.easypsp_trial",{"EasyPSP Old","EasyPSP 2.0.1"},{"off","on"});
 					items.back().def = legacy == "on" || legacy == "firmware" || legacy == "xmb" ? "on" : "off";
 				} else {
 					add(sec.c_str(),"gamepad","Emulator","Standalone emulator using the Mali Vulkan graphics stack.","","dreamcast.engine_info",{"EasyCast (Flycast)"},{""},Item::INFO);
@@ -8167,7 +8167,7 @@ namespace banana
             if(system=="n3ds") {
                 pgCoreNames={"Lizahar3DSEN","Peel 3DS"}; pgCoreValues={"lizahar","peel"};
             } else if(system=="psp") {
-                pgCoreNames={"EasyPSP Old","EasyPSP 2.0"}; pgCoreValues={"easypsp_old","easypsp_20"};
+                pgCoreNames={"EasyPSP Old","EasyPSP 2.0.1"}; pgCoreValues={"easypsp_old","easypsp_20"};
             } else if(system=="saturn" && yabadabadooAvailable()) {
                 pgCoreNames={"Yaba Sanshiro (Pirry)","Yabadabadoo"}; pgCoreValues={"pirry","yabadabadoo"};
             }

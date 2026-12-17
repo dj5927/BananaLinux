@@ -724,7 +724,7 @@ def run(system, rom, data, key, log, logf):
         log("system=" + system + " rom=" + rom)
         psp_tool = PSP_TOOLS.get(rom) if system == "psp" else None
         if psp_tool and not Path("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL").is_file():
-            raise RuntimeError("EasyPSP 2.0 trial is not installed")
+            raise RuntimeError("EasyPSP 2.0.1 is not installed")
         cmd = os.environ.get("BANANA_RA_CMD")
         if cmd:
             fd = os.open(cmd, os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
@@ -774,11 +774,11 @@ def run(system, rom, data, key, log, logf):
         log("settings=" + json.dumps(opts) + " lease=" + str(bool(lease)))
         trial = psp_trial_launch(data, runtime, opts, bool(lease), psp_tool) if system == "psp" else None
         if psp_tool and not trial:
-            raise RuntimeError("EasyPSP 2.0 trial is not installed")
+            raise RuntimeError("EasyPSP 2.0.1 is not installed")
         trial_mode = ""
         if trial:
             env, args, cwd, user, trial_mode = trial
-            log("EasyPSP 2.0 trial: " + trial_mode)
+            log("EasyPSP 2.0.1: " + trial_mode)
         else:
             env, args, cwd = configure(runtime, user, system, opts, bool(lease), dc_duo=dc_duo)
         env.update(BANANA_SA_MENU_FILE=str(menu), BANANA_SA_QUIT_FILE=str(quitfile))

@@ -3889,12 +3889,12 @@ settings		1x is the performance default; higher values may exceed GPU limits. So
 
 settings		BananaFront GLES (test)	바나나프론트 GLES (시험)
 settings		BananaFront GLES is experimental and only supports the included Mupen64Plus-Next core.	시험 기능입니다. 기본 제공 Mupen64Plus-Next 코어에서만 작동합니다.
-settings		EasyPSP 2.0 trial	EasyPSP 2.0 시험판
+settings		EasyPSP 2.0.1	EasyPSP 2.0.1
 settings		Choose the version that opens PSP games directly.	PSP 게임을 바로 실행할 때 사용할 버전을 선택합니다.
 settings		Install PSP firmware	PSP 펌웨어 설치
 settings		Launch PSP XMB	PSP XMB 실행
 settings		Open the real PSP home screen without starting a game.	게임을 시작하지 않고 실제 PSP 홈 화면을 엽니다.
-settings		EasyPSP 2.0 is not installed.	EasyPSP 2.0 시험판이 설치되어 있지 않습니다.
+settings		EasyPSP 2.0.1 is not installed.	EasyPSP 2.0.1이 설치되어 있지 않습니다.
 settings		Install the official 6.61 EBOOT.PBP directly from bios/psp.	bios/psp 폴더에 넣은 공식 6.61 EBOOT.PBP를 바로 설치합니다.
 settings		Installing PSP firmware	PSP 펌웨어 설치 중
 settings		Please wait for installation to finish.	설치가 끝날 때까지 잠시 기다려 주세요.
