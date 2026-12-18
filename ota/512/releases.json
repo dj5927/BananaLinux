@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.12",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.12 시험 OTA | RG DS · RG DS Plus\n\n- [본가 배터리 패치](https://github.com/Bananalinux/BananaLinux/pull/298): RK817 잔량 표시 보정과 깨어 있을 때의 종료 기본값 3% → 0%를 같이 적용했습니다. 절전 중 배터리 확인 시 종료 기준은 5% 그대로입니다. 기존 사용자 설정으로 값이 지정되어 있으면 그 값이 우선합니다.\n- [본가 Plus 깊은 절전 패치](https://github.com/Bananalinux/BananaLinux/pull/429): BL31 저전력 설정, Plus 보드의 전원 레일과 절전 시 스틱 멀티플렉서 정리를 적용했습니다. 일반 RG DS에는 Plus 전용 보드 설정을 강제하지 않습니다.\n- RG DS 모션 센서 모듈도 새 커널과 함께 다시 빌드했고, 커널 충돌 기록용 ramoops 지원을 포함했습니다. 전원이 완전히 끊기는 재부팅은 기록이 남지 않을 수 있습니다.\n- Peel 3DS 0.2.9, EasyCast, 게임/저장 데이터, 512MiB A/B 레이아웃과 정식 OTA 채널은 그대로입니다. 기존 SD의 파티션 표는 이 OTA로 바뀌지 않습니다.\n\n**실기 확인 전 시험판입니다.** 세이브를 백업하고 충전기를 연결한 뒤, 설정 → 시스템 → 업데이트에서 시험 버전 표시를 켜고 설치하세요. 절전 복귀나 배터리 표시가 이상하면 업데이트 메뉴에서 이전 버전으로 돌아가세요. 배터리 부하로 인한 재부팅을 해결하는 패치는 아니니, 확인을 위해 배터리를 일부러 방전시키지 마세요.\n\n[변경 소스](https://github.com/dj5927/BananaLinux/tree/v0.8.0.12) · [Peel 3DS 대응 소스](https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.11/Peel-3DS-v0.2.9-source.tar.gz) · [EasyCast 0.3.3 대응 소스](https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.9/easycast-0.3.3-gpl-sources.tar.gz)\n",
+    "assets": [
+      {
+        "size": 607528960,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.12/banana-rgds-0.8.0.12.update.tar"
+      },
+      {
+        "size": 607559680,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.12/banana-rgds-plus-0.8.0.12.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.12/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.12/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.11",
     "draft": false,
     "prerelease": true,
