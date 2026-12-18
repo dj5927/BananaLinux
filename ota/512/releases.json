@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.13",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.13 시험 OTA | RG DS · RG DS Plus\n\n- **DOSBox Pure 하단 키보드 + 트랙패드**: PC98과 같은 멀티터치를 적용했습니다. 한 손가락으로 커서를 움직이면서 다른 손가락으로 L/R 클릭을 누르거나 드래그할 수 있습니다. 한 손가락 탭과 키보드 동작도 유지합니다.\n- **RG DS Plus 오디오**: 커널 부팅 중 스피커 오디오 그래프의 참조 카운트 오류를 수정했습니다. 게임의 음량·EQ는 변경하지 않았습니다.\n- **Hantro 디코더**: 두 기종에 선택형 모듈로 추가했습니다. 지원 플레이어에서 H.264·MPEG-2·VP8 디코딩에 사용할 수 있습니다. 기존 RGA 화면 처리는 유지하고, 기존 게임이나 에뮬레이터가 자동 가속되지는 않습니다.\n- 0.8.0.12의 배터리·절전 패치, Peel 3DS 0.2.9, EasyCast, 세이브와 기존 A/B 파티션 배치를 유지했습니다.\n\n**설정 → 시스템 → 업데이트**에서 시험 버전 표시를 켜세요. 두 기종의 ARM64 가상 부팅, DOS·PC98 패널 입력과 모의 A/B 설치·되돌리기를 확인했습니다. 터치 패널, 스피커 및 영상 가속 실기 확인은 별도입니다. 세이브를 백업하고 충전기를 연결한 상태에서 업데이트하세요.\n\n[전체 소스](https://github.com/dj5927/BananaLinux/tree/v0.8.0.13) · [Hantro 본가 변경](https://github.com/Bananalinux/BananaLinux/pull/356) · [Peel 3DS 대응 소스](https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.11/Peel-3DS-v0.2.9-source.tar.gz) · [EasyCast 대응 소스](https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.9/easycast-0.3.3-gpl-sources.tar.gz)\n",
+    "assets": [
+      {
+        "size": 607518720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.13/banana-rgds-0.8.0.13.update.tar"
+      },
+      {
+        "size": 607539200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.13/banana-rgds-plus-0.8.0.13.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.13/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.13/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.12",
     "draft": false,
     "prerelease": true,
