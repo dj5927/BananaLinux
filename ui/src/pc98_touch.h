@@ -2,8 +2,14 @@
 #include <algorithm>
 #include <cmath>
 #include <linux/input.h>
+#include <string_view>
 
 namespace banana::pc98 {
+// DOS and PC-98 share the geometry and the independent pad/button contact roles.
+// Leave other computer panels on their existing primary-touch path.
+inline constexpr bool tracksContacts(std::string_view system) {
+ return system == "pc98" || system == "dos";
+}
 enum { Menu=-10, Save=-11, Load=-12, Speed=-13, Left=-14, Right=-15 };
 constexpr int padX=10, padY=274, padWidth=414, padHeight=194;
 constexpr int travelX=768, travelY=480; // 120% of the standard 640x400 PC-98 mode

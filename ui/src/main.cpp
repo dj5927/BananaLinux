@@ -1725,6 +1725,59 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             }
             logf("PASS Yabadabadoo F, upper options, lower dashboard, and four shoulder shortcuts");
         }
+        else if(op=="computer-multitouch-check")
+        {
+            const float scale=o.h/480.f;
+            for(const std::string sys: {"dos","pc98"}) {
+                settings.gameClose();
+                settings.kyuhachiMenu=false;
+                settings.swanNative(false);
+                settings.gameSystem(sys);
+                VirtualKeyboard vk;
+                VirtualMouse vm;
+                bool buttons[2]={};
+                int dx=0,dy=0,changes=0;
+                vk.openBridge([](int,int,int){});
+                vm.openBridge([&](int type,int code,int value) {
+                    if(type==EV_REL && code==REL_X) dx+=value;
+                    if(type==EV_REL && code==REL_Y) dy+=value;
+                    if(type==EV_KEY && (code==BTN_LEFT || code==BTN_RIGHT)) {
+                        buttons[code==BTN_LEFT?0:1]=value!=0;
+                        ++changes;
+                    }
+                });
+                settings.gameKeyboard(&vk);
+                settings.gameMouse(&vm);
+                settings.gameOpen("Multitouch test",sys,1,true);
+                settings.gameComputerPanel(sys=="dos"?"combined":"pc98");
+                settings.gameUpdate(100);
+                auto event=[&](InputEvent::Type type,int id,float x,float y,bool primary,bool cancel=false) {
+                    InputEvent e{};e.type=type;e.x=x*scale;e.y=y*scale;
+                    e.touchId=id;e.touchPrimary=primary;e.touchCancelled=cancel;
+                    Settings::GameAction a=Settings::G_NONE;
+                    return settings.pc98Touch(e,a) && a==Settings::G_NONE;
+                };
+                if(!event(InputEvent::TOUCH_DOWN,2,80,300,true) ||
+                   !event(InputEvent::TOUCH_DOWN,0,500,320,false) || !buttons[0] ||
+                   !event(InputEvent::TOUCH_MOVE,0,520,335,false) || dx || dy ||
+                   !event(InputEvent::TOUCH_MOVE,2,95,305,true) || dx<=0 || dy<=0 || !buttons[0]) return 2;
+                settings.gameUpdate(180);
+                if(!event(InputEvent::TOUCH_UP,0,520,335,false) || buttons[0] ||
+                   !event(InputEvent::TOUCH_DOWN,1,500,420,false) || !buttons[1] ||
+                   !event(InputEvent::TOUCH_MOVE,2,120,305,true) || dx<=20 ||
+                   !event(InputEvent::TOUCH_UP,2,120,305,true) || !buttons[1] ||
+                   !event(InputEvent::TOUCH_UP,1,0,0,false,true) || buttons[0] || buttons[1] ||
+                   changes!=4) return 2;
+                if(!event(InputEvent::TOUCH_DOWN,2,90,300,true) ||
+                   !event(InputEvent::TOUCH_UP,2,90,300,true) || !buttons[0]) return 2;
+                settings.gameUpdate(260);
+                if(buttons[0] || changes!=6) return 2;
+                settings.gameClose();
+                settings.gameKeyboard(nullptr);
+                settings.gameMouse(nullptr);
+                logf("PASS %s game panel: move + L/R, button contact no motion, release/cancel and tap",sys.c_str());
+            }
+        }
         else if(op=="kyuhachi-native-ui-check")
         {
             settings.gameClose();
@@ -4287,7 +4340,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 						if (!paint || (ev.screen != panelScreen && !saTop)) return;
                         Settings::GameAction pc98Action=Settings::G_NONE;
                         bool pc98Handled=false;
-                        if(gameSysId=="pc98" && ev.screen==panelScreen) {
+                        if(pc98::tracksContacts(gameSysId) && ev.screen==panelScreen) {
                             std::lock_guard<std::mutex> l(worker.uiLock);
                             pc98Handled=settingsView.pc98Touch(ev,pc98Action);
                             if(pc98Handled) {want=true; bottomIdle.activity(nowMs());}
@@ -4328,7 +4381,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 							logf("game panel: %.*s", (int)strlen(c) - 1, c);
 							if (!pipeWrite(cmdFd, c, strlen(c))) logf("game panel: the command pipe is full or closed: %.*s", (int)strlen(c) - 1, c);
 						}
-					}, gameSysId=="pc98" && paint ? panelScreen : -1);
+					}, pc98::tracksContacts(gameSysId) && paint ? panelScreen : -1);
 		}
         {
             std::lock_guard<std::mutex> l(worker.uiLock);

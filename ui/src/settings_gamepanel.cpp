@@ -854,7 +854,7 @@ namespace banana
 	bool Settings::gameUpdate(double t)
 	{
 		now = t;
-		if(gSysId=="pc98" && vmouse) {
+		if(pc98::tracksContacts(gSysId) && vmouse) {
             if(gQuitConfirm || !gCombinedOpen || runningGameSettingsOpen()) clearPc98Touch();
             else gPc98Pointer.sync(now,[&](int b,bool down){vmouse->button(b,down);});
         }
@@ -1207,7 +1207,7 @@ namespace banana
     bool Settings::pc98Touch(const InputEvent& ev,GameAction& action)
     {
         action=G_NONE;
-        if(gSysId!="pc98") return false;
+        if(!pc98::tracksContacts(gSysId)) return false;
         if(ev.touchCancelled) {clearPc98Touch(); gCombinedDown=-1; return true;}
         if(!gCombinedOpen || !vmouse || gQuitConfirm) return !ev.touchPrimary;
         const int id=ev.touchId<0?TouchSlots::capacity:ev.touchId;

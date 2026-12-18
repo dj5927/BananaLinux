@@ -4,6 +4,9 @@
 #include <cstdio>
 using namespace banana;
 int main(){
+ static_assert(pc98::tracksContacts("dos") && pc98::tracksContacts("pc98"));
+ static_assert(!pc98::tracksContacts("scummvm") && !pc98::tracksContacts("c64"));
+
  TouchSlots slots;
  pc98::Pointer pointer;
  int x=0,y=0,n=0;
