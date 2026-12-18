@@ -53,10 +53,12 @@ with tempfile.TemporaryDirectory() as temp:
         app=tool["provision"](data,run)
         assert tool["installed"](app) and tool["provision"](data,run)==app
         assert not (data/"store/apps/peel3ds").exists()
-        if tool["TAG"] == "v0.2.9":
+        if tool["TAG"] == "v0.2.10":
             assert os.access(app/"runtime/menutrim", os.X_OK)
-            assert (app/"VERSION").read_text().strip()=="0.2.9"
-            assert tool["FALLBACKS"][0][0]=="v0.2.8"
+            assert (app/"VERSION").read_text().strip()=="0.2.10"
+            assert tool["FALLBACKS"][0][0]=="v0.2.9"
+        assert (app/"runtime/cheats.db").stat().st_size > 0
+        assert (app/"runtime/licenses/Sharkive-GPL-3.0.txt").is_file()
         assert (app/"tile.png").is_file()
         patched=(app/"run-peel.banana-pinned").read_text()
         assert "add_override citra_use_libretro_save_path " in patched
