@@ -21,10 +21,11 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.2.8"
+TAG = "v0.2.9"
 FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
-SHA = "9c187c2a2c89e1c841a6a2c2cb868e86ccf69281609cf3194bbad30a5c01bed3"
+SHA = "3fbb16a62347b329d55c05671a7e90dacd23838ed5dc559cda6776d104c9a661"
 FALLBACKS = (
+    ("v0.2.8", "9c187c2a2c89e1c841a6a2c2cb868e86ccf69281609cf3194bbad30a5c01bed3"),
     ("v0.2.7", "17a9050e8e9f8296cdf883971c2d8561265156f2ef5e67c7f71c4850ae0df578"),
     ("v0.2.4", "8dd28f5955dff612809b21a6d49ae2e592d78595a9aee999f06f5bf4a1578b17"),
     ("v0.2.3", "a638133cda9757c07afe4e405bb7ca020fe539ccc992ea2e8f284b2cb3636d8e"),
@@ -35,7 +36,7 @@ FALLBACKS = (
     ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
     ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
 )
-SIZE = 35078858
+SIZE = 32915030
 PREFIX = ("store", "apps", "peel3ds")
 URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
 BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
@@ -352,7 +353,7 @@ def launch_game(rom, app, data, env):
     for key in ("PEEL_BANANA_FONT", "PEEL_BANANA_SHARED_FONT",
                 "PEEL_BANANA_FIXED_CORE", "PEEL_BANANA_DYNAMIC_CORE"):
         env.pop(key, None)
-    if app.name in {f"runtime-{TAG}", "runtime-v0.2.7", "runtime-v0.2.4"}:
+    if app.name in {f"runtime-{TAG}", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
         try:
             if options["peel_font_choice"](data/"banana", rom) == "uxbx":
                 font = installed_uxbx(data)
