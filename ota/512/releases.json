@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.11",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.11 시험 OTA | RG DS · RG DS Plus\n\n- [Peel 3DS v0.2.9](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.9) 공식 ARM64 빌드(r35net.1-49)를 내장했습니다. 첫 실행에 Wi-Fi가 필요 없습니다.\n- 고정 배율·자동 배율 코어 모두 GPU 지오메트리 셰이더를 백그라운드에서 컴파일합니다. 컴파일 중에는 CPU 경로로 그려 일부 게임의 검은 화면 멈춤과 시작 지연을 줄입니다.\n- 기존 NAND/SDMC, 게임별 설정과 UX/BX, 수동 설치한 Peel은 그대로입니다. 커널·DTB, EasyCast, 안정 OTA 채널은 변경하지 않았습니다.\n\n**시스템 업데이트 → 시험판 보기**를 켜고 해당 기종의 0.8.0.11을 선택하세요. 두 기종의 실제 게임 동작은 별도 확인이 필요합니다.\n\n[BananaOS 연동 소스](https://github.com/dj5927/BananaLinux/tree/v0.8.0.11) · [변경 없는 EasyCast 0.3.3 대응 소스](https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.9/easycast-0.3.3-gpl-sources.tar.gz). Peel 대응 소스는 아래에 첨부합니다.\n\n",
+    "assets": [
+      {
+        "size": 607262720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.11/banana-rgds-0.8.0.11.update.tar"
+      },
+      {
+        "size": 607293440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.11/banana-rgds-plus-0.8.0.11.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.11/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.11/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.10",
     "draft": false,
     "prerelease": true,
