@@ -53,6 +53,10 @@ with tempfile.TemporaryDirectory() as temp:
         app=tool["provision"](data,run)
         assert tool["installed"](app) and tool["provision"](data,run)==app
         assert not (data/"store/apps/peel3ds").exists()
+        if tool["TAG"] == "v0.2.8":
+            assert os.access(app/"runtime/menutrim", os.X_OK)
+            assert (app/"VERSION").read_text().strip()=="0.2.8"
+            assert tool["FALLBACKS"][0][0]=="v0.2.7"
         patched=(app/"run-peel.banana-pinned").read_text()
         assert "add_override citra_use_libretro_save_path " in patched
         assert "legacy/save" not in patched and "legacy/system" not in patched
