@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.14",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.14 시험 OTA | RG DS · RG DS Plus\n\n- **FBNeo**: 저사양 aleksei74 포크를 `1d99fb5f`로 업데이트했습니다. 기존 BananaFront 메뉴와 화면 연결은 유지합니다. ROM 세트 요구가 달라질 수 있으니 기존 게임과 저장은 복사본으로 확인해 주세요.\n- **Nintendo 64**: 기본값은 기존 Mupen64Plus-Next를 유지하고 AArch64 GLES ParaLLEl N64를 선택지로 추가했습니다. Vulkan Parallel RDP/RSP 구성은 아닙니다. 게임별로 X → 에뮬레이터에서 선택하고, 전역은 설정 → 기타 게임기 → 에뮬레이터 → Nintendo 64에서 두 코어의 설정을 따로 엽니다.\n- **RetroArch Ozone**: 기본 아이콘과 나눔고딕 한글 폴백을 추가했습니다. 기존 RGUI와 사용자 지정 에셋·글꼴 경로, 저장 파일은 유지합니다.\n\n설정 → 시스템 → 업데이트에서 **시험 버전 표시**를 켜야 나옵니다. 정식 OTA는 바뀌지 않았습니다. 수동 설치는 기종에 맞는 OTA TAR 하나와 체크섬을 사용하세요. 업데이트 전에 세이브를 백업하고 충전기를 연결해 주세요.\n\n두 기종의 정확한 OTA 아카이브, ARM64 가상 부팅, N64 코어 선택과 Ozone 에셋, A/B 모의 설치·되돌리기 및 설정 보존을 확인했습니다. 실기에서 FBNeo 게임·세이브 호환성, N64 실제 플레이와 프레임은 아직 확인하지 않았습니다.\n\n[펌웨어 소스](https://github.com/dj5927/BananaLinux/tree/v0.8.0.14) · [동일 커널 대응 소스](https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.13/linux-7.2.7-banana-media-source.tar) · [FBNeo 소스](https://github.com/aleksei74/FBNeo/tree/1d99fb5f265549ca4b90a820808a2df6e69d70e8) · [ParaLLEl N64 소스](https://github.com/libretro/parallel-n64/tree/68d0ee3c8aea5e7ceb4c766afb9a8a8fc96eae6d) · [RetroArch 에셋 소스](https://github.com/libretro/retroarch-assets/tree/d9f969054dc7fbb6fa89519036d2b971e0855b51) · [나눔고딕/OFL](https://github.com/google/fonts/tree/f8656d9819bfc7754f09a597410c58825a5efcfc/ofl/nanumgothic) · [Peel 3DS 대응 소스](https://github.com/dj5927/BananaLinux/releases/tag/v0.8.0.13) · [EasyCast 0.3.3 대응 소스](https://github.com/artmanul7/easycast/releases/tag/v0.3.3)\n",
+    "assets": [
+      {
+        "size": 617912320,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.14/banana-rgds-0.8.0.14.update.tar"
+      },
+      {
+        "size": 617932800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.14/banana-rgds-plus-0.8.0.14.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.14/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.14/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.13",
     "draft": false,
     "prerelease": true,
