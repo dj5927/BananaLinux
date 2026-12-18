@@ -908,7 +908,15 @@ namespace banana
                 if(id=="pc98" && kyuhachi::installed())
                     add(sec.c_str(),"gear",lang::current().code=="ko"?"Kyuhachi X 전역 설정":"Kyuhachi X settings",
                         "Changes apply the next time a game starts.","","kyuhachi_settings",{},{},Item::PAGE);
-                if(id=="pc98" && kyuhachi::installed()) {
+                if(id=="n64") {
+                    const bool ko=lang::current().code=="ko";
+                    if(coreInstalled("mupen64plus_next"))
+                        add(sec.c_str(),"gear",ko?"Mupen64Plus-Next \uc804\uc5ed \uc124\uc815":"Mupen64Plus-Next global settings",
+                            "Set this core's defaults; game-specific settings still take priority.","","n64_settings.mupen64plus_next",{},{},Item::PAGE);
+                    if(coreInstalled("parallel_n64"))
+                        add(sec.c_str(),"gear",ko?"ParaLLEl N64 \uc804\uc5ed \uc124\uc815":"ParaLLEl N64 global settings",
+                            "Set this core's defaults; game-specific settings still take priority.","","n64_settings.parallel_n64",{},{},Item::PAGE);
+                } else if(id=="pc98" && kyuhachi::installed()) {
                     if(coreInstalled("np2kai"))
                         add(sec.c_str(),"gear",lang::current().code=="ko"?"Neko Project II kai 전역 설정":"Neko Project II kai settings",help,"","pc98_settings.np2kai",{},{},Item::PAGE);
                     if(coreInstalled("kairo98"))
@@ -1530,6 +1538,28 @@ namespace banana
 		}
 	}
 
+    bool Settings::n64CoreMenuCheck(const std::string& rom)
+    {
+        setSync(true);
+        open();
+        for(const std::string core: {"mupen64plus_next","parallel_n64"}) {
+            const auto key="n64_settings."+core;
+            if(std::none_of(items.begin(),items.end(),[&](const Item& it){
+                return it.key==key && it.section=="Nintendo 64 defaults" && it.kind==Item::PAGE;
+            })) return false;
+        }
+        openGame("N64 core test","Fixture.z64",false,"n64/Fixture.z64","","",rom,"","n64");
+        if(pgRows.empty() || pgRows.front()!=PG_CORE ||
+           pgCoreValues!=std::vector<std::string>{"","mupen64plus_next","parallel_n64"}) return false;
+        pressGame(Key::LEFT);
+        if(gameCoreOverride("n64",rom)!="parallel_n64" ||
+           !gameCoreOverride("n64",rom+".other").empty()) return false;
+        pressGame(Key::RIGHT);
+        if(!gameCoreOverride("n64",rom).empty()) return false;
+        close();
+        return true;
+    }
+
     bool Settings::gbaOptionsCheck(const std::string& supported,const std::string& plain)
     {
         const auto dir=gbarun::installed(data);
@@ -2059,6 +2089,9 @@ namespace banana
 			}
             if(it.key=="pc98_settings.np2kai" || it.key=="pc98_settings.kairo98") {
                 openRaSettings("pc98","",false,"",it.key.substr(14));return MOVED;
+            }
+            if(it.key=="n64_settings.mupen64plus_next" || it.key=="n64_settings.parallel_n64") {
+                openRaSettings("n64","",false,"",it.key.substr(13)); return MOVED;
             }
             if(it.key=="kyuhachi_settings") { openRaSettings("pc98","",false,"kyuhachi"); return MOVED; }
 			if (it.key == "standalone_settings.yabadabadoo") {

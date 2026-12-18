@@ -1470,6 +1470,11 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 		else if (op == "bananadssoundcheck") {
 			if(!settings.bananaDsSoundCheck([&](const std::string& l){logf("%s",l.c_str());})) return 1;
 		}
+        else if(op=="n64-core-menu-check")
+        {
+            if(!settings.n64CoreMenuCheck(o.roms+"/n64/Fixture.z64")) return 2;
+            logf("PASS N64 separate global core pages and per-game emulator selection with inherit");
+        }
 		else if (op == "rasettingscheck") {
 			if(!settings.retroarchSettingsCheck([&](const std::string& l){logf("%s",l.c_str());})) return 1;
 			logf("PASS native core settings");

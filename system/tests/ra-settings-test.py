@@ -479,6 +479,27 @@ class NativeSettingsTest(unittest.TestCase):
         self.assertEqual(self.option(self.settings(self.game,core='mgba').view(),'core.test_filter')['current'],'off')
         self.assertEqual(self.option(self.settings(self.game,system='gb').view(),'core.test_filter')['current'],'off')
 
+    def test_n64_core_global_settings_are_independent(self):
+        for name in ('mupen64plus_next','parallel_n64'):
+            shutil.copyfile(self.lib,self.cores/(name+'_libretro.so'))
+        config=self.data/'settings.conf'
+        config.write_text('core.n64 = mupen64plus_next\n')
+        mupen=self.settings(system='n64',core='mupen64plus_next')
+        parallel=self.settings(system='n64',core='parallel_n64')
+        self.assertNotEqual(mupen.scope,parallel.scope)
+        mupen.edit('core.test_filter','off')
+        parallel.edit('core.test_filter','on')
+        self.assertEqual(config.read_text(),'core.n64 = mupen64plus_next\n')
+        game='/data/roms/n64/Fixture A.z64'
+        other='/data/roms/n64/Fixture B.z64'
+        p=self.settings(game,system='n64',core='parallel_n64')
+        self.assertEqual(self.option(p.view(),'core.test_filter')['current'],'on')
+        p.edit('core.test_filter','off')
+        self.assertEqual(self.option(p.view(),'core.test_filter')['current'],'off')
+        self.assertEqual(self.option(self.settings(game,system='n64',core='mupen64plus_next').view(),'core.test_filter')['current'],'off')
+        self.assertEqual(self.option(self.settings(other,system='n64',core='parallel_n64').view(),'core.test_filter')['current'],'on')
+        self.assertEqual(self.option(parallel.view(),'core.test_filter')['current'],'on')
+
     def test_frontend_defaults_share_legacy_controls(self):
         s=self.settings();v=s.view()
         self.assertTrue(self.option(v,'ra.audio_latency')['own'])

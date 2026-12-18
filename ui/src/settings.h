@@ -54,6 +54,7 @@ namespace banana
 		bool emulatorDefaultsCheck(const std::function<void(const std::string&)>& log);
 		bool pspNativeProfileCheck(const std::string& rom);
 		bool retroarchSettingsCheck(const std::function<void(const std::string&)>& log);
+        bool n64CoreMenuCheck(const std::string& rom);
 		Settings(rnds::Backend* be, const std::string& assets, const std::string& dataDir, float scale, const std::string& variant);
 		void setVariant(const std::string& variant);	// "dark", "light", or "carts" (dark, in Inter: setFontDir first)
 		void setFontDir(const std::string& dir) { fontDir = dir; }

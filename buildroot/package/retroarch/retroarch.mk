@@ -27,6 +27,31 @@ RETROARCH_RGUI_FONTS = bitmap10x10_eng.bin bitmap10x10_rus.bin bitmap10x10_chn.b
 RETROARCH_EXTRA_DOWNLOADS += $(foreach f,$(RETROARCH_RGUI_FONTS),\
 	https://raw.githubusercontent.com/libretro/retroarch-assets/$(RETROARCH_ASSETS_VERSION)/rgui/font/$(f))
 
+# Ozone uses its own theme and the monochrome XMB icons even with XMB
+# disabled. Korean/Chinese/RTL Ozone fonts are separate from RGUI's bitmaps.
+RETROARCH_OZONE_ASSETS_TARBALL = $(RETROARCH_ASSETS_VERSION).tar.gz
+RETROARCH_OZONE_ASSETS_SHA256 = ae16282179bc6c10f8e791349d06415ea94304525f5501a3b4e6aed5444d1865
+RETROARCH_EXTRA_DOWNLOADS += https://github.com/libretro/retroarch-assets/archive/$(RETROARCH_OZONE_ASSETS_TARBALL)
+# Complete Hangul coverage for Korean menu labels and library filenames.
+RETROARCH_OZONE_KOREAN_FONT_VERSION = f8656d9819bfc7754f09a597410c58825a5efcfc
+RETROARCH_OZONE_KOREAN_FONT_SHA256 = 76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31
+RETROARCH_OZONE_KOREAN_OFL_SHA256 = eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f
+RETROARCH_OZONE_KOREAN_FONT_SITE = https://raw.githubusercontent.com/google/fonts/$(RETROARCH_OZONE_KOREAN_FONT_VERSION)/ofl/nanumgothic
+RETROARCH_EXTRA_DOWNLOADS += $(RETROARCH_OZONE_KOREAN_FONT_SITE)/NanumGothic-Regular.ttf $(RETROARCH_OZONE_KOREAN_FONT_SITE)/OFL.txt
+RETROARCH_OZONE_PATHS = ozone/regular.ttf ozone/bold.ttf ozone/png/* xmb/monochrome/png/* \
+	pkg/korean-fallback-font.ttf pkg/chinese-fallback-font.ttf pkg/fallback-font.ttf COPYING
+
+define RETROARCH_OZONE_ASSETS_EXTRACT
+	printf '%s  %s\n' '$(RETROARCH_OZONE_ASSETS_SHA256)' \
+		'$(RETROARCH_DL_DIR)/$(RETROARCH_OZONE_ASSETS_TARBALL)' | sha256sum -c -
+	mkdir -p $(@D)/ozone-assets
+	$(call suitable-extractor,$(RETROARCH_OZONE_ASSETS_TARBALL)) \
+		$(RETROARCH_DL_DIR)/$(RETROARCH_OZONE_ASSETS_TARBALL) | \
+		$(TAR) --wildcards --strip-components=1 -C $(@D)/ozone-assets $(TAR_OPTIONS) - \
+		$(foreach f,$(RETROARCH_OZONE_PATHS),'*/$(f)')
+endef
+RETROARCH_POST_EXTRACT_HOOKS += RETROARCH_OZONE_ASSETS_EXTRACT
+
 # what a handheld with two KMS panels and no display server needs (built and linked for aarch64 with these options)
 RETROARCH_CONF_OPTS = --prefix=/usr \
 	--disable-x11 --disable-wayland --disable-pulse --disable-oss --disable-jack --disable-qt --disable-vulkan \
@@ -80,6 +105,15 @@ define RETROARCH_INSTALL_TARGET_CMDS
 	mkdir -p $(TARGET_DIR)/usr/lib/libretro
 	$(foreach f,$(RETROARCH_RGUI_FONTS),\
 		$(INSTALL) -D -m 0644 $(RETROARCH_DL_DIR)/$(f) $(TARGET_DIR)/usr/share/retroarch/assets/rgui/font/$(f)$(sep))
+	$(INSTALL) -d $(TARGET_DIR)/usr/share/retroarch/assets/xmb/monochrome
+	cp -a $(@D)/ozone-assets/ozone $(@D)/ozone-assets/pkg $(TARGET_DIR)/usr/share/retroarch/assets/
+	cp -a $(@D)/ozone-assets/xmb/monochrome/png $(TARGET_DIR)/usr/share/retroarch/assets/xmb/monochrome/
+	$(INSTALL) -D -m 0644 $(@D)/ozone-assets/COPYING $(TARGET_DIR)/usr/share/licenses/retroarch-assets/COPYING
+	printf '%s  %s\n' '$(RETROARCH_OZONE_KOREAN_FONT_SHA256)' '$(RETROARCH_DL_DIR)/NanumGothic-Regular.ttf' \
+		'$(RETROARCH_OZONE_KOREAN_OFL_SHA256)' '$(RETROARCH_DL_DIR)/OFL.txt' | sha256sum -c -
+	$(INSTALL) -D -m 0644 $(RETROARCH_DL_DIR)/NanumGothic-Regular.ttf \
+		$(TARGET_DIR)/usr/share/retroarch/assets/pkg/korean-fallback-font.ttf
+	$(INSTALL) -D -m 0644 $(RETROARCH_DL_DIR)/OFL.txt $(TARGET_DIR)/usr/share/licenses/retroarch-assets/NanumGothic-OFL.txt
 	# the version, for Settings > System > About (RetroArch comes with BananaOS's updates; it has no updater of its own on Linux)
 	printf '%s\n' '$(patsubst v%,%,$(RETROARCH_VERSION))' > $(TARGET_DIR)/usr/share/retroarch/version
 endef
