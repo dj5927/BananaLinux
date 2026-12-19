@@ -77,6 +77,7 @@
 #define SYS_pidfd_open 434	// (the toolchain's headers predate it; the handhelds' kernel has it)
 #endif
 #include <sys/inotify.h>
+#include "sd2_watch.h"
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <netinet/in.h>
@@ -534,13 +535,24 @@ struct RomWatch
 		bool any = false;
 		for (ssize_t n; (n = ::read(fd, buf, sizeof buf)) > 0;)
 		{
-			any = true;
 			// a folder made or moved in (a game folder copied over file sharing): watched at once, so the games
 			// copied into it afterwards are seen too (the rescan 2 s after the folder came may find it still empty)
 			for (char* p = buf; p < buf + n;)
 			{
 				auto* e = (inotify_event*)p;
 				auto it = dirOf.find(e->wd);
+				if (e->mask & IN_IGNORED)
+				{
+					if (it != dirOf.end()) dirOf.erase(it);
+					p += sizeof(inotify_event) + e->len;
+					continue;
+				}
+				if (!(e->mask & (EVENTS | IN_Q_OVERFLOW)))
+				{
+					p += sizeof(inotify_event) + e->len;
+					continue;
+				}
+				any = true;
 				if (it != dirOf.end())
 				{
 					changed.insert(it->second);
@@ -3370,7 +3382,7 @@ int main(int argc, char** argv)
 	// Watch the slot announcement before the loader's first library scan.
 	// Events between the scan and boot animation completion must stay queued.
 	RomWatch roms;
-	roms.watch({"/run/banana/sd2"});
+	Sd2Watch sd2Watch(getenv("BANANA_RUN") ? getenv("BANANA_RUN") : "/run/banana");
 	std::atomic<bool> ready{ false };
 	std::thread loader([&]
 	{
@@ -3517,9 +3529,8 @@ int main(int argc, char** argv)
 	// Also catch a mount completed before the watch could be added.
 	if (lib.sd2RootAppeared())
 	{
-		logf("the second card came in while the library was read: rescanning in 2 s");
-		roms.changed.insert("/run/banana/sd2");
-		roms.due = nowMs() + 2000;
+		logf("the second card came in while the library was read");
+		sd2Watch.request(nowMs());
 	}
 	// the systems' "changed" commands once at the start, now that the folders are watched: what was copied while the
 	// menu wasn't running, and the second card when it was mounted before this (one mounted after is a change)
@@ -3534,7 +3545,8 @@ int main(int argc, char** argv)
 	auto looking = [&]() -> int
 	{
 		if (settingsView.isOpen()) return 0;
-		if (access("/run/banana/sd2/busy", F_OK) == 0) return 2;
+		if (ui->view() == rnds::UI::HOME || ui->view() == rnds::UI::LIBRARY)
+			if (int sd = sd2Watch.banner()) return sd;
 		// only where the list is read again (the home screen): in a game list it waited there until B, after every
 		// game quit back to the list (owner, beta.7)
 		return roms.due > 0 && ui->view() == rnds::UI::HOME ? 1 : 0;
@@ -3552,8 +3564,7 @@ int main(int argc, char** argv)
 		else if (osdUntil > t) settingsView.level(osdLabel, osdPercent);
 		else if (int k = looking())
 			settingsView.popup(k == 2 ? "Reading the second SD card" : "Looking for games",
-				k == 2 ? "Its games join the list in a moment" : ui->view() == rnds::UI::HOME ? "The game list is updated in a moment"
-				: "The list is updated on the home screen");
+				k == 2 ? "Its games join the list in a moment" : "The game list is updated in a moment");
 		else settingsView.drawToast(t);	// (only while Settings is open: the account check's result)
 	};
 
@@ -5381,14 +5392,25 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		time_t wall = time(nullptr);
 		int minute = (int)(wall / 60);
 		if (minute != lastMinute) { lastMinute = minute; dirty = true; batteryDue = true; }
-		if (roms.due > 0 && now >= roms.due && !settingsView.isOpen())
+		const bool sdRescan = sd2Watch.deadline() > 0 && now >= sd2Watch.deadline();
+		const bool fileRescan = roms.due > 0 && now >= roms.due;
+		if ((sdRescan || fileRescan) && !settingsView.isOpen())
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
-			if (ui->view() == rnds::UI::HOME)
+			const bool home = ui->view() == rnds::UI::HOME;
+			// A removed card can leave the list's selected game invalid. Return to the
+			// same system tile if it survives; never reshuffle a list for file copies.
+			if ((home && (sdRescan || fileRescan)) || (sdRescan && ui->view() == rnds::UI::LIBRARY))
 			{
+				if (sdRescan)
+				{
+					sd2Watch.scanned();
+					roms.changed.insert("/run/banana/sd2");
+				}
 				roms.due = 0;
 				roms.logged = false;
-				std::string id = lib.systemCount() ? lib.shelf(ui->systemIndex()).def.id : "";
+				const int selected = home ? ui->systemIndex() : lib.currentShelf();
+				std::string id = selected >= 0 && selected < lib.systemCount() ? lib.shelf(selected).def.id : "";
 				lib.scan();
 				int at = 0;
 				for (int i = 0; i < lib.systemCount(); i++) if (lib.shelf(i).def.id == id) at = i;
@@ -5508,14 +5530,21 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		if (timeout < 0 || timeout > toMinute) timeout = want || drawn ? timeout : toMinute;
 		int r = rep.wait(now);
 		if (r >= 0 && (timeout < 0 || r < timeout)) timeout = r;
-		bool rescanCan;
+		double rescanAt = 0;
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
-			rescanCan = roms.due > 0 && !settingsView.isOpen() && ui->view() == rnds::UI::HOME;	// else the next press brings it
+			if (!settingsView.isOpen())
+			{
+				const auto view = ui->view();
+				if (view == rnds::UI::HOME) rescanAt = roms.due;
+				const double mediaAt = sd2Watch.deadline();
+				if ((view == rnds::UI::HOME || view == rnds::UI::LIBRARY) &&
+					mediaAt > 0 && (rescanAt == 0 || mediaAt < rescanAt)) rescanAt = mediaAt;
+			}
 		}
-		if (rescanCan)
+		if (rescanAt > 0)
 		{
-			int left = std::max(0, (int)(roms.due - now)) + 1;
+			int left = std::max(0, (int)(rescanAt - now)) + 1;
 			if (timeout < 0 || left < timeout) timeout = left;
 		}
 		if (resumeLater.until > 0 && (timeout < 0 || timeout > 500)) timeout = 500;
@@ -5554,6 +5583,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		fds[nf++] = { sigPipe[0], POLLIN, 0 };
 		fds[nf++] = { worker.wakeFd, POLLIN, 0 };
 		if (roms.fd >= 0) fds[nf++] = { roms.fd, POLLIN, 0 };
+		if (sd2Watch.fd >= 0) fds[nf++] = { sd2Watch.fd, POLLIN, 0 };
 		if (launchWatch >= 0) fds[nf++] = { launchWatch, POLLIN, 0 };
 		if (uevent >= 0) fds[nf++] = { uevent, POLLIN, 0 };
 		if (disp.isOpen()) fds[nf++] = { disp.pollFd(), POLLIN, 0 };
@@ -5599,6 +5629,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 						}
 					}
 				}
+			}
+			else if (p.fd == sd2Watch.fd)
+			{
+				std::lock_guard<std::mutex> l(worker.uiLock);
+				if (sd2Watch.read(nowMs())) dirty = true;
 			}
 			else if (p.fd == roms.fd)
 			{

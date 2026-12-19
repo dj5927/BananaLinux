@@ -337,8 +337,8 @@ tests/pbp-test: tests/pbp-test.cpp src/pbp.h
 tests/kms-retry-test: tests/kms-retry-test.cpp src/kms_retry.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $<
 
-tests/sd2-race-test: tests/sd2-race-test.cpp src/library.cpp src/parental.cpp src/library.h
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ $< src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
+tests/sd2-race-test: tests/sd2-race-test.cpp src/library.cpp src/parental.cpp src/library.h src/sd2_watch.h src/lang.h src/lang.cpp
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $< src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp -lz -lpthread
 
 # Parental controls: default OFF, PIN, UTF-8 allowlist, daily accounting file.
 tests/parental-test: tests/parental-test.cpp src/parental.cpp src/parental.h

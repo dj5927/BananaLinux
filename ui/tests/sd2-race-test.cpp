@@ -4,6 +4,8 @@
 // - scan() again -> both roots scanned, second card's ROM appears, sd2RootAppeared() false again
 // - BANANA_RUN/sd2/roms pointing to romRoot or empty -> sd2RootAppeared() stays false
 #include "library.h"
+#include "sd2_watch.h"
+#include <poll.h>
 #include "theme.h"
 #include "../rnds/RndsRaster.h"
 #include <cstdio>
@@ -90,9 +92,48 @@ int main(int argc, char** argv)
 	check(lib.roots().size() == 2 && lib.roots()[1] == roms2, "after rescan: both roots present");
 	check(lib.systemCount() == 2 && lib.shelf(0).def.id == "gba" && lib.shelf(0).games.size() == 2, "after rescan: both sd1 and sd2 games scanned");
 
-	// 5. Card removed -> sd2RootAppeared() stays false
+	// Run the same inotify/debounce/banner path as the graphical menu.
+	banana::Sd2Watch watch(run);
+	auto wake = [&](double now) {
+		pollfd event{watch.fd, POLLIN, 0};
+		check(poll(&event, 1, 500) == 1, "SD announcement wakes idle menu");
+		return watch.read(now);
+	};
+	check(watch.banner() == 0 && watch.deadline() == 0, "startup on already ready card stays quiet");
+
+	// 5. An actual removal (deleting the announcement) drops stale SD2 games.
 	fs::remove(run + "/sd2/roms");
 	check(!lib.sd2RootAppeared(), "after sd2 removed: sd2RootAppeared() is false");
+	check(wake(1000) && watch.banner() == 1 && watch.deadline() == 1600, "removal schedules scan and top banner");
+	lib.scan();
+	watch.scanned();
+	check(lib.shelf(0).games.size() == 1 && watch.banner() == 0, "removed games disappear; no stuck banner");
+
+	// 6. Reinsertion shows the mount banner before any games are announced,
+	// then transitions to the rebuild banner and re-enumerates the same path.
+	writeFile(run + "/sd2/busy", "");
+	check(wake(2000) && watch.banner() == 2 && watch.deadline() == 0, "mount busy is not a library rebuild");
+	writeFile(run + "/sd2/.roms.test", roms2 + "\n");
+	fs::rename(run + "/sd2/.roms.test", run + "/sd2/roms");
+	fs::remove(run + "/sd2/busy");
+	check(wake(3000) && watch.banner() == 1 && watch.deadline() == 3600, "atomic ready transition schedules one scan");
+	lib.scan();
+	watch.scanned();
+	check(lib.shelf(0).games.size() == 2 && watch.banner() == 0, "games return after reinsertion at same path");
+
+	// 7. Bare mount state, errors or slot metadata don't trigger useless scans.
+	writeFile(run + "/sd2/error", "unsupported filesystem\n");
+	check(!wake(4000) && watch.banner() == 0, "slot metadata alone never rescans");
+
+	// 8. Directory recreation during startup/service recovery does not drop the watch.
+	fs::remove_all(run + "/sd2");
+	check(wake(5000) && watch.deadline() == 5600, "announcement directory loss is a media change");
+	watch.scanned();
+	fs::create_directory(run + "/sd2");
+	wake(6000);
+	watch.scanned();
+	writeFile(run + "/sd2/roms", roms2 + "\n");
+	check(wake(7000) && watch.banner() == 1 && watch.deadline() == 7600, "recreated directory announces new card");
 
 	fs::remove_all(root);
 	if (!fails) fprintf(stderr, "sd2-race-test: all passed\n");

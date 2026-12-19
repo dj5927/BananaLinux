@@ -764,8 +764,8 @@ namespace banana
 
 	std::vector<std::string> Library::watchDirs() const
 	{
-		// the second card in or out, a built-in app removed or put back in the Store: a new scan
-		std::vector<std::string> r = { "/run/banana/sd2", storeDir() };
+		// a built-in app removed or put back in the Store: a new scan
+		std::vector<std::string> r = { storeDir() };
 		for (auto& root : roots())
 		{
 			r.push_back(root);
