@@ -206,8 +206,8 @@ nothing more, in the same files, so a game goes on in either:
   RetroArch's `config/<core>/<core>.opt` and `<game>.opt` (never written).
   Archives: a zip's member (stored or deflate) is read in memory; a .7z, or a zip compressed with bzip2, LZMA,
   Deflate64 and the like, is unpacked with 7zz into `/run/banana/rom-cache/<pid>/` (removed when the game ends).
-- **Buttons:** F + START quit, F + X (or F alone) the menu, F + R / F + L save / load state, F + R2 fast-forward,
-  F + SELECT screenshot, F + Y FPS counter, F + B the on-screen keyboard (the computers), F + UP / DOWN the slot;
+- **Buttons:** F + START quit, F + X (or F alone) the menu, F + L1 load state, F + L2 FPS counter, F + R1 save state, F + R2 fast-forward,
+  F + SELECT screenshot, F + Y also toggles the FPS counter, F + B the on-screen keyboard (the computers), F + UP / DOWN the slot;
   L2/R2/L3/R3 alone as Settings > Other systems > Buttons (`ra_btn_*`) says.
 - **Game panel and bananad:** RetroArch's command words on stdin (`SAVE_STATE`, `LOAD_STATE`, `MENU_TOGGLE`,
   `FAST_FORWARD`, `QUIT`, `READ_CORE_MEMORY`, `AUDIO_REINIT`... + `SAVE_STATE_SLOT n` / `LOAD_STATE_SLOT n`),
