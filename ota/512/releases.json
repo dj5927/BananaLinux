@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.23",
+    "draft": false,
+    "prerelease": true,
+    "body": "### 0.8.0.23 ?쒗뿕 ?낅뜲?댄듃\n- Pocket Native 寃뚯엫 紐⑸줉?먯꽌 X瑜??꾨Ⅴ硫?泥?硫붾돱??諛붾굹???ㅽ??쇱엯?덈떎. **寃뚯엫蹂??ㅼ젙**???ㅼ뼱媛붿쓣 ?뚮쭔 ?멸쾶???ㅼ젙 ?붿옄?몄쓣 ?ъ슜?⑸땲?? UX/BX 寃뚯엫 ?고듃 ??ぉ? 洹몃?濡쒖엯?덈떎.\n- ???뚮옯??紐⑸줉?먯꽌 X濡???湲곕낯?ㅼ젙? 泥??붾㈃?먯꽌 B ??踰덉쑝濡?媛숈? ?뚮옯?쇱뿉 ?뚯븘媛묐땲?? ?쇰컲 ?ㅼ젙怨??섏쐞 硫붾돱???ㅻ줈 媛湲곕뒗 湲곗〈怨?媛숈뒿?덈떎.\n\nRG DS / RG DS Plus???쒗뿕 OTA?낅땲?? ???댁긽?꾩쓽 ?붾㈃ 諛??낅젰怨?A/B ?낅뜲?댄듃 諛?濡ㅻ갚??媛???섍꼍?먯꽌 ?뺤씤?덉뒿?덈떎. ?ㅺ린 寃利??꾩엯?덈떎. ?덉젙 梨꾨꼸? 蹂寃쏀븯吏 ?딆븯?듬땲??\n\n### English\nThe Pocket Native game-list X menu uses the standard BananaOS layout. Only its per-game settings use the in-game design. B returns directly from a platform's X shortcut to the same platform. Virtual UI and A/B update/rollback verified for RG DS and RG DS Plus; hardware verification pending.",
+    "assets": [
+      {
+        "size": 622376960,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.23/banana-rgds-0.8.0.23.update.tar"
+      },
+      {
+        "size": 622407680,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.23/banana-rgds-plus-0.8.0.23.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.23/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.23/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.22",
     "draft": false,
     "prerelease": true,
