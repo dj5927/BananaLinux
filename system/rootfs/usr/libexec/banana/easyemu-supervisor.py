@@ -603,6 +603,19 @@ def psp_trial_launch(data, runtime, opts, lease, mode=None):
         tmp = ui_defaults.with_suffix(".new")
         tmp.write_text("2\n", encoding="ascii")
         os.replace(tmp, ui_defaults)
+    # Banana's older 2.0.1 profile saved Duo=off because its lease was top-only.
+    # Migrate once when both panels are actually available; later user edits win.
+    if (root / ".banana-easypsp-005-menu").is_file() and (not lease or env.get("BANANA_EASYPSP_DUAL_LEASE") == "1"):
+        duo_marker = ini.with_name(".banana-psp-duo-v3")
+        if not duo_marker.exists():
+            ini_set(ini, {"Graphics": {"EasypspDuoEnabled": "True"}})
+            tmp = duo_marker.with_suffix(".new")
+            tmp.write_text("3\n", encoding="ascii")
+            os.replace(tmp, duo_marker)
+        cfg = configparser.ConfigParser(interpolation=None, strict=False)
+        cfg.optionxform = str
+        cfg.read(ini, encoding="utf-8-sig")
+        print("EasyPSP companion:", cfg.get("Graphics", "EasypspDuoEnabled", fallback="default"), flush=True)
     env["BANANA_EASYPSP20_DEFAULTS"] = "1"
     if psp_has_native_panels(root):
         env["BANANA_EASYPSP20_SYSTEM"] = str(ini.parent)
