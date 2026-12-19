@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.15",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.15 시험 OTA | RG DS · RG DS Plus\n\n- **3DS 홈 아이콘**: ‘게임이 있는 경우에만 표시’에서 Nintendo 3DS와 3DS Native는 해당 기종 게임을 찾았을 때만 표시됩니다. 빈 폴더와 업데이트·DLC만으로는 나타나지 않으며, ‘항상 표시’와 ‘숨김’ 선택은 그대로 적용됩니다.\n- **Peel 3DS 0.2.10**: 오프라인 내장 치트(기본 꺼짐), 저장 복구, 다운로드 재개, 일부 장면의 그래픽 처리 개선이 포함됩니다. 기존 NAND·SDMC, 세이브, UX/BX 설정을 유지합니다.\n- **설정 → 시스템 → 업데이트 → 시험 버전 표시**를 켜세요. 정식 OTA는 그대로입니다. 수동 설치는 기종에 맞는 TAR와 체크섬을 사용하세요.\n\n양 기종의 가상 부팅과 A/B 업데이트·롤백을 검증했습니다. 3DS 홈 아이콘은 빈 폴더, 게임 유무, SD2, 표시 모드 전환을 모의 검증했습니다. 실기 플레이와 로컬 통신은 이 펌웨어에서 미검증입니다. [Peel 실기 제보](https://github.com/ievy3/Peel-3DS/issues/53)에 따르면 Mario Kart 7과 Kirby: Triple Deluxe는 RG DS Plus 두 대에서 게임 내 상대 검색 문제가 남아 있습니다. Peel을 0.2.9로 내리기 전에는 사용하지 않을 내장 치트를 끄세요.\n\n[펌웨어 소스](https://github.com/dj5927/BananaLinux/tree/v0.8.0.15) · [Peel 3DS 공식 릴리스](https://github.com/ievy3/Peel-3DS/releases/tag/v0.2.10) · [이전 버전에서 유지한 구성요소의 소스](https://github.com/dj5927/BananaLinux/releases/tag/v0.8.0.14)\n\n",
+    "assets": [
+      {
+        "size": 618690560,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.15/banana-rgds-0.8.0.15.update.tar"
+      },
+      {
+        "size": 618711040,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.15/banana-rgds-plus-0.8.0.15.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.15/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.15/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.14",
     "draft": false,
     "prerelease": true,
