@@ -1,0 +1,172 @@
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -80,6 +80,12 @@
+ int resume_menu_busy(void);
+ void resume_press(int b);
+ void resume_hotkey_state(int save);
++void ui_fps(int fps_tenths);
++extern volatile int dsflip_presents;
++static int standard_fps;
++static int standard_ff_button = -1;
++static int standard_f_chord;
++static int standard_banana;
+ /* DSFLIP_SWAP_BUTTONS: joystick buttons (numbers, space or comma separated) that swap the screens as F + SELECT does,
+  * their presses not the game's (BananaOS: Settings > Nintendo DS > Buttons). A mask of buttons 0-63 */
+ static uint64_t swap_buttons(void) {
+@@ -950,9 +956,12 @@
+     ctl_keys("MENU", k, sizeof k);
+     if (lid_home_on()) { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sHOME", l ? " / " : ""); }
+     key_add(k, "This menu");
+-    ctl_keys("SAVE_STATE", k, sizeof k); { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sF + R", l ? " / " : ""); } key_add(k, "Save state");
+-    ctl_keys("LOAD_STATE", k, sizeof k); { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sF + L", l ? " / " : ""); } key_add(k, "Load state");
+-    ctl_keys("FAST_FORWARD", k, sizeof k); if (*k) key_add(k, "Fast-forward");
++    ctl_keys("SAVE_STATE", k, sizeof k); { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sF + R1", l ? " / " : ""); } key_add(k, "Save state");
++    ctl_keys("LOAD_STATE", k, sizeof k); { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%sF + L1", l ? " / " : ""); } key_add(k, "Load state");
++    ctl_keys("FAST_FORWARD", k, sizeof k);
++    if (standard_banana && standard_ff_button >= 0) key_add("F + R2", "Fast-forward");
++    else if (*k) key_add(k, "Fast-forward");
++    if (standard_banana) key_add("F + L2", "FPS counter");
+     ctl_keys("SWAP_SCREENS", k, sizeof k);
+     for (int b = 0; b < 64; b++)
+         if ((swap_buttons() >> b & 1) && pad_name(b)) { size_t l = strlen(k); snprintf(k + l, sizeof k - l, "%s%s", l ? " / " : "", pad_name(b)); }
+@@ -1551,6 +1560,9 @@
+         b_a = resume_control_button("A"); b_b = resume_control_button("B"); b_x = resume_control_button("X"); b_y = resume_control_button("Y");
+         b_l = resume_control_button("L"); b_r = resume_control_button("R"); b_start = resume_control_button("START");
+         b_select = resume_control_button("SELECT"); if (b_select < 0) b_select = 8;
++        const char *theme = getenv("DSFLIP_MENU_THEME");
++        standard_banana = theme && !strcmp(theme, "banana");
++        if (standard_banana) standard_ff_button = resume_control_button("FAST_FORWARD");
+         swap_load();
+         b_up = resume_control_button("UP"); b_down = resume_control_button("DOWN"); b_left = resume_control_button("LEFT"); b_right = resume_control_button("RIGHT");
+         /* a button DraStic has no control on any more (a setup gone wrong): the RG DS pad's own (retrogame_joypad's
+@@ -1565,10 +1577,29 @@
+     const uint8_t *e = ev; uint32_t type; memcpy(&type, e, 4);
+     if (type != 0x603 && type != 0x604) return 0;
+     int b = e[12], down = type == 0x603;
+-    if (is_menu_btn(b)) {
++    if (standard_f_chord && down && b != 10) other = 1;
++    /* Built-in pad ABI: F=10, L1/R1/L2/R2=4..7. Consume exactly the
++       complete chord edges, keeping customized plain mappings untouched. */
++    static unsigned shoulders;
++    if (standard_banana && b >= 4 && b <= 7) {
++        const unsigned bit = 1u << (b - 4);
++        if (!down && (shoulders & bit)) { shoulders &= ~bit; return 1; }
++        if (down && standard_f_chord && pending) {
++            if (!(shoulders & bit)) {
++                shoulders |= bit;
++                if (!dsflip_drastic_menu() && !resume_menu_busy()) {
++                    if (b == 4 || b == 5) resume_hotkey_state(b == 5);
++                    else if (b == 6) { standard_fps = !standard_fps; if (!standard_fps) ui_fps(-1); }
++                    else if (standard_ff_button >= 0) resume_press(standard_ff_button);
++                }
++            }
++            return 1;
++        }
++    }
++    if ((standard_banana && b == 10) || is_menu_btn(b)) {
+         if (dsflip_drastic_menu() || resume_menu_busy()) return 0;   /* DraStic's own menu is up: its button */
+-        if (down) { pending = 1; other = 0; pending_ms = lid_wall_ms(); return 1; }
+-        int go = pending && !other; pending = 0;
++        if (down) { pending = 1; other = 0; standard_f_chord = standard_banana && b == 10; pending_ms = lid_wall_ms(); return 1; }
++        int go = pending && !other; pending = 0; standard_f_chord = 0;
+         if (go && lid_vol_since(pending_ms)) { go = 0; dsflip_log("[menu] menu button let go after a volume key (F + volume: brightness): no menu\n"); }
+         if (go) menu_run(SC_MAIN);
+         return 1;
+@@ -1603,6 +1634,18 @@
+     static int test = -1; static int frames;
+     if (test < 0) { const char *t = getenv("DSFLIP_MENU_TEST"); test = t ? atoi(t) + 1 : 0; }
+     if (!frames++) session_t0 = now_ms();
++    static long long fps_mark;
++    static unsigned int presents_mark;
++    if (standard_fps) {
++        const long long now = now_ms();
++        const unsigned int presents = dsflip_presents;
++        if (!fps_mark) { fps_mark = now; presents_mark = presents; }
++        else if (now - fps_mark >= 500) {
++            ui_fps((int)((presents - presents_mark) * 10000ull / (now - fps_mark)));
++            fps_mark = now;
++            presents_mark = presents;
++        }
++    } else fps_mark = 0;
+     if (mic_until && now_ms() >= mic_until) { mic_until = 0; dsflip_mic_key(0); }
+ 
+     if (test && frames == 180) {
+--- a/src/dsflip.c
++++ b/src/dsflip.c
+@@ -1302,7 +1302,10 @@
+ int SDL_PollEvent(void *e) {
+     REAL(int, SDL_PollEvent, void *);
+     if (ok) lid_poll();                              /* the lid and HOME (lid.c) */
+-    if (ok && e && resume_poll(e)) return 1;         /* a save/load state control press (resume.c) */
++    if (ok && e && resume_poll(e)) {
++        if (pacing_lowlat) lowlat_saw_event(e);
++        return 1;
++    }
+     if (tq_head != tq_tail) {
+         lock(&tmu);
+         if (tq_head != tq_tail) {
+@@ -1316,8 +1319,8 @@
+     int r = real(e);
+     if (r && e && ok) {
+         resume_saw_event(e);                         /* a save/load state press: CPU boost (resume.c, cpugov.c) */
+-        if (pacing_lowlat) lowlat_saw_event(e);      /* DraStic's fast-forward on or off (low latency) */
+-        if (menu_event(e)) return 0;                 /* the menu button: the in-game menu (menu.c), not DraStic's */
++        if (menu_event(e)) return 0;                 /* a consumed physical chord must not toggle low-latency pacing */
++        if (pacing_lowlat) lowlat_saw_event(e);
+     }
+     return r;
+ }
+--- a/src/ui.c
++++ b/src/ui.c
+@@ -56,6 +56,7 @@
+ #define S(v) ((int)((v) * sc_ + 0.5f))
+ #define SF(v) ((v) * sc_)
+ static int dirty;
++static int fps_tenths = -1;
+ static pthread_mutex_t mx = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+ static int started;
+@@ -283,16 +284,26 @@
+     int pitch, w, h;
+     uint32_t *px = dsflip_overlay_begin(&pitch, &w, &h);
+     if (!px) return;
+-    int show = qn > 0 || prog_on || vol_on;
++    int show = qn > 0 || prog_on || vol_on || fps_tenths >= 0;
+     if (show) {
+         for (int y = 0; y < h; y++) memset((char *)px + y * pitch, 0, (size_t)w * 4);
+         canvas c = { px, pitch, w, h };
+         sc_ = h / 72.0f;
+-        if (vol_on) render_volume(&c, vol_pct, vol_bright); else if (qn) render_popup(&c, &q[0]); else render_pill(&c);
++        if (vol_on) render_volume(&c, vol_pct, vol_bright);
++        else if (qn) render_popup(&c, &q[0]);
++        else if (prog_on) render_pill(&c);
++        else {
++            char t[24];
++            snprintf(t, sizeof t, "%d.%d FPS", fps_tenths / 10, fps_tenths % 10);
++            const float tw = text_width(t, SF(19), 24);
++            const int x0 = c.w - S(24) - (int)ceilf(tw);
++            card(&c, x0, S(4), c.w - S(8), S(44), SF(10), P_LIGHT);
++            draw_text(&c, t, x0 + S(8), S(31), SF(19), P_LIGHT, tw + 2);
++        }
+     }
+     dsflip_overlay_end(show);
+     if (vol_on) dsflip_log("[ui] overlay: %s %d%%\n", vol_bright ? "brightness" : "volume", vol_pct);
+-    else dsflip_log("[ui] overlay: %s\n", qn ? q[0].l2 : prog_on ? prog_text : "hidden");
++    else if (qn || prog_on || fps_tenths < 0) dsflip_log("[ui] overlay: %s\n", qn ? q[0].l2 : prog_on ? prog_text : "hidden");
+ }
+ 
+ static void *ui_thread(void *a) {
+@@ -411,4 +422,13 @@
+     pthread_cond_signal(&cv);
+     pthread_mutex_unlock(&mx);
+ }
++/* Lowest priority: let notifications, volume and progress temporarily cover FPS. */
++void ui_fps(int value) {
++    pthread_mutex_lock(&mx);
++    if (ui_start() && value != fps_tenths) {
++        fps_tenths = value;
++        if (!(qn || prog_on || vol_on)) { dirty = 1; pthread_cond_signal(&cv); }
++    }
++    pthread_mutex_unlock(&mx);
++}
+ void ui_volume(int pct) { ui_level(0, pct); }
