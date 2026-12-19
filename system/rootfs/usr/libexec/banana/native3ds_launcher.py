@@ -277,15 +277,33 @@ def game_font_for_launch(launcher, env, *, data_root=BASE_DATA, helper_dir=None)
         pass
     return 'uxbx (installed fallback unavailable)' if FONT_OPT_IN in env else 'default'
 
+POCKET_RUNTIMES = (
+    ('0.7.1', 'BANANA_NATIVE_RUNTIME_071', Path('/usr/lib/banana/3ds-native-071')),
+    ('0.7.0', 'BANANA_NATIVE_RUNTIME_070', Path('/usr/lib/banana/3ds-native-070')),
+)
+
+
+def pocket_runtime():
+    # Development/fixture overrides are checked before installed runtimes.
+    for version, key, _ in POCKET_RUNTIMES:
+        override = os.environ.get(key)
+        if override:
+            return version, Path(override)
+    for version, _, runtime in POCKET_RUNTIMES:
+        binary = runtime/'pocket-native'
+        if binary.is_file() and os.access(binary, os.X_OK):
+            return version, runtime
+    return None
+
+
 def launch070(item, launcher, forward_child, interrupted):
-    # This override is used only by the test fixture.
-    override = os.environ.get('BANANA_NATIVE_RUNTIME_070')
-    if override:
-        return run070(item, launcher, Path(override), forward_child, interrupted)
-    bundled = Path('/usr/lib/banana/3ds-native-070')
-    if (bundled/'pocket-native').is_file():
-        return run070(item, launcher, bundled, forward_child, interrupted)
-    raise LaunchError('Pocket Native 0.7.0 엔진이 없습니다. BananaOS 업데이트를 확인하세요.')
+    # 0.7.1 is compatible with the same compiled game kit. Never retry a
+    # failed 0.7.1 game on 0.7.0; the two versions have separate state files.
+    selected = pocket_runtime()
+    if selected:
+        version, runtime = selected
+        return run070(item, launcher, runtime, forward_child, interrupted, version=version)
+    raise LaunchError('Pocket Native 엔진이 없습니다. BananaOS 업데이트를 확인하세요.')
 
 def pause_language():
     selected = os.environ.get('BANANA_POCKET_UI_LANGUAGE')
@@ -302,11 +320,11 @@ def pause_language():
             pass
     return 'en'
 
-def run070(item, launcher, runtime, forward_child, interrupted):
+def run070(item, launcher, runtime, forward_child, interrupted, *, version='0.7.0'):
     shelf, title_id, game, code, rom = item
     binary = runtime/'pocket-native'
     if not binary.is_file() or not os.access(binary, os.X_OK):
-        raise LaunchError('Pocket Native 0.7.0 엔진이 설치되지 않았습니다.')
+        raise LaunchError(f'Pocket Native {version} 엔진을 실행할 수 없습니다.')
     saves, data, config = shelf/'saves', shelf/'saves'/title_id, shelf/'config'
     for folder in (saves, data, config):
         if folder.is_symlink():
@@ -334,7 +352,7 @@ def run070(item, launcher, runtime, forward_child, interrupted):
     quick_restarts = 0
     try:
         with os.fdopen(os.open(logpath, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644), 'w', encoding='utf-8', buffering=1) as log:
-            log.write('3DS_NATIVE BananaOS / Pocket Native 0.7.0\n')
+            log.write(f'3DS_NATIVE BananaOS / Pocket Native {version}\n')
             log.write(f'game_font={game_font}\n')
             while not interrupted:
                 start = time.monotonic()
@@ -360,7 +378,7 @@ def run070(item, launcher, runtime, forward_child, interrupted):
             except (OSError,subprocess.TimeoutExpired):
                 pass
     if status and not interrupted:
-        raise LaunchError('Pocket Native 0.7.0 게임을 실행하지 못했습니다. saves의 log.txt를 확인하세요.')
+        raise LaunchError(f'Pocket Native {version} 게임을 실행하지 못했습니다. saves의 log.txt를 확인하세요.')
     return 128+interrupted[-1] if interrupted else 0
 
 

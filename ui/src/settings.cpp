@@ -891,7 +891,8 @@ namespace banana
 		{
 			const char* EM = "Emulators";
 			const std::string df=data+"/emulator-defaults.conf";
-            if(access("/usr/lib/banana/3ds-native-070/pocket-native",X_OK)==0 || getenv("BANANA_SA_POCKET_NATIVE_SETTINGS_HELPER"))
+            if(access("/usr/lib/banana/3ds-native-071/pocket-native",X_OK)==0 ||
+               access("/usr/lib/banana/3ds-native-070/pocket-native",X_OK)==0 || getenv("BANANA_SA_POCKET_NATIVE_SETTINGS_HELPER"))
                 add(EM,"gear",lang::current().code=="ko"?"Pocket Native 공통 설정":"Pocket Native kit defaults",
                     lang::current().code=="ko"?"이 Pocket Native 키트의 공통 설정을 엽니다.":"Set shared defaults for this Pocket Native kit.","","pocket_native_settings",{},{},Item::PAGE);
 			const char* help="Open this emulator's default settings. Changes apply to games on their next launch.";

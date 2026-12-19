@@ -10,7 +10,7 @@ import re
 import stat
 import tempfile
 import tomllib
-from native3ds_launcher import inspect070, LaunchError
+from native3ds_launcher import inspect070, pocket_runtime, LaunchError
 
 GLOBAL, GAME = {}, {}
 SCREEN = {'layout':'BigTop', 'swapped':False, 'filter':'',
@@ -140,9 +140,10 @@ def check_shortcuts(d,edited):
                 if other==key: continue
                 if any(tokens==frozenset(x.strip().upper() for x in c.split('+')) for c in combos.get(other,fallback)):
                     raise ValueError('다른 단축키와 겹칩니다. (Shortcut already in use)')
-def profile_of(title):
+def profile_of(title, runtime):
     if not title: return {}
-    base=Path(os.environ.get('BANANA_POCKET_PROFILES','/usr/lib/banana/3ds-native-070/titles'))
+    base=Path(os.environ.get('BANANA_POCKET_PROFILES',
+        str(runtime/'titles') if runtime is not None else '/usr/lib/banana/3ds-native-070/titles'))
     return read(base/title.upper()/'profile.toml')
 def profile_rows(rr,profile):
     for opt in profile.get('option',[]):
@@ -176,6 +177,7 @@ def label(key,v,ko):
     if v is None: return '자동' if ko else 'Auto'
     if v == '': return '없음' if ko else 'None'
     if v == 1000: return '무제한' if ko else 'Unlimited'
+    if key=='renderer': return {'gles':'OpenGL ES','vulkan':'Vulkan'}.get(v,str(v))
     if key=='resolution': return f'{v:g}×'
     if key=='language' and type(v) is int and 0 <= v < len(langs): return langs[v]
     if key=='region' and type(v) is int and 0 <= v < len(regions): return (regions_ko if ko else regions)[v]
@@ -306,7 +308,12 @@ def main():
     cfg=local_child(kit,'config'); default=cfg/'settings.toml'
     target=default if common else local_child(local_child(kit,'saves'),title)/'settings.toml'
     rr=choices(kit,title,GLOBAL if common else GAME)
-    profile={} if common else profile_of(title)
+    version,runtime=pocket_runtime() or ('0.7',None)
+    # Upstream Graphics API applies to the whole device/kit, not a title.
+    # TOML uses lowercase renderer names; Auto leaves the key unset.
+    if common and version=='0.7.1':
+        row(rr,'renderer','system','그래픽 API','Graphics API',None,[None,'gles','vulkan'])
+    profile={} if common else profile_of(title,runtime)
     profile_rows(rr,profile)
     def load_state():
         g=read(default); d=g if common else read(target)
@@ -381,6 +388,9 @@ def main():
         if not any(k==code(curr) for k,_ in display):
             display.append((code(curr),label(key,curr,ko)))
         detail='다음 게임 실행부터 적용해요.' if ko else 'Applies on the next launch.'
+        if key=='renderer':
+            detail=('키트 전체에 적용돼요. 자동은 엔진 기본값을 따르고, 변경 후 게임을 다시 시작해야 해요.' if ko else
+                    'Applies to this whole kit. Auto follows the engine defaults. Restart the game after changing it.')
         if key=='screens.layout': detail='듀얼 패널은 게임과 펌웨어 출력 설정을 따릅니다. 사용자 지정 위치는 인게임에서 편집해요.' if ko else 'Dual-panel output follows the game and firmware. Edit custom positions in-game.'
         opts.append(dict(key=key,category=tab,label=kl if ko else el,help=detail,base=code(base),current=code(curr),own=own,values=display))
     notices = [
@@ -396,7 +406,7 @@ def main():
         opts.append(dict(key='notice'+str(i),category=tab,label=kl if ko else el,
                          help='게임 실행 후 Pocket Native 메뉴에서 설정해요.' if ko else 'Open the Pocket Native menu while in game.',
                          base=value,current=value,own=False,locked=True,values=[[value,value]]))
-    print(json.dumps(dict(ok=True,name='Pocket Native 0.7',kit=str(kit),frontend=('키트 공통 설정' if common else '게임별 설정') if ko else ('Kit defaults' if common else 'Per-game settings'),options=opts,modified=sum(x['own'] for x in opts)),ensure_ascii=False))
+    print(json.dumps(dict(ok=True,name='Pocket Native '+version,kit=str(kit),frontend=('키트 공통 설정' if common else '게임별 설정') if ko else ('Kit defaults' if common else 'Per-game settings'),options=opts,modified=sum(x['own'] for x in opts)),ensure_ascii=False))
 
 if __name__=='__main__':
     try: main()
