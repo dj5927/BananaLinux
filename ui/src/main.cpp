@@ -1783,6 +1783,14 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
                 logf("PASS %s game panel: move + L/R, button contact no motion, release/cancel and tap",sys.c_str());
             }
         }
+        else if(op=="pocket-native-ui-check")
+        {
+            const char* path=getenv("BANANA_POCKET_TEST_GAME");
+            if(!path || !settings.pocketNativeMenuCheck(path)) {
+                logf("FAIL Pocket Native X menu scope/roundtrip");return 2;
+            }
+            logf("PASS Pocket Native X tabs, kit defaults, game override and reopen");
+        }
         else if(op=="kyuhachi-native-ui-check")
         {
             settings.gameClose();

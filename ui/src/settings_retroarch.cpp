@@ -154,6 +154,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
                               raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":
                               raStandalone=="saturn"?"BANANA_SA_SATURN_SETTINGS_HELPER":
                               raStandalone=="yabadabadoo"?"BANANA_SA_YABADABADOO_SETTINGS_HELPER":
+                              raStandalone=="pocket-native"?"BANANA_SA_POCKET_NATIVE_SETTINGS_HELPER":
                               raStandalone=="kyuhachi"?"BANANA_SA_KYUHACHI_SETTINGS_HELPER":"BANANA_RA_SETTINGS_HELPER");
     const std::string installed=raStandalone.empty()?"/usr/libexec/banana/ra-settings.py":
         "/usr/libexec/banana/sa-settings-"+(raStandalone=="3ds"?std::string("lizahar"):raStandalone)+".py";
@@ -163,7 +164,8 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
         cmd+=" --systems "+raQuote(systemsConf)+" --language "+raQuote(lang::current().code);
         if(!raCoreOverride.empty()) cmd+=" --core "+raQuote(raCoreOverride);
     }
-    if(raStandalone=="yabadabadoo" || raStandalone=="kyuhachi") cmd+=" --language "+raQuote(lang::current().code);
+    if(raStandalone=="pocket-native" && raCoreOverride=="kit-global") cmd+=" --pocket-global";
+    if(raStandalone=="yabadabadoo" || raStandalone=="kyuhachi" || raStandalone=="pocket-native") cmd+=" --language "+raQuote(lang::current().code);
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(raStandalone=="psp" && !raGame.empty()) {
         if(raCoreOverride=="easypsp_old" || raCoreOverride=="easypsp_20") cmd+=" --psp-engine "+raQuote(raCoreOverride);
@@ -511,7 +513,7 @@ void Settings::renderRaSettings() {
         be->beginScreen(0);
         box("screen",false,0,0,640,480);box("hero",false,18,20,604,436);
         icon("gamepad",50,HEAD_ICON_Y,3);
-        text(raFromGame?"Game settings":"Emulator defaults",true,17,170,HEAD_SECTION_Y,p.muted);
+        text(raStandalone=="pocket-native"&&!raFrontend.empty()?raFrontend:(raFromGame?"Game settings":"Emulator defaults"),true,17,170,HEAD_SECTION_Y,p.muted);
         textFit(raCoreName.empty()?raSystem:raCoreName,true,28,170,HEAD_LABEL_Y,420,p.ink,true);
         textFit(!raStandalone.empty()?"Standalone emulator":raFrontend=="bananafront"?"BananaFront / libretro":"RetroArch / libretro",true,19,170,HEAD_VALUE_Y,420,p.accent,true);
         textFit(raFromGame?pgTitle:lang::tr(raCoreOverride.empty()&&raStandalone.empty()?"Default for this platform":"Default for this emulator"),true,21,50,154,540,p.ink,true);
@@ -522,7 +524,7 @@ void Settings::renderRaSettings() {
         if(opt) {
             textFit(lang::tr("Inherited value")+": "+lang::tr(valueName(*opt,opt->base)),true,18,50,365,540,p.muted,false);
             textFit(opt->locked?"Locked for compatibility":opt->own?"Assigned to this scope":"Following defaults",true,18,50,397,540,p.accent,false);
-        } else textFit(raFromGame?"Changes apply only to this game.":"Games without overrides follow these defaults.",true,17,50,397,540,p.muted,false);
+        } else textFit(raFromGame && raCoreOverride!="kit-global"?"Changes apply only to this game.":"Games without overrides follow these defaults.",true,17,50,397,540,p.muted,false);
         be->endScreen();
     }
 
@@ -671,7 +673,7 @@ void Settings::renderRaSettings() {
             textFit(raGroup==frontendHotkeysGroup?frontendHotkeysLabel:gamepadSettingsLabel,true,16,235,382,294,p.ink,false);
         text(std::to_string(raSel/4+1)+" / "+std::to_string((raRows.size()+3)/4),true,16,550,382,p.muted);
     }
-    if(raStandalone=="kyuhachi" && row && !raBusy && !raResetAsk)
+    if((raStandalone=="kyuhachi" || raStandalone=="pocket-native") && row && !raBusy && !raResetAsk)
         wrapped(row->help,14,31,403,578,2,p.muted);
     face("B","Back",18,faceWidth("B","Back"));
     const char* middleButton=cards?"A":"X";
