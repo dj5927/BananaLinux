@@ -1,0 +1,487 @@
+--- a/BUILD-BANANA.md
++++ b/BUILD-BANANA.md
+@@ -62,3 +62,20 @@
+ Upstream-versioned save states cannot be exchanged with 0.7.0; use an in-game
+ save. Non-Linux builds keep the upstream filenames. The old .7.0 BananaOS
+ binary still reads its old state files.
++
++## BananaOS standard hotkeys (trial)
++When BananaOS starts the branded pause menu, F+L1 loads the selected pause-menu
++slot, F+L2 shows/hides FPS, F+R1 saves the selected slot, and F+R2 toggles fast
++forward. F tap, L3+R2 menu, L3+L1/plain L2 swap, and L3+R1 one-screen remain.
++Previously customized shortcuts and any explicitly disabled shortcut remain.
++Save states remain experimental and are unavailable with extra cores, on active
++wireless/Download Play, or during a keyboard or applet.
++
++The updated BananaOS engine never writes to the previous state-071-N.bin files:
++it saves state-071-hotkeys-N.bin instead. When the new slot is absent, it can
++load the old slot from the exact 0.8.0.25 engine (both RG DS and Plus same ELF):
++SHA-256 5ec783c80a7211f835aeffa9c3e55a376cd32ccd366b31117e6a7c7ac363194b;
++its state header carries `0.7.1 9ea570e1e6a51536`. The option is read-only,
++preserves all existing format/title/model checks, and does not accept other old
++builds. Game saves, compilation ABI, runtime configuration and renderer are
++unchanged. If rolling back, newly written trial states are ignored, not deleted.
+--- a/engine/core/src/state.rs
++++ b/engine/core/src/state.rs
+@@ -22,6 +22,16 @@
+ 
+ const MAGIC: &[u8; 8] = b"PNSTATE\n";
+ const FORMAT: u32 = 1;
++// The exact same ARM64 ELF was bundled in both BananaOS .25 images:
++// SHA256 5ec783c80a7211f835aeffa9c3e55a376cd32ccd366b31117e6a7c7ac363194b.
++// This update changes frontend input only, not the guest state schema or ABI.
++const BANANA_071_PREDECESSOR: &[u8] = b"0.7.1 9ea570e1e6a51536";
++
++fn compatible_build(got: &[u8], current: &[u8], legacy_banana: bool) -> bool {
++    got == current ||
++        (legacy_banana && cfg!(all(target_os = "linux", target_arch = "aarch64")) &&
++         got == BANANA_071_PREDECESSOR)
++}
+ const PAGE: usize = zakuro_common::memory_map::PAGE_SIZE as usize;
+ /// the most pages compressed together, so that every core has some.
+ const BLOCK_PAGES: usize = 256;
+@@ -222,6 +232,16 @@
+     /// goes back to a state save_state made, of this game and this build,
+     /// between two frames.
+     pub fn load_state(&mut self, state: &[u8]) -> Result<(), String> {
++        self.load_state_checked(state, false)
++    }
++
++    /// Reads the exact earlier BananaOS .25 build's state, for old slot paths only.
++    /// The normal format, build, game, console and state restrictions still apply.
++    pub fn load_banana_071_state(&mut self, state: &[u8]) -> Result<(), String> {
++        self.load_state_checked(state, true)
++    }
++
++    fn load_state_checked(&mut self, state: &[u8], legacy_banana: bool) -> Result<(), String> {
+         if let Some(refused) = self.state_refused() {
+             return Err(refused.into());
+         }
+@@ -233,7 +253,7 @@
+             return Err("A state from another version of Pocket Native".into());
+         }
+         let len = reader.u32()? as usize;
+-        if reader.take(len)? != engine().as_bytes() {
++        if !compatible_build(reader.take(len)?, engine().as_bytes(), legacy_banana) {
+             return Err("A state from another build of Pocket Native".into());
+         }
+         if reader.u64()? != self.kernel.program_id {
+@@ -317,3 +337,20 @@
+         Ok(())
+     }
+ }
++
++
++#[cfg(test)]
++mod banana_build_tests {
++    use super::{compatible_build, BANANA_071_PREDECESSOR};
++
++    #[test]
++    fn baseline_hash_only_when_loading_the_legacy_slot() {
++        let current = b"0.7.1 11aa11aa11aa11aa";
++        assert!(compatible_build(current, current, false));
++        assert!(!compatible_build(BANANA_071_PREDECESSOR, current, false));
++        assert_eq!(compatible_build(BANANA_071_PREDECESSOR, current, true),
++                   cfg!(all(target_os = "linux", target_arch = "aarch64")));
++        assert!(!compatible_build(b"0.7.1 9ea570e1e6a51535", current, true));
++        assert!(!compatible_build(b"0.7.0 9ea570e1e6a51536", current, true));
++    }
++}
+--- a/frontend/src/input.rs
++++ b/frontend/src/input.rs
+@@ -1050,10 +1050,12 @@
+     RightStick,
+     Fps,
+     FastForward,
++    SaveState,
++    LoadState,
+ }
+ 
+ impl Shortcut {
+-    pub const ALL: [Shortcut; 9] = [Shortcut::Menu, Shortcut::Quit, Shortcut::Swap, Shortcut::OneScreen, Shortcut::Layout, Shortcut::Dpad, Shortcut::RightStick, Shortcut::Fps, Shortcut::FastForward];
++    pub const ALL: [Shortcut; 11] = [Shortcut::Menu, Shortcut::Quit, Shortcut::Swap, Shortcut::OneScreen, Shortcut::Layout, Shortcut::Dpad, Shortcut::RightStick, Shortcut::Fps, Shortcut::FastForward, Shortcut::SaveState, Shortcut::LoadState];
+ 
+     /// the name the settings keep it by.
+     pub fn name(self) -> &'static str {
+@@ -1067,6 +1069,8 @@
+             Shortcut::RightStick => "RightStick",
+             Shortcut::Fps => "Fps",
+             Shortcut::FastForward => "FastForward",
++            Shortcut::SaveState => "SaveState",
++            Shortcut::LoadState => "LoadState",
+         }
+     }
+ 
+@@ -1074,15 +1078,25 @@
+     /// before it held, a key alone on a tap where it is held for more; the
+     /// OSH PB's Select and Start quit too.
+     pub fn defaults(self, osh: bool) -> Vec<Vec<u16>> {
++        self.defaults_for(osh, false)
++    }
++
++    fn defaults_for(self, osh: bool, banana: bool) -> Vec<Vec<u16>> {
+         match self {
+             Shortcut::Menu => vec![vec![FN], vec![L3, R2]],
+             Shortcut::Quit if osh => vec![vec![FN, START], vec![L3, START], vec![SELECT, START]],
+             Shortcut::Quit => vec![vec![FN, START], vec![L3, START]],
++            Shortcut::Swap if banana => vec![vec![L3, L1], vec![L2]],
+             Shortcut::Swap => vec![vec![FN, L1], vec![L3, L1], vec![L2]],
++            Shortcut::OneScreen if banana => vec![vec![L3, R1]],
+             Shortcut::OneScreen => vec![vec![FN, R1], vec![L3, R1]],
+             Shortcut::Dpad => vec![vec![FN, SELECT], vec![L3, SELECT]],
+             Shortcut::RightStick => vec![vec![R3]],
+-            Shortcut::Layout | Shortcut::Fps | Shortcut::FastForward => Vec::new(),
++            Shortcut::Fps if banana => vec![vec![FN, L2]],
++            Shortcut::FastForward if banana => vec![vec![FN, R2]],
++            Shortcut::SaveState if banana => vec![vec![FN, R1]],
++            Shortcut::LoadState if banana => vec![vec![FN, L1]],
++            Shortcut::Layout | Shortcut::Fps | Shortcut::FastForward | Shortcut::SaveState | Shortcut::LoadState => Vec::new(),
+         }
+     }
+ }
+@@ -1103,19 +1117,41 @@
+ /// a shortcut's combos, as the settings have them or else its defaults;
+ /// the menu's are never none.
+ pub fn combos(settings: &Settings, shortcut: Shortcut, osh: bool) -> Vec<Vec<u16>> {
+-    match settings.shortcuts.get(shortcut.name()) {
+-        Some(words) => {
+-            let combos: Vec<Vec<u16>> = words.iter().filter_map(|words| parse_combo(words)).collect();
+-            if combos.is_empty() && shortcut == Shortcut::Menu { shortcut.defaults(osh) } else { combos }
+-        }
+-        None => shortcut.defaults(osh),
++    combos_for(settings, shortcut, osh, crate::menu::banana::enabled())
++}
++
++fn same_buttons(a: &[u16], b: &[u16]) -> bool {
++    a.len() == b.len() && a.iter().all(|key| b.contains(key))
++}
++
++fn combos_for(settings: &Settings, shortcut: Shortcut, osh: bool, banana: bool) -> Vec<Vec<u16>> {
++    if !banana && matches!(shortcut, Shortcut::SaveState | Shortcut::LoadState) {
++        return Vec::new();
++    }
++    if let Some(words) = settings.shortcuts.get(shortcut.name()) {
++        let custom: Vec<Vec<u16>> = words.iter().filter_map(|words| parse_combo(words)).collect();
++        if !custom.is_empty() || shortcut != Shortcut::Menu {
++            return custom;
++        }
++    }
++    let mut defaults = shortcut.defaults_for(osh, banana);
++    if banana && matches!(shortcut, Shortcut::SaveState | Shortcut::LoadState | Shortcut::Fps | Shortcut::FastForward) {
++        // A saved explicit shortcut keeps its buttons. In particular an old
++        // customized FN+L1 swap must not also load a state after the update.
++        defaults.retain(|combo| {
++            !Shortcut::ALL.into_iter().filter(|&other| other != shortcut).any(|other| {
++                settings.shortcuts.get(other.name()).into_iter().flatten().filter_map(|word| parse_combo(word))
++                    .any(|explicit| same_buttons(&explicit, combo))
++            })
++        });
+     }
++    defaults
+ }
+ 
+ /// a shortcut changed to one combo, taken from any other that has it, which
+ /// the menu's keep: none of its combos can go.
+ pub fn set_shortcut(settings: &mut Settings, shortcut: Shortcut, combo: &[u16], osh: bool) -> Result<(), &'static str> {
+-    let same = |other: &Vec<u16>| other.len() == combo.len() && other.iter().all(|key| combo.contains(key));
++    let same = |other: &Vec<u16>| same_buttons(other, combo);
+     for other in Shortcut::ALL.into_iter().filter(|&other| other != shortcut) {
+         let mut theirs = combos(settings, other, osh);
+         if theirs.iter().any(same) {
+@@ -1146,7 +1182,11 @@
+ 
+ impl Combos {
+     pub fn of(settings: &Settings, osh: bool) -> Combos {
+-        Combos(Shortcut::ALL.into_iter().flat_map(|shortcut| combos(settings, shortcut, osh).into_iter().map(move |combo| (shortcut, combo))).collect())
++        Self::of_mode(settings, osh, crate::menu::banana::enabled())
++    }
++
++    fn of_mode(settings: &Settings, osh: bool, banana: bool) -> Combos {
++        Combos(Shortcut::ALL.into_iter().flat_map(|shortcut| combos_for(settings, shortcut, osh, banana).into_iter().map(move |combo| (shortcut, combo))).collect())
+     }
+ }
+ 
+@@ -1229,6 +1269,12 @@
+                 self.kept.extend(combo.iter().copied());
+             }
+         }
++        let state = |shortcut| matches!(shortcut, Shortcut::SaveState | Shortcut::LoadState);
++        if fired.len() > 1 && fired.iter().copied().any(state) {
++            // Do not load/save when two shortcuts are pressed together, or
++            // when an input snapshot closes the menu and also contains a state chord.
++            fired.retain(|&shortcut| !state(shortcut));
++        }
+         self.holding = keys.iter().any(|&key| modifier(key));
+         if !pressed.is_empty() || self.last.len() != keys.len() {
+             self.last = keys.clone();
+@@ -1446,6 +1492,52 @@
+         steps.iter().map(|&(at, keys)| hotkeys.update(&keys.iter().copied().collect(), start + std::time::Duration::from_millis(at), &combos, settings, mapping, false)).collect()
+     }
+ 
++    #[test]
++    fn banana_shoulders_use_physical_chords_once_and_preserve_f_tap() {
++        use super::Shortcut::*;
++        let settings = crate::settings::Settings::default();
++        let mapping = Default::default();
++        let combos = super::Combos::of_mode(&settings, false, true);
++        for (button, want) in [(L1, LoadState), (L2, Fps), (R1, SaveState), (R2, FastForward)] {
++            let start = std::time::Instant::now();
++            let down: HashSet<_> = [FN, button].into_iter().collect();
++            let mut h = super::Hotkeys::default();
++            let mut update = |ms, keys: &HashSet<_>| h.update(keys, start + std::time::Duration::from_millis(ms), &combos, &settings, &mapping, false);
++            assert_eq!(update(0, &HashSet::from([FN])), []);
++            assert_eq!(update(30, &down), [want]);
++            assert_eq!(update(40, &down), []);
++            assert_eq!(update(50, &HashSet::from([FN])), []);
++            assert_eq!(update(55, &HashSet::new()), []);
++            assert_eq!(update(60, &HashSet::from([FN])), []);
++            assert_eq!(update(70, &HashSet::new()), [Menu]);
++        }
++        let mut h = super::Hotkeys::default();
++        let now = std::time::Instant::now();
++        assert_eq!(h.update(&[FN, L1, R1].into_iter().collect(), now, &combos, &settings, &mapping, false), []);
++        assert_eq!(h.update(&[L3, L1].into_iter().collect(), now, &combos, &settings, &mapping, false), [Swap]);
++        let mut h = super::Hotkeys::default();
++        assert_eq!(h.update(&[L3, R1].into_iter().collect(), now, &combos, &settings, &mapping, false), [OneScreen]);
++        let mut h = super::Hotkeys::default();
++        let mut pressed = HashSet::from([L2]);
++        h.update(&pressed, now, &combos, &settings, &mapping, false);
++        pressed.clear();
++        assert_eq!(h.update(&pressed, now + std::time::Duration::from_millis(60), &combos, &settings, &mapping, false), [Swap]);
++    }
++
++    #[test]
++    fn banana_defaults_do_not_override_a_custom_chord_or_an_off_setting() {
++        use super::Shortcut::*;
++        let mut s = crate::settings::Settings::default();
++        s.shortcuts.insert("Swap".into(), vec!["L1+FN".into()]);
++        s.shortcuts.insert("Fps".into(), Vec::new());
++        assert!(super::combos_for(&s, LoadState, false, true).is_empty());
++        assert!(super::combos_for(&s, Fps, false, true).is_empty());
++        assert_eq!(super::combos_for(&s, Swap, false, true), vec![vec![L1, FN]]);
++        assert_eq!(super::combos_for(&s, SaveState, false, true), vec![vec![FN, R1]]);
++        assert!(super::combos_for(&s, SaveState, false, false).is_empty());
++        assert_eq!(super::combos_for(&s, OneScreen, false, false), vec![vec![FN, R1], vec![L3, R1]]);
++    }
++
+     /// every hotkey there was still does what it did, as it did.
+     #[test]
+     fn the_hotkeys_there_were_stay() {
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -32,6 +32,7 @@
+ mod keyboard;
+ mod layout;
+ mod menu;
++mod state_slots;
+ mod mods;
+ mod pacing;
+ mod probe;
+@@ -507,6 +508,7 @@
+     let mut invited: Option<(String, Instant)> = None;
+     let mut note: Option<(&str, Instant)> = hung.map(|_| ("Filter off, the last start crashed", Instant::now() + Duration::from_secs(4)));
+     // the shortcuts, and what they go by
++    let mut state_note: Option<(String, Instant)> = None;
+     let mut hotkeys = input::Hotkeys::default();
+     let mut combos = input::Combos::of(&settings, input::osh_pb());
+     // whether the screen said how Vulkan started, when not as chosen
+@@ -707,6 +709,7 @@
+         // FN pressed and let go on its own opens and closes the menu, as its
+         // shortcut does, L3 and R2 unless changed
+         let tapped = shortcuts.contains(&Shortcut::Menu);
++        let quick_states = !menu.open && !tapped && typing.is_none() && !download_play;
+ 
+         zakuro_gpu::set_typing(typing.is_some());
+         if let Some(open) = typing.as_mut() {
+@@ -927,7 +930,7 @@
+                     }
+                     menu_drawn = false;
+                 }
+-                Action::LoadState => match load_state(&mut system, &state_path(&data, menu.slot())) {
++                Action::LoadState => match load_slot(&mut system, &data, menu.slot()) {
+                     Ok(()) => {
+                         menu.open = false;
+                         (overlay, status, next, note) = (None, None, Instant::now(), Some(("State loaded", Instant::now())));
+@@ -1125,7 +1128,26 @@
+                         });
+                     }
+                 }
+-                Shortcut::Menu | Shortcut::Quit => {}
++                Shortcut::SaveState if quick_states => {
++                    let said = match save_state(&mut system, &state_path(&data, menu.slot())) {
++                        Ok(()) => "State saved".to_owned(),
++                        Err(error) => error,
++                    };
++                    state_note = Some((said, Instant::now()));
++                    next = Instant::now();
++                }
++                Shortcut::LoadState if quick_states => {
++                    let said = match load_slot(&mut system, &data, menu.slot()) {
++                        Ok(()) => {
++                            (overlay, status, next) = (None, None, Instant::now());
++                            (counted_transfers, counted_top, counted_bottom, counted_shown) = (system.transfers(), system.top_pictures(), system.bottom_pictures(), system.shown());
++                            "State loaded".to_owned()
++                        }
++                        Err(error) => error,
++                    };
++                    state_note = Some((said, Instant::now()));
++                }
++                Shortcut::Menu | Shortcut::Quit | Shortcut::SaveState | Shortcut::LoadState => {}
+             }
+         }
+         held = keys.clone();
+@@ -1412,6 +1434,7 @@
+                     }
+                 }
+                 let said = invited.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str());
++                let said = said.or(state_note.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said.as_str()));
+                 let said = said.or(note.filter(|(_, at)| at.elapsed() < Duration::from_secs(2)).map(|(said, _)| said));
+                 if second || said != status.as_ref().and_then(|status: &Status| status.note.as_deref()) || saving != status.as_ref().is_some_and(|status| status.saving) {
+                     let building = zakuro_gpu::compiling();
+@@ -1601,18 +1624,12 @@
+ 
+ /// a save state slot's file beside the game's saves, slots from 0.
+ fn state_path(data: &std::path::Path, slot: usize) -> std::path::PathBuf {
+-    // 0.7.1 cannot load 0.7.0 states. Preserve the older BananaOS slots for
+-    // rollback; ordinary game saves and settings still use the same directory.
+-    #[cfg(target_os = "linux")]
+-    let prefix = "state-071-";
+-    #[cfg(not(target_os = "linux"))]
+-    let prefix = "state-";
+-    data.join(format!("{prefix}{}.bin", slot + 1))
++    state_slots::path(data, slot, menu::banana::enabled())
+ }
+ 
+ /// when each save state slot was saved.
+ fn saved_slots(data: &std::path::Path) -> [Option<std::time::SystemTime>; menu::STATE_SLOTS] {
+-    std::array::from_fn(|slot| std::fs::metadata(state_path(data, slot)).and_then(|meta| meta.modified()).ok())
++    std::array::from_fn(|slot| state_slots::modified(data, slot, menu::banana::enabled()))
+ }
+ 
+ /// saves the game's state to path, the old one kept until the new one is
+@@ -1643,6 +1660,23 @@
+     Ok(())
+ }
+ 
++/// A missing new slot can use the exact .25 layout; successful reads never
++/// modify the old file, even if the player later saves in the same slot.
++fn load_slot(system: &mut System, data: &std::path::Path, slot: usize) -> Result<(), String> {
++    if let Some(refused) = system.state_refused() {
++        return Err(refused.into());
++    }
++    let began = Instant::now();
++    let (state, legacy) = state_slots::read(data, slot, menu::banana::enabled())?;
++    let read = began.elapsed();
++    if legacy { system.load_banana_071_state(&state)?; }
++    else { system.load_state(&state)?; }
++    log::info!("state: loaded slot {}{} at frame {}, {} KiB, read in {} ms, {} ms in all",
++        slot + 1, if legacy { " (0.8.0.25)" } else { "" }, system.frames, state.len() / 1024,
++        read.as_millis(), began.elapsed().as_millis());
++    Ok(())
++}
++
+ fn draw_pause(menu:&menu::Menu,font:&Font,settings:&Settings,game:&GameSettings,profile:&Profile,title:&str)->Arc<Overlay> {
+     let mut canvas=Canvas::new(font,PANEL);
+     menu.draw(&mut canvas,settings,game,profile,title);
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -546,7 +546,7 @@
+             ("Right stick", vec![Field::Invert(1), Field::DeadZone(1)]),
+             back,
+         ],
+-        Page::Shortcuts => vec![("", (0..Shortcut::ALL.len()).map(Field::Shortcut).collect()), ("", vec![Field::Unbind, Field::Back])],
++        Page::Shortcuts => vec![("", (0..if banana::enabled() { Shortcut::ALL.len() } else { 9 }).map(Field::Shortcut).collect()), ("", vec![Field::Unbind, Field::Back])],
+         Page::Cheats => match crate::cheats::lock().list.len() {
+             0 => vec![("No cheats yet", vec![Field::NoCheats]), ("", vec![Field::Import, Field::Add, Field::Back])],
+             count => vec![("Cheats", (0..count).map(Field::Cheat).collect()), ("", vec![Field::Import, Field::Add, Field::Back])],
+@@ -1179,7 +1179,7 @@
+ const DEAD_ZONES: [u32; 8] = [0, 5, 8, 11, 15, 20, 25, 30];
+ 
+ /// the shortcuts as the page names them, and their help.
+-const SHORTCUTS: [(&str, &str); 9] = [
++const SHORTCUTS: [(&str, &str); 11] = [
+     ("Open the menu", "Opens this menu. Tapping FN always works too."),
+     ("Quit", "Quits at once. Unsaved progress is lost."),
+     ("Swap screens", "Swaps the top and bottom screens. A single button works on a tap."),
+@@ -1189,6 +1189,8 @@
+     ("Right stick mode", "Switches the right stick between touch cursor and C-stick."),
+     ("Show fps", "Toggles the fps counter."),
+     ("Fast forward", "Toggles fast forward."),
++    ("Save state", "Experimental. Saves the game exactly as it is now in the slot."),
++    ("Load state", "Experimental. Goes back to the state in the slot. Unsaved progress is lost."),
+ ];
+ 
+ /// the key a mapping row shows, the key pressing it now, and whether it is
+--- /dev/null
++++ b/frontend/src/state_slots.rs
+@@ -0,0 +1,70 @@
++//! Save paths for the BananaOS hotkey build. Old .071 snapshots are read-only.
++use std::io::ErrorKind;
++use std::path::{Path, PathBuf};
++use std::time::SystemTime;
++
++const PREVIOUS: &str = "state-071-";
++
++fn with_prefix(data: &Path, slot: usize, prefix: &str) -> PathBuf {
++    data.join(format!("{prefix}{}.bin", slot + 1))
++}
++
++pub(crate) fn path(data: &Path, slot: usize, banana: bool) -> PathBuf {
++    let prefix = if !cfg!(target_os = "linux") { "state-" }
++                 else if banana { "state-071-hotkeys-" }
++                 else { PREVIOUS };
++    with_prefix(data, slot, prefix)
++}
++
++pub(crate) fn modified(data: &Path, slot: usize, banana: bool) -> Option<SystemTime> {
++    match std::fs::metadata(path(data, slot, banana)) {
++        Ok(meta) => meta.modified().ok(),
++        Err(error) if error.kind() == ErrorKind::NotFound && banana => {
++            std::fs::metadata(with_prefix(data, slot, PREVIOUS)).and_then(|meta| meta.modified()).ok()
++        }
++        Err(_) => None,
++    }
++}
++
++pub(crate) fn read(data: &Path, slot: usize, banana: bool) -> Result<(Vec<u8>, bool), &'static str> {
++    match std::fs::read(path(data, slot, banana)) {
++        Ok(state) => Ok((state, false)),
++        Err(error) if error.kind() == ErrorKind::NotFound && banana => {
++            std::fs::read(with_prefix(data, slot, PREVIOUS)).map(|state| (state, true)).map_err(read_error)
++        }
++        Err(error) => Err(read_error(error)),
++    }
++}
++
++fn read_error(error: std::io::Error) -> &'static str {
++    if error.kind() == ErrorKind::NotFound { "No saved state" }
++    else { "The state could not be read" }
++}
++
++#[cfg(all(test, target_os = "linux"))]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn old_slot_is_read_only_and_new_slot_takes_precedence() {
++        let name = format!("pn-hotkeys-{}-{}", std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos());
++        let temp = std::env::temp_dir().join(name);
++        std::fs::create_dir(&temp).unwrap();
++        let original = with_prefix(&temp, 1, PREVIOUS);
++        std::fs::write(&original, b"old").unwrap();
++        assert_eq!(read(&temp, 1, true), Ok((b"old".to_vec(), true)));
++        assert!(modified(&temp, 1, true).is_some());
++        assert_eq!(read(&temp, 0, true), Err("No saved state"));
++        let new = path(&temp, 1, true);
++        assert_ne!(original, new);
++        std::fs::create_dir(&new).unwrap();
++        assert_eq!(read(&temp, 1, true), Err("The state could not be read"));
++        std::fs::remove_dir(&new).unwrap();
++        std::fs::write(&new, b"new").unwrap();
++        assert_eq!(read(&temp, 1, true), Ok((b"new".to_vec(), false)));
++        assert_eq!(std::fs::read(&original).unwrap(), b"old");
++        std::fs::remove_file(new).unwrap();
++        std::fs::remove_file(original).unwrap();
++        std::fs::remove_dir(temp).unwrap();
++    }
++}
