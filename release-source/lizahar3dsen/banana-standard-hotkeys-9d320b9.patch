@@ -1,0 +1,208 @@
+--- a/src/frontend/fe_config.h
++++ b/src/frontend/fe_config.h
+@@ -20,7 +20,7 @@
+ inline const std::vector<std::string>& HotkeyIds() {
+     static const std::vector<std::string> ids = {"quit",         "save",         "load",   "slot_prev",
+                                                  "slot_next",    "fast_forward", "swap",   "layout",
+-                                                 "pause",        "home"};
++                                                 "pause",        "home", "fps"};
+     return ids;
+ }
+ std::map<std::string, std::string> DefaultHotkeys();
+--- a/src/frontend/fe_config.cpp
++++ b/src/frontend/fe_config.cpp
+@@ -64,7 +64,7 @@
+     return {{"quit", "start"},           {"save", "rightshoulder"}, {"load", "leftshoulder"},
+             {"slot_prev", "dpleft"},     {"slot_next", "dpright"},  {"fast_forward", "righttrigger"},
+             {"swap", "x"},               {"layout", "y"},           {"pause", "b"},
+-            {"home", "a"}};
++            {"home", "a"}, {"fps", "lefttrigger"}};
+ }
+ 
+ const char* LayoutName(Layout l) {
+@@ -107,6 +107,12 @@
+     for (const auto& id : KeyIds()) keys[id] = r.Get("keys", id, keys[id]);
+     hotkeys = DefaultHotkeys();
+     for (const auto& id : HotkeyIds()) hotkeys[id] = r.Get("hotkeys", id, hotkeys[id]);
++    // For existing profiles, do not claim an F+L2 chord already assigned
++    // to another action. A deliberately blank FPS entry remains disabled.
++    if (!r.HasValue("hotkeys", "fps") &&
++        std::any_of(hotkeys.begin(), hotkeys.end(), [](const auto& item) {
++            return item.first != "fps" && item.second == "lefttrigger";
++        })) hotkeys["fps"].clear();
+ 
+     driver = r.Get("video", "driver", driver);
+     resolution = std::round(std::clamp(static_cast<float>(r.GetReal("video", "resolution", 0.0)), 0.f, 10.f) * 4.f) / 4.f;
+--- a/src/frontend/input.cpp
++++ b/src/frontend/input.cpp
+@@ -250,6 +250,8 @@
+         if (act.swap_screens) act.swap_screens();
+     } else if (what == "layout") {
+         if (act.next_layout) act.next_layout();
++    } else if (what == "fps") {
++        if (menu) menu->ToggleFps();
+     } else if (what == "pause") {
+         if (act.toggle_pause) act.toggle_pause();
+     } else if (what == "home") {
+@@ -265,6 +267,8 @@
+     SDL_Joystick* joy = nullptr;
+     float lx = 0, ly = 0, rx = 0, ry = 0;
+     bool zl = false, zr = false;
++    bool zl_eaten = false, zr_eaten = false;
++    bool controller_eaten[SDL_CONTROLLER_BUTTON_MAX]{};
+     const auto dz = [this](float v) { return std::fabs(v) < cfg.stick_deadzone ? 0.0f : v; };
+     while (running) {
+         SDL_Event e;
+@@ -300,6 +304,11 @@
+         case SDL_CONTROLLERBUTTONUP: {
+             const bool down = e.type == SDL_CONTROLLERBUTTONDOWN;
+             const int sb = e.cbutton.button;
++            if (sb >= SDL_CONTROLLER_BUTTON_MAX) break;
++            if (!down && controller_eaten[sb]) {
++                controller_eaten[sb] = false;
++                break;
++            }
+             if (cfg.hotkey_button == kSdlGuide && sb == SDL_CONTROLLER_BUTTON_GUIDE) {
+                 hotkey_held = down;
+                 if (down) {
+@@ -315,7 +324,10 @@
+                 break;
+             }
+             const char* nm = SDL_GameControllerGetStringForButton(static_cast<SDL_GameControllerButton>(sb));
+-            if (hotkey_held && down && HandleHotkey(nm ? nm : "")) break;
++            if (hotkey_held && down && HandleHotkey(nm ? nm : "")) {
++                controller_eaten[sb] = true;
++                break;
++            }
+             for (int b : AznFor(nm ? nm : "")) Button(b, down);
+             if (sb == SDL_CONTROLLER_BUTTON_GUIDE) Button(AZN_BUTTON_HOME, down);
+             break;
+@@ -332,9 +344,12 @@
+                 const bool now = v > 0.5f;
+                 if (now != zl) {
+                     zl = now;
+-                    if (menu && menu->IsOpen()) {
+-                        if (now) menu->Button(kMenuLeftTrigger);
++                    if (!now && zl_eaten) {
++                        zl_eaten = false;
++                    } else if (menu && menu->IsOpen()) {
++                        if (now && !hotkey_held) menu->Button(kMenuLeftTrigger);
+                     } else if (hotkey_held && now && HandleHotkey("lefttrigger")) {
++                        zl_eaten = true;
+                     } else {
+                         for (int b : AznFor("lefttrigger")) Button(b, now);
+                     }
+@@ -345,9 +360,12 @@
+                 const bool now = v > 0.5f;
+                 if (now != zr) {
+                     zr = now;
+-                    if (menu && menu->IsOpen()) {
+-                        if (now) menu->Button(kMenuRightTrigger);
++                    if (!now && zr_eaten) {
++                        zr_eaten = false;
++                    } else if (menu && menu->IsOpen()) {
++                        if (now && !hotkey_held) menu->Button(kMenuRightTrigger);
+                     } else if (hotkey_held && now && HandleHotkey("righttrigger")) {
++                        zr_eaten = true;
+                     } else {
+                         for (int b : AznFor("righttrigger")) Button(b, now);
+                     }
+@@ -363,6 +381,8 @@
+                 SDL_GameControllerClose(pad);
+                 pad = nullptr;
+                 joy = nullptr;
++                zl = zr = zl_eaten = zr_eaten = false;
++                std::fill_n(controller_eaten, SDL_CONTROLLER_BUTTON_MAX, false);
+             }
+             break;
+         default:
+--- a/src/frontend/menu.h
++++ b/src/frontend/menu.h
+@@ -68,6 +68,12 @@
+     void Refresh();
+     // FPS 표시 OSD 바 (메뉴가 닫혀 있을 때)
+     void ShowFps(double fps, double game_fps, double speed, const std::string& status = {});
++    // Gameplay hotkey toggles just this session's HUD, without writing user settings.
++    bool FpsVisible() const { return fps_visible.load(); }
++    void ToggleFps() {
++        bool expected = fps_visible.load();
++        while (!fps_visible.compare_exchange_weak(expected, !expected)) {}
++    }
+     // FPS 표시 뒤에 붙일 그래픽 드라이버 이름 (FPS 스레드 시작 전에 한 번). warn: 고른 드라이버(Mali)를 못 써
+     // 대신 쓰는 중 → 빨갛게
+     void SetDriverLabel(const std::string& label, bool warn) {
+@@ -78,6 +84,7 @@
+ private:
+     std::string driver_label;
+     bool driver_warn = false;
++    std::atomic<bool> fps_visible{false};
+     enum Item { Resume, Save, Load, LayoutItem, Swap, Resolution, Fps, FastForward, CpuClock, N3ds, Language, Region, Keys, Driver, Reset, Quit,
+                 PerGame, PerfPreset, MenuTheme, ClockShift, ClockFixed, PresetBase, PresetMk7, PresetPokemon, PresetFeAwakening, PresetCompat, NetHost, NetJoin, NetIp, Count };
+     int scroll = 0;
+--- a/src/frontend/menu.cpp
++++ b/src/frontend/menu.cpp
+@@ -354,6 +354,7 @@
+     osd = o;
+     strip = st ? st : o;
+     cfg = c;
++    fps_visible = c->show_fps;
+     dual = d;
+     hooks = h;
+     if (osd) {
+@@ -573,7 +574,7 @@
+     case LayoutItem: return LayoutKo(layout_pick);
+     case Swap: return cfg->swap ? "켬" : "끔";
+     case Resolution: return ScaleText(std::max(1.f, cfg->resolution)) + "배";
+-    case Fps: return cfg->show_fps ? "켬" : "끔";
++    case Fps: return FpsVisible() ? "켬" : "끔";
+     case FastForward: return fast_forward ? "켬" : "끔";
+     case Driver: return DriverLabel(driver_pick);
+     case NetHost:
+@@ -800,7 +801,8 @@
+         cfg->Store("display", "swap", cfg->swap ? "1" : "0");
+         break;
+     case Fps:
+-        cfg->show_fps = !cfg->show_fps;
++        ToggleFps();
++        cfg->show_fps = FpsVisible();
+         IniSet(cfg->path, "video", "show_fps", cfg->show_fps ? "1" : "0");
+         break;
+     case FastForward:
+@@ -1288,7 +1290,7 @@
+         {"quit", "끝내기"},        {"save", "상태 저장"},       {"load", "상태 불러오기"},
+         {"slot_prev", "슬롯 이전"}, {"slot_next", "슬롯 다음"}, {"fast_forward", "빨리 감기"},
+         {"swap", "위아래 바꾸기"},  {"layout", "화면 배치 바꾸기"}, {"pause", "잠깐 멈춤"},
+-        {"home", "3DS HOME"}};
++        {"home", "3DS HOME"}, {"fps", "FPS 표시"}};
+     auto it = m.find(id);
+     return it == m.end() ? "?" : it->second;
+ }
+@@ -1297,7 +1299,7 @@
+ std::string PadNameKo(const std::string& s) {
+     static const std::map<std::string, const char*> m = {
+         {"a", "A"},         {"b", "B"},           {"x", "X"},         {"y", "Y"},
+-        {"leftshoulder", "L"}, {"rightshoulder", "R"}, {"lefttrigger", "L2"}, {"righttrigger", "R2"},
++        {"leftshoulder", "L1"}, {"rightshoulder", "R1"}, {"lefttrigger", "L2"}, {"righttrigger", "R2"},
+         {"start", "START"}, {"back", "SELECT"},     {"guide", "GUIDE"}, {"leftstick", "L3"},
+         {"rightstick", "R3"}, {"dpup", "십자키 위"}, {"dpdown", "십자키 아래"},
+         {"dpleft", "십자키 왼쪽"}, {"dpright", "십자키 오른쪽"}};
+@@ -1433,7 +1435,7 @@
+     if (!strip || !strip->Ready() || (open && strip == osd)) return;
+     std::scoped_lock l{strip->Mutex()};
+     std::string line1, label;
+-    if (cfg->show_fps && fps > 0) {
++    if (FpsVisible() && fps > 0) {
+         char b[96];
+         std::snprintf(b, sizeof b, "%.0ffps %.0f%%", fps, speed * 100.0);
+         (void)game_fps;
+--- a/src/frontend/main.cpp
++++ b/src/frontend/main.cpp
+@@ -1513,7 +1513,7 @@
+                 } else {
+                     still = 0;  // 메뉴 · 일시 정지 · 로딩 중에는 세지 않음
+                 }
+-                if (g_cfg.show_fps && !g_paused) {
++                if ((osd.Ready() ? menu.FpsVisible() : g_cfg.show_fps) && !g_paused) {
+                     if (tick % 12 == 0) {
+                         std::fprintf(stderr, "a3ds: fps %.1f 게임 %.1f 속도 %.0f%%\n", st.system_fps, st.game_fps,
+                                      st.emulation_speed * 100.0);

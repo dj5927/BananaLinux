@@ -1,0 +1,46 @@
+--- a/engine/core/src/state.rs
++++ b/engine/core/src/state.rs
+@@ -353,4 +353,43 @@
+         assert!(!compatible_build(b"0.7.1 9ea570e1e6a51535", current, true));
+         assert!(!compatible_build(b"0.7.0 9ea570e1e6a51536", current, true));
+     }
++
++    #[test]
++    fn saved_state_roundtrip_checks_route_format_title_and_exact_legacy_model() {
++        let mut system = crate::System::new(crate::Config::default());
++        system.frames = 37;
++        let state = system.save_state().expect("serialize the synthetic console");
++        let len = u32::from_le_bytes(state[12..16].try_into().unwrap()) as usize;
++        let build = 16..16 + len;
++        assert_eq!(build.len(), BANANA_071_PREDECESSOR.len());
++        system.frames = 38;
++        system.load_state(&state).expect("current identity round trip");
++        assert_eq!(system.frames, 37);
++
++        let mut legacy = state.clone();
++        legacy[build.clone()].copy_from_slice(BANANA_071_PREDECESSOR);
++        assert_eq!(system.load_state(&legacy).unwrap_err(), "A state from another build of Pocket Native");
++        let mut other = legacy.clone();
++        other[build.end - 1] ^= 1;
++        assert_eq!(system.load_banana_071_state(&other).unwrap_err(), "A state from another build of Pocket Native");
++        let mut other = legacy.clone();
++        other[8] ^= 1;
++        assert_eq!(system.load_banana_071_state(&other).unwrap_err(), "A state from another version of Pocket Native");
++        let mut other = legacy.clone();
++        other[0] ^= 1;
++        assert_eq!(system.load_banana_071_state(&other).unwrap_err(), "Not a save state");
++
++        if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
++            let mut other = legacy.clone();
++            other[build.end] ^= 1;
++            assert_eq!(system.load_banana_071_state(&other).unwrap_err(), "A state of another game");
++            let mut other = legacy.clone();
++            other[build.end + 8] ^= 1;
++            assert_eq!(system.load_banana_071_state(&other).unwrap_err(), "A state of another console model");
++            system.frames = 99;
++            system.load_banana_071_state(&legacy).expect("exact deployed predecessor round trip");
++            assert_eq!(system.frames, 37);
++        }
++    }
++
+ }
