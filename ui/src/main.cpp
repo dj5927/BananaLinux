@@ -3922,6 +3922,29 @@ int main(int argc, char** argv)
 			if (!f) logf("MKXP quit marker could not be written");
 		};
 		const int panelScreen = 1 - gameScreen;
+		const bool pspDuoLease=paint && gameSysId=="psp" && disp.easyPspDuoLeased();
+		bool pspMenuFallback=false;
+		// The game can be switched to the lower panel with its companion disabled.
+		// Temporarily light the upper panel only while its Banana menu is visible.
+		const char* pspUpperPower="/sys/class/backlight/backlight1/bl_power";
+		bool pspRelight=false;
+		auto pspSetUpperPower=[&](char value) {
+			const int f=::open(pspUpperPower,O_WRONLY|O_CLOEXEC);
+			if(f<0) return false;
+			const bool ok=::write(f,&value,1)==1;
+			::close(f);
+			return ok;
+		};
+		auto pspMenuBacklight=[&](bool visible) {
+			if(!pspDuoLease || pspRelight==visible) return;
+			char value=0;
+			if(!(std::ifstream(pspUpperPower)>>value)) return;
+			if(visible && value=='4') pspRelight=pspSetUpperPower('0');
+			if(!visible) {
+				if(value=='0') pspSetUpperPower('4');
+				pspRelight=false;
+			}
+		};
 		const bool nativeRpg=gameSysId=="mkxp" || gameSysId=="easyrpg";
 		const bool nativePort=gameSysId=="ports";
 		const bool nativeEasy=gameSysId=="psp" || gameSysId=="dreamcast" || gameSysId=="duckstation" || gameSysId=="saturn";
@@ -3972,11 +3995,21 @@ int main(int argc, char** argv)
 				int pfd=::open(pausePath.c_str(),O_WRONLY|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
 				if (pfd<0) { logf("RPG pause marker: %s",strerror(errno)); return; }
 				::close(pfd);
-			} else if (unlink(pausePath.c_str()) && errno!=ENOENT) {
-				logf("RPG resume marker: %s",strerror(errno)); return;
+			} else {
+				pspMenuBacklight(false);
+				if (unlink(pausePath.c_str()) && errno!=ENOENT) {
+					logf("RPG resume marker: %s",strerror(errno)); return;
+				}
 			}
 			pauseApplied=pause;
 			logf("RPG panel: %s",pause?"pause requested":"resume requested");
+		};
+		auto pspMenuToNative=[&]() {
+			pspMenuFallback=true;
+			settingsView.pspUseNativeMenuFallback();
+			syncRpgPause();
+			pspMenuBacklight(false);
+			if(!swanSend("MENU_TOGGLE\n")) logf("EasyPSP fallback menu: command pipe full or closed");
 		};
 		auto handleNativeKey = [&](const InputEvent& ev) {
 			Settings::GameAction a;
@@ -4017,7 +4050,7 @@ int main(int argc, char** argv)
 			settingsView.gameKeyboard(keysOn ? &vkbd : nullptr);
 			settingsView.gameMkxpKeyboard(gameSysId=="mkxp" ? mkxpTextWrite : -1);
 			settingsView.gameMouse(mouseOn ? &vmouse : nullptr);
-			settingsView.gameOpen(title, sysName, panelScreen, input.hasTouch(panelScreen));
+			settingsView.gameOpen(title, sysName, panelScreen, !pspDuoLease && input.hasTouch(panelScreen));
 			if(easyVmu) settingsView.easyVmu(vmuPath);
 			if (gameSysId=="pc98" && keysOn && mouseOn) settingsView.gameComputerPanel("pc98");
 			if (gameSysId=="dos" || gameSysId=="scummvm") {
@@ -4128,7 +4161,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                 if (editing ? (settingsView.update(t) || settingsView.animating())
                             : settingsView.gameUpdate(t)) want = true;
 				if (settingsView.gameWake()) bottomIdle.activity(t);	// an achievement on the panel: shown lit
-				if (paint && want && !disp.flipPending())
+				const bool pspMenuVisible=editing || settingsView.rpgMenuActive();
+				const bool canPaint=paint && (!pspDuoLease ||
+					(!pspMenuFallback && (pspMenuVisible || (volume && volume->active(t)))));
+				if (canPaint && want && !disp.flipPending())
 				{
                     if (editing) {
                         // The emulator owns gameScreen through its existing DRM lease.
@@ -4139,10 +4175,16 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                         if(topEditor) {
                             // The shared editor draws its controls on logical pane 1.
                             // Present those controls on the game's overlay, then restore the VMU dashboard below.
+                            pspMenuBacklight(true);
                             if(disp.rpgMenuPresent(be.pixels(1))) {
                                 overlayShown=true;
                                 settingsView.gameUpdate(t);
                                 settingsView.gameRender();
+                            } else if(pspDuoLease) {
+                                logf("EasyPSP editor overlay unavailable; requesting native menu");
+                                disp.rpgMenuClose(); overlayShown=false;
+                                pspMenuToNative();
+                                topEditor=false;
                             } else {
                                 logf("Top-screen performance editor unavailable; using accessible bottom settings");
                                 settingsView.rpgSetTopMenu(false);
@@ -4174,7 +4216,13 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 							menu.assign(frame,frame+size_t(disp.width())*disp.height());
 							volume->composite(menu.data(),disp.width()); frame=menu.data();
 						}
+						pspMenuBacklight(true);
 						if (disp.rpgMenuPresent(frame)) { overlayShown=true; volumeShown=volumeActive; }
+						else if(pspDuoLease) {
+							logf("EasyPSP menu overlay unavailable; requesting native menu");
+							disp.rpgMenuClose(); overlayShown=false; volumeShown=false;
+							pspMenuToNative();
+						}
 						else {
 							logf("RPG top menu unavailable; using accessible bottom settings");
 							disp.rpgMenuClose(); overlayShown=false; volumeShown=false;
@@ -4211,7 +4259,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			}
 			// for testing over SSH (as /run/banana/launch): "x y" in /run/banana/panel-tap, a tap on the game panel at
 			// that place of a 640x480 panel (the companion's tabs and pages, with no hands on the handheld)
-			if (paint && access("/run/banana/panel-tap", F_OK) == 0)
+			if (paint && !pspDuoLease && access("/run/banana/panel-tap", F_OK) == 0)
 			{
 				// ("tab N": the game companion's page N, 0-6, 7 the Game tab)
 				float tx = -1, ty = -1;
@@ -4399,7 +4447,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                             return;
                         }
 						const bool saTop=nativeEasy && ev.screen==gameScreen && settingsView.rpgMenuActive() && settingsView.rpgTopMenu();
-						if (!paint || (ev.screen != panelScreen && !saTop)) return;
+						if (!paint || (pspDuoLease ? !saTop : (ev.screen != panelScreen && !saTop))) return;
                         Settings::GameAction pc98Action=Settings::G_NONE;
                         bool pc98Handled=false;
                         if(pc98::tracksContacts(gameSysId) && ev.screen==panelScreen) {
@@ -4612,6 +4660,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		const bool portPanel = nativePort && !forcePortSingle && !portManager && getConfValue(o.data+"/settings.conf","ports_panel","panel")!="off" &&
 			access("/usr/lib/banana/ports/lib/libSDL2-2.0.so.0",R_OK)==0;
 		const bool psp20 = sd.id=="psp" && (pspTool || settingsView.psp20ForGame(rom));
+		const bool pspDuoPack=psp20 &&
+			access("/usr/share/banana/easypsp-2.0/.banana-easypsp-005-menu",R_OK)==0;
 		auto easyPanel=pspTool ? "on" : getConfValue(o.data+"/rpg-per-game.conf",
 			rpg::key(gameKey)+(psp20?".psp20.":".")+"panel","");
 		if(easyPanel.empty() || easyPanel=="inherit")
@@ -4667,7 +4717,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			// the panel RetroArch is set to use (Settings > Other systems > Screen: video_monitor_index 2 the top, 1 the
 			// bottom)
 			gameScreen = nativeRpg || nativePort || nativeEasy || nativeScumm || sd.id == "dos" || sd.id == "pc98" ? 0 : (emulatorDefault("video_monitor_index",getConfValue("/data/retroarch/retroarch.cfg", "video_monitor_index", "2")) == "1" ? 1 : 0);
-			leaseFd = disp.lease(gameScreen);
+			leaseFd = pspDuoPack ? disp.leaseEasyPspDuo() : disp.lease(gameScreen);
 			unlink(FIFO);
 			unlink("/run/banana/retroarch.log");	// (the last game's: the panel must not read it as this one's)
 			if (!nativeRpg && !nativePort && !nativeEasy && !nativeScumm && !nativeKyuhachi && !compLink.create()) logf("companion: no shared memory: %s", strerror(errno));
@@ -4680,7 +4730,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				leaseFd = cmdFd = -1;
 				panel = false;
 			}
-			if (panel && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
+			if (panel && !pspDuoPack && (nativeRpg || nativePort || nativeEasy) && !disp.prepareRpgMenu(leaseFd))
 				logf("RPG menu: no suitable leased overlay plane; bottom menu fallback");
 		}
 		// The hotkey command channel remains available in single-screen mode.
@@ -4692,7 +4742,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		// the idle dim is armed for a RetroArch game in Mode A with its panel on the bottom (the game on the top): the
 		// only case where the bottom screen is Banana's own while a game runs. A game drawing on the bottom, or on
 		// both, is never dimmed. Tell bananad, which leaves the bottom to us for the game's length.
-		bottomIdle.setOwned(panel && gameScreen == 0, nowMs());
+		bottomIdle.setOwned(panel && gameScreen == 0 && !disp.easyPspDuoLeased(), nowMs());
 		// a computer's game (C64, ZX Spectrum): the panel's Keys tile, for the LOAD"*",8,1 the handheld has no
 		// keyboard for. Its virtual keyboard is made before the fork, so the emulator finds it as a keyboard plugged
 		// in; and only when the game panel's screen has a touchscreen (the RG DS Plus's top one has none: its games'
@@ -4934,6 +4984,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				setenv("BANANA_EASY_STATUS_FILE",phasePath.c_str(),1);
 				if(sd.id=="saturn" && cmdFd>=0) setenv("BANANA_YAB_PARENT_MENU","1",1);
 			}
+			if (panel && disp.easyPspDuoLeased()) setenv("BANANA_EASYPSP_DUAL_LEASE","1",1);
+			else unsetenv("BANANA_EASYPSP_DUAL_LEASE");
 			if (panel)
 			{
 				setenv("BANANA_DRM_LEASE_FD", std::to_string(leaseFd).c_str(), 1);

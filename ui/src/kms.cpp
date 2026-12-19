@@ -385,7 +385,7 @@ namespace banana
 		drmSetMaster(fd);
 		if (leased < 0) planesUpright(fd);
 		for (int s = 0; s < 2; s++)
-			if (s != leased) setCrtc(s, p[s].buf[p[s].front].fb, "restore");
+			if (!panelLeased(s)) setCrtc(s, p[s].buf[p[s].front].fb, "restore");
 		pending = 0;
 	}
 
@@ -396,7 +396,7 @@ namespace banana
 		if (fd < 0) return;
 		for (int s = 0; s < 2; s++)
 		{
-			if (s == leased) continue;
+			if (panelLeased(s)) continue;
 			Panel& pn = p[s];
 			for (int b = 0; b < 2; b++)
 				if (pn.buf[b].map) memset(pn.buf[b].map, 0, pn.buf[b].size);
@@ -493,6 +493,7 @@ namespace banana
 		fd = -1;
 		pending = 0;
 		leased = -1;
+		duoLeased=false;
 		leasedPrimary=leasedOverlay=0;
 	}
 
@@ -503,7 +504,7 @@ namespace banana
 		bool any = false;
 		for (int s = 0; s < 2; s++)
 		{
-			if (s == leased) continue;	// a game draws there
+			if (panelLeased(s)) continue;	// a game draws there
 			Panel& pn = p[s];
 			// the hidden buffer missed what changed since it was shown: this frame's part and the last frame's
 			int back = pn.front ^ 1;
@@ -628,6 +629,29 @@ namespace banana
 		if (l >= 0) { leased = s; leasedPrimary=plane; }
 		else if (moved) applyColors(0);
 		return l;
+	}
+
+	int Display::leaseEasyPspDuo()
+	{
+		if (fd<0 || leased>=0 || !p[0].conn || !p[1].conn || !p[0].crtc || !p[1].crtc ||
+		    p[0].conn==p[1].conn || p[0].crtc==p[1].crtc) return -1;
+		const uint32_t top=primaryPlane(fd,p[0].crtc), bottom=primaryPlane(fd,p[1].crtc);
+		const uint32_t menu=overlayPlane(fd,p[0].crtc);
+		if (!top || !bottom || !menu || top==bottom || top==menu || bottom==menu) return -1;
+		uint32_t objs[]={p[0].conn,p[0].crtc,top,p[1].conn,p[1].crtc,bottom,menu}, lessee=0;
+		const int leaseFd=drmModeCreateLease(fd,objs,7,0,&lessee);
+		if (leaseFd<0) return -1;
+		leased=0;
+		leasedPrimary=top;
+		leasedOverlay=menu;
+		if (!prepareRpgMenu(leaseFd)) {
+			::close(leaseFd);
+			leased=-1;
+			leasedPrimary=leasedOverlay=0;
+			return -1;
+		}
+		duoLeased=true;
+		return leaseFd;
 	}
 
 	bool Display::prepareRpgMenu(int leaseFd)

@@ -528,7 +528,8 @@ def repair_psp_trial_controls(runtime, user):
 
 
 def psp_has_native_panels(root):
-    return ((root / ".banana-easypsp-004").is_file() and
+    return (((root / ".banana-easypsp-004").is_file() or
+             (root / ".banana-easypsp-005-menu").is_file()) and
             os.access(root / "psp/PPSSPPSDL", os.X_OK))
 
 
@@ -851,7 +852,7 @@ def run(system, rom, data, key, log, logf):
                         pad_stage = None
             offset = os.fstat(logf.fileno()).st_size
             boot_args = [] if trial_mode == "xmb" else extra_args + [rom]
-            if trial_mode and not lease and psp_has_native_panels(PSP_TRIAL_ROOT):
+            if trial_mode and (not lease or child_env.get("BANANA_EASYPSP_DUAL_LEASE") == "1") and psp_has_native_panels(PSP_TRIAL_ROOT):
                 prepare_psp_native_backlights(user, native_power, log)
             if dc_duo is not None and not lease:
                 dc_panel_state = easycast_duo.PanelState(user / "config/flycast/emu.cfg", log)

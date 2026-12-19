@@ -186,6 +186,13 @@ namespace banana
 		bool psp20Settings() const;
         bool psp20ForGame(const std::string& rom);
 		void portHotkeyOnly(bool on) { gPortBlind=on; }
+		// Only the dual PSP route can lose both Banana scanout surfaces.
+		void pspUseNativeMenuFallback() {
+			closeRunningGameSettings();
+			gRpgTopMenu=gRpgMenu=gRpgPaused=gQuitConfirm=false;
+			gRpgConfirm=0;
+			gPortBlind=true;
+		}
 		void easyVmu(const std::string& path) { gEasyVmu=path; }
 		void portCover(const std::string& path);
 		bool rpgTopMenu() const { return gRpgTopMenu; }

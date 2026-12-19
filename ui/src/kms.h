@@ -54,6 +54,9 @@ namespace banana
 		// RetroArch game while the menu keeps the other panel for the game panel): the lease's fd, which is that
 		// program's DRM device, or -1. present() and restore() leave the screen alone until close().
 		int lease(int s);
+		// EasyPSP owns both primaries; Banana keeps only the top menu overlay.
+		int leaseEasyPspDuo();
+		bool easyPspDuoLeased() const { return duoLeased; }
 		// Native RPG menu: only the overlay plane reserved in the game's lease.
 		bool prepareRpgMenu(int leaseFd);
 		bool rpgMenuAvailable() const { return rpgFd>=0; }
@@ -87,6 +90,8 @@ namespace banana
 		std::string applyColors(int prefer);
 		int lightWaiting = 0;	// lightBoth's flips still to come (a member: an event late past its wait lands here)
 		Panel p[2];
+		bool duoLeased=false;
+		bool panelLeased(int s) const { return duoLeased || s==leased; }
 		uint32_t leasedPrimary=0, leasedOverlay=0;
 		int rpgFd=-1, rpgFront=-1;
 		bool rpgAlpha=false;
