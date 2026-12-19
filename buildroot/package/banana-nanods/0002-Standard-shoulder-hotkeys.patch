@@ -1,0 +1,83 @@
+--- a/src/frontend/sdl/config.cpp
++++ b/src/frontend/sdl/config.cpp
+@@ -69,6 +69,7 @@
+ bool Config::load(const std::string& path) {
+   std::ifstream f(path);
+   if (!f) return false;
++  std::map<std::string, std::string> legacy;
+   std::string line, section;
+   while (std::getline(f, line)) {
+     line = trim(line);
+@@ -94,6 +95,32 @@
+       continue;
+     }
+     kv_[key] = v;
++    if (key.compare(0, 11, "padhotkeys.") == 0) legacy[key.substr(11)] = v;
++  }
++  // The old BananaOS seed misplaced all four shoulders. Identify that exact
++  // quartet on the file layer and translate it in memory only. A user's
++  // custom chord, alternative, or per-title override remains authoritative.
++  const auto has = [&](const char* key, const char* previous) {
++    const auto entry = legacy.find(key);
++    return entry != legacy.end() && entry->second == previous;
++  };
++  bool custom = false;
++  for (const auto& [key, value] : legacy) {
++    if ((key == "modifier" && value != "guide") ||
++        (key.size() >= 4 && key.compare(key.size()-4, 4, ".alt") == 0 && value != "none") ||
++        (key != "fast_forward_toggle" && key != "save_state" &&
++         key != "load_state" && key != "fps" &&
++         (value == "mod+leftshoulder" || value == "mod+rightshoulder" ||
++          value == "mod++lefttrigger" || value == "mod++righttrigger")))
++      custom = true;
++  }
++  if (!custom && has("fast_forward", "none") && has("fast_forward_toggle", "mod+rightshoulder") &&
++      has("save_state", "mod++righttrigger") && has("load_state", "mod++lefttrigger") &&
++      has("fps", "mod+leftshoulder")) {
++    kv_["padhotkeys.fast_forward_toggle"] = "mod++righttrigger";
++    kv_["padhotkeys.save_state"] = "mod+rightshoulder";
++    kv_["padhotkeys.load_state"] = "mod+leftshoulder";
++    kv_["padhotkeys.fps"] = "mod++lefttrigger";
+   }
+   return true;
+ }
+@@ -650,7 +677,8 @@
+ # modifier = guide
+ # quit = mod+start+back
+ # pause = mod+start
+-# fast_forward = mod++righttrigger
++# fast_forward = none
++# fast_forward_toggle = mod++righttrigger
+ # save_state = mod+rightshoulder
+ # load_state = mod+leftshoulder
+ # slot_next = mod+dpright
+@@ -663,7 +691,7 @@
+ # pip_corner_next = none
+ # screenshot = none
+ # mic = leftstick
+-# fps = none
++# fps = mod++lefttrigger
+ 
+ [cheevos]
+ # RetroAchievements, Casual mode (formerly Softcore). Hardcore is NOT supported!
+--- a/src/frontend/sdl/input.cpp
++++ b/src/frontend/sdl/input.cpp
+@@ -43,8 +43,8 @@
+                                                                       "F8",     "f", "F9",  "l",    "m",  "none"};
+ const char* const kPadHotDefaults[static_cast<int>(Action::Count)] = {"mod+start+back",
+                                                                       "mod+start",
++                                                                      "none",
+                                                                       "mod++righttrigger",
+-                                                                      "none",
+                                                                       "mod+rightshoulder",
+                                                                       "mod+leftshoulder",
+                                                                       "mod+dpright",
+@@ -60,7 +60,7 @@
+                                                                       "none",
+                                                                       "none",
+                                                                       "leftstick",
+-                                                                      "none"};
++                                                                      "mod++lefttrigger"};
+ 
+ // Controls that are neither a DS button nor a hotkey: hotkey modifier and
+ // the pad-driven pen. Kept as one copy readable from both configure() and
