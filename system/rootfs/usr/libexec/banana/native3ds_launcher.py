@@ -257,6 +257,9 @@ def launch070(item, forward_child, interrupted):
     override = os.environ.get('BANANA_NATIVE_RUNTIME_070')
     if override:
         return run070(item, Path(override), forward_child, interrupted)
+    bundled = Path('/usr/lib/banana/3ds-native-070')
+    if (bundled/'pocket-native').is_file():
+        return run070(item, bundled, forward_child, interrupted)
     with tempfile.TemporaryDirectory(prefix='pocket-native-070-') as work:
         runtime = unpack070(item[0], Path(work))
         return run070(item, runtime, forward_child, interrupted)
