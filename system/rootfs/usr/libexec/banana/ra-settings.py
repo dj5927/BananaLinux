@@ -1022,8 +1022,11 @@ def main():
         if a.command=='prepare':
             store=Path(a.data)/'ra-settings'
             game=os.path.normpath(a.game) if a.game else ''
-            # Auto BIOS lookup must run even when the user has never saved a profile.
+            # Auto BIOS and the bundled ParaLLEl compatibility profile also
+            # apply to cards that have never saved a BananaOS profile.
             needed=bool(game) and (
+                (a.system=='n64' and a.core=='parallel_n64' and
+                 system_path('/usr/lib/libretro/parallel_n64_libretro.so').is_file()) or
                 (a.system=='pc98' and a.core in PC98_CORES) or
                 (a.system=='pcenginecd' and a.core=='mednafen_pce_fast') or
                 (a.system=='psx' and a.core=='swanstation' and a.frontend=='retroarch'))
