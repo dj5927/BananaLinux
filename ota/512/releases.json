@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.26",
+    "draft": false,
+    "prerelease": true,
+    "body": "# BananaOS 0.8.0.26 시험 OTA · 에뮬레이터 핫키 통일\n\nRG DS와 RG DS Plus의 기본 F 조합을 맞췄습니다.\n\n- **F + L1:** 즉시 저장 불러오기\n- **F + L2:** FPS 표시\n- **F + R1:** 즉시 저장\n- **F + R2:** 빨리감기\n\nF를 누르지 않은 일반 L/R 버튼과 게임 내 저장은 변경하지 않았습니다. 일부 엔진에는 FPS 표시, 빨리감기 또는 즉시 저장 기능이 없어 해당 조합을 지원하지 않습니다. 사용자 지정 매핑이 우선인 경로와 엔진별 예외는 [한국어 핫키 정보 페이지](https://github.com/dj5927/BananaLinux/blob/v0.8.0.26/docs/HOTKEYS.ko.md)에서 확인할 수 있습니다.\n\n시험 업데이트를 켜면 기기 업데이트 목록에서 선택할 수 있습니다. 안정 채널과 전원 설정은 변경하지 않았습니다. 두 기종의 가상 부팅과 OTA 설치·롤백을 검증했으며, 실기에서 모든 게임 조합을 테스트한 것은 아닙니다.\n\n[대응 소스와 빌드 패치](https://github.com/dj5927/BananaLinux/tree/v0.8.0.26/release-source)\n",
+    "assets": [
+      {
+        "size": 638238720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.26/banana-rgds-0.8.0.26.update.tar"
+      },
+      {
+        "size": 638269440,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.26/banana-rgds-plus-0.8.0.26.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.26/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.26/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.25",
     "draft": false,
     "prerelease": true,
