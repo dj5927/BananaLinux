@@ -1732,8 +1732,8 @@ namespace banana
 	bool Settings::saKeyEvent(const InputEvent& ev,GameAction& action)
 	{
 		action=G_NONE;
-		// OTHER includes shoulder buttons and stick clicks; use the evdev code
-		// for R2, and keep release tracking independent of the UI key label.
+		// The logical UI key collapses both shoulder levels. Resolve the raw
+		// evdev code first so L2 can never load a state, even without FPS support.
 		const int held=ev.code?ev.code:-(int(ev.key)+1);
 		if(ev.type==InputEvent::RELEASE) {
 			gSaHeld.erase(held);
@@ -1763,23 +1763,20 @@ namespace banana
 			}
 			if(!gRpgMenu && !gRpgConfirm) {
 				if(ev.key==Key::LEFT || ev.key==Key::RIGHT) {saSlotStep(ev.key==Key::LEFT?-1:1);return true;}
-				if(gSaYab) {
-					// Evdev normalizes both shoulder levels to Key::L / Key::R.
-					if(ev.code==BTN_TL2) {action=G_FPS;return true;}
-					if(ev.code==BTN_TR2) {action=saTile(3);return true;}
-					if(ev.code==BTN_TR || ev.key==Key::R) {action=saTile(0);return true;}
-					if(ev.code==BTN_TL || ev.key==Key::L) {action=saTile(1);return true;}
-					return false;
+				// These commands use the engine selected at session start. The
+				// packaged Pirry has no FF command, and the PSP/Flycast/DuckStation
+				// command bridges have no FPS toggle. Consume their unused combination
+				// in the panel without falling through to a different shortcut.
+				if(ev.code==BTN_TL2) {
+					if(gSysId=="saturn") action=G_FPS;
+					return true;
 				}
-				if(gSysId=="saturn") {
-					if(ev.code==BTN_TL2) {action=saTile(1);return true;}
-					if(ev.code==BTN_TR2) {action=saTile(0);return true;}
-					if(ev.code==BTN_TL) {action=saTile(3);return true;}
-					return false;
+				if(ev.code==BTN_TR2) {
+					if(gSysId!="saturn" || gSaYab) action=G_FFWD;
+					return true;
 				}
-				if(ev.code==BTN_TR2) {action=saTile(3);return true;}
-				if(ev.key==Key::R) {action=saTile(0);return true;}
-				if(ev.key==Key::L) {action=saTile(1);return true;}
+				if(ev.code==BTN_TL || ev.code==KEY_PAGEUP || (!ev.code && ev.key==Key::L)) {action=saTile(1);return true;}
+				if(ev.code==BTN_TR || ev.code==KEY_PAGEDOWN || (!ev.code && ev.key==Key::R)) {action=saTile(0);return true;}
 			}
 			return false;
 		}
@@ -2227,8 +2224,8 @@ namespace banana
 				auto label=fit(saturn&&!gSaYab&&i==3?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
 				float tw=text(label,true,19,0,0,fg,false,0,true);
 				text(label,true,19,x+(w-tw)/2,y+60,fg);
-				std::string keys=gSaYab&&i==0?"F + R1":gSaYab&&i==1?"F + L1":gSaYab&&i==2?"F":
-                    saturn&&!gSaYab&&i==0?"F + R2":saturn&&!gSaYab&&i==1?"F + L2":saturn&&!gSaYab&&i==3?"F + L1":GTILES[i].keys;
+				const char* keys=i==0?"F + R1":i==1?"F + L1":
+				           i==3 && saturn && !gSaYab?"F + L2":GTILES[i].keys;
 				float sw=text(keys,false,14,0,0,fg,false,0,true);
 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
 			}
