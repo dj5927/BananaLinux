@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.25",
+    "draft": false,
+    "prerelease": true,
+    "body": "### BananaOS 0.8.0.25 ?쒗뿕??쨌 RG DS / RG DS Plus\n- Pocket Native **0.7.1** ?ы븿. Linux??Vulkan 吏?먭낵 ?쒖옉 ?ㅻ쪟 ??OpenGL ES 蹂듦?瑜?諛섏쁺?덉뒿?덈떎. 吏?먮릺??Panfrost 湲곌린?먯꽌 ?먮룞 ?좏깮?섎ŉ **Pocket Native 怨듯넻 ?ㅼ젙 ??洹몃옒??API**?먯꽌 蹂寃쏀븯怨?寃뚯엫???ㅼ떆 ?쒖옉?????덉뒿?덈떎.\n- BananaOS 硫붾돱쨌?쒓??붋톃X/BX???좎??⑸땲?? 寃뚯엫 ?щ퉴?쒕굹 蹂꾨룄 ?붿쭊 ?ㅼ슫濡쒕뱶???꾩슂 ?놁뒿?덈떎.\n- **?낅뜲?댄듃 ??寃뚯엫 ???쇰컲 ??μ쓣 ??二쇱꽭??** 0.7.0 利됱떆??μ? 0.7.1?먯꽌 遺덈윭?????놁쑝硫? 湲곗〈 ?뚯씪????뼱?곗? ?딅룄濡?援щ텇?⑸땲?? Download Play???묒そ 紐⑤몢 0.7.1???꾩슂?⑸땲??\n- ?ㅺ린 Vulkan ?꾨젅?꾧낵 寃뚯엫蹂??명솚?깆? 誘명솗?몄엯?덈떎. ?덉젙 梨꾨꼸? 洹몃?濡??좎??⑸땲??\n\n[怨듭떇 Pocket Native 0.7.1 ?덈궡](https://github.com/whovian64/pocket-native/releases/tag/v0.7.1)\r\n\n- N64 ParaLLEl: 諛붾굹??肄붿뼱 ?ㅼ젙????ν븯吏 ?딆? 寃뚯엫?먮룄 ?곗쿂??蹂댁젙???곸슜?⑸땲?? 諛고룷 肄붿뼱媛 吏?먰븯吏 ?딅뒗 GLideN64 媛믪? ?ㅽ뻾???뚮쭔 Glide64濡?諛붽퓭 BananaFront媛 ?덊듃濡쒖븘?щ줈 ?섎룎?꾧???臾몄젣瑜?留됱뒿?덈떎. 吏?먮릺???ъ슜???듭뀡怨?湲곗〈 ?뚯씪? 洹몃?濡??〓땲??\r\n",
+    "assets": [
+      {
+        "size": 631326720,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.25/banana-rgds-0.8.0.25.update.tar"
+      },
+      {
+        "size": 631347200,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.25/banana-rgds-plus-0.8.0.25.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.25/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.25/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.24",
     "draft": false,
     "prerelease": true,
