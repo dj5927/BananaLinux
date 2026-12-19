@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.19",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.19 · RG DS / RG DS Plus (test OTA)\n\n- **3DS Native**: bundled Pocket Native 0.7.0 only. The in-game F menu now has a Kyuhachi X–style tab bar, compact rows and a help strip instead of the oversized control pad.\n- On dual-screen layouts, the list is shown on the lower display when it is in use. On a single screen or top-only layout the menu stays available on the main display.\n- **Home navigation sounds**: restores the ALSA-enabled BananaOS home build. The user's existing sound setting is unchanged.\n- **Game input**: copy the Linux ARM64 0.7.0 kit output into `roms/3ds/Pocket Native/`. Keep each title's `.sh`, `roms/<title-id>.3ds` and `games/<title-id>/title.so`. Existing 0.7.0 kits do not need to rebuild. No separate engine ZIP.\n- The old folder layout and legacy kit launchers are no longer listed. Old game files and saves are not moved or deleted. New saves are under `saves/<title-id>/`. Use X on a 0.7.0 title to open game-specific or kit settings.\n- Test channel only. No commercial game content, encryption keys, or system data in the new payload. Physical dual screens, touchscreen and audible output still need hardware confirmation.\n\n## 한국어\n\n- **3DS Native**: 0.7.0 내장 엔진만 사용. 게임 중 F 메뉴는 큐하치 X처럼 탭·목록·설명줄로 정리했습니다.\n- **홈 이동 효과음**: 다시 동작하도록 ALSA가 활성화된 홈 화면 빌드를 포함했습니다.\n- 0.7.0 키트로 이미 빌드한 게임은 그대로 사용합니다. 구형 게임은 0.7.0 키트에서 Linux ARM64용으로 다시 빌드한 뒤 `roms/3ds/Pocket Native/`에 넣어 주세요. 별도 엔진 ZIP은 필요 없습니다.\n- 구형 폴더는 홈 목록에서 빠집니다. 기존 게임과 세이브는 삭제하거나 자동으로 옮기지 않습니다. 새 게임 설정은 홈에서 해당 게임의 **X** 메뉴에 있습니다.\n",
+    "assets": [
+      {
+        "size": 622243840,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.19/banana-rgds-0.8.0.19.update.tar"
+      },
+      {
+        "size": 622274560,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.19/banana-rgds-plus-0.8.0.19.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.19/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.19/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.18",
     "draft": false,
     "prerelease": true,
