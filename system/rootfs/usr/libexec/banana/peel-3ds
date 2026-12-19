@@ -366,9 +366,34 @@ def launch_game(rom, app, data, env):
     os.execve("/bin/sh", ["/bin/sh", str(launch), rom], env)
 
 
+# A first-party rebuilt frontend changes only hotkeys. Bind it inside the
+# existing private session so rollback immediately restores the official
+# executable; neither existing installs nor the pinned ZIP need rewriting.
+HOTKEYS_FRONTEND = Path("/usr/lib/banana/peel3ds/hotkey-0210/peel")
+
+
+def mount_standard_hotkeys(app, source=HOTKEYS_FRONTEND):
+    if app.name != "runtime-v0.2.10" or not source.is_file():
+        return False
+    source = checked(source)
+    target = checked(app/"runtime/peel")
+    if not os.access(source, os.X_OK) or not target.is_file():
+        return False
+    try:
+        subprocess.run(["/bin/mount", "-o", "bind", str(source), str(target)], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        print("Peel: updated hotkey frontend unavailable; using the official frontend", file=sys.stderr)
+        return False
+    if not os.path.samefile(source, target):
+        raise OSError("Peel hotkey frontend did not resolve to the firmware file")
+    print("Peel: standard shoulder hotkeys (native frontend 0.2.10)", flush=True)
+    return True
+
+
 def mounted_launch(mode, rom, ancestor_ns, lock_fd, app, data=DATA):
     app = installed_app(data, app)
     mounted_save_view(ancestor_ns, lock_fd, data)
+    mount_standard_hotkeys(app)
     env = dict(os.environ, PEEL_MENU_TRIM="0", PEEL_BANANA_LOCK_FD=str(lock_fd),
                PEEL_BANANA_MOUNT_NS=str(os.stat("/proc/self/ns/mnt").st_ino),
                PEEL_BANANA_HOST_MOUNT_NS=str(ancestor_ns),

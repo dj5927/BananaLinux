@@ -1,0 +1,67 @@
+--- a/standalone/play-card/front.patch
++++ b/standalone/play-card/front.patch
+@@ -563,15 +563,16 @@
+ +                        case BTN_START: manual_quit = 1; quit_req = 1; break;
+                          case BTN_SELECT: shot_req = 1; break;
+ +                        case BTN_THUMBR: case BTN_TL2: case BTN_SOUTH:
+-+                            if(!pause_active) {
+++                            if(!pause_active && b >= 0) {
+ +                                if(ev[i].code==BTN_THUMBR) rec_req=1;
+-+                                else dev_req=ev[i].code==BTN_TL2?1:2;
+++                                else if(ev[i].code==BTN_TL2) overlay_toggle(); else dev_req=2;
+ +                                resume_mask|=1u<<b;
+ +                                pad_hit&=~(1u<<b);
+ +                            }
+ +                            break;
+                          case BTN_NORTH: menu_req = 1; break;
+-                         case BTN_TR2: ff_on = !ff_on; say("빨리 감기 %s", ff_on ? "켬" : "끔"); break;
++-                        case BTN_TR2: ff_on = !ff_on; say("빨리 감기 %s", ff_on ? "켬" : "끔"); break;
+++                        case BTN_TR2: if(!pause_active){ff_on = !ff_on; resume_mask|=1u<<b; pad_hit&=~(1u<<b); say("빨리 감기 %s", ff_on ? "켬" : "끔");} break;
+ -                        case BTN_WEST: fps_on = !fps_on; break;
+ +                        case BTN_WEST: overlay_toggle(); pad_hit &= ~(1u << 1); break;
+                          case BTN_THUMBL: set_bit(14, 0); screen_fit_next(); break;   // 14 = L3 (core: swap screens), never leak it
+--- a/standalone/play-card/peel-devices.h
++++ b/standalone/play-card/peel-devices.h
+@@ -1,7 +1,7 @@
+ // Peel: camera picture and amiibo from files, for the console parts the handheld lacks.
+ // Included by peel.c after state-notice.h. The core entry points are optional: an older core
+ // simply reports that the feature is unavailable.
+-//   F + L2 : next picture from $PEEL_CAMERA_DIR (default /data/peel/camera, PNG), then "off"
++//   Pause > Media > Camera image : next picture from $PEEL_CAMERA_DIR (default /data/peel/camera, PNG), then "off"
+ //   F + B  : put the next amiibo from $PEEL_AMIIBO_DIR (default /data/peel/amiibo, .bin) on
+ //            the reader while the game asks for one; otherwise take it off
+ // Licensed under GPLv2 or any later version.
+--- a/standalone/play-card/media-menu.h
++++ b/standalone/play-card/media-menu.h
+@@ -40,10 +40,10 @@
+             "本次游戏允许录制后可在此开始或停止。AVI 保存到 /data/recordings。",
+             "本次遊戲允許錄影後可在此開始或停止。AVI 儲存到 /data/recordings。"):
+         t->row==2?
+-        TXT("F + L2 cycles PNG files in /data/peel/camera. After the last image the camera turns off.",
+-            "F + L2로 /data/peel/camera 의 PNG를 순서대로 선택합니다. 마지막 사진 다음에는 꺼집니다.",
+-            "F + L2 切换 /data/peel/camera 中的 PNG。最后一张之后关闭。",
+-            "F + L2 切換 /data/peel/camera 中的 PNG。最後一張之後關閉。"):
++        TXT("Select Camera image here to cycle PNG files in /data/peel/camera, then turn the camera off.",
++            "여기서 카메라 이미지를 누르면 /data/peel/camera 의 PNG를 순서대로 선택합니다. 마지막 사진 다음에는 꺼집니다.",
++            "在此选择相机图片可切换 /data/peel/camera 中的 PNG。最后一张之后关闭。",
++            "在此選擇相機圖片可切換 /data/peel/camera 中的 PNG。最後一張之後關閉。"):
+         TXT("F + B cycles your .bin files in /data/peel/amiibo when a game requests a tag.",
+             "게임이 태그를 요청하면 F + B로 /data/peel/amiibo 의 .bin 파일을 선택합니다.",
+             "游戏请求时按 F + B 选择 /data/peel/amiibo 中的 .bin 文件。",
+--- a/standalone/play-card/test-pause.c
++++ b/standalone/play-card/test-pause.c
+@@ -412,6 +412,14 @@
+         tilt_event(fds[1],BTN_MODE,0);tilt_event(fds[1],key,0);
+         assert(!menu_req && !f_held && !state_shortcut);
+     }
++    const int previous_overlay=fps_on;
++    tilt_event(fds[1],BTN_MODE,1);
++    tilt_event(fds[1],BTN_TL2,1);
++    assert(fps_on!=previous_overlay && !dev_req && !(game_buttons()&(1u<<key_bit(BTN_TL2))));
++    tilt_event(fds[1],BTN_MODE,0);
++    tilt_event(fds[1],BTN_TL2,0);
++    assert(!menu_req && !f_held);
++    fps_on=previous_overlay;
+     tilt_event(fds[1],BTN_MODE,1);
+     struct input_event drop[]={{.type=EV_SYN,.code=SYN_DROPPED},{.type=EV_KEY,.code=BTN_TR,.value=1}};
+     assert(write(fds[1],drop,sizeof drop)==sizeof drop);
