@@ -4900,7 +4900,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				setenv(BOVL_ENV, ndsOverlay.file().c_str(), 1);
 				if (compLink.open()) setenv(BCOMP_ENV, BCOMP_DEFAULT_PATH, 1);
 			}
-			if (sd.id == "3ds_native") setenv("BANANA_NATIVE_TITLE", lib.gameAt(game).title.c_str(), 1);
+			if (sd.id == "3ds_native") {
+                setenv("BANANA_NATIVE_TITLE", lib.gameAt(game).title.c_str(), 1);
+                setenv("BANANA_POCKET_UI_LANGUAGE", lang::current().code == "ko" ? "ko" : "en", 1);
+            }
 			// the launcher's own words to this game's log (the menu's log gets them when the game ends)
 			if (gameLogFd >= 0)
 			{
@@ -5116,9 +5119,10 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             std::ifstream failure("/run/banana/3ds-native.error");
             std::string message;
             if (std::getline(failure, message) && !message.empty())
-                settingsView.popup("3DS_NATIVE 실행 실패", message.substr(0, 1000));
+                settingsView.popup(lang::current().code == "ko" ? "포켓 네이티브 실행 실패" : "Pocket Native launch failed", message.substr(0, 1000));
             else if (pid > 0 && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
-                settingsView.popup("3DS_NATIVE 실행 실패", "게임 폴더의 data/log.txt에서 원인을 확인하세요.");
+                settingsView.popup(lang::current().code == "ko" ? "포켓 네이티브 실행 실패" : "Pocket Native launch failed",
+                    lang::current().code == "ko" ? "saves의 게임별 log.txt를 확인하세요." : "Check the game log.txt under saves.");
         }
         if(bananaPeel && pid>0 && (!WIFEXITED(status) || WEXITSTATUS(status)!=0)) {
             std::ifstream failure("/run/banana/peel-3ds.error");

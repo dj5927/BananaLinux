@@ -263,14 +263,18 @@ def launch070(item, forward_child, interrupted):
     raise LaunchError('Pocket Native 0.7.0 엔진이 없습니다. BananaOS 업데이트를 확인하세요.')
 
 def pause_language():
-    try:
-        with Path('/data/settings.conf').open(encoding='utf-8') as settings:
-            for line in settings.read(65536).splitlines():
-                key, eq, value = line.partition('=')
-                if eq and key.strip() == 'language':
-                    return 'ko' if value.strip() == 'ko' else 'en'
-    except (OSError, UnicodeError):
-        pass
+    selected = os.environ.get('BANANA_POCKET_UI_LANGUAGE')
+    if selected in ('ko', 'en'):
+        return selected
+    for path in (Path('/data/banana/settings.conf'), Path('/data/settings.conf')):
+        try:
+            with path.open(encoding='utf-8') as settings:
+                for line in settings.read(65536).splitlines():
+                    key, eq, value = line.partition('=')
+                    if eq and key.strip() == 'language':
+                        return 'ko' if value.strip() == 'ko' else 'en'
+        except (OSError, UnicodeError):
+            pass
     return 'en'
 
 def run070(item, runtime, forward_child, interrupted):

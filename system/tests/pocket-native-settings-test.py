@@ -35,15 +35,22 @@ def checks(tmp):
     other=kit/'saves/another-title'
     other.mkdir(parents=True)
     save=other/'save.bin';save.write_bytes(b'KEEP')
-    def run(action='view',delta=None,common=False,ok=True,reset=False,standalone=False):
-        args=[sys.executable,str(HELPER),action,'--system','3ds_native','--data',str(tmp/'data'),'--language','ko']
+    def run(action='view',delta=None,common=False,ok=True,reset=False,standalone=False,language='ko',raw=False):
+        args=[sys.executable,str(HELPER),action,'--system','3ds_native','--data',str(tmp/'data'),'--language',language]
         if not standalone: args+=['--game',str(entry)]
         if common: args+=['--pocket-global']
         if delta is not None: args+=['--edits',json.dumps({'reset':reset,'values':delta})]
         r=subprocess.run(args,capture_output=True,text=True,env={**os.environ,'BANANA_POCKET_PROFILES':str(prof.parent),'BANANA_ROMS':str(tmp/'roms')},timeout=5)
         d=json.loads(r.stdout)
         assert d['ok']==ok,(r.stdout,r.stderr)
-        return {item['key']:item['current'] for item in d.get('options',[])}
+        return {item['key']:item if raw else item['current'] for item in d.get('options',[])}
+    for scope, field, value in ((True, 'left_stick', 'CirclePad'),
+                                (True, 'screens.filter', 'Scanlines'),
+                                (False, 'region', '5')):
+        ko=run(common=scope,language='ko',raw=True)[field]
+        en=run(common=scope,language='en',raw=True)[field]
+        assert ko['label']!=en['label'] and dict(ko['values'])[value]!=dict(en['values'])[value]
+        assert dict(ko['values']).keys()==dict(en['values']).keys()
     g=run(common=True)
     assert g['screens.layout']=='BigTop' and g['resolution']=='1.0'
     assert run(standalone=True)['screens.layout']=='BigTop'

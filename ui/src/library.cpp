@@ -959,7 +959,7 @@ namespace banana
 					Game g;
 					g.rel = (ri > 0 ? "@sd2/" : "") + rel; g.path = dir + "/" + rel;
 					if(const auto kit=kitPaths.find(rel); kit!=kitPaths.end()) {
-                        g.path=kit->second; g.genre="3DS Native";
+                        g.path=kit->second; g.genre="Pocket Native";
                     }
 					std::string base = rel.substr(rel.rfind('/') == std::string::npos ? 0 : rel.rfind('/') + 1);
 					const auto project = projects.find(rel);

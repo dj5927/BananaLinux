@@ -65,6 +65,7 @@ for key,tab,ko,en,base,vals in [
 # RG DS only exposes GLES in this Linux build; importing Android GPU drivers is not applicable.
 langs=['日本語','English','Français','Deutsch','Italiano','Español','简体中文','한국어','Nederlands','Português','Русский','繁體中文']
 regions=['Japan','USA','Europe','Australia','China','Korea','Taiwan']
+regions_ko=['일본','미국','유럽','호주','중국','한국','대만']
 row(GAME,'language','system','게임 언어','Game language',None,list(range(len(langs))))
 row(GAME,'region','system','게임 지역','Game region',None,list(range(len(regions))))
 row(GAME,'advanced.frame_skip','advanced','프레임 스킵','Frame skip',3,list(range(0,9)))
@@ -156,6 +157,10 @@ LABELS={'BigTop':'상단 크게','TopOnly':'상단만','SideBySide':'좌우','Or
         'UpsideDown':'180°','Stretch':'늘리기','Crop':'잘라내기','Integer':'정수 배율',
         'Top':'상단','Bottom':'하단','Both':'둘 다','off':'끔','join':'참가','host':'호스트',
         'Slow':'느림','Normal':'보통','Fast':'빠름',
+        'LCD grid':'LCD 격자','Scanlines':'주사선','CirclePad':'서클 패드','Dpad':'십자키',
+        'CStick':'C 스틱','Touch':'터치','Cursor':'커서','Up':'위','Down':'아래','Left':'왼쪽','Right':'오른쪽',
+        'LeftStickUp':'왼쪽 스틱 ↑','LeftStickDown':'왼쪽 스틱 ↓','LeftStickLeft':'왼쪽 스틱 ←','LeftStickRight':'왼쪽 스틱 →',
+        'RightStickUp':'오른쪽 스틱 ↑','RightStickDown':'오른쪽 스틱 ↓','RightStickLeft':'오른쪽 스틱 ←','RightStickRight':'오른쪽 스틱 →',
         'TopLeft':'왼쪽 위','TopRight':'오른쪽 위','BottomLeft':'왼쪽 아래','BottomRight':'오른쪽 아래'}
 def code(v):
     if isinstance(v,list): return '|'.join(v) if v else 'disabled'
@@ -173,7 +178,7 @@ def label(key,v,ko):
     if v == 1000: return '무제한' if ko else 'Unlimited'
     if key=='resolution': return f'{v:g}×'
     if key=='language' and type(v) is int and 0 <= v < len(langs): return langs[v]
-    if key=='region' and type(v) is int and 0 <= v < len(regions): return regions[v]
+    if key=='region' and type(v) is int and 0 <= v < len(regions): return (regions_ko if ko else regions)[v]
     if key=='aspect': return {'FourThree':'4:3','SixteenNine':'16:9','SixteenTen':'16:10'}.get(v,LABELS.get(v,v) if ko else v)
     return str(LABELS.get(v,v) if ko else v)
 
@@ -213,15 +218,16 @@ def write(p,d):
         Path(n).unlink(missing_ok=True)
 
 def select_kit(a):
+    ko = a.language == 'ko'
     if a.game:
         item=inspect070(a.game)
-        if item is None: raise ValueError('Pocket Native 0.7.0 키트 게임에서만 열 수 있어요.')
+        if item is None: raise ValueError('포켓 네이티브 0.7.0 키트 게임에서만 열 수 있어요.' if ko else 'This requires a Pocket Native 0.7.0 kit game.')
         kit, title, _, _, _=item
         return kit,title
     roots=[Path(os.environ.get('BANANA_ROMS',str(a.data.parent/'roms'))),Path('/run/sd2/roms')]
     kits={x.resolve() for r in roots if r.is_dir() for d in r.iterdir() if d.name.casefold()=='3ds' and d.is_dir() and not d.is_symlink() for x in d.iterdir()
           if x.name.casefold()=='pocket native' and x.parent.name.casefold()=='3ds' and x.is_dir() and not x.is_symlink() and not x.parent.is_symlink()}
-    if len(kits)!=1: raise ValueError('3DS Native의 게임을 선택하고 X → Pocket Native 공통 설정을 열어 주세요.')
+    if len(kits)!=1: raise ValueError('포켓 네이티브에서 게임을 선택하고 X → 공통 설정을 열어 주세요.' if ko else 'Select a Pocket Native game and use X to open kit defaults.')
     return next(iter(kits)),None
 
 def value_at(d,k,fallback=None):

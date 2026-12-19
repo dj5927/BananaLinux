@@ -666,7 +666,7 @@ void Settings::renderRaSettings() {
                 if(!o->locked){if(!isBiosKey(o->key)) arrow(false,334,y+21,c);arrow(true,588,y+21,c);}
             } else if(!cards) arrow(true,588,y+21,c);
         }
-        if(!direct) text("L/R: Category",true,15,34,lowerY("L/R: Category",383),p.muted);
+        if(!direct) text(raStandalone=="pocket-native"&&ko?"L/R: 분류":"L/R: Category",true,15,34,lowerY("L/R: Category",383),p.muted);
         const bool flatInput=sa&&visible[raTab]==2&&!raChanges&&!hasFrontendHotkeys(raOptions);
         if(cards&&!direct) textFit(cardLabel,false,16,235,382,294,p.ink,false);
         if(controlsGroup(raGroup)||flatInput)
