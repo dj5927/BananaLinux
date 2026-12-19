@@ -1,0 +1,60 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""BananaOS F-shoulder frontend for the exact seeded GBA DS 1.9.1 only."""
+import hashlib
+import os
+from pathlib import Path
+import sys
+
+BINARY = Path("/usr/lib/banana/gbads/hotkey-191/gba-ds")
+APPLICATION = Path("/data/store/apps/gbads")
+TILE = Path("/data/store/tiles/GBADS.sh")
+ORIGINAL_BIN = "ad225a306a6c01d98884443355413200c282652253e0855587f4deca3ed1538d"
+ORIGINAL_SCRIPT = "857e2c230099201d609e301431fce992abe68c2c7d9f9f886c9806950211a60e"
+TILE_BODY = (
+    b"#!/bin/sh\n# GBA DS, from the Store (written by rocknixds-store: an install or an update writes it again)\n"
+    b'exec /data/store/apps/gbads/launch.sh "$@"\n'
+)
+
+def choose(argv, app=APPLICATION, tile=TILE, binary=BINARY):
+    env = dict(os.environ)
+    if argv and argv[0] == "--store-tile":
+        if len(argv) != 2 or Path(argv[1]) != tile:
+            raise ValueError("invalid GBA DS tile path")
+        if tile.is_symlink() or tile.read_bytes() != TILE_BODY:
+            return ["/bin/bash", str(tile)], env
+        argv = [str(app/"launch.sh")]
+    if not argv or not Path(argv[0]).is_absolute() or Path(argv[0]).name != "launch.sh":
+        raise ValueError("expected an absolute GBA DS launch.sh")
+    stock = ["/bin/bash", *argv]
+    launcher = Path(argv[0])
+    program = launcher.with_name("gba-ds")
+    if launcher != app/"launch.sh" or launcher.is_symlink() or program.is_symlink():
+        return stock, env
+    if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
+        return stock, env
+    try:
+        original = launcher.read_bytes()
+        if hashlib.sha256(original).hexdigest() != ORIGINAL_SCRIPT:
+            return stock, env
+        with program.open("rb") as f:
+            if hashlib.file_digest(f, "sha256").hexdigest() != ORIGINAL_BIN:
+                return stock, env
+    except OSError:
+        return stock, env
+    needle = 'GBADS=./gba-ds\n'
+    script = original.decode("utf-8")
+    if script.count(needle) != 1:
+        return stock, env
+    # Preserve all stock launcher logic; the process gets the original script
+    # name as $0 and installed assets as GBADS_HOME. No rewrites or bind mounts
+    # on the Store folder, so it can still install a newer upstream release.
+    script = script.replace(needle, 'GBADS="$BANANA_GBADS_HOTKEY_BINARY"\n', 1)
+    env["BANANA_GBADS_HOTKEY_BINARY"] = str(binary)
+    env["GBADS_BANANA_STANDARD_HOTKEYS"] = "1"
+    env["GBADS_HOME"] = str(app)
+    return ["/bin/bash", "-c", script, *argv], env
+
+if __name__ == "__main__":
+    argv, env = choose(sys.argv[1:])
+    os.execve(argv[0], argv, env)

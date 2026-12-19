@@ -139,8 +139,18 @@ namespace banana
 		{
 			std::string path="'";
 			for(char c:dir+"/launch.sh") path+=c=='\''?"'\\''":std::string(1,c);
-			return "banana-perf performance >/dev/null 2>&1; exec bash "+path+"' %ROM%";
+			return "banana-perf performance >/dev/null 2>&1; exec /usr/libexec/banana/run-gbads "+path+"' %ROM%";
 		}
+
+        // The generated Store v1.9.1 list entry is the only default route we
+        // can safely replace after probing the title. Preserve a hand-written
+        // command, external installs and the existing companion fallback.
+        inline bool stockListRun(const std::string& run, const std::string& dir, const std::string& own) {
+            if (dir != "/data/store/apps/gbads" || own.empty()) return false;
+            const auto script=dir+"/banana-play.sh";
+            return run == script+" %ROM%" ||
+                   run == "if [ -f '"+script+"' ]; then bash '"+script+"' %ROM%; else "+own+"; fi";
+        }
 
 		// the line for one game.
 		//   listRun   the Game Boy Advance list's run line (/run/banana/systems.conf)

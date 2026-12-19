@@ -35,6 +35,8 @@ cd "$(dirname "$1")"
 # started (as run-port)
 if [ "$NOSWAP" = 1 ] && [ -d "$NOSWAP_BIN" ]; then
     PATH="$NOSWAP_BIN:$PATH" setsid bash "$1" &
+elif [ "$1" = /data/store/tiles/GBADS.sh ] && [ -x /usr/libexec/banana/run-gbads ]; then
+    setsid /usr/libexec/banana/run-gbads --store-tile "$1" &
 else
     setsid bash "$1" &
 fi

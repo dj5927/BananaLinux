@@ -47,8 +47,13 @@ int main()
 	expect(pick(OWN, "gbads", false, OWN, ""), OWN, "GBA DS chosen but not installed: the list's line");
 	expect(pick(GB, "banana", false, OWN, D), OWN, "Banana chosen on GBA DS's list: Banana's line");
 	expect(pick(OWN, "banana", true, OWN, D), OWN, "Banana chosen on Banana's list: the list's line");
-	expect(gbadsRun(D), "banana-perf performance >/dev/null 2>&1; exec bash '" + D + "/launch.sh' %ROM%", "GBA DS's start");
+	expect(gbadsRun(D), "banana-perf performance >/dev/null 2>&1; exec /usr/libexec/banana/run-gbads '" + D + "/launch.sh' %ROM%", "GBA DS's start");
 	expect(gbadsRun(D).find("run-retroarch") == std::string::npos ? "y" : "n", "y", "GBA DS's start never reads as a one-panel line");
+    expect(stockListRun(D+"/banana-play.sh %ROM%",D,OWN)?"y":"n","y","direct Store list");
+    const auto script=D+"/banana-play.sh";
+    expect(stockListRun("if [ -f '"+script+"' ]; then bash '"+script+"' %ROM%; else "+OWN+"; fi",D,OWN)?"y":"n","y","stock Store list");
+    expect(stockListRun(GB,D,OWN)?"y":"n","n","do not rewrite custom Store list fallbacks");
+    expect(stockListRun("bash "+script+" %ROM%",D,OWN)?"y":"n","n","do not rewrite arbitrary commands");
 	if (!fails) fprintf(stderr, "gbarun-test: all passed\n");
 	return fails ? 1 : 0;
 }

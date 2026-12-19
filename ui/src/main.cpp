@@ -424,6 +424,8 @@ static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::stri
 	const bool needsProbe=!explicitGbads && !comp && choice!="banana" && (gbads || choice=="gbads");
 	const auto effective=needsProbe && !gbarun::dual(dir,rom)?"banana":choice;
 	std::string r = gbarun::pick(listRun, effective, comp, own, dir);
+	if (needsProbe && effective != "banana" && r == listRun &&
+	    gbarun::stockListRun(listRun, dir, own)) r = gbarun::gbadsRun(dir);
 	if (r != listRun) logf("gba: %s for this game (%s)", r.c_str(), choice.empty() ? "a companion's game" : ("its own choice: " + choice).c_str());
 	return r;
 }
