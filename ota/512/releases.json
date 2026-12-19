@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.31",
+    "draft": false,
+    "prerelease": true,
+    "body": "## 잔 다르크 2장 하단 특수 적 표기\n- 일본판 기반 한글 HGN 1.5에서 2장 왕국군 사령관의 지정 모델을 하단 적 목록으로 분류합니다. 일반 적·아군·게스트와 미국판 분류는 그대로입니다.\n- 원본 ISO의 2장 배치와 적 모델을 정적으로 대조하고 분류 회귀 테스트를 통과했습니다. 실제 2장 게임 플레이는 미검증입니다.\n- 기존 4:3, 하단 전투 정보, 기본 PSP 해상도 2배와 볼륨바는 유지됩니다.\n\n기기 시험 OTA로 업데이트하세요. 게임 파일은 포함하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 638412800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.31/banana-rgds-0.8.0.31.update.tar"
+      },
+      {
+        "size": 638443520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.31/banana-rgds-plus-0.8.0.31.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.31/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.31/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.30",
     "draft": false,
     "prerelease": true,
