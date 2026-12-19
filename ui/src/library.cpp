@@ -620,6 +620,7 @@ namespace banana
             return fs::is_directory(fs::symlink_status(p,err)) && !err;
         };
         const auto shelf = fs::path(romRoot) / "3ds";
+        if (watch) watch->push_back(shelf.string());
         if (!plainDir(shelf)) return;
         for (const auto& kit : native3ds::entries(shelf))
         {
@@ -632,7 +633,7 @@ namespace banana
                 std::map<std::string,fs::path> ids, roms;
                 auto plain=[&](const fs::directory_entry& e, std::uintmax_t min) {
                     std::error_code err;
-                    return e.is_regular_file(err) && !err && e.file_size(err)>=min && !err;
+                    return fs::is_regular_file(e.symlink_status(err)) && !err && e.file_size(err)>=min && !err;
                 };
                 for (const auto& e : native3ds::entries(games070)) {
                     if (!plainDir(e.path())) continue;
@@ -657,9 +658,10 @@ namespace banana
                     bool malformed=false;
                     while (std::getline(f,line)) {
                         if(line.find("pocket-native/run.sh")!=std::string::npos) malformed=true;
-                        if(line.compare(0,prefix.size(),prefix)!=0) continue;
+                        const auto start=line.find_first_not_of(" \t");
+                        if(start==std::string::npos || line.compare(start,prefix.size(),prefix)!=0) continue;
                         if(!id.empty()) { malformed=true; break; }
-                        id=lower(line.substr(prefix.size()));
+                        id=lower(line.substr(start+prefix.size()));
                         while(!id.empty() && (id.back()=='\r' || id.back()==' ' || id.back()=='\t')) id.pop_back();
                         if(id.size()!=16 || id.find_first_not_of("0123456789abcdef")!=std::string::npos) { malformed=true; break; }
                     }
@@ -674,53 +676,7 @@ namespace banana
                     out.emplace_back(p.string(),std::move(display));
                 }
             }
-            const auto compiled=dir/"pocket-native", games=compiled/"games";
-            if (!plainDir(compiled) || !plainDir(games)) continue;
-            if(watch) { watch->push_back(compiled.string()); watch->push_back(games.string()); }
-            std::map<std::string,fs::path> byId;
-            for (const auto& game : native3ds::entries(games))
-            {
-                if (!plainDir(game.path())) continue;
-                const auto id=lower(game.path().filename().string());
-                if(id.size()!=16 || id.find_first_not_of("0123456789abcdef")!=std::string::npos) continue;
-                // Ambiguous case variants cannot select a trusted title directory.
-                if (!byId.emplace(id,game.path()).second) byId[id].clear();
-            }
-            for (const auto& e : native3ds::entries(dir))
-            {
-                const auto p=e.path();
-                const auto name=p.filename().string();
-                std::error_code err;
-                if (name.empty() || name.front()=='.' || name.find_first_of("\r\n\t")!=std::string::npos ||
-                    lower(p.extension().string())!=".sh" || !e.is_regular_file(err) || err) continue;
-                const auto size=e.file_size(err);
-                if (err || !size || size>8192) continue;
-                std::ifstream f(p);
-                std::string line,id;
-                const std::string needle="pocket-native/run.sh";
-                while (std::getline(f,line))
-                {
-                    const auto at=line.find(needle);
-                    if(at==std::string::npos) continue;
-                    const auto start=line.find_first_not_of("\"' \t",at+needle.size());
-                    if(start==std::string::npos || line.size()-start<16) continue;
-                    auto candidate=lower(line.substr(start,16));
-                    if(candidate.find_first_not_of("0123456789abcdef")!=std::string::npos ||
-                       (line.size()>start+16 && std::string("\"' \t\r").find(line[start+16])==std::string::npos)) continue;
-                    if (!id.empty() && id!=candidate) { id.clear(); break; }
-                    id=std::move(candidate);
-                }
-                const auto title=byId.find(id);
-                if(title==byId.end() || title->second.empty()) continue;
-                const auto titleDir=title->second;
-                // The official kit uses a flat compiled pair in each title directory.
-                fs::path rom,code;
-                if(watch) watch->push_back(titleDir.string());
-                if(!native3ds::files(titleDir,rom,code)) continue;
-                auto display=native3ds::romTitle(rom);
-                if(display.empty()) display=p.stem().string();
-                out.emplace_back(p.string(),std::move(display));
-            }
+
         }
     }
 
@@ -823,8 +779,6 @@ namespace banana
 				// the folders games are found in too (listRoms looks 2 deep); a system with a "changed" command, its
 				// folders' files too (Game & Watch's artwork zips, in artwork/)
 				if (native3ds::isSystem(d.id)) {
-                    std::vector<native3ds::Project> found;
-                    native3ds::scan(dir, found, &r);
                     std::vector<std::pair<std::string, std::string>> kit;
                     nativeKitGames(root, kit, &r);
                 }
@@ -969,13 +923,6 @@ namespace banana
 					for (const auto& p : found) { rels.push_back(p.rel); projects.emplace(p.rel, p); }
 				}
 				else if (native3ds::isSystem(def.id)) {
-                    std::vector<native3ds::Project> found;
-                    native3ds::scan(dir, found);
-                    for (const auto& p : found) {
-                        rels.push_back(p.rel);
-                        projects.emplace(p.rel, rpg::Project{p.rel, p.rel, "3DS Native", false});
-                        nativeNames.emplace(p.rel, p.title);
-                    }
                     std::vector<std::pair<std::string, std::string>> kit;
                     nativeKitGames(rootList[ri], kit);
                     for(const auto& [path,title] : kit) {
@@ -986,15 +933,14 @@ namespace banana
                     }
                 }
                 else listRoms(dir, def.exts, rels, def.flat ? 0 : 2, folders, def.id == "n3ds");
-                if(rpg::isSystem(def.id)||native3ds::isSystem(def.id)) {
+                if(rpg::isSystem(def.id)) {
                     std::set<std::string> leaves;
                     for(const auto& p:projects)if(!p.second.archive)leaves.insert(p.first);
                     auto skip=[&](const std::string& n){
                         const auto l=lower(n);
-                        return native3ds::isSystem(def.id)?native3ds::skip(n):
-                            (rpg::ignored(n)||l=="data"||l=="graphics"||l=="audio");
+                        return rpg::ignored(n)||l=="data"||l=="graphics"||l=="audio";
                     };
-                    romfolders::walk(dir,folders,native3ds::isSystem(def.id)?8:2,leaves,{},skip);
+                    romfolders::walk(dir,folders,2,leaves,{},skip);
                 }
                 for(const auto& f:folders){
                     Game g;g.folder=true;g.rel=(ri>0?"@sd2/":"")+f.rel;g.path=f.path;
@@ -1901,7 +1847,7 @@ namespace banana
 		const Shelf& s = shelves[lib];
 		if (s.search) return "SELECT searches again";
 		if (s.favorites) return "Y on a game adds it here";
-		if (native3ds::isSystem(s.def.id)) return "컴파일된 게임 폴더를 roms/3DS_NATIVE에 넣으세요";
+		if (native3ds::isSystem(s.def.id)) return lang::current().code=="ko" ? "Pocket Native 0.7.0 게임을 roms/3ds/Pocket Native에 넣으세요" : "Copy Pocket Native 0.7.0 games to roms/3ds/Pocket Native";
 		if (rpg::isSystem(s.def.id)) return "Copy game folders to roms/" + s.def.folder;
 		std::string ext = s.def.exts.empty() ? "" : "." + s.def.exts[0] + " ";
 		return "Copy " + ext + "files to roms/" + s.def.folder;

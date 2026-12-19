@@ -1,0 +1,380 @@
+--- a/frontend/src/menu.rs
++++ b/frontend/src/menu.rs
+@@ -6,6 +6,7 @@
+ use std::time::{Duration, Instant};
+ 
+ use crate::font::{rgba, Canvas};
++pub(crate) mod banana;
+ use crate::input::{self, Shortcut, A, B, DOWN, FN, LEFT, MAPPED, RIGHT, UP, X};
+ use crate::profile::Profile;
+ use zakuro_core::services::dlp::{Download, Session};
+@@ -1461,8 +1462,13 @@
+         let repeat = self.held == 0 || (self.held >= 18 && self.held.is_multiple_of(5));
+         let pressed = |key: u16| keys.contains(&key) && !self.last.contains(&key);
+         let (a, b, x) = (pressed(A), pressed(B), pressed(X));
++        let (l1, r1) = (pressed(input::L1), pressed(input::R1));
+         let said = if keys.iter().any(|key| !self.last.contains(key)) { self.said.take() } else { None };
+         self.last = keys.clone();
++        if banana::enabled() && self.page != Page::DownloadPlay && self.confirm.is_none() && (l1 ^ r1) {
++            self.banana_switch(l1);
++            return Action::Redraw;
++        }
+         let fields = fields(self.page, profile, settings);
+         self.cursor = self.cursor.min(fields.len() - 1);
+         let field = fields[self.cursor];
+@@ -1753,6 +1759,10 @@
+     }
+ 
+     pub fn draw(&self, canvas: &mut Canvas, settings: &Settings, game: &GameSettings, profile: &Profile, title: &str) {
++        if banana::enabled() {
++            self.draw_banana(canvas,settings,game,profile,title);
++            return;
++        }
+         canvas.fill([0.0, 0.0, 640.0, 480.0], rgba([0, 0, 0], 150));
+         let (x0, y0, x1, y1) = (120.0, 16.0, 520.0, 464.0);
+         canvas.fill([x0, y0, x1, y1], rgba(PANEL, 255));
+--- a/frontend/src/lib.rs
++++ b/frontend/src/lib.rs
+@@ -472,6 +472,7 @@
+     let mut overlay: Option<Arc<Overlay>> = None;
+     // the menu over a game that runs on under it
+     let mut menu_shown: Option<Arc<Overlay>> = None;
++    let mut banana_touch_held = false;
+     let mut controls = touch::Controls::load();
+     let mut arranging: Option<layout::Editor> = None;
+     // a filter that took the last start down stays off
+@@ -805,6 +806,23 @@
+         }
+ 
+         if menu.open || tapped {
++            let banana_touch = if menu.open && menu::banana::enabled() {
++                let shown = layout::shown(&settings);
++                let finger = if zakuro_gpu::second_window() && !settings.screens.swapped && shown[1].is_some() {
++                    second_touch.map(|(x,y)| (x*640.0,y*480.0))
++                } else if zakuro_gpu::stacked() {
++                    shown[1].and_then(|area| {
++                        let (left,top,scale)=zakuro_gpu::fitted(area);
++                        fingers.first().map(|&(_,x,y)| ((x-left)/scale,(y-top)/scale))
++                    })
++                } else {None};
++                let first = finger.is_some() && !banana_touch_held;
++                banana_touch_held=finger.is_some();
++                finger.filter(|_|first).and_then(|(x,y)|menu.banana_focus(x,y,&profile,&settings))
++            } else {
++                banana_touch_held=false;
++                None
++            };
+             let action = if !menu.open {
+                 if download_play {
+                     menu.download_play();
+@@ -816,8 +834,15 @@
+             } else if tapped && !download_play {
+                 menu.open = false;
+                 Action::Resume
++            } else if banana_touch == Some(false) {
++                Action::Redraw
+             } else {
+-                menu.input(&keys, &mut settings, &mut game, &profile)
++                let touch_keys = (banana_touch == Some(true)).then(|| {
++                    let mut pressed=keys.clone();
++                    pressed.insert(input::A);
++                    pressed
++                });
++                menu.input(touch_keys.as_ref().unwrap_or(&keys), &mut settings, &mut game, &profile)
+             };
+             held = keys.clone();
+             match action {
+@@ -1025,10 +1050,9 @@
+             // they would lose it paused
+             if menu.open && !download_play && !zakuro_core::services::uds::room(&system).is_empty() {
+                 if !menu_drawn || menu_shown.is_none() {
+-                    let mut canvas = Canvas::new(&font, PANEL);
+                     menu::set_wireless(zakuro_core::services::uds::activity(&system), zakuro_core::services::uds::found(&system), zakuro_core::services::uds::room(&system), zakuro_core::services::uds::room_status(&system), &settings);
+-                    menu.draw(&mut canvas, &settings, &game, &profile, &title);
+-                    (menu_shown, menu_drawn) = (Some(Arc::new(canvas.finish())), true);
++                    let pause_overlay = draw_pause(&menu, &font, &settings, &game, &profile, &title);
++                    (menu_shown, menu_drawn) = (Some(pause_overlay), true);
+                 }
+             } else if menu.open {
+                 if menu_shown.take().is_some() {
+@@ -1037,10 +1061,9 @@
+                 let drawn_controls = controls_overlay.as_ref().map(|overlay| Arc::as_ptr(overlay) as usize);
+                 if !menu_drawn || drawn_controls != menu_controls {
+                     if !menu_drawn {
+-                        let mut canvas = Canvas::new(&font, PANEL);
+                         menu::set_wireless(zakuro_core::services::uds::activity(&system), zakuro_core::services::uds::found(&system), zakuro_core::services::uds::room(&system), zakuro_core::services::uds::room_status(&system), &settings);
+-                        menu.draw(&mut canvas, &settings, &game, &profile, &title);
+-                        overlay = Some(Arc::new(canvas.finish()));
++                        let pause_overlay = draw_pause(&menu, &font, &settings, &game, &profile, &title);
++                        overlay = Some(pause_overlay);
+                     }
+                     system.present_panel(layout::shown(&settings), None, overlays(&overlay, &controls_overlay), settings.smooth, None);
+                     (menu_drawn, menu_controls) = (true, drawn_controls);
+@@ -1609,6 +1632,14 @@
+     Ok(())
+ }
+ 
++fn draw_pause(menu:&menu::Menu,font:&Font,settings:&Settings,game:&GameSettings,profile:&Profile,title:&str)->Arc<Overlay> {
++    let mut canvas=Canvas::new(font,PANEL);
++    menu.draw(&mut canvas,settings,game,profile,title);
++    let mut overlay=canvas.finish();
++    overlay.bottom=menu::banana::enabled() && (zakuro_gpu::stacked() || zakuro_gpu::second_window()) && layout::shown(settings)[1].is_some();
++    Arc::new(overlay)
++}
++
+ fn overlays(overlay: &Option<Arc<Overlay>>, controls: &Option<Arc<Overlay>>) -> Vec<Arc<Overlay>> {
+     overlay.iter().chain(controls).cloned().collect()
+ }
+--- a/frontend/src/font.rs
++++ b/frontend/src/font.rs
+@@ -6,7 +6,7 @@
+ 
+ use zakuro_gpu::{Overlay, OverlayMesh, OverlayTexture, OverlayVertex};
+ 
+-const FONT: &[u8] = include_bytes!("../../assets/fonts/menu.font");
++const FONT: &[u8] = include_bytes!("../../assets/fonts/banana-menu.font");
+ const LOGO: &[u8] = include_bytes!("../../assets/logo/mono.alpha");
+ /// the overlay's textures: one white texel for the boxes, the atlas, and a
+ /// white disc for round buttons.
+--- /dev/null
++++ b/frontend/src/menu/banana.rs
+@@ -0,0 +1,185 @@
++use super::*;
++
++const MAIN_TABS: [Page; 7] = [Page::Main, Page::Settings, Page::Device, Page::Controls, Page::Multiplayer, Page::Game, Page::Advanced];
++const TAB_NAMES: [(&str, &str); 7] = [("Pause","일시정지"),("Display","화면"),("Device","기기"),("Controls","조작"),("Network","통신"),("Game","게임"),("Advanced","고급")];
++const INK: [u8;3] = [241,237,226];
++const MUTED: [u8;3] = [177,170,154];
++const ACCENT: [u8;3] = [240,180,41];
++const DARK: [u8;3] = [26,22,14];
++const BG: [u8;3] = [23,22,28];
++const LINE: [u8;3] = [51,49,55];
++const LIST_Y:f32 = 106.0;
++const ROW_H:f32 = 37.0;
++const LIST_ROWS:usize = 8;
++const HEAD:usize = 2;
++const LABEL:usize = 3;
++const HELP:usize = 4;
++
++pub(crate) fn enabled() -> bool {
++    cfg!(target_os="linux") && std::env::var_os("BANANA_POCKET_PAUSE").is_some()
++}
++fn korean() -> bool {
++    std::env::var("BANANA_POCKET_PAUSE").is_ok_and(|s| s == "ko")
++}
++fn tr<'a>(s:&'a str, ko:bool) -> &'a str {
++    if !ko {return s}
++    match s {
++        "Pocket Native"=>"3DS Native 일시정지", "Settings"=>"화면 및 성능", "Device"=>"기기 설정",
++        "Controls"=>"조작 설정", "Multiplayer"=>"멀티플레이", "This game"=>"게임별 설정",
++        "Advanced"=>"고급 설정", "Resume"=>"게임으로 돌아가기", "Reset"=>"게임 다시 시작",
++        "Quit"=>"게임 종료", "Save state"=>"상태 저장", "Load state"=>"상태 불러오기",
++        "State slot"=>"저장 슬롯", "Back"=>"뒤로", "All games"=>"공통 설정", "Paused"=>"일시정지",
++        "Speed hacks"=>"성능 최적화", "Graphics"=>"그래픽", "Loading"=>"로딩", "System"=>"시스템",
++        "Buttons"=>"버튼 설정", "Sticks"=>"스틱 설정", "Shortcuts"=>"단축키",
++        "Cheats"=>"치트", "Add cheats"=>"치트 추가", "Mods"=>"모드", "Filter"=>"필터",
++        "Player"=>"플레이어", "Download Play"=>"다운로드 플레이", "Off"=>"끔", "On"=>"켬",
++        "Layout"=>"화면 배치", "Aspect ratio"=>"화면 비율", "Widescreen"=>"와이드 화면",
++        "Resolution"=>"내부 해상도", "Smooth"=>"화면 부드럽게", "Rotation"=>"화면 회전",
++        "Frame cap"=>"프레임 제한", "Fast forward"=>"빠르게", "Language"=>"게임 언어", "Region"=>"게임 지역",
++        "Touch controls"=>"터치 조작", "Local wireless"=>"로컬 통신", "Show FPS"=>"FPS 표시",
++        "Return to the game."=>"게임으로 돌아갑니다.",
++        "Return to EmulationStation."=>"게임을 끝내고 바나나OS로 돌아갑니다.",
++        _=>s,
++    }
++}
++fn rounded(c:&mut Canvas,[x,y,w,h]:[f32;4],r:i32,color:[u8;3]) {
++    let fill=rgba(color,255);
++    let radius=r as f32;
++    c.fill([x,y+radius,x+w,y+h-radius],fill);
++    for i in 0..r {
++        let f=radius-i as f32-0.5;
++        let inset=radius-(radius*radius-f*f).sqrt();
++        c.fill([x+inset,y+i as f32,x+w-inset,y+i as f32+1.0],fill);
++        c.fill([x+inset,y+h-i as f32-1.0,x+w-inset,y+h-i as f32],fill);
++    }
++}
++fn box_row(c:&mut Canvas, area:[f32;4], selected:bool) {
++    let [x,y,w,h]=area;
++    rounded(c,area,7,if selected{ACCENT}else{LINE});
++    if !selected {rounded(c,[x+1.0,y+1.0,w-2.0,h-2.0],6,BG);}
++}
++fn text(c:&mut Canvas, face:usize, s:&str,x:f32,y:f32,w:f32,color:[u8;3],right:bool) {
++    let fit=shortened(c,face,s,w);
++    c.text(face,&fit,x,y,rgba(color,255),right);
++}
++fn center(c:&mut Canvas,s:&str,x:f32,y:f32,color:[u8;3]) {
++    let w=c.measure(HELP,s);
++    c.text(HELP,s,x-w/2.0,y,rgba(color,255),false);
++}
++fn tab(page:Page) -> usize {
++    let mut page=page;
++    loop {
++        if let Some(i)=MAIN_TABS.iter().position(|p| *p==page){return i;}
++        let prev=page.parent();
++        if prev==page{return 0;}
++        page=prev;
++    }
++}
++impl Menu {
++    pub(crate) fn banana_focus(&mut self, x:f32, y:f32, profile:&Profile, settings:&Settings)->Option<bool>{
++        if self.binding.is_some() || self.page==Page::DownloadPlay || !(16.0..624.0).contains(&x) {return None;}
++        if (60.0..94.0).contains(&y) {
++            let i=((x-16.0)/87.0) as usize;
++            let page=*MAIN_TABS.get(i)?;
++            if page != self.page {self.banana_page(page);return Some(false);}
++            return None;
++        }
++        if !(LIST_Y..LIST_Y+LIST_ROWS as f32*ROW_H).contains(&y) {return None;}
++        let pos=(y-LIST_Y)/ROW_H;
++        if pos.fract()*ROW_H>=31.0 {return None;}
++        let index=self.cursor/LIST_ROWS*LIST_ROWS+pos as usize;
++        if index>=fields(self.page,profile,settings).len() {return None;}
++        if index!=self.cursor {
++            self.cursor=index;
++            self.confirm=None;
++            return Some(false);
++        }
++        Some(true)
++    }
++    fn banana_page(&mut self, page:Page) {
++        self.page=page; self.cursor=0; self.confirm=None; self.said=None;
++    }
++    pub(super) fn banana_switch(&mut self, reverse:bool) {
++        let step=if reverse{MAIN_TABS.len()-1}else{1};
++        self.banana_page(MAIN_TABS[(tab(self.page)+step)%MAIN_TABS.len()]);
++    }
++    pub(super) fn draw_banana(&self,c:&mut Canvas,settings:&Settings,game:&GameSettings,profile:&Profile,title:&str) {
++        self.draw_banana_lang(c,settings,game,profile,title,korean());
++    }
++    fn draw_banana_lang(&self,c:&mut Canvas,settings:&Settings,game:&GameSettings,profile:&Profile,title:&str,ko:bool) {
++        c.fill([0.0,0.0,640.0,480.0],rgba(BG,255));
++        rounded(c,[16.0,10.0,608.0,43.0],8,LINE);
++        let (heading,scope)=self.page.heading();
++        text(c,HEAD,tr(heading,ko),31.0,16.0,328.0,INK,false);
++        text(c,HELP,title,606.0,23.0,247.0,MUTED,true);
++        let tab=tab(self.page);
++        if self.page!=Page::DownloadPlay {
++            for (i,(en,kr)) in TAB_NAMES.iter().enumerate() {
++                let x=16.0+87.0*i as f32;
++                box_row(c,[x,60.0,82.0,34.0],i==tab);
++                center(c,if ko {kr}else{en},x+41.0,69.0,if i==tab{DARK}else{MUTED});
++            }
++        }
++        let entries=fields(self.page,profile,settings);
++        let cursor=self.cursor.min(entries.len().saturating_sub(1));
++        let first=cursor/LIST_ROWS*LIST_ROWS;
++        for (i,&field) in entries.iter().enumerate().skip(first).take(LIST_ROWS) {
++            let y=LIST_Y+(i-first) as f32*ROW_H;
++            let on=i==cursor;
++            let color=if on{DARK}else{INK};
++            box_row(c,[16.0,y,608.0,31.0],on);
++            let (name,value,_)=self.row(field,settings,game,profile);
++            if self.confirm==Some(i) {
++                let message=if ko{"이 작업을 실행할까요?"}else{"Confirm this action?"};
++                text(c,LABEL,message,33.0,y+4.0,362.0,color,false);
++                text(c,HELP,if ko{"A 확인 · B 취소"}else{"A Confirm · B Cancel"},604.0,y+6.0,198.0,color,true);
++            } else if self.binding.is_some() && on {
++                text(c,LABEL,if ko{"지정할 버튼을 누르세요"}else{"Press the button to assign"},33.0,y+4.0,560.0,color,false);
++            } else {
++                let mark=match field {Field::Resume=>"▶",Field::SaveState=>"↓",Field::LoadState=>"↑",Field::Reset=>"↶",Field::Quit=>"×",_=>"·"};
++                text(c,LABEL,mark,30.0,y+4.0,20.0,color,false);
++                let value=if value.is_empty() && matches!(field,Field::Open(_)) { "›" } else { tr(&value,ko) };
++                text(c,LABEL,tr(&name,ko),53.0,y+4.0,if value.is_empty(){540.0}else{340.0},color,false);
++                text(c,HELP,value,604.0,y+6.0,202.0,if on {DARK}else{MUTED},true);
++            }
++        }
++        rounded(c,[16.0,405.0,608.0,35.0],7,LINE);
++        if let Some(&field)=entries.get(cursor) {
++            let note=self.note(field,settings,game);
++            let help=self.said.or(note.as_deref()).unwrap_or_else(||help(field,profile));
++            text(c,HELP,tr(help,ko),30.0,413.0,504.0,MUTED,false);
++        }
++        let pages=entries.len().div_ceil(LIST_ROWS).max(1);
++        let count=format!("{}/{}",first/LIST_ROWS+1,pages);
++        text(c,HELP,&count,608.0,413.0,56.0,INK,true);
++        text(c,HELP,if ko{"A 확인  ·  B 뒤로   ·   좌우 값 변경"}else{"A Select  ·  B Back   ·   ◀ ▶ Change"},16.0,449.0,370.0,INK,false);
++        text(c,HELP,if self.page!=Page::DownloadPlay {if ko{"L/R 탭 이동"}else{"L/R Switch tab"}}else{tr(scope,ko)},624.0,449.0,170.0,MUTED,true);
++    }
++}
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn banana_tabs_and_touch_preserve_menu_actions() {
++        let mut menu=Menu::default();
++        let (mut settings,mut game,profile)=(Settings::default(),GameSettings::default(),Profile::default());
++        menu.show();
++        assert_eq!(menu.banana_focus(42.0,108.0,&profile,&settings),Some(true));
++        assert_eq!(menu.banana_focus(42.0,140.0,&profile,&settings),None);
++        assert_eq!(menu.banana_focus(120.0,75.0,&profile,&settings),Some(false));
++        assert_eq!(menu.page,Page::Settings);
++        menu.banana_switch(true);
++        assert_eq!(menu.page,Page::Main);
++        assert!(matches!(menu.input(&HashSet::from([A]),&mut settings,&mut game,&profile),Action::Resume));
++    }
++    #[test]
++    fn banana_menu_dimensions_and_hangul() {
++        let (settings,game,profile)=(Settings::default(),GameSettings::default(),Profile::default());
++        let font=crate::font::Font::load();
++        let mut canvas=Canvas::new(&font,(640,480));
++        assert!(canvas.measure(LABEL,"게임으로 돌아가기")>100.0);
++        Menu::default().draw_banana_lang(&mut canvas,&settings,&game,&profile,"Test title",true);
++        let overlay=canvas.finish();
++        assert!(overlay.meshes.iter().flat_map(|m|m.vertices.iter()).all(|v| v.position[0]>=0.0 && v.position[0]<=640.0 && v.position[1]>=0.0 && v.position[1]<=480.0));
++    }
++}
+--- /dev/null
++++ b/tools/bake_banana_menu_font.cpp
+@@ -0,0 +1,51 @@
++#include <ft2build.h>
++#include FT_FREETYPE_H
++#include <algorithm>
++#include <cstdint>
++#include <fstream>
++#include <iostream>
++#include <vector>
++struct G { unsigned cp,x,y,w,h; int l,t,a; std::vector<unsigned char> p; };
++int main(int argc,char** argv) {
++    if(argc!=5)return 2;
++    std::ifstream src(argv[1],std::ios::binary), codes(argv[3]); std::ofstream o(argv[4],std::ios::binary);
++    std::vector<unsigned char> old((std::istreambuf_iterator<char>(src)),{}); if(old.size()<10)return 3;
++    auto word=[&](size_t n){return unsigned(old.at(n))+256u*old.at(n+1);};
++    const unsigned width=word(4), h0=word(6), n0=word(8); size_t off=10;
++    for(unsigned j=0;j<n0;++j)off+=8+18*word(off+6);
++    if(off+width*h0!=old.size()||n0!=2)return 4;
++    FT_Library lib; FT_Face f; if(FT_Init_FreeType(&lib)||FT_New_Face(lib,argv[2],0,&f))return 5;
++    std::vector<unsigned> names; unsigned code; while(codes>>code) names.push_back(code);
++    unsigned x=1,y=h0+1,row=0;
++    std::vector<std::vector<G>> all;
++    std::vector<unsigned> ascent;
++    for(unsigned size:{24,19,15}) {
++        if(FT_Set_Pixel_Sizes(f,0,size))return 6;
++        ascent.push_back((f->size->metrics.ascender+63)/64);
++        std::vector<G> glyphs;
++        for(unsigned cp:names) {
++            if(!FT_Get_Char_Index(f,cp)||FT_Load_Char(f,cp,FT_LOAD_RENDER))continue;
++            const auto& bm=f->glyph->bitmap;
++            if(x+bm.width+1>width){x=1;y+=row+1;row=0;}
++            G g{cp,x,y,bm.width,bm.rows,f->glyph->bitmap_left,-f->glyph->bitmap_top,int((f->glyph->advance.x+32)/64),{}};
++            for(unsigned j=0;j<g.h;++j) for(unsigned i=0;i<g.w;++i)g.p.push_back(bm.buffer[j*bm.pitch+i]);
++            x+=g.w+1;row=std::max(row,g.h);glyphs.push_back(std::move(g));
++        }
++        all.push_back(std::move(glyphs));
++    }
++    const unsigned height=y+row+1;
++    auto w=[&](unsigned v){o.put(v&255);o.put((v>>8)&255);};
++    o.write("PNF1",4);w(width);w(height);w(n0+all.size());
++    o.write(reinterpret_cast<const char*>(old.data()+10),off-10);
++    std::vector<unsigned char> pixels(width*height,0);
++    std::copy(old.begin()+off,old.end(),pixels.begin());
++    for(unsigned j=0;j<all.size();++j){
++        w(j==0?24:j==1?19:15);w(ascent[j]+6);w(ascent[j]);w(all[j].size());
++        for(const auto& g:all[j]) {
++            w(g.cp);w(g.cp>>16);w(g.x);w(g.y);w(g.w);w(g.h);w(g.l);w(g.t);w(g.a);
++            for(unsigned i=0;i<g.h;++i) std::copy_n(g.p.data()+i*g.w,g.w,pixels.data()+(g.y+i)*width+g.x);
++        }
++    }
++    o.write(reinterpret_cast<const char*>(pixels.data()),pixels.size());
++    FT_Done_Face(f);FT_Done_FreeType(lib);return o?0:7;
++}

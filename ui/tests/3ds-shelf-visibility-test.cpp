@@ -62,7 +62,12 @@ int main(int argc, char** argv) {
     write(sd2/"3DS_NATIVE/Second Card/game.3ds",std::string(512,'x'));
     write(sd2/"3DS_NATIVE/Second Card/title.so",std::string(64,'x'));
     write(root/"run/sd2/roms",sd2.string()+"\n");
-    expect("standard SD1 and compiled native SD2", true, true);
+    expect("legacy compiled folder on SD2 is hidden", true, false);
+    write(sd2/"3ds/Pocket Native/sd2-070.sh", "  exec \"$d/engine/run\" 0004000000123401\n");
+    write(sd2/"3ds/Pocket Native/games/0004000000123401/title.so",std::string(64,'x'));
+    write(sd2/"3ds/Pocket Native/roms/0004000000123401.3ds",std::string(512,'x'));
+    expect("standard SD1 and 0.7.0 native SD2", true, true);
+
     modes("hide","auto"); expect("hidden standard despite game", false, true);
     modes("auto","hide"); expect("hidden native despite game", true, false);
     modes("auto","auto");
@@ -96,7 +101,7 @@ int main(int argc, char** argv) {
             newGame |= game.title=="test070";
         }
     }
-    if(!oldGame || !newGame) { std::cerr << "FAIL legacy and 0.7.0 names both visible\n"; ++failures; }
+    if(oldGame || !newGame) { std::cerr << "FAIL only 0.7.0 names should be visible\n"; ++failures; }
     if (!failures) std::cout << "PASS " << cases << " 3DS home-shelf cases\n";
     return failures ? 1 : 0;
 }

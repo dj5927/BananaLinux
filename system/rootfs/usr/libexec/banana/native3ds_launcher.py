@@ -260,9 +260,18 @@ def launch070(item, forward_child, interrupted):
     bundled = Path('/usr/lib/banana/3ds-native-070')
     if (bundled/'pocket-native').is_file():
         return run070(item, bundled, forward_child, interrupted)
-    with tempfile.TemporaryDirectory(prefix='pocket-native-070-') as work:
-        runtime = unpack070(item[0], Path(work))
-        return run070(item, runtime, forward_child, interrupted)
+    raise LaunchError('Pocket Native 0.7.0 엔진이 없습니다. BananaOS 업데이트를 확인하세요.')
+
+def pause_language():
+    try:
+        with Path('/data/settings.conf').open(encoding='utf-8') as settings:
+            for line in settings.read(65536).splitlines():
+                key, eq, value = line.partition('=')
+                if eq and key.strip() == 'language':
+                    return 'ko' if value.strip() == 'ko' else 'en'
+    except (OSError, UnicodeError):
+        pass
+    return 'en'
 
 def run070(item, runtime, forward_child, interrupted):
     shelf, title_id, game, code, rom = item
@@ -281,7 +290,7 @@ def run070(item, runtime, forward_child, interrupted):
                ZAKURO_KMS_TOP=env.get('BANANA_TOP','DSI-2'), ZAKURO_RECOMPILED=str(code),
                ZAKURO_SHADER_MANIFEST=str(data/'shaders.txt'), ZAKURO_VERTEX_LIST=str(game/'vertex'/'vertex.txt'),
                POCKET_NATIVE_CONFIG=str(config), POCKET_NATIVE_TITLES=str(runtime/'titles'),
-               POCKET_NATIVE_POWER=str(runtime/'power'))
+               POCKET_NATIVE_POWER=str(runtime/'power'), BANANA_POCKET_PAUSE=pause_language())
     env.setdefault('XDG_RUNTIME_DIR','/run')
     env.setdefault('HOME','/data/home')
     env.setdefault('MESA_SHADER_CACHE_DIR','/data/cache/pocket-native/mesa')
@@ -393,49 +402,7 @@ def main(argv):
         v070 = inspect070(argv[0])
         if v070 is not None:
             return launch070(v070, register_child, interrupted)
-        folder,platform,rom,code,needed=inspect(argv[0])
-        kit=is_kit(platform)
-        runtime=runtime_for(platform,code)
-        version={REFRESH_RUNTIME:'0.6.6',KIT_RUNTIME:'0.6.1',LEGACY_RUNTIME:'0.6.5'}.get(runtime,'0.6.1' if kit else '0.6.5')
-        binary=runtime/'pocket-native'
-        if not binary.is_file() or not os.access(binary,os.X_OK):
-            raise LaunchError('3DS_NATIVE 실행 파일이 없습니다. 설치 패키지를 다시 적용하세요.')
-        kit_title=Path(argv[0]).stem if kit else None
-        env=environment(folder,platform,rom,code,runtime,kit_title)
-        logpath=folder/'data'/'log.txt'
-        with logpath.open('w',encoding='utf-8',buffering=1) as log:
-            log.write(f"3DS_NATIVE BananaOS / Pocket Native {version} ({'kit' if kit else 'legacy Korean'})\n")
-            log.write(f'runtime={runtime}\n')
-            log.write('game='+str(folder)+'\ndata='+env['ZAKURO_DATA']+'\nconfig='+env['POCKET_NATIVE_CONFIG']+'\n')
-            log.write('dependencies='+json.dumps(needed)+'\n')
-            safeguard=protect_low_memory_precache(folder,env) if kit else None
-            if safeguard:log.write(safeguard+'\n')
-            log.flush()
-            quick_restarts=0
-            while not interrupted:
-                start=time.monotonic()
-                child=subprocess.Popen([str(binary),str(rom)],cwd=folder,env=env,stdout=log,stderr=subprocess.STDOUT)
-                status=child.wait()
-                log.write('exit='+str(status)+'\n');log.flush()
-                if status!=3 or interrupted:break
-                quick_restarts=quick_restarts+1 if time.monotonic()-start<2 else 0
-                if quick_restarts>=3:raise LaunchError('게임 재시작이 반복됩니다. data/log.txt를 확인하세요.')
-            else:status=128+interrupted[-1]
-        power=runtime/'power.sh'
-        if kit and power.is_file() and os.access(power,os.X_OK):
-            try:
-                subprocess.run([str(power),'normal'],cwd=folder,env=env,timeout=5,
-                               check=False,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            except (OSError,subprocess.TimeoutExpired):
-                pass
-        if status and not interrupted:
-            with logpath.open('rb') as failed:
-                failed.seek(max(0,logpath.stat().st_size-65536))
-                incompatible=b'of the interface' in failed.read(65536)
-            if incompatible:
-                raise LaunchError(f'게임 변환 버전이 다릅니다. Pocket Native {version} 호환 도구로 다시 변환하세요. 기존 세이브는 그대로입니다.')
-            raise LaunchError('게임을 실행하지 못했습니다. 변환 버전과 게임 폴더의 data/log.txt를 확인하세요.')
-        return 128+interrupted[-1] if interrupted else 0
+        raise LaunchError('Pocket Native 0.7.0용 Linux ARM64 게임을 roms/3ds/Pocket Native에 넣으세요. 기존 세이브 파일은 변경하지 않았습니다.')
     except (LaunchError,OSError,ValueError) as error:
         report_error(str(error));return 1
 
