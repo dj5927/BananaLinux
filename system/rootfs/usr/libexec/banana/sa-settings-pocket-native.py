@@ -224,10 +224,45 @@ def select_kit(a):
         if item is None: raise ValueError('Pocket Native 0.7.0 키트 게임에서만 열 수 있어요.' if ko else 'This requires a Pocket Native 0.7.0 kit game.')
         kit, title, _, _, _=item
         return kit,title
-    roots=[Path(os.environ.get('BANANA_ROMS',str(a.data.parent/'roms'))),Path('/run/sd2/roms')]
-    kits={x.resolve() for r in roots if r.is_dir() for d in r.iterdir() if d.name.casefold()=='3ds' and d.is_dir() and not d.is_symlink() for x in d.iterdir()
-          if x.name.casefold()=='pocket native' and x.parent.name.casefold()=='3ds' and x.is_dir() and not x.is_symlink() and not x.parent.is_symlink()}
-    if len(kits)!=1: raise ValueError('Pocket Native에서 게임을 선택하고 X → 공통 설정을 열어 주세요.' if ko else 'Select a Pocket Native game and use X to open kit defaults.')
+    roots=a.rom_root or [Path(os.environ.get('BANANA_ROMS',str(a.data.parent/'roms'))),Path('/run/sd2/roms')]
+    kits=set()
+    for root in roots:
+        try:
+            for platform in root.iterdir():
+                if platform.name.casefold()!='3ds' or platform.is_symlink() or not platform.is_dir(): continue
+                for kit in platform.iterdir():
+                    if kit.name.casefold()=='pocket native' and not kit.is_symlink() and kit.is_dir():
+                        kits.add(kit.resolve())
+        except (FileNotFoundError,NotADirectoryError,PermissionError):
+            continue  # A card may have been removed since the library scan.
+    if a.kit:
+        kit=a.kit.resolve()
+        if kit not in kits:
+            raise ValueError('설정을 열었던 Pocket Native 카드가 없습니다. 카드를 연결한 뒤 다시 열어 주세요.' if ko else
+                             'The Pocket Native kit you opened is unavailable. Reconnect that card and reopen settings.')
+        return kit,None
+    if len(kits)>1:
+        # An empty folder on another card is not an installed second kit.
+        # If both cards have games, never guess which card should be changed.
+        def playable(kit):
+            try:
+                for path in kit.iterdir():
+                    if path.suffix.casefold()!='.sh': continue
+                    try:
+                        if inspect070(path): return True
+                    except (LaunchError,OSError,ValueError):
+                        continue
+            except (FileNotFoundError,NotADirectoryError,PermissionError):
+                pass
+            return False
+        active={kit for kit in kits if playable(kit)}
+        if len(active)==1: kits=active
+    if not kits:
+        raise ValueError('ROM 카드의 roms/3ds/Pocket Native 폴더에 키트를 넣은 뒤 다시 열어 주세요.' if ko else
+                         'Install the kit in roms/3ds/Pocket Native on a ROM card, then reopen settings.')
+    if len(kits)!=1:
+        raise ValueError('Pocket Native 폴더가 여러 개입니다. 원하는 카드의 게임에서 X → 공통 설정을 열어 주세요.' if ko else
+                         'More than one Pocket Native folder: select a game on the intended card and use X → Kit defaults.')
     return next(iter(kits)),None
 
 def value_at(d,k,fallback=None):
@@ -265,6 +300,7 @@ def main():
     p.add_argument('action',choices=('view','batch'));p.add_argument('--system',choices=('3ds_native',),required=True)
     p.add_argument('--data',type=Path,required=True);p.add_argument('--game',type=Path)
     p.add_argument('--pocket-global',action='store_true');p.add_argument('--language',default='ko');p.add_argument('--edits')
+    p.add_argument('--rom-root',action='append',type=Path,default=[]);p.add_argument('--kit',type=Path)
     a=p.parse_args(); ko=a.language=='ko'
     kit,title=select_kit(a); common=not title or a.pocket_global
     cfg=local_child(kit,'config'); default=cfg/'settings.toml'
@@ -360,7 +396,7 @@ def main():
         opts.append(dict(key='notice'+str(i),category=tab,label=kl if ko else el,
                          help='게임 실행 후 Pocket Native 메뉴에서 설정해요.' if ko else 'Open the Pocket Native menu while in game.',
                          base=value,current=value,own=False,locked=True,values=[[value,value]]))
-    print(json.dumps(dict(ok=True,name='Pocket Native 0.7',frontend=('키트 공통 설정' if common else '게임별 설정') if ko else ('Kit defaults' if common else 'Per-game settings'),options=opts,modified=sum(x['own'] for x in opts)),ensure_ascii=False))
+    print(json.dumps(dict(ok=True,name='Pocket Native 0.7',kit=str(kit),frontend=('키트 공통 설정' if common else '게임별 설정') if ko else ('Kit defaults' if common else 'Per-game settings'),options=opts,modified=sum(x['own'] for x in opts)),ensure_ascii=False))
 
 if __name__=='__main__':
     try: main()

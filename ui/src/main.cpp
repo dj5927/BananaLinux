@@ -1151,6 +1151,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 	};
 	ui.setHome(0);
 	Settings settings(&be, o.assets, o.data, o.h / 480.0f, variant);
+	settings.setPocketRomRoots([&lib]{return lib.roots();});
 	settings.setFontDir(o.banana + "/fonts");
 	settings.setVariant(theme);	// (as the handheld: a theme's look and fonts, Carts' and Glass' Inter)
 	settings.thumbArgs = "--assets " + shellQuote(o.assets) + " --splash " + shellQuote(o.splash) + " --banana " + shellQuote(o.banana) +
@@ -3456,6 +3457,7 @@ int main(int argc, char** argv)
 	input.open(o.touch, disp.width(), disp.height());
 	float scale = disp.height() / 480.0f;
 	Settings settingsView(&be, o.assets, o.data, scale, variant);
+	settingsView.setPocketRomRoots([&lib]{return lib.roots();});
 	settingsView.gamepadSample = [&input] { return input.gamepadSnapshot(); };
 	settingsView.thumbArgs = "--assets " + shellQuote(o.assets) + " --splash " + shellQuote(o.splash) + " --banana " + shellQuote(o.banana) +
 		" --systems " + shellQuote(o.systems) + " --roms " + shellQuote(o.roms);	// (the theme gallery's pictures)

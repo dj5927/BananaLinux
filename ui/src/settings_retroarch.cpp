@@ -103,7 +103,7 @@ void Settings::openRaSettings(const std::string& system,const std::string& game,
     raSystem=system;raGame=game;raFromGame=fromGame;raStandalone=standalone;raCoreOverride=core;
     raOpenControls=controls;
     raTab=controls?2:0;raSel=raTop=0;raGroup.clear();raRows.clear();raOptions.clear();
-    raError.clear();raCoreName.clear();raModified=0;raResetAsk=false;raChanges=false;
+    raError.clear();raCoreName.clear();raPocketKit.clear();raModified=0;raResetAsk=false;raChanges=false;
     raEdits.clear();raRemoved.clear();raResetPending=raCloseAfterSave=raSaving=false;
     page=RASETTINGS;
     if(raStandalone=="rpg-profile") {
@@ -164,7 +164,15 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
         cmd+=" --systems "+raQuote(systemsConf)+" --language "+raQuote(lang::current().code);
         if(!raCoreOverride.empty()) cmd+=" --core "+raQuote(raCoreOverride);
     }
-    if(raStandalone=="pocket-native" && raCoreOverride=="kit-global") cmd+=" --pocket-global";
+    if(raStandalone=="pocket-native") {
+        if(raCoreOverride=="kit-global") cmd+=" --pocket-global";
+        if(raGame.empty()) {
+            // Neither settings entry point needs a game. Share the library's
+            // actual SD roots instead of guessing from the settings directory.
+            if(pocketRomRoots) for(const auto& root:pocketRomRoots()) cmd+=" --rom-root "+raQuote(root);
+            if(action=="batch" && !raPocketKit.empty()) cmd+=" --kit "+raQuote(raPocketKit);
+        }
+    }
     if(raStandalone=="yabadabadoo" || raStandalone=="kyuhachi" || raStandalone=="pocket-native") cmd+=" --language "+raQuote(lang::current().code);
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(raStandalone=="psp" && !raGame.empty()) {
@@ -203,6 +211,7 @@ bool Settings::pollRaJob() {
         return true;
     }
     raCoreName=doc->str("name");if(raCoreName.empty())raCoreName=doc->str("core_name");raFrontend=doc->str("frontend");
+    if(raStandalone=="pocket-native" && raGame.empty()) raPocketKit=doc->str("kit");
     raModified=int(doc->num("modified"));raOptions.clear();raCategories.clear();
     if(const auto* cats=doc->get("categories"))
         for(const auto& c:cats->obj) if(c.second&&c.second->isStr()) raCategories[c.first]=c.second->s;
@@ -588,6 +597,14 @@ void Settings::renderRaSettings() {
             if(!raResetAsk) textFit(hint,false,17,34,215,572,p.muted,false);
             box("slot",false,38,265,270,54);textCentered("Cancel",true,22,110,292,p.ink);
             box("pick",true,332,265,270,54);textCentered(raResetAsk?"Reset":"Confirm",true,22,410,292,p.onPick);
+        } else if(!pause && raRows.empty() && (raBusy || !raError.empty())) {
+            // On the compact page, put setup/media errors in the main body,
+            // not the narrow help strip below what looks like an empty list.
+            box("bubble",false,16,COMPACT_LIST_Y,608,148);
+            const auto state=raBusy?(ko?"설정 읽는 중…":"Loading settings…"):
+                (ko?"Pocket Native 설정을 열 수 없어요":"Could not open Pocket Native settings");
+            textFit(state,false,22,34,COMPACT_LIST_Y+31,566,p.ink,true);
+            if(!raError.empty()) wrappedImpl(raError,17,34,COMPACT_LIST_Y+79,566,4,p.muted,true);
         } else {
             for(int i=raTop;i<int(raRows.size())&&i<raTop+COMPACT_ROWS;++i) {
                 const auto& r=raRows[i];const bool on=i==raSel;const auto c=on?p.onPick:p.ink;

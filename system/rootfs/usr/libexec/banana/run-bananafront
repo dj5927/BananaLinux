@@ -37,7 +37,12 @@ if command -v ra_profile_prepare >/dev/null 2>&1; then
     ra_profile_prepare bananafront "$rp_core" "${BANANA_ROM:-$ROM}" || exit 1
 fi
 n64_hw=0
-if [ "${BANANAFRONT_EXPERIMENTAL_N64_GLES:-}" = 1 ] && [ "${BANANA_SYSTEM:-}" = n64 ] && [ "$CORE" = /usr/lib/libretro/mupen64plus_next_libretro.so ]; then n64_hw=1; fi
+if [ "${BANANAFRONT_EXPERIMENTAL_N64_GLES:-}" = 1 ] && [ "${BANANA_SYSTEM:-}" = n64 ]; then
+    case "$CORE" in
+        /usr/lib/libretro/mupen64plus_next_libretro.so) n64_hw=1 ;;
+        /usr/lib/libretro/parallel_n64_libretro.so) n64_hw=parallel ;;
+    esac
+fi
 CFG=/data/retroarch/retroarch.cfg
 ra_cfg() {
     if command -v ra_profile_override >/dev/null 2>&1; then
@@ -107,7 +112,9 @@ fi
 lat=$(setting ra_audio_latency)
 case $lat in 32|64|128) set -- --audio-latency $lat "$@" ;; esac
 # N64 trial shares the flat in-game save, not unverified RetroArch snapshots.
-if [ "$n64_hw" = 1 ]; then
+if [ "$n64_hw" = parallel ]; then
+    set -- --states /data/states/bananafront-n64/parallel "$@"
+elif [ "$n64_hw" = 1 ]; then
     set -- --states /data/states/bananafront-n64 "$@"
 else
 # Quick resume: RetroArch's savestate_auto_save (what the setting writes); after Power off after sleeping, the

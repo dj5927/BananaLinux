@@ -1,19 +1,24 @@
-# BananaFront GLES Nintendo 64 trial
+# BananaFront GLES Nintendo 64
 
 Settings → Other systems → Emulators → Nintendo 64 → Frontend.
-RetroArch is the default. The BananaFront GLES test selection only detours
-the included Mupen64Plus-Next core with an inherited game-panel lease. Missing
-leases, other cores, and detected Hardcore mode keep the RetroArch route.
-GLES3/Panfrost support is opt-in; it does not use a CPU renderer workaround.
+Auto uses BananaFront for the included ParaLLEl N64 GLES core on a leased
+game panel; Mupen64Plus-Next retains its existing explicit test route. Missing
+leases, unsupported cores/plugins, early GPU startup failures and Hardcore
+mode keep RetroArch. The RetroArch selection always opts out.
+
+ParaLLEl GLES defaults to Glide64 and a 320×240 output to
+reduce GPU work; the display still fits the panel. Existing per-core and
+per-game options override these defaults. The bundled GLES2 build does not
+include GLideN64 or the Vulkan renderer; stale values for those plugins are
+handled as Glide64 at launch without changing saved configuration.
+The included front uses GLES3 for presentation, including the GLES2 libretro
+renderer when requested by the bundled ParaLLEl core.
 
 Both frontends use the same flat in-game SRAM save path and exact bundled
-Mupen64Plus-Next data layout. Existing non-regular, unreadable or size-mismatched
+memory data layout from the chosen core. Existing non-regular, unreadable or size-mismatched
 files are not overwritten in the trial frontend. Automatic restore of RetroArch
 save states is not used by the trial. Manual trial states have a separate root,
-and RetroArch states are kept unchanged.
+per core, and RetroArch states are kept unchanged. Do not exchange snapshots between cores.
 
-The archive BananaFront-N64-0.6.0.30.9-source.tar.xz contains the exact
-BananaFront sources and build instructions for /usr/libexec/banana/bananafront-n64.
-Install the archive's compiled executable there; keep /usr/bin/bananafront
-for the normal software-frontend path. The bundled RetroArch/libretro core,
-system runtime and 3DS binaries are unchanged from v0.6.0.30.8.
+Corresponding frontend source and ARM64 build instructions are published with
+the release as BananaFront-N64-0.8.0.24-source.tar.xz.

@@ -71,6 +71,7 @@ namespace banana
 		// the systems for Shown systems (id, name); withGames: the ids with games on the card (Scrape artworks > Systems
 		// lists those, and any set to Skip)
 		void setSystems(const std::vector<std::pair<std::string, std::string>>& systems, const std::set<std::string>& withGames = {});
+		void setPocketRomRoots(std::function<std::vector<std::string>()> roots) { pocketRomRoots = std::move(roots); }
 		std::vector<std::pair<std::string, std::string>> shelfSystems;
 		std::set<std::string> gameSystems;	// (setSystems' withGames)
 		void toRow(const std::string& key);
@@ -372,6 +373,8 @@ namespace banana
 		std::vector<RaRow> raRows;
 		std::map<std::string,std::string> raCategories;
 		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError,raStandalone,raCoreOverride;
+		std::function<std::vector<std::string>()> pocketRomRoots;
+		std::string raPocketKit; // the common editor saves only to the kit it loaded
 		bool raFromGame=false,raBusy=false,raResetAsk=false,raChanges=false,raOpenControls=false;
 		bool raSaving=false,raCloseAfterSave=false,raResetPending=false;
 		bool raDiscardResult=false,raReopenAfterDiscard=false;

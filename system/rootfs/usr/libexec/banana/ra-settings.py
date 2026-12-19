@@ -393,6 +393,16 @@ class Settings:
             raise ValueError('Invalid settings profile')
         return d
 
+    def parallel_gles(self):
+        return (self.system=='n64' and self.core_id=='parallel_n64'
+                and self.core==system_path('/usr/lib/libretro/parallel_n64_libretro.so'))
+
+    def normalize_parallel_plugin(self,core):
+        """The pinned ARM64 GLES2 build advertises GLideN64 but doesn't link it."""
+        key='parallel-n64-gfxplugin'
+        if self.parallel_gles() and core.get(key) in ('gliden64','parallel'):
+            core[key]='glide64'
+
     def original(self,include_game=True):
         front=read_cfg(system_path('/etc/banana/retroarch.cfg'))
         front.update(read_cfg(self.ra/'retroarch.cfg'))
@@ -407,13 +417,17 @@ class Settings:
                 value=self.emu.get(self.system+'.'+field,'inherit')
                 if value!='inherit': front[key]={'on':'true','off':'false'}.get(value,value)
             if self.emu.get(self.system+'.savestate_auto_save','inherit')!='inherit':front['savestate_auto_load']=front['savestate_auto_save']
-        core=read_cfg(Path(front.get('core_options_path',str(self.ra/'retroarch-core-options.cfg'))))
+        # The included ParaLLEl GLES core defaults to a low-cost native render
+        # target. Card core options and game options always take precedence.
+        core=read_cfg(system_path('/usr/share/banana/n64-parallel.opt')) if self.parallel_gles() else {}
+        core.update(read_cfg(Path(front.get('core_options_path',str(self.ra/'retroarch-core-options.cfg')))))
         core.update(read_cfg(self.config/self.name/(self.name+'.opt')))
         front.update(read_cfg(self.config/self.name/(self.name+'.cfg')))
         if include_game and self.game:
             for stem in [Path(self.game).parent.name,Path(self.game).stem]:
                 core.update(read_cfg(self.config/self.name/(stem+'.opt')))
                 front.update(read_cfg(self.config/self.name/(stem+'.cfg')))
+        self.normalize_parallel_plugin(core)
         return {'core.'+k:v for k,v in core.items()}|{'ra.'+k:v for k,v in front.items()}
 
     def builtin(self,k,default):
@@ -884,7 +898,7 @@ class Settings:
             selection=self.pc98_bios_selection(defaults,own)
             if selection!=PC98_SHARED:
                 chosen98=folders.get(aliases.get(selection,selection)) or self.pc98_auto_folder(folders)
-        if not values and chosen is None and not (is_pc98 or swan): return {'ok':True,'active':False}
+        if not values and chosen is None and not (is_pc98 or swan or self.parallel_gles()): return {'ok':True,'active':False}
         run=Path(run);run.mkdir(parents=True,exist_ok=True)
         stage=Path(tempfile.mkdtemp(prefix='ra-profile-',dir=run))
         config=stage/'config';config.mkdir()
@@ -900,6 +914,7 @@ class Settings:
         original=self.original(True)
         core={k[5:]:v for k,v in original.items() if k.startswith('core.')}
         core.update({k[5:]:v for k,v in values.items() if k.startswith('core.')})
+        self.normalize_parallel_plugin(core)
         bios=self.pce_card_stage(stage,chosen[0],original,backend) if chosen else None
         if bios: core[PCE_CORE_BIOS]='System Card 3'
         if is_pc98: bios=self.pc98_stage(stage,chosen98[0] if chosen98 else None)

@@ -100,15 +100,31 @@ if [ -n "$BANANA_SYSTEM" ]; then
     done
 fi
 [ "$MENU" = 1 ] || [ -f "$CORE" ] || { echo "no core $1" >&2; exit 1; }
-# The N64 test frontend is explicit, separate from the global Auto/2D policy.
-# Only the firmware-tested core and an inherited game-panel lease are eligible.
-if [ "${BANANA_SYSTEM:-}" = n64 ] &&
-   [ "$CORE" = /usr/lib/libretro/mupen64plus_next_libretro.so ] &&
-   [ "$(emu_override n64_frontend)" = bananafront ] &&
-   [ -x /usr/libexec/banana/run-n64-bananafront ]; then
-    if /usr/libexec/banana/run-n64-bananafront --eligible; then
-        exec /usr/libexec/banana/run-n64-bananafront "$CORE" "$2"
-    fi
+# ParaLLEl defaults to BananaFront with an eligible panel; preserve explicit RetroArch
+# and the existing opt-in Mupen trial. Only an early startup rejection may retry.
+if [ "${BANANA_SYSTEM:-}" = n64 ] && [ -x /usr/libexec/banana/run-n64-bananafront ]; then
+    n64_front="$(emu_override n64_frontend)"
+    case "${CORE##*/}:$n64_front" in
+      mupen64plus_next_libretro.so:bananafront)
+        if /usr/libexec/banana/run-n64-bananafront --eligible "$CORE"; then
+            exec /usr/libexec/banana/run-n64-bananafront "$CORE" "$2"
+        fi ;;
+      parallel_n64_libretro.so:|parallel_n64_libretro.so:auto|parallel_n64_libretro.so:bananafront)
+        if /usr/libexec/banana/run-n64-bananafront --eligible "$CORE"; then
+            # BananaFront's pre-game return 69 requests fallback. Keep the wrapper's
+            # TERM/HUP/USR1 forwarding while it owns the same panel lease.
+            /usr/libexec/banana/run-n64-bananafront "$CORE" "$2" &
+            np=$!
+            trap 'kill -TERM "$np" 2>/dev/null || :' TERM INT HUP
+            trap 'kill -USR1 "$np" 2>/dev/null || :' USR1
+            wait "$np"
+            ns=$?
+            while kill -0 "$np" 2>/dev/null; do wait "$np"; ns=$?; [ "$ns" != 127 ] || break; done
+            trap - TERM INT HUP USR1
+            [ "$ns" = 69 ] || exit "$ns"
+            echo 'run-retroarch: ParaLLEl BananaFront could not start GPU scanout; using RetroArch' >&2
+        fi ;;
+    esac
 fi
 
 # the core that really runs, in banana-ui's log (its "starting" line names systems.conf's)

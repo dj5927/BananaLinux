@@ -1,18 +1,35 @@
 #!/bin/sh
 set -eu
+LIB=/usr/lib/libretro
+FRONT=/usr/libexec/banana/bananafront-n64
+deny() { printf 'N64 BananaFront: %s\n' "$1" >&2; exit 69; }
+eligible() {
+    [ "${BANANA_SYSTEM:-}" = n64 ] || deny "not an N64 game"
+    case "${BANANA_DRM_LEASE_FD:-}" in ''|*[!0-9]*) deny "no game-panel DRM lease" ;; esac
+    [ "$BANANA_DRM_LEASE_FD" -ge 3 ] && [ -e "/proc/$$/fd/$BANANA_DRM_LEASE_FD" ] || deny "DRM lease is closed"
+    [ -x "$FRONT" ] || deny "frontend not installed"
+    case "$1" in
+        "$LIB/mupen64plus_next_libretro.so") opts=/usr/share/banana/n64-gles.opt; label=Mupen64Plus-Next ;;
+        "$LIB/parallel_n64_libretro.so") opts=/usr/share/banana/n64-parallel.opt; label="ParaLLEl N64" ;;
+        *) deny "not a bundled GLES core" ;;
+    esac
+    [ -r "$opts" ] || deny "options profile not installed"
+    [ ! -L "$1" ] && [ -r "$1" ] || deny "core not installed"
+    if grep -Eq '^[[:space:]]*cheevos_hardcore_mode_enable[[:space:]]*=[[:space:]]*"?true"?([[:space:]]|$)' \
+        /data/retroarch/retroarch.cfg "/data/retroarch/config/$label/"*.cfg 2>/dev/null; then
+        deny "RetroAchievements Hardcore requires RetroArch"
+    fi
+}
 if [ "${1:-}" = --eligible ]; then
-    [ "${BANANA_SYSTEM:-}" = n64 ]
-    case "${BANANA_DRM_LEASE_FD:-}" in ''|*[!0-9]*) exit 1 ;; esac
-    [ "$BANANA_DRM_LEASE_FD" -ge 3 ] && [ -e "/proc/$$/fd/$BANANA_DRM_LEASE_FD" ] || exit 1
-    [ -x /usr/libexec/banana/bananafront-n64 ]
-    [ -r /usr/share/banana/n64-gles.opt ]
-    ! grep -Eq '^[[:space:]]*cheevos_hardcore_mode_enable[[:space:]]*=[[:space:]]*"?true"?' /data/retroarch/retroarch.cfg /data/retroarch/config/Mupen64Plus-Next/*.cfg 2>/dev/null
-    exit
+    eligible "${2:-$LIB/mupen64plus_next_libretro.so}"
+    exit 0
 fi
-[ "$#" = 2 ] && [ "$1" = /usr/lib/libretro/mupen64plus_next_libretro.so ] && [ -f "$2" ]
-"$0" --eligible
-export BANANAFRONT_BIN=/usr/libexec/banana/bananafront-n64
+[ "$#" = 2 ] && [ -f "$2" ] || deny "ROM not found"
+eligible "$1"
+export BANANAFRONT_BIN="$FRONT"
 export BANANAFRONT_EXPERIMENTAL_N64_GLES=1
-export BANANAFRONT_OPTIONS=/usr/share/banana/n64-gles.opt
 export BANANAFRONT_STRICT_SAVE_SIZE=1
+# Keep Mupen's pre-existing trial overrides; ParaLLEl defaults are merged before user settings.
+if [ "$label" = Mupen64Plus-Next ]; then export BANANAFRONT_OPTIONS="$opts"; else unset BANANAFRONT_OPTIONS; fi
+printf 'N64 BananaFront: %s\n' "$label" >&2
 exec /usr/libexec/banana/run-bananafront "$@"
