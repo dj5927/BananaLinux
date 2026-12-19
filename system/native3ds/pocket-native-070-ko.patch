@@ -1,0 +1,1184 @@
+--- a/frontend/src/menu/banana.rs
++++ b/frontend/src/menu/banana.rs
+@@ -1,3 +1,5 @@
++#[path = "banana_ko.rs"]
++mod ko_text;
+ use super::*;
+ 
+ const MAIN_TABS: [Page; 7] = [Page::Main, Page::Settings, Page::Device, Page::Controls, Page::Multiplayer, Page::Game, Page::Advanced];
+@@ -23,24 +25,8 @@
+ }
+ fn tr<'a>(s:&'a str, ko:bool) -> &'a str {
+     if !ko {return s}
+-    match s {
+-        "Pocket Native"=>"3DS Native 일시정지", "Settings"=>"화면 및 성능", "Device"=>"기기 설정",
+-        "Controls"=>"조작 설정", "Multiplayer"=>"멀티플레이", "This game"=>"게임별 설정",
+-        "Advanced"=>"고급 설정", "Resume"=>"게임으로 돌아가기", "Reset"=>"게임 다시 시작",
+-        "Quit"=>"게임 종료", "Save state"=>"상태 저장", "Load state"=>"상태 불러오기",
+-        "State slot"=>"저장 슬롯", "Back"=>"뒤로", "All games"=>"공통 설정", "Paused"=>"일시정지",
+-        "Speed hacks"=>"성능 최적화", "Graphics"=>"그래픽", "Loading"=>"로딩", "System"=>"시스템",
+-        "Buttons"=>"버튼 설정", "Sticks"=>"스틱 설정", "Shortcuts"=>"단축키",
+-        "Cheats"=>"치트", "Add cheats"=>"치트 추가", "Mods"=>"모드", "Filter"=>"필터",
+-        "Player"=>"플레이어", "Download Play"=>"다운로드 플레이", "Off"=>"끔", "On"=>"켬",
+-        "Layout"=>"화면 배치", "Aspect ratio"=>"화면 비율", "Widescreen"=>"와이드 화면",
+-        "Resolution"=>"내부 해상도", "Smooth"=>"화면 부드럽게", "Rotation"=>"화면 회전",
+-        "Frame cap"=>"프레임 제한", "Fast forward"=>"빠르게", "Language"=>"게임 언어", "Region"=>"게임 지역",
+-        "Touch controls"=>"터치 조작", "Local wireless"=>"로컬 통신", "Show FPS"=>"FPS 표시",
+-        "Return to the game."=>"게임으로 돌아갑니다.",
+-        "Return to EmulationStation."=>"게임을 끝내고 바나나OS로 돌아갑니다.",
+-        _=>s,
+-    }
++    ko_text::text(s)
++
+ }
+ fn rounded(c:&mut Canvas,[x,y,w,h]:[f32;4],r:i32,color:[u8;3]) {
+     let fill=rgba(color,255);
+@@ -138,7 +124,12 @@
+             } else {
+                 let mark=match field {Field::Resume=>"▶",Field::SaveState=>"↓",Field::LoadState=>"↑",Field::Reset=>"↶",Field::Quit=>"×",_=>"·"};
+                 text(c,LABEL,mark,30.0,y+4.0,20.0,color,false);
+-                let value=if value.is_empty() && matches!(field,Field::Open(_)) { "›" } else { tr(&value,ko) };
++                let local_value=if ko { match field {
++                    Field::FrameCap => value.strip_suffix(" fps").map(|n| format!("{n} FPS")),
++                    Field::StateSlot => value.split_once(" · ").map(|(a,b)| format!("{a} · {}", tr(b,true))),
++                    _=>None,
++                }}else{None};
++                let value=if value.is_empty() && matches!(field,Field::Open(_)) { "›" } else { local_value.as_deref().unwrap_or_else(||tr(&value,ko)) };
+                 text(c,LABEL,tr(&name,ko),53.0,y+4.0,if value.is_empty(){540.0}else{340.0},color,false);
+                 text(c,HELP,value,604.0,y+6.0,202.0,if on {DARK}else{MUTED},true);
+             }
+--- a/BUILD-BANANA.md
++++ b/BUILD-BANANA.md
+@@ -1,6 +1,7 @@
+ # BananaOS ARM64 engine
+ Upstream: https://github.com/whovian64/pocket-native at 0d99d59e36cae1978f48390940b933b2cbc7a7bc (v0.7.0).
+-Changes: BananaOS branding and the pause overlay used when BANANA_POCKET_PAUSE=ko or en. The emulation core and compiled-title code are unchanged.
++Changes: branding and the BananaOS pause-menu renderer and localization;
++the upstream game, networking and input code are unmodified.
+ The BananaOS icon is from dj5927/BananaLinux commit
+ 67f69618668692cbfea9898d39ef4a2b06bb7254, ui/assets/banana/banana-48.png.
+ See LICENSE-BANANA for its notice and LICENSE for the upstream notices.
+@@ -17,8 +18,21 @@
+ Runtime also contains titles/, scripts/device/power.sh, the bundled font
+ license and notices. No game software or console keys are in this archive.
+ 
++## Korean in-game pause menu
+ 
+-The 0.8.0.19 pause renderer uses the shipped NanumGothic-Regular.ttf
+-(see assets/fonts/NanumGothic-OFL.txt) for its added faces. To regenerate:
+-    g++ -O2 tools/bake_banana_menu_font.cpp $(pkg-config --cflags --libs freetype2) -o /tmp/bake-pause-font
+-    /tmp/bake-pause-font assets/fonts/menu.font assets/fonts/NanumGothic-Regular.ttf tools/banana-pause-codepoints.txt assets/fonts/banana-menu.font
++BananaOS starts the engine with `BANANA_POCKET_PAUSE=ko` to select the
++Korean pause/menu UI and an expanded NanumGothic atlas. Other values retain
++English, and omitting the variable keeps the upstream pause renderer. Game
++names and profile/mod/cheat text supplied by players are not machine-translated.
++
++The branded in-game renderer is in `frontend/src/menu/banana.rs`; Korean option
++labels and help are in `frontend/src/menu/banana_ko.rs`. The generated atlas
++preserves the original first two faces. To regenerate the extra three faces
++after changing the list of Korean strings, update the sorted decimal list of
++codepoints in `tools/banana_menu_font_codepoints.txt`, then run:
++
++    g++ -O2 tools/bake_banana_menu_font.cpp $(pkg-config --cflags --libs freetype2) -o /tmp/banana-menu-font
++    /tmp/banana-menu-font assets/fonts/menu.font assets/fonts/NanumGothic-Regular.ttf \
++        tools/banana_menu_font_codepoints.txt assets/fonts/banana-menu.font
++
++See `assets/fonts/NanumGothic-OFL.txt` for the font license.
+--- /dev/null
++++ b/frontend/src/menu/banana_ko.rs
+@@ -0,0 +1,499 @@
++// Korean UI labels; game-provided names and descriptions pass through unchanged.
++pub(super) fn text(s: &str) -> &str {
++    match s {
++        "1 line" => "1줄",
++        "3DS second core" => "3DS 두 번째 코어",
++        "A  select    B  back" => "A 선택    B 뒤로",
++        "A New 3DS game's third core on a core of its own. Helps with 6 or more cores, a bit slower on 4: try both." => "세 번째 코어를 별도로 실행합니다. 4코어 기기에서는 더 느릴 수 있습니다.",
++        "A again" => "A 다시 누르기",
++        "A favorite who isn't nearby now." => "현재 근처에 없는 즐겨찾기 사용자입니다.",
++        "A game's second core on a core of its own. About even for most games in tests, a few may gain: try it on a slow one." => "두 번째 코어를 별도로 실행합니다. 효과는 게임마다 달라 직접 비교하세요.",
++        "A look for the screens, or one of your own." => "화면 필터를 선택합니다.",
++        "A player broadcasts don't reach. A removes it." => "자동 검색되지 않는 플레이어입니다. A로 제거합니다.",
++        "A to bind, X to clear. Dimmed means inherited." => "A로 지정, X로 지웁니다. 흐린 항목은 공통 설정을 따릅니다.",
++        "A/B layout" => "A/B 버튼 배열",
++        "AM" => "오전",
++        "Add" => "추가",
++        "Add cheats" => "치트 추가",
++        "Add player" => "플레이어 추가",
++        "Add these cheats. They start off." => "이 치트를 추가합니다. 추가 직후에는 꺼져 있습니다.",
++        "Add, remove, move and resize controls for this orientation." => "현재 화면 방향의 터치 버튼을 추가하거나 편집합니다.",
++        "Address" => "주소",
++        "Adds in-between frames. Under a cap of 60, fills up to 60." => "중간 프레임을 추가합니다. 최대 60 FPS까지 보간합니다.",
++        "Adds new cheats from this file in the cheats folder." => "치트 폴더의 이 파일에서 새 치트를 가져옵니다.",
++        "Advanced" => "고급 설정",
++        "Advanced settings" => "고급 설정",
++        "All games" => "공통 설정",
++        "An address broadcasts don't reach, like 192.168.1.20." => "자동 검색되지 않는 기기의 주소를 지정합니다.",
++        "Applies at once" => "즉시 적용",
++        "Applies when the game restarts." => "게임을 다시 시작하면 적용됩니다.",
++        "Apply to" => "적용 범위",
++        "Asking the host" => "방장에게 요청 중",
++        "Asks them to play this game." => "이 게임에 함께 플레이하도록 초대합니다.",
++        "Aspect ratio" => "화면 비율",
++        "Assignment" => "동작 지정",
++        "Australia" => "호주",
++        "Auto" => "자동",
++        "Back" => "뒤로",
++        "Back to EmulationStation." => "바나나OS 게임 목록으로 돌아갑니다.",
++        "Back to the codes." => "코드 목록으로 돌아갑니다.",
++        "Back to the game list." => "바나나OS 게임 목록으로 돌아갑니다.",
++        "Back to the game. B or FN does the same." => "게임으로 돌아갑니다. B 또는 F 버튼으로도 돌아갈 수 있습니다.",
++        "Back to the list." => "목록으로 돌아갑니다.",
++        "Back to the menu." => "이전 메뉴로 돌아갑니다.",
++        "Back to what this game starts with." => "이 게임의 기본 설정을 복원합니다.",
++        "Background" => "백그라운드",
++        "Background builds new shaders with no pause, a stand-in drawn meanwhile. Try When needed for brief glitches." => "백그라운드에서 새 셰이더를 만듭니다. 임시 화면이 이상하면 필요할 때로 바꾸세요.",
++        "Balanced" => "균형",
++        "Big top" => "상단 크게",
++        "Big top, small beside" => "상단 크게 · 하단 옆에",
++        "Block" => "차단",
++        "Blocked" => "차단한 사용자",
++        "Both" => "모두",
++        "Bottom left" => "왼쪽 아래",
++        "Bottom only" => "하단만",
++        "Bottom right" => "오른쪽 아래",
++        "Bottom screen" => "하단 화면",
++        "Bottom screen skipping" => "하단 화면 생략",
++        "Builds the shaders this game used before while it starts. Try Off if it will not start." => "실행 전에 이전 셰이더를 준비합니다. 시작하지 못하면 끄세요.",
++        "Button mapping" => "버튼 지정",
++        "Buttons" => "버튼 설정",
++        "Buttons and a circle pad on the touch screen. They hide while a gamepad is used." => "화면에 조작 버튼을 표시합니다. 패드를 쓰면 자동으로 숨깁니다.",
++        "Buttons, sticks, shortcuts and tilt." => "버튼, 스틱, 단축키와 기울기를 설정합니다.",
++        "C-stick" => "C 스틱",
++        "CPU - requires restart" => "CPU · 재시작 필요",
++        "CPU and GPU speed for this game. Saver lasts longest, Performance is fastest." => "CPU와 GPU의 속도입니다. 절전은 오래, 성능은 빠르게 동작합니다.",
++        "CPU, cores and timing." => "CPU, 코어와 타이밍을 설정합니다.",
++        "Can't see or join your games. A unblocks." => "내 게임을 보거나 참가할 수 없습니다. A로 차단을 풉니다.",
++        "Cancel" => "취소",
++        "Changed →" => "변경됨 →",
++        "Cheat folder" => "치트 폴더",
++        "Cheats" => "치트",
++        "Checks pictures against memory at a few spots only. Try Off if old pictures or garbage stay after a scene change." => "화면 일부만 검사합니다. 이전 장면이나 깨진 화면이 남으면 끄세요.",
++        "China" => "중국",
++        "Chinese (simplified)" => "중국어 간체",
++        "Chinese (traditional)" => "중국어 번체",
++        "Circle pad" => "슬라이드 패드",
++        "Clears on the GPU" => "GPU 화면 초기화",
++        "Clears whole buffers on the GPU alone. Try Off for leftover pictures or black screens." => "GPU로 화면을 초기화합니다. 잔상이나 검은 화면이 나오면 끄세요.",
++        "Clock and battery" => "시계와 배터리",
++        "Clockwise" => "시계 방향",
++        "Common" => "공통",
++        "Compressed alpha textures" => "알파 텍스처 압축",
++        "Compressed textures" => "압축 텍스처",
++        "Connection" => "연결",
++        "Console" => "기기",
++        "Console and Mii name for all games. Existing saves keep theirs." => "공통 기기 및 Mii 이름입니다. 기존 저장에는 영향을 주지 않습니다.",
++        "Controls" => "조작 설정",
++        "Counter clockwise" => "반시계 방향",
++        "Crop" => "가운데 확대",
++        "Custom" => "사용자 지정",
++        "Cycles through screen layouts." => "화면 배치를 순서대로 바꿉니다.",
++        "D-pad" => "십자키",
++        "D-pad mode" => "십자키 모드",
++        "Dead zone" => "데드존",
++        "Default" => "기본값",
++        "Deleted once you stop playing." => "플레이를 마치면 삭제됩니다.",
++        "Depth tiles on the GPU" => "GPU 깊이 복사",
++        "Device" => "기기 설정",
++        "Devices that play together use the same port." => "함께 플레이하는 기기에서 같은 포트를 사용하세요.",
++        "Display" => "화면",
++        "Display transfers" => "화면 전송",
++        "Display, overlay and speed." => "화면, 화면 표시, 속도를 설정합니다.",
++        "Displays fps and temps." => "FPS와 온도를 표시합니다.",
++        "Download Play" => "다운로드 플레이",
++        "Draw only shown frames" => "표시할 프레임만 그리기",
++        "Drawn texture copies" => "화면 텍스처 복사",
++        "Drawn textures in place" => "텍스처 직접 읽기",
++        "Draws on a core of its own. Try Off for crashes or glitches that come and go, it is slower." => "별도 코어에서 그립니다. 불규칙한 오류나 종료가 생기면 끄세요.",
++        "Draws the bottom screen less often while it stands still. Try Off if it flickers, lags or goes black." => "변화가 적은 하단 화면을 덜 그립니다. 깜빡이거나 검게 나오면 끄세요.",
++        "Duplicate" => "중복",
++        "Dutch" => "네덜란드어",
++        "Edit" => "편집",
++        "Edit bindings for this game only, or for all games." => "이 게임 또는 전체 게임의 버튼 배치를 편집합니다.",
++        "Edit layout" => "화면 배치 편집",
++        "Edit touch controls" => "터치 버튼 편집",
++        "Empty" => "비어 있음",
++        "English" => "영어",
++        "Europe" => "유럽",
++        "Every button as it was" => "모든 버튼 기본값",
++        "Every button back as the controls set them." => "모든 버튼을 조작 설정의 기본값으로 되돌립니다.",
++        "Exact event timing" => "정확한 이벤트 타이밍",
++        "Experimental. Goes back to the state in the slot. Unsaved progress is lost." => "실험 기능입니다. 슬롯 상태로 돌아갑니다. 현재 미저장 진행은 사라집니다.",
++        "Experimental. Saves the game exactly as it is now in the slot." => "실험 기능입니다. 현재 게임 상태를 슬롯에 저장합니다.",
++        "Experimental. The slot Save state and Load state use." => "실험 기능입니다. 상태 저장과 불러오기에 사용할 슬롯을 고릅니다.",
++        "Failed" => "실패",
++        "Fast forward" => "빠르게",
++        "Fast forward speed" => "빨리 감기 속도",
++        "Fast vertex math" => "빠른 정점 연산",
++        "Faster color math on the GPU. Try Off for banding, wrong colors or speckles." => "GPU 색상 연산을 줄입니다. 색이 이상하거나 점이 보이면 끄세요.",
++        "Faster shape math. Try Off if shapes are missing, stretch into spikes or turn black." => "정점 연산을 줄입니다. 도형이 사라지거나 늘어나면 끄세요.",
++        "Favorite" => "즐겨찾기",
++        "Favorites" => "즐겨찾기",
++        "Fill the display" => "화면 채우기",
++        "Fills a texture bigger than its picture with the picture's edge. Try Off for streaks or missing glow." => "텍스처 가장자리를 확장합니다. 줄무늬나 빛 효과가 이상하면 끄세요.",
++        "Fills in pictures halfway between a game's, up to 30 or 60 a second." => "중간 화면을 만들어 부드럽게 보입니다. 실제 게임 처리 속도가 빨라지는 기능은 아닙니다.",
++        "Filter" => "필터",
++        "Frame cap" => "프레임 제한",
++        "Frame interpolation" => "프레임 보간",
++        "Frame skip" => "프레임 생략",
++        "French" => "프랑스어",
++        "GPU and shader options for glitches and stutter." => "화면 오류나 끊김을 줄이는 GPU 및 셰이더 옵션입니다.",
++        "GPU driver" => "GPU 드라이버",
++        "GPU thread" => "GPU 작업 스레드",
++        "Game" => "게임",
++        "Game options, amiibo, cheats and mods." => "게임 옵션, 아미보, 치트와 모드입니다.",
++        "Game speed while fast forwarding." => "빨리 감기 중에 적용할 게임 속도입니다.",
++        "Games hosting Download Play show up here." => "다운로드 플레이를 연 게임이 여기에 표시됩니다.",
++        "Generic lighting" => "범용 조명",
++        "Generic shaders" => "범용 셰이더",
++        "German" => "독일어",
++        "Goes back one folder. B does the same." => "한 폴더 위로 돌아갑니다. B 버튼으로도 가능합니다.",
++        "Graphics" => "그래픽",
++        "Graphics - requires restart" => "그래픽 · 재시작 필요",
++        "Graphics API" => "그래픽 API",
++        "Half-precision color" => "반정밀도 색상",
++        "Hidden" => "숨김",
++        "Hide scenery out of view" => "화면 밖 배경 생략",
++        "Holding L2, the right stick tilts the console. On tilts it the other way left and right." => "L2를 누른 채 오른쪽 스틱으로 기울입니다. 좌우 방향을 반전합니다.",
++        "Holding L2, the right stick tilts the console. On tilts it the other way up and down." => "L2를 누른 채 오른쪽 스틱으로 기울입니다. 상하 방향을 반전합니다.",
++        "Host" => "방 만들기",
++        "Hosting Download Play. A to join." => "다운로드 플레이가 열려 있습니다. A로 참여합니다.",
++        "How fast the CPU and GPU run. Performance is fastest and warmest, Saver lasts longest." => "CPU와 GPU 전원 모드입니다. 성능은 빠르고 뜨거우며 절전은 배터리를 아낍니다.",
++        "How fast the right stick moves the touch cursor. R2 or R3 touches." => "스틱으로 터치 커서를 움직이는 속도입니다. R2 또는 R3으로 터치합니다.",
++        "How fast the stick moves the touch cursor." => "스틱으로 터치 커서를 움직이는 속도입니다.",
++        "How pictures reach the screens. Try CPU for garbage, wrong colors or the wrong picture on a screen." => "화면 전송 장치를 고릅니다. 화면이나 색이 이상하면 CPU를 시험하세요.",
++        "How sharp the 3D is drawn, times the 3DS's own. Higher takes more GPU. Restart the game for it." => "3D 렌더링 배율입니다. 높을수록 GPU 부담이 큽니다. 변경 후 재시작하세요.",
++        "How the screens are arranged." => "두 화면의 배치를 고릅니다.",
++        "How to add filters" => "필터 추가 방법",
++        "Hybrid" => "혼합",
++        "Ignores small stick movement. Raise it if the stick drifts." => "작은 스틱 움직임을 무시합니다. 쏠림이 있으면 높이세요.",
++        "Import cheats" => "치트 가져오기",
++        "Import driver" => "드라이버 가져오기",
++        "Import filters in the app: Settings > Display." => "앱 설정의 화면 메뉴에서 필터를 가져옵니다.",
++        "Installed" => "설치됨",
++        "Installing" => "설치 중",
++        "Integer scale" => "정수 배율",
++        "Internal resolution. Higher is sharper but heavier. Needs a restart." => "내부 해상도입니다. 높이면 선명하지만 부하가 늘어납니다. 재시작 필요.",
++        "Interpreter" => "인터프리터",
++        "Invalid lines" => "잘못된 줄",
++        "Invert" => "반전",
++        "Inverts left-right tilt (L2 + right stick, or the Tilt pad)." => "좌우 기울기 방향을 뒤집습니다.",
++        "Inverts this stick's axes." => "이 스틱의 축 방향을 뒤집습니다.",
++        "Inverts up-down tilt (L2 + right stick, or the Tilt pad)." => "상하 기울기 방향을 뒤집습니다.",
++        "Invite" => "초대",
++        "Invite sent" => "초대를 보냈습니다",
++        "Italian" => "이탈리아어",
++        "Japan" => "일본",
++        "Japanese" => "일본어",
++        "Join" => "참가",
++        "Joining" => "참가 중",
++        "Keeps a quarter of the textures, to save memory. Try Off if busy scenes stutter." => "텍스처 캐시를 줄여 메모리를 아낍니다. 복잡한 장면이 끊기면 끄세요.",
++        "Keeps see-through compressed textures compressed too. Try Off if a game runs slower than on 0.4.0." => "투명 압축 텍스처도 압축 상태로 둡니다. 더 느려지면 끄세요.",
++        "Keeps shapes in GPU memory. Try Off if shapes flicker or break apart." => "도형을 GPU 메모리에 둡니다. 도형이 깜빡이거나 깨지면 끄세요.",
++        "Keeps them in Favorites." => "즐겨찾기에 추가합니다.",
++        "Kick" => "내보내기",
++        "Korea" => "한국",
++        "Korean" => "한국어",
++        "LCD grid" => "LCD 격자",
++        "Language" => "게임 언어",
++        "Language, region, name and New 3DS mode." => "언어, 지역, 이름과 New 3DS 모드를 설정합니다.",
++        "Layout" => "화면 배치",
++        "Layout and filter" => "화면 배치와 필터",
++        "Leave" => "나가기",
++        "Leave out" => "생략",
++        "Leaves compressed textures to the GPU. Try Off for blocky or wrongly colored textures." => "GPU에서 압축 텍스처를 처리합니다. 블록이나 색 오류가 보이면 끄세요.",
++        "Leaves out the frames the frame cap never shows, easing the GPU. Try Off if it stutters." => "표시하지 않을 프레임의 GPU 작업을 줄입니다. 끊김이 생기면 끄세요.",
++        "Leaves out the right eye's picture, which 2D never shows. Try Off if the top screen flickers or is wrong." => "2D에서 쓰지 않는 오른쪽 눈 화면을 생략합니다. 상단이 이상하면 끄세요.",
++        "Left stick" => "왼쪽 스틱",
++        "Left/right  change" => "좌우 변경",
++        "Load state" => "상태 불러오기",
++        "Loading" => "로딩",
++        "Loading - requires restart" => "불러오기 · 재시작 필요",
++        "Loading shaders" => "셰이더 불러오는 중",
++        "Local" => "로컬",
++        "Local play with devices on the same network." => "같은 네트워크의 기기와 로컬 통신합니다.",
++        "Local wireless" => "로컬 통신",
++        "Local wireless and players." => "로컬 통신과 플레이어를 설정합니다.",
++        "Lower shows more of the game behind it." => "낮출수록 뒤쪽 게임 화면이 더 잘 보입니다.",
++        "Max fps for this game. Lower saves battery and runs cooler." => "최대 FPS를 낮추면 발열과 배터리 소모를 줄일 수 있습니다.",
++        "Memory" => "메모리",
++        "Microphone" => "마이크",
++        "Mod folder" => "모드 폴더",
++        "Mods" => "모드",
++        "More 3D at the sides, or above and below on 4:3, the HUD stretched. Auto: on for wide screens. From next start." => "3D 시야를 넓힙니다. 자동은 와이드 화면에서 켜집니다. 다음 실행부터 적용.",
++        "Most compatible" => "호환성 우선 설정",
++        "Move and resize both screens." => "두 화면의 위치와 크기를 편집합니다.",
++        "Move and size the touch controls, for the way the screen is held now. Done or FN to finish." => "터치 버튼의 위치와 크기를 바꿉니다. 완료 또는 F로 마칩니다.",
++        "Moves depth between buffers on the GPU. Try Off if shadows, fog or outlines go wrong." => "GPU에서 깊이를 복사합니다. 그림자나 안개가 이상하면 끄세요.",
++        "Multiplayer" => "멀티플레이",
++        "Name already used, skipped." => "같은 이름이 있어 건너뜁니다.",
++        "Native" => "기본",
++        "Nearby" => "근처",
++        "New 3DS mode" => "New 3DS 모드",
++        "New 3DS third core" => "New 3DS 세 번째 코어",
++        "New cheat, starts off." => "새 치트는 기본으로 꺼져 있습니다.",
++        "Next layout" => "다음 화면 배치",
++        "Nintendo" => "닌텐도",
++        "Nintendo or Xbox face button layout." => "닌텐도와 Xbox 방식 중 버튼 배열을 고릅니다.",
++        "No" => "아니요",
++        "No cheats yet" => "치트가 없습니다",
++        "No filter." => "필터를 적용하지 않습니다.",
++        "No filters of your own yet" => "사용자 필터가 없습니다",
++        "No mods yet" => "모드가 없습니다",
++        "No new cheats" => "새 치트가 없습니다",
++        "No options for this game" => "이 게임에 사용할 수 있는 설정이 없습니다",
++        "Nobody is hosting" => "열린 방이 없습니다",
++        "Nobody nearby" => "근처에 사용자가 없습니다",
++        "None" => "없음",
++        "Normal" => "일반",
++        "Not a driver" => "드라이버 파일이 아닙니다",
++        "Not a valid code, skipped." => "형식이 맞지 않아 건너뜁니다.",
++        "Not found" => "찾을 수 없음",
++        "Not nearby" => "근처에 없음",
++        "Not supported" => "지원하지 않음",
++        "Nothing" => "이 게임",
++        "Nothing to set for this game" => "이 게임의 추가 설정이 없습니다",
++        "Off" => "끔",
++        "On" => "켬",
++        "On keeps this game's own layout and filter. Off uses the default." => "이 게임에만 별도 화면 배치와 필터를 사용합니다.",
++        "On two displays, stretches each screen to fill its display." => "듀얼 화면에서 각 화면을 패널에 꽉 채웁니다.",
++        "On-screen buttons. Hidden while a gamepad is in use." => "화면 터치 버튼입니다. 패드 사용 중에는 숨깁니다.",
++        "One big screen" => "한 화면 크게",
++        "One program for every draw rather than one each. Slower to draw, but nothing new to build. Try On for hitches." => "범용 셰이더로 생성 끊김을 줄입니다. 대신 그리기는 느려질 수 있습니다.",
++        "Online" => "온라인",
++        "Only on a first start, or when the game used new ones last time" => "처음 실행하거나 새 셰이더가 있을 때 준비합니다.",
++        "Only on first launch, or when the game needs new ones" => "처음 실행하거나 새 셰이더가 필요할 때 준비합니다.",
++        "Open the menu" => "메뉴 열기",
++        "Opens this menu. Tapping FN always works too." => "이 메뉴를 엽니다. F로도 열 수 있습니다.",
++        "Options" => "옵션",
++        "Original" => "원본",
++        "Original size" => "원래 크기",
++        "Overlay" => "화면 표시",
++        "PM" => "오후",
++        "Password" => "비밀번호",
++        "Patches game code, which Pocket Native can't apply." => "게임 코드를 바꾸는 치트는 Pocket Native에서 적용할 수 없습니다.",
++        "Paused" => "일시정지",
++        "Per-game tweaks for speed and compatibility." => "게임별 속도와 호환성을 설정합니다.",
++        "Performance" => "성능",
++        "Pick a driver .zip or .so file." => "드라이버 .zip 또는 .so 파일을 고르세요.",
++        "Pictures a game draws and reuses as textures. Try Memory if it crashes or freezes, or for wrong reflections." => "화면을 텍스처로 재사용합니다. 멈추거나 반사가 이상하면 메모리를 시험하세요.",
++        "Play Coins" => "게임 코인",
++        "Play Coins for all games, 0 to 300. Some games need a restart." => "공통 게임 코인 수입니다. 일부 게임은 재시작이 필요합니다.",
++        "Play through an Azahar room, joined or hosted here." => "Azahar 방에 참가하거나 방을 만들어 플레이합니다.",
++        "Player" => "플레이어",
++        "Players with multiplayer on show up here." => "멀티플레이를 켠 사용자가 여기에 표시됩니다.",
++        "Playing now. A to invite, favorite or block." => "플레이 중입니다. A로 초대하거나 즐겨찾기 또는 차단합니다.",
++        "Pocket Native" => "3DS Native 일시정지",
++        "Port" => "포트",
++        "Portuguese" => "포르투갈어",
++        "Power" => "전원 모드",
++        "Preparing shaders" => "셰이더 준비 중",
++        "Press B to skip the rest, which build as you play" => "B로 건너뛰면 나머지는 게임 중에 만듭니다.",
++        "Press B to skip the rest, which load as you play" => "B로 건너뛰면 나머지는 게임 중에 불러옵니다.",
++        "Press B to skip, the rest build while you play" => "B로 건너뛰면 나머지는 게임 중에 준비합니다.",
++        "Previous folder" => "이전 폴더",
++        "Previous page." => "이전 페이지로 돌아갑니다.",
++        "Put Citra or Azahar cheat files here, named by title ID, then import." => "타이틀 ID로 이름 붙인 Citra 또는 Azahar 치트 파일을 넣고 가져오세요.",
++        "Put RetroArch's .glslp, .slangp, .glsl or .slang files in the filters folder, beside games." => "게임 폴더 옆 filters 폴더에 RetroArch 필터를 넣으세요.",
++        "Put each mod in its own folder here, with its romfs folder inside." => "모드별로 폴더를 만들고 그 안에 romfs 폴더를 넣으세요.",
++        "Puts an amiibo on the reader. Add .bin dumps to the amiibo folder." => "아미보를 읽힙니다. amiibo 폴더에 .bin 파일을 넣으세요.",
++        "Quick surface checks" => "간소한 화면 검사",
++        "Quit" => "게임 종료",
++        "Quit? Unsaved progress is lost" => "종료할까요? 저장하지 않은 진행은 사라집니다",
++        "Quits at once. Unsaved progress is lost." => "즉시 종료합니다. 미저장 진행은 사라집니다.",
++        "ROM read-ahead" => "ROM 미리 읽기",
++        "Reads only the vertices a draw uses. Try Off if shapes are missing or broken." => "필요한 정점만 읽습니다. 도형이 사라지거나 깨지면 끄세요.",
++        "Reads the parts of the game it loaded last time ahead. Try Off if loading stalls." => "필요할 ROM 부분을 미리 읽습니다. 불러오기가 멈추면 끄세요.",
++        "Reads those pictures without copying them. Try Off for upside-down or shifted effects." => "복사 없이 텍스처를 읽습니다. 효과가 뒤집히거나 어긋나면 끄세요.",
++        "Real-time GPU" => "실시간 GPU",
++        "Recompiled" => "재컴파일",
++        "Region" => "게임 지역",
++        "Remap 3DS buttons, for this game or all games." => "게임별 또는 공통 3DS 버튼 배치를 변경합니다.",
++        "Renderer" => "렌더러",
++        "Requires restart" => "재시작 필요",
++        "Reset" => "게임 다시 시작",
++        "Reset to defaults" => "기본 설정 복원",
++        "Reset? Unsaved progress is lost" => "초기화할까요? 미저장 진행은 사라집니다",
++        "Resets this game's advanced settings and frame skipping. Frame cap and power stay." => "고급 설정과 프레임 생략을 초기화합니다. FPS 제한과 전원은 유지됩니다.",
++        "Resolution" => "내부 해상도",
++        "Restart game" => "게임 재시작",
++        "Restart the game from the beginning." => "게임을 처음부터 다시 시작합니다.",
++        "Restart the game to apply settings that need it." => "게임을 다시 시작해 변경한 설정을 적용합니다.",
++        "Restart? Unsaved progress is lost" => "재시작할까요? 미저장 진행은 사라집니다",
++        "Restores the default bindings." => "기본 버튼 배치로 복원합니다.",
++        "Restores the default shortcuts." => "기본 단축키로 복원합니다.",
++        "Resume" => "게임으로 돌아가기",
++        "Return to EmulationStation." => "게임을 끝내고 바나나OS로 돌아갑니다.",
++        "Return to the game list." => "게임 목록으로 돌아갑니다.",
++        "Return to the game." => "게임으로 돌아갑니다.",
++        "Reuses shapes for a few pictures without reading them again. Try Off if things flicker, lag or menus glitch." => "캐시된 도형을 재사용합니다. 깜빡임이나 메뉴 오류가 생기면 끄세요.",
++        "Reuses textures for a few pictures without reading them again. Try Off if a texture is late to change." => "캐시된 텍스처를 재사용합니다. 그림이 늦게 바뀌면 끄세요.",
++        "Reverse tilt X" => "좌우 기울기 반전",
++        "Reverse tilt Y" => "상하 기울기 반전",
++        "Right stick" => "오른쪽 스틱",
++        "Right stick mode" => "오른쪽 스틱 모드",
++        "Room" => "방",
++        "Rotates the picture for sideways screens. Needs a restart." => "화면을 회전합니다. 재시작 필요.",
++        "Rotation" => "화면 회전",
++        "Runs a game that has a New 3DS mode in it, with its extra memory and effects. Slower on most handhelds." => "추가 메모리와 효과를 쓰는 New 3DS 모드입니다. 대부분 기기에서 더 느립니다.",
++        "Runs the game's code up to each event's exact time. Try On for freezes or sound that stutters, it is a little slower." => "이벤트 시간을 정확히 맞춥니다. 약간 느려질 수 있으며 멈춤이나 소리 끊김 때 시험하세요.",
++        "Russian" => "러시아어",
++        "Save failed" => "저장 실패",
++        "Save for this game" => "이 게임에만 저장",
++        "Save state" => "상태 저장",
++        "Saved" => "저장됨",
++        "Saver" => "절전",
++        "Saving" => "저장 중",
++        "Saving popup" => "저장 중 알림",
++        "Scanlines" => "주사선",
++        "Screen shape: original, integer scale, 4:3, 16:10, 16:9, stretch or crop." => "화면 비율과 확대 방식을 고릅니다.",
++        "Screens" => "화면",
++        "Selected" => "선택됨",
++        "Sends them out of your game." => "상대를 내 게임에서 내보냅니다.",
++        "Set" => "설정됨",
++        "Set as default" => "기본값으로 지정",
++        "Settings" => "화면 및 성능",
++        "Shader compiling" => "셰이더 생성",
++        "Shader popup" => "셰이더 알림",
++        "Shader prewarm" => "셰이더 미리 불러오기",
++        "Shortcuts" => "단축키",
++        "Shortcuts for the menu, quitting, screens, sticks and fast forward." => "메뉴, 종료, 화면, 스틱과 빨리 감기 단축키를 설정합니다.",
++        "Show FPS" => "FPS 표시",
++        "Show fps" => "FPS 표시",
++        "Shown" => "표시",
++        "Shows a notice while shaders build." => "셰이더를 준비할 때 알림을 표시합니다.",
++        "Shows a notice while the game saves, so you don't power off." => "게임이 저장 중일 때 알립니다.",
++        "Shows battery and time in the bottom left." => "왼쪽 아래에 배터리와 시간을 표시합니다.",
++        "Shows fps and temperatures." => "FPS와 온도를 표시합니다.",
++        "Side by side" => "좌우 배치",
++        "Skip the right eye" => "오른쪽 눈 화면 생략",
++        "Skips big shapes that were not on screen a moment ago. Try Off if things pop in or flicker at the edges." => "화면 밖 도형을 생략합니다. 화면 가장자리가 깜빡이면 끄세요.",
++        "Skips up to this many frames when the GPU falls behind. Off is smoother." => "GPU가 느릴 때 건너뛸 최대 프레임 수입니다. 끄면 더 부드럽습니다.",
++        "Small screen opacity" => "작은 화면 불투명도",
++        "Small screen position" => "작은 화면 위치",
++        "Small screen size" => "작은 화면 크기",
++        "Small texture cache" => "작은 텍스처 캐시",
++        "Smooth" => "화면 부드럽게",
++        "Smooth scaling" => "부드러운 확대",
++        "Smooths the image when scaling. Off is sharper, pixels may be uneven." => "화면을 확대할 때 부드럽게 보정합니다.",
++        "Smooths the picture as it is scaled up. Off is sharper, with uneven pixels." => "확대할 때 화면을 부드럽게 만듭니다. 끄면 픽셀 경계가 선명해집니다.",
++        "Software" => "소프트웨어",
++        "Software is far too slow to play, for telling apart whether a glitch is the GPU's." => "소프트웨어는 오류 진단용으로 매우 느립니다. 보통 GPU를 사용하세요.",
++        "Some are slow on handhelds, watch the fps counter." => "일부 필터는 느릴 수 있습니다. FPS를 확인하세요.",
++        "Some cheats only work while a button is held." => "일부 치트는 버튼을 누르는 동안만 작동합니다.",
++        "Spanish" => "스페인어",
++        "Speed" => "속도",
++        "Speed hacks" => "성능 최적화",
++        "Speed hacks - requires restart" => "속도 최적화 · 재시작 필요",
++        "Speed hacks. Turn them off first if a game looks wrong." => "속도 최적화입니다. 표시가 이상하면 먼저 꺼 보세요.",
++        "Stacked" => "상하 배치",
++        "Stand-in" => "임시 표시",
++        "Stand-in draws new things plainly at once while their shaders build, no pop-in. Leave out keeps frames faster." => "새 셰이더가 준비될 때까지 임시로 그립니다. 생략을 고르면 더 빠를 수 있습니다.",
++        "Starting" => "시작 중",
++        "Starts the game again from the beginning." => "게임을 처음부터 다시 시작합니다.",
++        "Starts the game again, for the settings that require a restart." => "재시작이 필요한 설정을 적용하고 게임을 다시 시작합니다.",
++        "State slot" => "저장 슬롯",
++        "Status" => "상태",
++        "Stick assignment, invert and dead zone." => "스틱 동작, 방향 반전과 데드존을 설정합니다.",
++        "Sticks" => "스틱 설정",
++        "Stretch" => "늘리기",
++        "Swap screens" => "위아래 화면 교체",
++        "Swapped" => "위아래 바꾸기",
++        "Swaps the top and bottom screens. A single button works on a tap." => "위아래 화면을 바꿉니다.",
++        "Switches the d-pad between d-pad, circle pad and touch cursor." => "십자키, 슬라이드 패드와 터치 커서 사이를 전환합니다.",
++        "Switches the right stick between touch cursor and C-stick." => "터치 커서와 C 스틱 사이를 전환합니다.",
++        "System" => "시스템",
++        "System - requires restart" => "시스템 · 재시작 필요",
++        "System language reported to the game." => "게임에 전달할 기기 언어를 고릅니다.",
++        "System region reported to the game." => "게임에 전달할 기기 지역을 고릅니다.",
++        "Taiwan" => "대만",
++        "Textures past a drawing" => "텍스처 가장자리 확장",
++        "The battery and a 12-hour clock, in the bottom left corner." => "왼쪽 아래에 배터리와 시계를 표시합니다.",
++        "The box in the top left corner while new shaders build. Off hides it, they still build." => "새 셰이더 생성 알림입니다. 꺼도 생성 작업은 계속됩니다.",
++        "The console language the game is told. Games without it pick one of their own." => "게임에 전달하는 언어입니다. 지원하지 않으면 게임이 다른 언어를 사용합니다.",
++        "The console owner's name every game is told, and their Mii's. A save keeps the name it was made with." => "게임과 Mii에 전달할 사용자 이름입니다. 기존 저장 데이터의 이름은 유지됩니다.",
++        "The console region the game is told. A game from another region may want its own." => "게임에 전달하는 지역입니다. 게임 발매 지역에 맞춰야 할 수 있습니다.",
++        "The cursor over the bottom screen. Auto hides it on two screens but while the stick moves it." => "하단 화면의 커서입니다. 자동은 스틱을 움직일 때만 표시합니다.",
++        "The d-pad as itself, the circle pad or the touch cursor. FN or L3 with Select switches it in game." => "십자키의 역할입니다. F+Select로 게임 중에도 바꿀 수 있습니다.",
++        "The dark lines of an old TV." => "옛 TV처럼 어두운 주사선을 표시합니다.",
++        "The game starts when the host starts it." => "방장이 시작할 때 게임이 시작됩니다.",
++        "The game they're playing." => "상대가 플레이하는 게임입니다.",
++        "The handheld button that presses this 3DS button in this game. Default follows the A/B layout." => "이 3DS 버튼에 대응할 기기 버튼입니다. 기본값은 A/B 배열을 따릅니다.",
++        "The handheld's button for each 3DS one" => "3DS 버튼에 대응할 기기 버튼",
++        "The interpreter is far too slow to play, for telling apart a crash of the recompiled code." => "인터프리터는 오류 진단용으로 매우 느립니다. 보통 재컴파일을 사용하세요.",
++        "The left stick as the circle pad, the d-pad, or the touch cursor, for handhelds with one stick." => "왼쪽 스틱을 슬라이드 패드, 십자키 또는 터치 커서로 사용합니다.",
++        "The lines between a handheld screen's pixels." => "휴대용 화면 픽셀 사이의 격자를 표시합니다.",
++        "The most pictures left out in a row while the game is behind. Off is smoother and slower." => "게임이 느릴 때 연속으로 생략할 프레임 수입니다. 끄면 부드럽지만 더 느릴 수 있습니다.",
++        "The most pictures shown a second. Lower lasts longer and runs cooler." => "초당 표시 프레임의 상한입니다. 낮추면 배터리와 발열에 유리합니다.",
++        "The ones built before, a few seconds every start" => "이전에 만든 셰이더를 불러옵니다. 잠시 기다려 주세요.",
++        "The room's address, like 192.168.1.20 or host:24872." => "방 주소를 입력합니다. IP 주소나 호스트와 포트로 지정할 수 있습니다.",
++        "The room's password, if it has one." => "방에 비밀번호가 있으면 입력하세요.",
++        "The same for lit draws only, very slow on the R36S. Try On only for hitches when lights change." => "조명용 범용 셰이더입니다. 매우 느릴 수 있어 조명 변경 끊김 때만 시험하세요.",
++        "The screens' shape: as on the 3DS, by whole pixels, 4:3, 16:10, 16:9, stretched, or the top one's sides cropped." => "원래 비율이나 정수 배율, 늘리기, 가운데 확대 등을 고릅니다.",
++        "The small screen's size." => "작은 화면의 크기를 바꿉니다.",
++        "The touch cursor, or the C-stick with L2 and R2 as ZL and ZR for New 3DS games. R3 switches it in game." => "오른쪽 스틱을 커서 또는 C 스틱으로 사용합니다. R3으로 전환합니다.",
++        "The word in the top right corner while the game saves, to leave the power on. Off hides it." => "저장 중 알림입니다. 표시 중에는 전원을 끄지 마세요.",
++        "They can't see or join your games." => "상대가 내 게임을 보거나 참가할 수 없습니다.",
++        "This device" => "이 기기",
++        "This device's address in local play. A makes a new one." => "로컬 통신용 기기 주소입니다. A로 새로 만듭니다.",
++        "This game" => "게임별 설정",
++        "This game's switches for speed and for games that do not run right." => "이 게임의 속도와 호환성 설정을 변경합니다.",
++        "Tilt" => "기울기",
++        "Time goes on while the GPU draws, as on the console. Try On if the game runs too fast or its timing is off." => "GPU 작업 중에도 게임 시간이 흐릅니다. 게임이 너무 빠르거나 타이밍이 틀리면 켜세요.",
++        "Timing and startup options." => "타이밍과 시작 옵션을 설정합니다.",
++        "Toggles between both screens and one big screen." => "두 화면과 큰 단일 화면을 전환합니다.",
++        "Toggles fast forward." => "빨리 감기를 켜거나 끕니다.",
++        "Toggles the fps counter." => "FPS 표시를 켜거나 끕니다.",
++        "Top left" => "왼쪽 위",
++        "Top only" => "상단만",
++        "Top right" => "오른쪽 위",
++        "Top screen" => "상단 화면",
++        "Touch" => "터치",
++        "Touch controls" => "터치 조작",
++        "Touch controls, touch cursor and Play Coins." => "터치 조작, 커서와 게임 코인을 설정합니다.",
++        "Touch controls, touch cursor, Play Coins and graphics." => "터치 조작, 커서, 게임 코인과 그래픽을 설정합니다.",
++        "Touch cursor" => "터치 커서",
++        "Touch cursor speed" => "터치 커서 속도",
++        "Touch cursor visibility. Auto shows it only while it moves on two screens." => "커서 표시 방식입니다. 듀얼 화면의 자동 모드는 움직일 때만 표시합니다.",
++        "Touch screen" => "터치 화면",
++        "Trust cached meshes" => "캐시된 도형 재사용",
++        "Trust cached textures" => "캐시된 텍스처 재사용",
++        "Turn cheats on or off, or import more." => "치트를 켜고 끄거나 가져옵니다.",
++        "Turn mods on or off." => "모드를 켜거나 끕니다.",
++        "Turns off all speed hacks, then restart. If it helps, turn them back on one by one." => "모든 속도 최적화를 끕니다. 문제가 해결되면 하나씩 다시 켜 보세요.",
++        "Turns off every speed hack a game could trip over, then restart. If that helps, turn them back on one at a time." => "속도 최적화를 끄고 재시작합니다. 문제가 해결되면 하나씩 다시 켜 보세요.",
++        "Turns the picture for a screen that shows it the wrong way round. Takes effect when the game starts again." => "화면 방향을 바꿉니다. 게임을 재시작하면 적용됩니다.",
++        "Turns the ten speed hacks below on or off together. Off is the first thing to try when a game looks wrong." => "아래 속도 최적화를 함께 켜거나 끕니다. 화면이 이상하면 먼저 끄세요.",
++        "Type or paste Gateway codes." => "Gateway 치트 코드를 입력하거나 붙여넣으세요.",
++        "USA" => "미국",
++        "Unlimited" => "제한 없음",
++        "Uses this layout and filter in every game without its own." => "개별 설정이 없는 모든 게임에 적용합니다.",
++        "Vertex arrays on the GPU" => "GPU 정점 배열",
++        "Vertex ranges" => "정점 범위 제한",
++        "Vertex shading" => "정점 셰이더",
++        "Vulkan driver to use. Needs a restart." => "사용할 Vulkan 드라이버입니다. 재시작 필요.",
++        "Vulkan may be faster on some devices. Needs a restart." => "일부 기기는 Vulkan이 빠를 수 있습니다. 재시작 필요.",
++        "Waiting for the host" => "방장 대기 중",
++        "What local wireless is doing now." => "현재 로컬 통신 상태입니다.",
++        "What the d-pad controls. A shortcut switches it in game." => "십자키 동작입니다. 게임 중 단축키로 바꿀 수 있습니다.",
++        "What the left stick controls. Off leaves it to button bindings." => "왼쪽 스틱에 맡길 동작을 고릅니다.",
++        "What the right stick controls. A shortcut switches it in game." => "오른쪽 스틱 동작입니다. 게임 중 단축키로 바꿀 수 있습니다.",
++        "What the room connection is doing now." => "현재 방 연결 상태입니다.",
++        "When needed" => "필요할 때",
++        "Where shapes are shaded. Try CPU if shapes are wrong, it is slower." => "정점 처리 장치를 고릅니다. 도형이 이상하면 느리더라도 CPU를 시험하세요.",
++        "Where the screens go. A tap of L2 swaps them, FN or L3 with R1 switch to one big screen." => "상하 화면 배치를 고릅니다. L2로 교체하고 F+R1으로 한 화면을 크게 봅니다.",
++        "Where the small screen goes." => "작은 화면의 표시 위치를 고릅니다.",
++        "Which face buttons are A and B: where Nintendo puts them, or where Xbox does." => "닌텐도 또는 Xbox 방식으로 A/B 버튼 위치를 고릅니다.",
++        "Which of the handheld's buttons press the 3DS's, for this game." => "이 게임에서 사용할 3DS 버튼 대응을 지정합니다.",
++        "While shaders build" => "셰이더 생성 중 표시",
++        "Widescreen" => "와이드 화면",
++        "With a screen on each display, the screens stretched over theirs: no bars, but out of shape." => "각 패널을 가득 채웁니다. 여백이 없어지지만 비율이 달라질 수 있습니다.",
++        "X axis" => "X 축",
++        "Y axis" => "Y 축",
++        "Yes" => "예",
++        "Your filters" => "사용자 필터",
++        "Your name" => "사용자 이름",
++        _ => s,
++    }
++}
+--- /dev/null
++++ b/tools/banana_menu_font_codepoints.txt
+@@ -0,0 +1,593 @@
++32
++33
++34
++35
++36
++37
++38
++39
++40
++41
++42
++43
++44
++45
++46
++47
++48
++49
++50
++51
++52
++53
++54
++55
++56
++57
++58
++59
++60
++61
++62
++63
++64
++65
++66
++67
++68
++69
++70
++71
++72
++73
++74
++75
++76
++77
++78
++79
++80
++81
++82
++83
++84
++85
++86
++87
++88
++89
++90
++91
++92
++93
++94
++95
++96
++97
++98
++99
++100
++101
++102
++103
++104
++105
++106
++107
++108
++109
++110
++111
++112
++113
++114
++115
++116
++117
++118
++119
++120
++121
++122
++123
++124
++125
++126
++160
++161
++162
++163
++164
++165
++166
++167
++168
++169
++170
++171
++172
++173
++174
++175
++176
++177
++178
++179
++180
++181
++182
++183
++184
++185
++186
++187
++188
++189
++190
++191
++192
++193
++194
++195
++196
++197
++198
++199
++200
++201
++202
++203
++204
++205
++206
++207
++208
++209
++210
++211
++212
++213
++214
++215
++216
++217
++218
++219
++220
++221
++222
++223
++224
++225
++226
++227
++228
++229
++230
++231
++232
++233
++234
++235
++236
++237
++238
++239
++240
++241
++242
++243
++244
++245
++246
++247
++248
++249
++250
++251
++252
++253
++254
++255
++8230
++8250
++8592
++8593
++8594
++8595
++8630
++9654
++9664
++44032
++44033
++44036
++44040
++44048
++44049
++44050
++44057
++44060
++44144
++44148
++44160
++44172
++44200
++44201
++44208
++44221
++44228
++44256
++44277
++44284
++44368
++44397
++44508
++44512
++44536
++44540
++44553
++44555
++44592
++44600
++44608
++44609
++44618
++44620
++44636
++44648
++44732
++44760
++44873
++44984
++44992
++45001
++45068
++45124
++45130
++45140
++45141
++45149
++45197
++45208
++45224
++45225
++45230
++45236
++45253
++45256
++45320
++45328
++45331
++45347
++45348
++45458
++45572
++45576
++45684
++45712
++45716
++45720
++45733
++45734
++45740
++45768
++45772
++45785
++45796
++45800
++45804
++45812
++45817
++45824
++45908
++45916
++45936
++46020
++46021
++46028
++46041
++46104
++46108
++46112
++46120
++46121
++46160
++46177
++46244
++46272
++46300
++46301
++46304
++46308
++46317
++46321
++46377
++46384
++46412
++46608
++46832
++46840
++46849
++46888
++46972
++46976
++46993
++47000
++47029
++47084
++47100
++47101
++47112
++47116
++47140
++47141
++47196
++47197
++47215
++47308
++47448
++47476
++47480
++47484
++47492
++47493
++47532
++47536
++47540
++47548
++47549
++47553
++47560
++47564
++47582
++47585
++47588
++47672
++47676
++47680
++47688
++47700
++47728
++47732
++47749
++47784
++47785
++47803
++47924
++47928
++48120
++48128
++48141
++48143
++48148
++48150
++48152
++48156
++48169
++48176
++48177
++48260
++48264
++48276
++48277
++48292
++48320
++48324
++48372
++48373
++48376
++48389
++48512
++48516
++48520
++48537
++48660
++48708
++48731
++48736
++48737
++48744
++49324
++49325
++49328
++49345
++49352
++49353
++49373
++49436
++49440
++49444
++49457
++49464
++49472
++49496
++49520
++49548
++49549
++49569
++49688
++49692
++49704
++49828
++49836
++49845
++49884
++49885
++49888
++49892
++49901
++50144
++50416
++50473
++50500
++50504
++50506
++50508
++50517
++50545
++50556
++50557
++50612
++50616
++50620
++50629
++50630
++50640
++50668
++50669
++50672
++50676
++50685
++50689
++50694
++50696
++50715
++50724
++50728
++50741
++50752
++50756
++50812
++50836
++50857
++50864
++50868
++50872
++50880
++50881
++50892
++50896
++50920
++50948
++50976
++50984
++51004
++51008
++51012
++51020
++51025
++51032
++51060
++51064
++51068
++51069
++51076
++51077
++51080
++51088
++51089
++51092
++51096
++51104
++51105
++51109
++51116
++51200
++51201
++51204
++51208
++51216
++51217
++51221
++51228
++51256
++51312
++51316
++51333
++51340
++51452
++51456
++51460
++51473
++51593
++51600
++51648
++51649
++51652
++51656
++51665
++51704
++51901
++52264
++52280
++52286
++52292
++52376
++52397
++52404
++52488
++52572
++52628
++52629
++52636
++52644
++52645
++52656
++52712
++52824
++52825
++52841
++52880
++52964
++52972
++52980
++53020
++53024
++53036
++53076
++53356
++53360
++53373
++53412
++53440
++53448
++53468
++53469
++53485
++53552
++53581
++53584
++53596
++53685
++53804
++53944
++53948
++53952
++54000
++54001
++54028
++54056
++54168
++54200
++54252
++54260
++54364
++54409
++54532
++54540
++54589
++54596
++54616
++54620
++54624
++54632
++54633
++54637
++54644
++54665
++54693
++54744
++54788
++54805
++54840
++54844
++54868
++54869
++54872
++54924
++54952
++54980
++55092
++55120
++55176
++55193
