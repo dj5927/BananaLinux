@@ -433,6 +433,15 @@ static std::string gbaRunFor(Settings& sv, const std::map<std::string, std::stri
 // layout themes' own start of an app) does the same. The page's name, or "" for a program
 static std::string internalPage(const SystemDef& sd) { return sd.run.compare(0, 7, "banana:") == 0 ? sd.run.substr(7) : ""; }
 
+static bool openHomePlatformDefaults(Settings& settings, Library& lib, Menu& ui)
+{
+    const int at=ui.systemIndex();
+    if(ui.view()!=rnds::UI::HOME || lib.parentalOn() || !lib.platformDefaultsAvailable(at)) return false;
+    ui.touchCancel();
+    const auto& shelf=lib.shelf(at);
+    return settings.openPlatformDefaults(shelf.group.empty()?shelf.def.id:std::string{});
+}
+
 // opens that page on the settings screen; false for a name no page has
 static bool openPage(Settings& st, const std::string& page)
 {
@@ -1333,6 +1342,10 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			// that is there - a search with no result has none; a script that did either crashed the test run)
 			if (!settings.isOpen() && ui.view() == rnds::UI::LAUNCH && (it->second == Key::SELECT || it->second == Key::START)) { logf("press %s: ignored (launching)", b.c_str()); continue; }
 			if (!settings.isOpen() && it->second == Key::SELECT) { settings.openSearch(lib.searchQuery()); logf("press select: search open"); continue; }
+            if (!settings.isOpen() && it->second == Key::X && openHomePlatformDefaults(settings,lib,ui)) {
+                logf("press x: platform defaults %s",lib.shelf(ui.systemIndex()).def.id.c_str());
+                continue;
+            }
 			if (!settings.isOpen() && it->second == Key::X && lib.parentalOn()) { logf("press x: parental controls, no game page"); continue; }
 			if (!settings.isOpen() && it->second == Key::X && ui.view() == rnds::UI::LIBRARY && lib.shelf(lib.currentShelf()).apps) { logf("press x: an app, no game page"); continue; }
 			if (!settings.isOpen() && it->second == Key::X && ui.view() == rnds::UI::LIBRARY && ui.gameIndex() >= 0 && ui.gameIndex() < lib.gameCount() && !lib.isFolder(ui.gameIndex()))
@@ -1571,6 +1584,9 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				if (const char* snd = touchSound(before, sysBefore, gameBefore, ui.view(), ui.systemIndex(), ui.gameIndex())) logf("touch sound: %s", snd);
 				// a layout theme's X, START or SELECT tapped (the device presses them: handleAgain)
 				std::string tk = ui.takeTapKey();
+                if(lib.takePlatformDefaults()==ui.systemIndex() && ui.view()==rnds::UI::HOME) tk="x";
+                if(tk=="x" && openHomePlatformDefaults(settings,lib,ui))
+                    logf("touch x: platform defaults %s",lib.shelf(ui.systemIndex()).def.id.c_str());
 				if (!tk.empty()) logf("touch: key %s", tk.c_str());
 				if (tk == "select") settings.openSearch(lib.searchQuery());
 				else if (tk == "start") settings.open();
@@ -1793,6 +1809,13 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
                 settings.gameKeyboard(nullptr);
                 settings.gameMouse(nullptr);
                 logf("PASS %s game panel: move + L/R, button contact no motion, release/cancel and tap",sys.c_str());
+            }
+        }
+        else if(op=="platform-defaults-check")
+        {
+            if(!settings.platformDefaultsCheck([](const std::string& line){logf("%s",line.c_str());})) {
+                logf("FAIL platform defaults navigation");
+                return 2;
             }
         }
         else if(op=="pocket-native-ui-check")
@@ -3722,7 +3745,15 @@ int main(int argc, char** argv)
 			// game's name and sort title. (Not with Parental controls on: it deletes and renames)
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			if (lib.parentalOn()) { rep.key = Key::NONE; return; }
-			if (lib.currentShelf() < lib.systemCount() && lib.shelf(lib.currentShelf()).apps) { rep.key = Key::NONE; return; }	// (an app: no game page)
+            if(ui->view()==rnds::UI::HOME && lib.platformDefaultsAvailable(ui->systemIndex())) {
+                settingsView.setVariant(settings["theme"]);
+                openHomePlatformDefaults(settingsView,lib,*ui);
+                rep.key=Key::NONE;
+                sound.play("select");
+                dirty=true;
+                return;
+            }
+			if (ui->view()==rnds::UI::LIBRARY && lib.currentShelf()>=0 && lib.currentShelf() < lib.systemCount() && lib.shelf(lib.currentShelf()).apps) { rep.key = Key::NONE; return; }	// (an app: no game page)
 			int g = ui->gameIndex();
 			if (ui->view() == rnds::UI::LIBRARY && g >= 0 && g < lib.gameCount() && !lib.isFolder(g))
 			{
@@ -3775,7 +3806,10 @@ int main(int argc, char** argv)
 				int sysBefore = ui->systemIndex(), gameBefore = ui->gameIndex();
 				if (ev.type == InputEvent::TOUCH_MOVE) dirty |= ui->touchMove(ev.screen, ev.x, ev.y);
 				else dirty |= ui->touch(ev.screen, ev.x, ev.y, ev.type == InputEvent::TOUCH_DOWN);
-				if (ev.type == InputEvent::TOUCH_UP) k = ui->takeTapKey();
+				if (ev.type == InputEvent::TOUCH_UP) {
+                    k=ui->takeTapKey();
+                    if(lib.takePlatformDefaults()==ui->systemIndex() && ui->view()==rnds::UI::HOME) k="x";
+                }
 				const char* s = touchSound(before, sysBefore, gameBefore, ui->view(), ui->systemIndex(), ui->gameIndex());
 				if (openGroup(lib, *ui)) dirty = true;
 				// (a tap on one of the menu's own pages' tiles, Files: its page opens with no cartridge going in, as A's select)

@@ -299,7 +299,7 @@ namespace rnds
 		int action = 0;		// what a tap does
 	};
 
-	enum Action { ACT_NONE = 0, ACT_PREV, ACT_NEXT, ACT_OPEN, ACT_BACK, ACT_FAV, ACT_RESUME, ACT_SLOT, ACT_RAIL };
+	enum Action { ACT_NONE = 0, ACT_PREV, ACT_NEXT, ACT_OPEN, ACT_BACK, ACT_FAV, ACT_RESUME, ACT_PLATFORM_DEFAULTS, ACT_SLOT, ACT_RAIL };
 
 	struct UI::Impl
 	{
@@ -1375,7 +1375,8 @@ namespace rnds
 				const auto& sy = sys(ui->mSys);
 				g.left = sy.apps ? Face{ "A", "Open", 0, ACT_NONE } : Face{ "Y", "Fav", sy.fav ? 1 : 0, ACT_FAV };
 				if (sy.app) g.right = Face{ "X", "Start", 0, ACT_RESUME };	// an app has nothing to resume
-				else if (!sy.hasResume) g.right = Face{ "", "No games", 2, ACT_NONE };	// (X would do nothing)
+				else if (sy.platformDefaults) g.right = Face{ "X", "Platform defaults", 0, ACT_PLATFORM_DEFAULTS };
+                else if (!sy.hasResume) g.right = Face{ "", "No games", 2, ACT_NONE };	// (X would do nothing)
 				else g.right = Face{ "X", sy.played > 0 ? "Resume" : "Start", 0, ACT_RESUME };	// (nothing played: the first game)
 			}
 			else if (v == LIBRARY)
@@ -2374,6 +2375,7 @@ namespace rnds
 			case ACT_BACK: back(); break;
 			case ACT_FAV: toggleFav(); break;
 			case ACT_RESUME: resume(); break;
+            case ACT_PLATFORM_DEFAULTS: src->requestPlatformDefaults(ui->mSys); break;
 			case ACT_SLOT:
 				if (ui->mView == HOME) { if (slot == ui->mSys) open(); else setSystem(slot); }
 				else if (ui->mView == LIBRARY) { if (slot == ui->mGame) open(); else setGame(slot); }
@@ -2462,7 +2464,11 @@ namespace rnds
 		case DOWN: return d->page(1);
 		case A: d->open(); return true;
 		case B: if (mView == HOME) return false; d->back(); return true;
-		case X: if (mView != HOME) return false; d->resume(); return true;
+		case X:
+            if (mView != HOME) return false;
+            if (d->sys(mSys).platformDefaults) d->src->requestPlatformDefaults(mSys);
+            else d->resume();
+            return true;
 		case Y: if (mView == LAUNCH) return false; d->toggleFav(); return true;
 		default: return false;
 		}
@@ -2485,7 +2491,7 @@ namespace rnds
 			d->pressedAction = 0; d->pressedSide = -1; d->pressedArrow = -1; d->railDrag = false;	// a lift that never came
 			int slot, side;
 			int a = d->hit(cx, cy, slot, side);
-			if ((a == ACT_FAV || a == ACT_RESUME || a == ACT_BACK) && side >= 0) { d->pressedAction = a; d->pressedSide = side; }
+			if ((a == ACT_FAV || a == ACT_RESUME || a == ACT_PLATFORM_DEFAULTS || a == ACT_BACK) && side >= 0) { d->pressedAction = a; d->pressedSide = side; }
 			if ((a == ACT_PREV || a == ACT_NEXT) && mView == LIBRARY) d->pressedArrow = a == ACT_PREV ? 0 : 1;
 			// the rail: the cursor jumps under the finger, and follows it until it lifts (touchMove)
 			if (a == ACT_RAIL) { d->railDrag = true; d->railTo(cx); }

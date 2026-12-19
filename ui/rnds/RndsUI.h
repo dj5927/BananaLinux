@@ -30,6 +30,7 @@ namespace rnds
 		bool fav = false;
 		bool app = false;			// the system is one app (the theme's systems.cfg says "[app]"): A on its tile starts it
 		bool apps = false;			// Banana: the Apps tile, its list the apps (no favourites, no game page)
+		bool platformDefaults = false; // the host opens this platform's settings
 		bool hasResume = false;		// a game to show on the "last played" chip
 		std::string resumeEyebrow;	// "Last played"
 		std::string resumeTitle;
@@ -97,6 +98,7 @@ namespace rnds
 		virtual void launch(int game) = 0;		// the ready screen's game (library index)
 		virtual void toggleSystemFav(int sys) = 0;
 		virtual void toggleGameFav(int game) = 0;
+		virtual void requestPlatformDefaults(int /*sys*/) {}
 		virtual int resumeGame(int sys) = 0;	// library index of the system's resume game, opening that list; -1 none
 		virtual void cue(const std::string& /*name*/) {}	// a theme sound for a moment of an animation ("insert")
 		// the library with no games: what the bubble says ("No games yet") and the hint under it ("Copy .nds files to

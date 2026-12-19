@@ -1604,6 +1604,11 @@ namespace banana
 		{
 			std::string v = m->mView == rnds::UI::HOME ? "home" : "library";
 			auto r = hintSets[v];
+            if(v=="home" && m->mSys>=0 && m->mSys<int(systems.size()) && systems[m->mSys].platformDefaults) {
+                auto x=std::find_if(r.begin(),r.end(),[](const auto& item){return item.first=="X"||item.first=="x";});
+                if(x==r.end()) r.emplace_back("X","Platform defaults");
+                else x->second="Platform defaults";
+            }
 			if (extraHints)
 				for (auto& h : m->src->hints(m->mView != rnds::UI::HOME, m->mSys, m->mGame))
 					if (std::none_of(r.begin(), r.end(), [&](const std::pair<std::string, std::string>& e) { return e.first == h.first; })) r.push_back(h);
@@ -1955,6 +1960,7 @@ namespace banana
 			}
 			if (act == "resume")
 			{
+                if(d->systems[c].platformDefaults) {src->requestPlatformDefaults(c); return true;}
 				int g = src->resumeGame(c);
 				if (g < 0) return false;
 				mView = rnds::UI::LIBRARY;

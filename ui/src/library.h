@@ -172,7 +172,11 @@ namespace banana
 		void launch(int game) override { if (game >= 0 && game < gameCount() && !isFolder(game)) launchGame = game; }
 		void toggleSystemFav(int sys) override;
 		void toggleGameFav(int game) override;
-		int resumeGame(int sys) override;
+		bool platformDefaultsAvailable(int sys) const;
+        int platformDefaultsRequested = -1;
+        void requestPlatformDefaults(int sys) override { if(platformDefaultsAvailable(sys)) platformDefaultsRequested=sys; }
+        int takePlatformDefaults() { int at=platformDefaultsRequested; platformDefaultsRequested=-1; return at; }
+        int resumeGame(int sys) override;
 		void cue(const std::string& name) override { if (onCue) onCue(name); }
 		std::string emptyTitle() override;
 		std::string emptyHint() override;

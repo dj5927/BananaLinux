@@ -400,6 +400,7 @@ namespace banana
 				return true;
 			case rnds::UI::X:
 			{
+                if(src->system(c).platformDefaults) {src->requestPlatformDefaults(c); return true;}
 				int g = src->resumeGame(c);
 				if (g < 0) return false;
 				mView = rnds::UI::LIBRARY;
@@ -1039,7 +1040,7 @@ namespace banana
 		// the buttons, as chips
 		struct Chip { std::string key, label; };
 		std::vector<Chip> chips;
-		if (home) chips = { { "A", sel.app ? "Start" : "Open" }, { "X", "Resume" }, { "Y", "Favourite" } };
+		if (home) chips = { { "A", sel.app ? "Start" : "Open" }, { "X", src->system(cursor()).platformDefaults ? "Platform defaults" : "Resume" }, { "Y", "Favourite" } };
 		else chips = { { "A", "Play" }, { "B", "Back" }, { "Y", sel.fav ? "Unfavourite" : "Favourite" }, { "L R", "Systems" } };
 		size_t own = chips.size();
 		if (home || !items.empty())	// the host's own buttons after them (Source::hints), as many as fit the panel

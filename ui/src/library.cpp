@@ -1484,6 +1484,7 @@ namespace banana
 		r.icon = themedIcon(lookId, look.icon);	// a user theme's own icon for the system (theme.h)
 		r.app = look.app;
 		r.apps = s.apps;
+        r.platformDefaults = platformDefaultsAvailable(i);
 		r.games = (int)s.games.size();
 		long secs = 0;
 		for (auto& g : s.games) { if (g.plays > 0) r.played++; secs += g.seconds; }
@@ -1780,6 +1781,15 @@ namespace banana
         const int r=rowForGame(resumeIndex(shelves[sys]));
         return r<0?0:r;
 	}
+
+    bool Library::platformDefaultsAvailable(int sys) const
+    {
+        if(sys<0 || sys>=rows) return false;
+        const auto& shelf=shelves[sys];
+        if(shelf.apps || shelf.favorites || shelf.search || shelf.recent ||
+           shelf.def.run.compare(0,7,"banana:")==0) return false;
+        return !lookOf(shelf.def.id).app;
+    }
 
 	int Library::resumeGame(int sys)
 	{

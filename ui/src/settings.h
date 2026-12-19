@@ -63,6 +63,9 @@ namespace banana
 		void open();
 		void openPower();	// the Power list (Sleep, Restart, Shut down): Y on the groups
 		void openSection(const std::string& section);
+        bool openPlatformDefaults(const std::string& system);
+        bool platformDefaultsCheck(const std::function<void(const std::string&)>& log);
+
 		bool selectHeadlessSetting(const std::string& key);	// a list with no tile (Shown systems)
 		// the systems for Shown systems (id, name): settings.conf's shelf.<id>; a change there is SHELVES
 		// the systems for Shown systems (id, name); withGames: the ids with games on the card (Scrape artworks > Systems

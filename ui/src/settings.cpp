@@ -2606,6 +2606,40 @@ namespace banana
 		for (auto& g : groups) if (!tileless(g)) n++;
 		return std::max(1, std::min(6, n));
 	}
+    bool Settings::openPlatformDefaults(const std::string& system)
+    {
+        // Traverse the same rows as manual navigation. This establishes the correct
+        // breadcrumbs and gives B the same focus return as opening the page with A.
+        open();
+        openSection("Other systems");
+        if(!selectHeadlessSetting("ra_cores") || press(Key::A)!=MOVED) return false;
+        const auto key=system=="3ds_native"?"pocket_native_settings":emulatorDefaultsKey(system);
+        if(!system.empty() && selectHeadlessSetting(key)) return press(Key::A)==MOVED;
+        // Group tiles and systems without a dedicated page still open Emulators.
+        return true;
+    }
+
+    bool Settings::platformDefaultsCheck(const std::function<void(const std::string&)>& log)
+    {
+        auto onSection=[&](const std::string& name) {
+            return mOpen && page==LIST && !inGroups && sel>=0 && sel<int(items.size()) && items[sel].section==name;
+        };
+        const std::vector<std::pair<std::string,std::string>> expected={{"n3ds","Nintendo 3DS defaults"},
+            {"nds","Nintendo DS defaults"},{"gba","Game Boy Advance defaults"},{"psx","PlayStation defaults"},
+            {"pc98","NEC PC-98 defaults"},{"ports","Ports defaults"}};
+        for(const auto& [id,section]:expected) {
+            if(!openPlatformDefaults(id) || !onSection(section) ||
+               sectionPath(section)!=std::vector<std::string>{"Other systems","Emulators",section}) return false;
+            if(press(Key::B)!=MOVED || !onSection("Emulators") || items[sel].key!=emulatorDefaultsKey(id)) return false;
+            if(press(Key::B)!=MOVED || !onSection("Other systems") || items[sel].key!="ra_cores") return false;
+            log("PASS home defaults "+id+" -> Emulators -> "+section+" and B returns");
+            close();
+        }
+        if(!openPlatformDefaults("group-only") || !onSection("Emulators")) return false;
+        close();
+        return true;
+    }
+
 	void Settings::openSection(const std::string& section)
 	{
 		if (!mOpen) open();
