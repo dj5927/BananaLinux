@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.30",
+    "draft": false,
+    "prerelease": true,
+    "body": "## 잔 다르크 한글판 4:3\n- EasyPSP의 ‘화면비 패치 받기’에서 잔 다르크 일본판 기반 한글 HGN 1.5 (UCJS10048 v1.00)의 4:3을 지원합니다.\n- 다운로드 후 게임별 화면비에서 4:3을 선택하고 다시 실행하세요. 기존 EasyPSP의 패치 적용 확인창은 유지됩니다.\n- 미국판과 기존 호환 목록은 그대로입니다. 다른 일본판 빌드에서 예상 코드와 다르면 원본 화면비를 사용합니다.\n- 앞선 0.8.0.29의 하단 전투 정보, 제목, 볼륨바, 기본 2배 해상도 변경은 그대로입니다.\n\n기기 시험 OTA로 설치합니다. 게임 및 세이브 데이터는 포함하지 않습니다.\n\n원본 미국판 비율 패치: [MarsInsanity / PPSSPP Aspect Ratio Mods](https://github.com/MarsInsanity/PPSSPP-Aspect-Ratio-Mods).\n",
+    "assets": [
+      {
+        "size": 638412800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.30/banana-rgds-0.8.0.30.update.tar"
+      },
+      {
+        "size": 638443520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.30/banana-rgds-plus-0.8.0.30.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.30/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.30/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.29",
     "draft": false,
     "prerelease": true,
