@@ -1563,8 +1563,21 @@ namespace banana
         return true;
     }
 
-    bool Settings::pocketNativeMenuCheck(const std::string& path)
+    bool Settings::pocketNativeMenuCheck(const std::string& path,const std::function<bool(const char*)>& capture)
     {
+        auto start=[&]{openGame("Pocket Native fixture","Fixture.sh",false,"3ds_native/Fixture.sh","","",path,"","3ds_native");};
+        start();
+        if(pgRows.size()<3 || pgRows[0]!=PG_3DS_FONT || pgRows[1]!=PG_RA_SETTINGS ||
+           pgRows[2]!=PG_POCKET_GLOBAL || !pocketNativeGamePage() || pg3dsUxbx) return false;
+        if(getenv("BANANA_3DS_GAME_FONT_HELPER")) {
+            downX=455;downY=COMPACT_LIST_Y+15;
+            if(touchGame(downX,downY)!=MOVED || !pg3dsUxbx) return false;
+            start();
+            if(!pg3dsUxbx || pressGame(Key::A)!=MOVED || pg3dsUxbx) return false;
+            start();
+            if(pg3dsUxbx) return false;
+        }
+        if(capture) {renderGame();if(!capture("pocket-native-x")) return false;}
         auto test=[&](PgRow row,const char* key,const char* next,bool edit){
             openGame("Pocket Native fixture","Fixture.sh",false,"3ds_native/Fixture.sh","","",path,"","3ds_native");
             auto item=std::find(pgRows.begin(),pgRows.end(),row);
@@ -1572,7 +1585,14 @@ namespace banana
             pgRow=int(item-pgRows.begin());
             if(pressGame(Key::A)!=MOVED || page!=RASETTINGS || raStandalone!="pocket-native") return false;
             for(int i=0;i<100 && raBusy;i++){pollRaJob();if(raBusy)usleep(10000);}
-            if(raBusy || !raError.empty()) return false;
+            if(raBusy || !raError.empty() || !compactRaPage() || kyuhachiPausePage()) return false;
+            if(capture&&!edit) {
+                renderRaSettings();
+                if(!capture(row==PG_POCKET_GLOBAL?"pocket-native-common":"pocket-native-game")) return false;
+            }
+            // Tab touch and shoulder navigation agree with the same compact geometry.
+            if(touchRaSettings(28,COMPACT_TAB_Y+12)!=MOVED || raTab!=0) return false;
+            if(pressRaSettings(Key::R)!=MOVED || raTab!=1 || pressRaSettings(Key::L)!=MOVED || raTab!=0) return false;
             const auto field=std::find_if(raRows.begin(),raRows.end(),[&](const auto& r){return r.id==key;});
             if(field==raRows.end() || field->option<0) return false;
             const int idx=field->option;

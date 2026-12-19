@@ -1798,7 +1798,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
         else if(op=="pocket-native-ui-check")
         {
             const char* path=getenv("BANANA_POCKET_TEST_GAME");
-            if(!path || !settings.pocketNativeMenuCheck(path)) {
+            if(!path || !settings.pocketNativeMenuCheck(path,[&](const char* name){return save(0,o.headless+name+"-top.png") && save(1,o.headless+name+"-bot.png");})) {
                 logf("FAIL Pocket Native X menu scope/roundtrip");return 2;
             }
             logf("PASS Pocket Native X tabs, kit defaults, game override and reopen");
