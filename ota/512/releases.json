@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.22",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.22 시험 OTA · RG DS / RG DS Plus\n\n- 플랫폼 선택 화면의 **X · 기본설정**은 해당 플랫폼의 **기타 게임기 → 에뮬레이터** 기본설정을 바로 엽니다. 게임 목록 안의 X는 기존 게임별 설정입니다.\n- **Ports → 기본 그래픽 드라이버**에서 Panfrost와 Mali를 선택할 수 있습니다. 게임별로 지정한 드라이버가 우선이고, PortMaster 관리자 자체의 드라이버는 바뀌지 않습니다.\n- 플랫폼 이름은 영어로 표시합니다. **Ports**로 표시하고, 네이티브 쪽은 본가와 같은 **Nintendo 3DS** 제목에 **Pocket Native** 부제목을 붙였습니다.\n- 일반 Nintendo 3DS, 설치된 게임, 설정 및 세이브 경로는 그대로입니다.\n\n**설정 → 시스템 → 업데이트**에서 시험판 표시를 켜세요. 정식 채널은 유지합니다. 게임 및 GPU 드라이버의 실제 렌더링은 실기 확인이 필요합니다.\n",
+    "assets": [
+      {
+        "size": 622213120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.22/banana-rgds-0.8.0.22.update.tar"
+      },
+      {
+        "size": 622243840,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.22/banana-rgds-plus-0.8.0.22.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.22/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.22/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.21",
     "draft": false,
     "prerelease": true,
