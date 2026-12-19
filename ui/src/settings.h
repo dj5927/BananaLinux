@@ -333,6 +333,9 @@ namespace banana
 		std::string assets, data;
 		float s;
 		bool light = false, mOpen = false;
+        // Only the root opened from the home platform's X shortcut exits to the carousel.
+        std::string homeDefaultsSection;
+        bool homeDefaultsRa = false;
 		std::vector<Item> items;
 		struct PageReturn { std::string target, section, key; };
 		std::vector<PageReturn> pageReturns;

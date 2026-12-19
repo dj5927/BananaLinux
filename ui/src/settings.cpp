@@ -1579,7 +1579,7 @@ namespace banana
         if(pgRows.size()<3 || pgRows[0]!=PG_3DS_FONT || pgRows[1]!=PG_RA_SETTINGS ||
            pgRows[2]!=PG_POCKET_GLOBAL || !pocketNativeGamePage() || pg3dsUxbx) return false;
         if(getenv("BANANA_3DS_GAME_FONT_HELPER")) {
-            downX=455;downY=COMPACT_LIST_Y+15;
+            downX=455;downY=82+28;
             if(touchGame(downX,downY)!=MOVED || !pg3dsUxbx) return false;
             start();
             if(!pg3dsUxbx || pressGame(Key::A)!=MOVED || pg3dsUxbx) return false;
@@ -1592,7 +1592,9 @@ namespace banana
             auto item=std::find(pgRows.begin(),pgRows.end(),row);
             if(item==pgRows.end()) return false;
             pgRow=int(item-pgRows.begin());
-            if(pressGame(Key::A)!=MOVED || page!=RASETTINGS || raStandalone!="pocket-native") return false;
+            // Exercise each Pocket Native entry through the regular Banana game-menu hit boxes.
+            downX=455;downY=82+pgRow*64+28;
+            if(touchGame(downX,downY)!=MOVED || page!=RASETTINGS || raStandalone!="pocket-native") return false;
             for(int i=0;i<100 && raBusy;i++){pollRaJob();if(raBusy)usleep(10000);}
             if(raBusy || !raError.empty() || !compactRaPage() || kyuhachiPausePage()) return false;
             if(capture&&!edit) {
@@ -1873,6 +1875,8 @@ namespace banana
 
 	void Settings::close()
 	{
+        homeDefaultsSection.clear();
+        homeDefaultsRa = false;
 		fileHub = fileHubLocal = false;
 		if (pgRunning && raBusy) { raDiscardResult=true; raReopenAfterDiscard=false; }
 		pgRunning = pgRunningDirect = false;
@@ -1894,6 +1898,8 @@ namespace banana
 
 	void Settings::open()
 	{
+        homeDefaultsSection.clear();
+        homeDefaultsRa = false;
 		pageReturns.clear();
 		returnTo.clear();
 		// a core downloaded (or deleted) in RetroArch since the rows were made: a system's emulator row comes or goes
@@ -2553,6 +2559,10 @@ namespace banana
 		case Key::RIGHT: return items[sel].kind == Item::ACTION || items[sel].key == "scrape" || items[sel].key == "hs_sync" ? NONE : change(1);
 		case Key::A: if (items[sel].key == "theme") { openThemes(); return MOVED; } return change(1);	// (the gallery)
 		case Key::B:
+            if (!homeDefaultsSection.empty() && groups[g] == homeDefaultsSection) {
+                close();
+                return CLOSED;
+            }
 			if (!pageReturns.empty() && pageReturns.back().target==groups[g]) {
 				auto from=pageReturns.back(); pageReturns.pop_back();
 				for(size_t i=0;i<items.size();++i) if(items[i].section==from.section && items[i].key==from.key) {
@@ -2617,14 +2627,22 @@ namespace banana
 	}
     bool Settings::openPlatformDefaults(const std::string& system)
     {
-        // Traverse the same rows as manual navigation. This establishes the correct
-        // breadcrumbs and gives B the same focus return as opening the page with A.
+        // Open through the regular rows so nested pages still have their usual
+        // breadcrumbs. Mark only the shortcut's destination as the exit boundary.
         open();
         openSection("Other systems");
-        if(!selectHeadlessSetting("ra_cores") || press(Key::A)!=MOVED) return false;
-        const auto key=system=="3ds_native"?"pocket_native_settings":emulatorDefaultsKey(system);
-        if(!system.empty() && selectHeadlessSetting(key)) return press(Key::A)==MOVED;
-        // Group tiles and systems without a dedicated page still open Emulators.
+        if (!selectHeadlessSetting("ra_cores") || press(Key::A) != MOVED) {
+            close();
+            return false;
+        }
+        const auto key = system == "3ds_native" ? "pocket_native_settings" : emulatorDefaultsKey(system);
+        if (!system.empty() && selectHeadlessSetting(key) && press(Key::A) != MOVED) {
+            close();
+            return false;
+        }
+        // Group tiles and platforms without their own page land on Emulators.
+        if (page == LIST) homeDefaultsSection = items[sel].section;
+        else if (page == RASETTINGS) homeDefaultsRa = true;
         return true;
     }
 
@@ -2636,16 +2654,52 @@ namespace banana
         const std::vector<std::pair<std::string,std::string>> expected={{"n3ds","Nintendo 3DS defaults"},
             {"nds","Nintendo DS defaults"},{"gba","Game Boy Advance defaults"},{"psx","PlayStation defaults"},
             {"pc98","NEC PC-98 defaults"},{"ports","Ports defaults"}};
-        for(const auto& [id,section]:expected) {
-            if(!openPlatformDefaults(id) || !onSection(section) ||
-               sectionPath(section)!=std::vector<std::string>{"Other systems","Emulators",section}) return false;
-            if(press(Key::B)!=MOVED || !onSection("Emulators") || items[sel].key!=emulatorDefaultsKey(id)) return false;
-            if(press(Key::B)!=MOVED || !onSection("Other systems") || items[sel].key!="ra_cores") return false;
-            log("PASS home defaults "+id+" -> Emulators -> "+section+" and B returns");
+        for (const auto& [id,section] : expected) {
+            if (!openPlatformDefaults(id) || !onSection(section) ||
+                sectionPath(section) != std::vector<std::string>{"Other systems","Emulators",section}) return false;
+            if (press(Key::B) != CLOSED || isOpen()) return false;
+            open();
+            openSection("Other systems");
+            if (!selectHeadlessSetting("ra_cores") || press(Key::A) != MOVED ||
+                !selectHeadlessSetting(emulatorDefaultsKey(id)) || press(Key::A) != MOVED || !onSection(section)) return false;
+            if (press(Key::B) != MOVED || !onSection("Emulators") || items[sel].key != emulatorDefaultsKey(id)) return false;
+            if (press(Key::B) != MOVED || !onSection("Other systems") || items[sel].key != "ra_cores") return false;
+            log("PASS home defaults " + id + ": B closes immediately; manual navigation goes back one page");
             close();
         }
-        if(!openPlatformDefaults("group-only") || !onSection("Emulators")) return false;
-        close();
+
+        // A shortcut to the Emulators list still lets children return to their
+        // opening row before a second B exits that shortcut.
+        if (!openPlatformDefaults("group-only") || !onSection("Emulators") ||
+            !selectHeadlessSetting(emulatorDefaultsKey("nds")) || press(Key::A) != MOVED ||
+            !onSection("Nintendo DS defaults") || press(Key::B) != MOVED ||
+            !onSection("Emulators") || press(Key::B) != CLOSED || isOpen()) return false;
+        log("PASS group shortcut: nested B returns to Emulators; root B closes");
+
+        if (!openPlatformDefaults("ports") || !onSection("Ports defaults")) return false;
+        const float bx = 80*s, by = 445*s;
+        touch(bx, by, true);
+        if (touch(bx, by, false) != CLOSED || isOpen()) return false;
+        log("PASS platform shortcut: touch Back closes");
+
+        // Match the helper's normal finished-save path without modifying a kit.
+        // If no real helper is available, simulate the loaded standalone screen
+        // reached from the Pocket Native X shortcut.
+        if (!openPlatformDefaults("3ds_native")) return false;
+        if (homeDefaultsRa) {
+            if (raBusy && (press(Key::B) != CLOSED || isOpen() || !openPlatformDefaults("3ds_native"))) return false;
+            for (int at=0; at<200 && raBusy; ++at) {
+                pollRaJob();
+                if (raBusy) usleep(10000);
+            }
+            if (raBusy || page != RASETTINGS) return false;
+        } else {
+            page = RASETTINGS;
+            raFromGame = false;
+            homeDefaultsRa = true;
+        }
+        if (press(Key::B) != CLOSED || isOpen()) return false;
+        log("PASS standalone platform shortcut: B closes through the normal settings exit");
         return true;
     }
 
@@ -8196,6 +8250,12 @@ namespace banana
 			if(kyuhachiPausePage()) {kyuhachiAction=kyuhachiAfterSave;kyuhachiAfterSave=G_NONE;}
 			close(); return;
 		}
+        if (homeDefaultsRa && !raFromGame) {
+            // Called only after the editor backs out of its own subpages and
+            // successfully finishes any pending save.
+            close();
+            return;
+        }
 		page=raFromGame?GAME:LIST;
 		if (!raFromGame) for (auto& item:items) load(item);
 	}
@@ -8376,8 +8436,7 @@ namespace banana
 			pgSaveError.clear();
 			pgRow = (pgRow + (k == Key::UP ? n - 1 : 1)) % n;
 			if (pgRow < pgTop) pgTop = pgRow;
-			{ const int rows=pocketNativeGamePage()?COMPACT_ROWS:ROWS;
-              if (pgRow >= pgTop + rows) pgTop = pgRow - rows + 1; }
+			if (pgRow >= pgTop + ROWS) pgTop = pgRow - ROWS + 1;
 			return MOVED;
 		case Key::LEFT: case Key::RIGHT:
 		{
@@ -8598,18 +8657,6 @@ namespace banana
 	Settings::Result Settings::touchGame(float cx, float cy)
 	{
 		(void)cx; (void)cy;
-        if(pocketNativeGamePage()) {
-            if(downY>=COMPACT_FOOTER_Y && downY<=466) return pressGame(downX<320?Key::B:Key::A);
-            if(downX<16 || downX>=624 || downY<COMPACT_LIST_Y || downY>=COMPACT_LIST_END) return NONE;
-            const int offset=int(downY-COMPACT_LIST_Y);
-            if(offset%COMPACT_ROW_H>=31) return NONE;
-            const int r=pgTop+offset/COMPACT_ROW_H;
-            if(r>=int(pgRows.size())) return NONE;
-            if(r!=pgRow) {pgResetArmed=pgDelArmed=false;pgSaveError.clear();pgRow=r;return MOVED;}
-            if(pgRows[r]==PG_3DS_FONT) return pressGame(downX<320?Key::LEFT:Key::RIGHT);
-            if(pgRows[r]==PG_ART_TOP || pgRows[r]==PG_ART_BOTTOM) return pressGame(downX<320?Key::LEFT:Key::RIGHT);
-            return pressGame(Key::A);
-        }
 		if (downY >= 418 && downY <= 466) return pressGame(downX < 320 ? Key::B : Key::A);
 		for (int r = pgTop; r < (int)pgRows.size() && r < pgTop + ROWS; r++)
 		{
@@ -8844,37 +8891,6 @@ namespace banana
 		std::string help = gameHelpOf(row);
 		helpText(help, HELP_TOP, HELP_BOTTOM, p.muted);
 		be->endScreen();
-
-        if(pocketNativeGamePage()) {
-            const bool ko=lang::current().code=="ko";
-            beginScreen(1);
-            box("screen",false,0,0,640,480);
-            box("bubble",false,16,10,608,43);
-            textFitCentered("Pocket Native",false,21,30,31.5f,218,p.ink,false);
-            { AsNamed named(*this);textFitCentered(pgTitle,true,17,272,31.5f,330,p.muted,false,true); }
-            box("pc98-tab",true,16,COMPACT_TAB_Y,152,COMPACT_TAB_H);
-            textFitCentered(ko?"이 게임":"This game",false,15,31,COMPACT_TAB_Y+17,120,p.onPick,true);
-            for(int i=pgTop;i<n && i<pgTop+COMPACT_ROWS;++i) {
-                const auto item=pgRows[i];
-                const bool on=i==pgRow;
-                const auto ink=on?p.onPick:p.ink;
-                const float y=COMPACT_LIST_Y+(i-pgTop)*COMPACT_ROW_H;
-                box("pc98-row",on,16,y,608,31);
-                textFitCentered(label(item),true,18,34,y+15.5f,280,ink,on);
-                const bool choice=item==PG_3DS_FONT||item==PG_ART_TOP||item==PG_ART_BOTTOM;
-                textFitCentered(value(item),true,16,370,y+15.5f,190,on?p.onPick:p.muted,on,true);
-                if(choice) arrow(false,340,y+8,ink);
-                if(choice||on) arrow(true,586,y+8,ink);
-            }
-            box("bubble",false,16,COMPACT_HELP_Y,608,37);
-            wrappedImpl(help,14,29,COMPACT_HELP_Y+18.5f,580,2,p.muted,true);
-            faceImpl("B","Back",16,faceWidth("B","Back"),true);
-            const char* act=row==PG_3DS_FONT?"Change":"Select";
-            const float aw=faceWidth("A",act);
-            faceImpl("A",act,624-aw,aw,true);
-            be->endScreen();
-            return;
-        }
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);

@@ -297,6 +297,13 @@ Settings::Result Settings::pressRaSettings(Key k) {
     if(kyuhachiPausePage() && raTab==0 && k!=Key::L && k!=Key::R &&
        k!=Key::START && k!=Key::MENU && (k!=Key::B || kyuhachiConfirm!=0)) return pressKyuhachiPause(k);
     if(raBusy) {
+        if (homeDefaultsRa && !raSaving && k == Key::B) {
+            // A read in flight must not trap the user in a just-opened shortcut.
+            raDiscardResult = true;
+            raReopenAfterDiscard = false;
+            close();
+            return CLOSED;
+        }
         if(kyuhachiPausePage() && !raSaving && (k==Key::B||k==Key::MENU||k==Key::START)) {
             finishRaSettings();return MOVED;
         }
@@ -343,8 +350,9 @@ Settings::Result Settings::pressRaSettings(Key k) {
             for(const auto& e:raRemoved) {if(!first)edits+=',';first=false;edits+=raJsonQuote(e)+":null";}
             edits+="}}";raCloseAfterSave=true;startRaJob("batch","",edits);return MOVED;
         }
+        const bool closingHomeDefaults = homeDefaultsRa && !raFromGame;
         finishRaSettings();
-        return MOVED;
+        return closingHomeDefaults ? CLOSED : MOVED;
     }
     if(k==Key::L||k==Key::R) {
         if(raGroup==pceCardDirect) return NONE;
