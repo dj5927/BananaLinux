@@ -181,6 +181,109 @@ def inspect(path):
     needed=validate_code(code)
     return folder,platform,rom,code,needed
 
+V070_RUNTIME = Path('/usr/lib/banana/3ds-native-070')
+V070_LINE = re.compile(r'(?m)^[ \t]*exec[ \t]+"\$d/engine/run"[ \t]+([0-9A-Fa-f]{16})[ \t\r]*$')
+
+def inspect070(path):
+    """Return v0.7 metadata without executing the card launcher or migrating."""
+    p = Path(path)
+    if p.suffix.casefold() != '.sh' or not p.is_file() or p.is_symlink():
+        return None
+    p = p.resolve(strict=True)
+    shelf = p.parent
+    if [x.name.casefold() for x in (shelf, shelf.parent, shelf.parent.parent)] != ['pocket native', '3ds', 'roms']:
+        return None
+    if p.stat().st_size > 8192:
+        return None
+    launcher = p.read_text(encoding='utf-8-sig')
+    matches = V070_LINE.findall(launcher)
+    if not matches:
+        return None
+    if len(matches) != 1 or KIT_LINE.search(launcher):
+        raise LaunchError('Pocket Native 실행 파일에 게임 항목이 중복됩니다.')
+    title_id = matches[0]
+    games = shelf/'games'
+    if games.is_symlink():
+        raise LaunchError('Pocket Native games 폴더가 올바르지 않습니다.')
+    choices = [x for x in games.iterdir() if x.name.casefold() == title_id.casefold()]
+    if len(choices) != 1 or choices[0].is_symlink() or not choices[0].is_dir():
+        raise LaunchError('Pocket Native 0.7.0 게임 폴더가 없거나 중복됩니다.')
+    game = choices[0]
+    code = one_file(game, 'title.so')
+    validate_code(code)
+    if recomp_abi(code) not in (None, 8, 9):
+        raise LaunchError('Pocket Native 0.7.0 키트로 이 게임을 다시 빌드하세요.')
+    roms = shelf/'roms'
+    if roms.is_symlink() or not roms.is_dir():
+        raise LaunchError('Pocket Native roms 폴더가 올바르지 않습니다.')
+    rom = one_file(roms, title_id+'.3ds')
+    if rom.stat().st_size < 0x200:
+        raise LaunchError('원본 게임 파일 복사가 끝나지 않았습니다.')
+    canonical_id = rom.stem
+    return shelf, canonical_id, game, code, rom
+
+def launch070(item, forward_child, interrupted):
+    shelf, title_id, game, code, rom = item
+    # This is the firmware-managed engine, not the copy on the card.
+    runtime = Path(os.environ.get('BANANA_NATIVE_RUNTIME_070', str(V070_RUNTIME)))
+    binary = runtime/'pocket-native'
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise LaunchError('Pocket Native 0.7.0 엔진이 설치되지 않았습니다.')
+    saves, data, config = shelf/'saves', shelf/'saves'/title_id, shelf/'config'
+    for folder in (saves, data, config):
+        if folder.is_symlink():
+            raise LaunchError('Pocket Native 저장 폴더가 올바르지 않습니다.')
+        folder.mkdir(exist_ok=True)
+    env = os.environ.copy()
+    for key in ('ZAKURO_KMS_SINGLE', 'ZAKURO_PROBE_NO_WATCH'):
+        env.pop(key, None)
+    env.update(ZAKURO_FAST='1', ZAKURO_KMS='1', ZAKURO_ROOT=str(shelf), ZAKURO_DATA=str(data),
+               ZAKURO_KMS_TOP=env.get('BANANA_TOP','DSI-2'), ZAKURO_RECOMPILED=str(code),
+               ZAKURO_SHADER_MANIFEST=str(data/'shaders.txt'), ZAKURO_VERTEX_LIST=str(game/'vertex'/'vertex.txt'),
+               POCKET_NATIVE_CONFIG=str(config), POCKET_NATIVE_TITLES=str(runtime/'titles'),
+               POCKET_NATIVE_POWER=str(runtime/'power'))
+    env.setdefault('XDG_RUNTIME_DIR','/run')
+    env.setdefault('HOME','/data/home')
+    env.setdefault('MESA_SHADER_CACHE_DIR','/data/cache/pocket-native/mesa')
+    env.setdefault('MESA_SHADER_CACHE_MAX_SIZE','512M')
+    env.setdefault('TERM','linux')
+    drops = data/'drops.txt'
+    if drops.is_file() and not drops.is_symlink():
+        with drops.open(encoding='utf-8') as stream:
+            env['ZAKURO_DROP_DRAWS'] = stream.read(65536)
+    logpath = data/'log.txt'
+    quick_restarts = 0
+    try:
+        with os.fdopen(os.open(logpath, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644), 'w', encoding='utf-8', buffering=1) as log:
+            log.write('3DS_NATIVE BananaOS / Pocket Native 0.7.0\n')
+            while not interrupted:
+                start = time.monotonic()
+                proc = subprocess.Popen([str(binary),str(rom)],cwd=game,env=env,stdout=log,stderr=subprocess.STDOUT)
+                forward_child(proc)
+                if interrupted and proc.poll() is None:
+                    proc.send_signal(interrupted[-1])
+                status = proc.wait()
+                log.write('exit='+str(status)+'\n')
+                if status != 3 or interrupted:
+                    break
+                quick_restarts = quick_restarts + 1 if time.monotonic()-start<2 else 0
+                if quick_restarts>=3:
+                    raise LaunchError('게임 재시작이 반복됩니다. saves의 log.txt를 확인하세요.')
+            else:
+                status = 128+interrupted[-1]
+    finally:
+        power = runtime/'power'
+        if power.is_file() and os.access(power, os.X_OK):
+            try:
+                subprocess.run([str(power),'normal'],cwd=game,env=env,timeout=5,check=False,
+                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            except (OSError,subprocess.TimeoutExpired):
+                pass
+    if status and not interrupted:
+        raise LaunchError('Pocket Native 0.7.0 게임을 실행하지 못했습니다. saves의 log.txt를 확인하세요.')
+    return 128+interrupted[-1] if interrupted else 0
+
+
 def report_error(message):
     print('3DS_NATIVE: '+message,file=sys.stderr,flush=True)
     run=Path(os.environ.get('BANANA_NATIVE_RUN','/run/banana'))
@@ -243,7 +346,13 @@ def main(argv):
         interrupted.append(sig)
         if child is not None and child.poll() is None:child.send_signal(sig)
     for sig in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(sig,forward)
+    def register_child(proc):
+        nonlocal child
+        child = proc
     try:
+        v070 = inspect070(argv[0])
+        if v070 is not None:
+            return launch070(v070, register_child, interrupted)
         folder,platform,rom,code,needed=inspect(argv[0])
         kit=is_kit(platform)
         runtime=runtime_for(platform,code)

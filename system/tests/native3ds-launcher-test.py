@@ -86,6 +86,57 @@ sys.exit(3 if os.environ.get('TEST_RESTART')=='1' and count==0 else 0)
         self.assertEqual(env['BANANA_NATIVE_TITLE'],launcher.stem)
         self.assertEqual(save.read_bytes(),b'KIT-SAVE')
         self.assertIn('0.6.1 (kit)',(data/'log.txt').read_text())
+    def test_070_entrypoint_never_runs_launcher_or_migrates_old_layout(self):
+        shelf=self.root/'roms'/'3ds'/'Pocket Native'
+        title='0004000000123400'
+        game=shelf/'games'/title
+        roms=shelf/'roms'
+        old=shelf/'pocket-native'/'games'/title/'data'
+        config=shelf/'config'
+        saves=shelf/'saves'/title
+        for d in (game,roms,old,config,saves):d.mkdir(parents=True)
+        code=game/'title.so'
+        def fixture_abi(abi):
+            h=bytearray((self.game/'title.so').read_bytes())
+            h.extend(bytes(0x300-len(h)))
+            strings=b'\0recomp_abi\0'
+            h[0x198:0x198+len(strings)]=strings
+            struct.pack_into('<IBBHQQ',h,0x1b0+24,1,17,0,1,0x10100,4)
+            struct.pack_into('<I',h,0x100,abi)
+            struct.pack_into('<Q',h,40,0x200)
+            struct.pack_into('<HH',h,58,64,4)
+            for i,section in enumerate(((1,0x10100,0x100,4,0,0),(3,0,0x198,len(strings),0,0),(11,0,0x1b0,48,2,24)),1):
+                kind,addr,off,count,link,width=section
+                struct.pack_into('<IIQQQQIIQQ',h,0x200+64*i,0,kind,0,addr,off,count,link,0,0,width)
+            code.write_bytes(h)
+            self.assertEqual(module.recomp_abi(code),abi)
+        fixture_abi(9)
+        (roms/(title+'.3ds')).write_bytes(bytes(512))
+        (old/'save.bin').write_text('old save')
+        (saves/'save.bin').write_text('new save')
+        (config/'settings.toml').write_text('existing settings')
+        entry=shelf/'새 게임.sh'
+        entry.write_text('#!/bin/bash\ntouch BAD\nexec "$d/engine/run" '+title+'\n')
+        env={'BANANA_NATIVE_RUNTIME_070':str(self.runtime),'TEST_RESTART':'1','BANANA_TOP':'DSI-A'}
+        r=self.run_launcher(env,path=entry)
+        self.assertEqual(r.returncode,0,r.stderr)
+        z=json.loads((saves/'test-env.json').read_text())
+        self.assertEqual(z['ZAKURO_RECOMPILED'],str(game/'title.so'))
+        self.assertEqual(z['ZAKURO_ROOT'],str(shelf))
+        self.assertEqual(z['POCKET_NATIVE_CONFIG'],str(config))
+        self.assertEqual(z['ZAKURO_KMS_TOP'],'DSI-A')
+        self.assertEqual((saves/'test-run-count').read_text(),'2')
+        self.assertEqual((old/'save.bin').read_text(),'old save')
+        self.assertEqual((saves/'save.bin').read_text(),'new save')
+        self.assertEqual((config/'settings.toml').read_text(),'existing settings')
+        self.assertEqual(list(old.iterdir()),[old/'save.bin'])
+        fixture_abi(77)
+        self.assertNotEqual(self.run_launcher(env,path=entry).returncode,0)
+        self.assertIn('0.7.0', (self.root/'run/3ds-native.error').read_text())
+        self.assertEqual((saves/'test-run-count').read_text(),'2')
+        fixture_abi(9)
+        entry.write_text('exec "$d/engine/run" '+title+'\n'+'exec "$d/engine/run" '+title+'\n')
+        self.assertNotEqual(self.run_launcher(env,path=entry).returncode,0)
     def test_valid_execution_sd_paths_and_save_preserved(self):
         data=self.game/'data';data.mkdir();save=data/'save.bin';save.write_bytes(b'UNCHANGED')
         result=self.run_launcher();self.assertEqual(result.returncode,0,result.stderr)

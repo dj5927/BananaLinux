@@ -74,6 +74,29 @@ int main(int argc, char** argv) {
     modes("show","show"); expect("both always despite no games", true, true);
     fs::remove(data/"settings.conf");
     expect("unset display modes", false, false);
+    auto kit=roms/"3ds/Pocket Native";
+    const auto id="0004000000123400";
+    write(kit/"engine/run", "# synthetic helper not a game");
+    write(kit/"engine/3ds", "# synthetic helper not a game");
+    write(kit/"test070.sh", "#!/bin/bash\nd=\"$(dirname \"$0\")\"; [ -f \"$d/engine/run\" ] || d=\"$d/Pocket Native\"\nexec \"$d/engine/run\" 0004000000123400\n");
+    write(kit/"games"/id/"title.so",std::string(64,'x'));
+    expect("0.7.0 with missing sibling ROM", false, false);
+    write(kit/"roms/0004000000123400.3ds",std::string(512,'x'));
+    expect("0.7.0 game on native shelf only", false, true);
+    write(kit/"legacy.sh", "#!/bin/sh\nexec \"$(dirname \"$0\")/pocket-native/run.sh\" \"0004000000123300\"\n");
+    write(kit/"pocket-native/games/0004000000123300/game.3ds",std::string(512,'x'));
+    write(kit/"pocket-native/games/0004000000123300/title.so",std::string(64,'x'));
+    lib.scan();
+    bool oldGame=false,newGame=false;
+    for(int n=0;n<lib.systemCount();++n) {
+        const auto& sh=lib.shelf(n);
+        if(sh.def.id!="3ds_native") continue;
+        for(const auto& game:sh.games) {
+            oldGame |= game.title=="legacy";
+            newGame |= game.title=="test070";
+        }
+    }
+    if(!oldGame || !newGame) { std::cerr << "FAIL legacy and 0.7.0 names both visible\n"; ++failures; }
     if (!failures) std::cout << "PASS " << cases << " 3DS home-shelf cases\n";
     return failures ? 1 : 0;
 }
