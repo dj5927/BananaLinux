@@ -561,6 +561,22 @@ def restore_psp_native_backlights(saved, log):
             log("EasyPSP backlight restore: " + str(e))
 
 
+def migrate_psp_resolution_default(ini):
+    # One-time adjustment of the global 2.0+ profile. Native per-game files and
+    # Banana's explicit per-game choices are never edited by this migration.
+    marker = ini.with_name(".banana-psp20-resolution-v1")
+    if marker.exists():
+        return
+    cfg = configparser.ConfigParser(interpolation=None, strict=False)
+    cfg.optionxform = str
+    cfg.read(ini, encoding="utf-8-sig")
+    if cfg.get("Graphics", "InternalResolution", fallback="").strip() in ("", "0", "1", "3"):
+        ini_set(ini, {"Graphics": {"InternalResolution": "2"}})
+    tmp = marker.with_suffix(".new")
+    tmp.write_text("1\n", encoding="ascii")
+    os.replace(tmp, marker)
+
+
 def psp_trial_launch(data, runtime, opts, lease, mode=None):
     """Use a separate memory stick and configuration for the 2.0 trial."""
     version = mode if mode is not None else psp_game_mode(data)
@@ -571,6 +587,7 @@ def psp_trial_launch(data, runtime, opts, lease, mode=None):
     ini = user / "config/ppsspp/PSP/SYSTEM/ppsspp.ini"
     fresh = not ini.exists()
     env, args, _ = configure(runtime, user, "psp", opts, lease, psp_has_native_panels(root))
+    migrate_psp_resolution_default(ini)
     repaired = repair_psp_trial_controls(runtime, user)
     ctrl = ini.with_name("controls.ini")
     template = runtime / "psp/controls.ini"
