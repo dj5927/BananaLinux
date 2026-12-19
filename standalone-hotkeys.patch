@@ -1,0 +1,92 @@
+--- a/ui/src/settings_gamepanel.cpp
++++ b/ui/src/settings_gamepanel.cpp
+@@ -1732,8 +1732,8 @@
+ 	bool Settings::saKeyEvent(const InputEvent& ev,GameAction& action)
+ 	{
+ 		action=G_NONE;
+-		// OTHER includes shoulder buttons and stick clicks; use the evdev code
+-		// for R2, and keep release tracking independent of the UI key label.
++		// The logical UI key collapses both shoulder levels. Resolve the raw
++		// evdev code first so L2 can never load a state, even without FPS support.
+ 		const int held=ev.code?ev.code:-(int(ev.key)+1);
+ 		if(ev.type==InputEvent::RELEASE) {
+ 			gSaHeld.erase(held);
+@@ -1763,23 +1763,20 @@
+ 			}
+ 			if(!gRpgMenu && !gRpgConfirm) {
+ 				if(ev.key==Key::LEFT || ev.key==Key::RIGHT) {saSlotStep(ev.key==Key::LEFT?-1:1);return true;}
+-				if(gSaYab) {
+-					// Evdev normalizes both shoulder levels to Key::L / Key::R.
+-					if(ev.code==BTN_TL2) {action=G_FPS;return true;}
+-					if(ev.code==BTN_TR2) {action=saTile(3);return true;}
+-					if(ev.code==BTN_TR || ev.key==Key::R) {action=saTile(0);return true;}
+-					if(ev.code==BTN_TL || ev.key==Key::L) {action=saTile(1);return true;}
+-					return false;
++				// These commands use the engine selected at session start. The
++				// packaged Pirry has no FF command, and the PSP/Flycast/DuckStation
++				// command bridges have no FPS toggle. Consume their unused combination
++				// in the panel without falling through to a different shortcut.
++				if(ev.code==BTN_TL2) {
++					if(gSysId=="saturn") action=G_FPS;
++					return true;
+ 				}
+-				if(gSysId=="saturn") {
+-					if(ev.code==BTN_TL2) {action=saTile(1);return true;}
+-					if(ev.code==BTN_TR2) {action=saTile(0);return true;}
+-					if(ev.code==BTN_TL) {action=saTile(3);return true;}
+-					return false;
++				if(ev.code==BTN_TR2) {
++					if(gSysId!="saturn" || gSaYab) action=G_FFWD;
++					return true;
+ 				}
+-				if(ev.code==BTN_TR2) {action=saTile(3);return true;}
+-				if(ev.key==Key::R) {action=saTile(0);return true;}
+-				if(ev.key==Key::L) {action=saTile(1);return true;}
++				if(ev.code==BTN_TL || (!ev.code && ev.key==Key::L)) {action=saTile(1);return true;}
++				if(ev.code==BTN_TR || (!ev.code && ev.key==Key::R)) {action=saTile(0);return true;}
+ 			}
+ 			return false;
+ 		}
+@@ -2227,8 +2224,8 @@
+ 				auto label=fit(saturn&&!gSaYab&&i==3?"FPS":lang::tr("Second screen (RetroArch games)",GTILES[i].label),true,19,w-8);
+ 				float tw=text(label,true,19,0,0,fg,false,0,true);
+ 				text(label,true,19,x+(w-tw)/2,y+60,fg);
+-				std::string keys=gSaYab&&i==0?"F + R1":gSaYab&&i==1?"F + L1":gSaYab&&i==2?"F":
+-                    saturn&&!gSaYab&&i==0?"F + R2":saturn&&!gSaYab&&i==1?"F + L2":saturn&&!gSaYab&&i==3?"F + L1":GTILES[i].keys;
++				const char* keys=i==0?"F + R1":i==1?"F + L1":
++				           i==3 && saturn && !gSaYab?"F + L2":GTILES[i].keys;
+ 				float sw=text(keys,false,14,0,0,fg,false,0,true);
+ 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
+ 			}
+--- a/ui/tests/standalone-f-menu.sh
++++ b/ui/tests/standalone-f-menu.sh
+@@ -15,10 +15,26 @@
+  for s in psp dreamcast duckstation saturn; do
+   base="$base rpgpanel $s fixture; portblind 1; rpgkey down f none; rpgkey up f menu; rpgmenuassert 0 0; rpgkey down f none; rpgkey down x menu; rpgkey up x none; rpgkey up f none; rpgmenuassert 0 0; rpgkey down f none; rpgkey down select reset; rpgkey up select none; rpgkey up f none; rpgmenuassert 0 0;"
+  done
+- base="$base rpgpanel saturn fixture; rpgkey down f none; rpgkey down l1 fps; rpgkey up l1 none; rpgkey up f none; rpgkey down f none; rpgkey down l2 load; rpgkey up l2 none; rpgkey up f none; rpgkey down f none; rpgkey down r2 save; rpgkey up r2 none; rpgkey up f none; rpgmenuassert 0 0;"
+- base="$base rpgpanel psp fixture; rpgkey down f none; rpgkey down l load; rpgkey up l none; rpgkey up f none; rpgkey down f none; rpgkey down r save; rpgkey up r none; rpgkey up f none; rpgkey down f none; rpgkey down r2 fast; rpgkey up r2 none; rpgkey up f none; rpgmenuassert 0 0;"
++ # Arm both Saturn engine paths in exactly the way the real launcher does.
++ yab="$d/yabadabadoo"
++ mkdir -p "$yab/lib"
++ touch "$yab/bananafront" "$yab/lib/ld-linux-armhf.so.3" "$yab/yabadabadoo_libretro.so"
++ chmod u+x "$yab/bananafront" "$yab/lib/ld-linux-armhf.so.3"
++ unset BANANA_YABADABADOO_ROOT
++ export BANANA_YABADABADOO_ROOT="$yab"
++ for s in psp dreamcast duckstation saturn; do
++  fps=none; ff=fast
++  if [ "$s" = saturn ]; then fps=fps; ff=none; fi
++  base="$base rpgpanel $s fixture; rpgkey down l2 none; rpgkey up l2 none;"
++  base="$base rpgkey down f none; rpgkey down l1 load; rpgkey down l1 none; rpgkey up l1 none; rpgkey down l2 $fps; rpgkey down l2 none; rpgkey up l2 none; rpgkey down r1 save; rpgkey down r1 none; rpgkey up r1 none; rpgkey down r2 $ff; rpgkey down r2 none; rpgkey up r2 none; rpgkey up f none; rpgmenuassert 0 0;"
++  base="$base rpgkey down f none; rpgkey up f none; rpgmenuassert 1 1; rpgkey down f none; rpgkey down l1 none; rpgkey up l1 none; rpgkey down r1 none; rpgkey up r1 none; rpgkey up f none; rpgmenuassert 1 1;"
++ done
+  base="$base classicpanel scummvm combined; swanassert 0; swankey down f none; swankey up f none; swanassert 1; swankey down f none; swankey down x none; swankey up x none; swankey up f none; swanassert 0; swanpanel; swankey down f none; swankey up f none; swanassert 0; rpgpanel ports fixture; rpgkey down f none; rpgkey up f none; rpgmenuassert 0 0;"
+  "$@" "$UI" --assets "$root/ui/assets/rnds" --systems "$root/system/rootfs/etc/banana/systems.conf" \
+   --roms "$d/roms" --data "$d/data" --headless "$d/" --size "$size" --script "$base" > "$d/log" 2>&1 || { cat "$d/log" >&2; exit 1; }
+- printf '%s: F quick/native menus and existing chords OK\n' "$size"
++ printf 'saturn_engine = yabadabadoo\n' > "$d/data/settings.conf"
++ "$@" "$UI" --assets "$root/ui/assets/rnds" --systems "$root/system/rootfs/etc/banana/systems.conf" \
++  --roms "$d/roms" --data "$d/data" --headless "$d/" --size "$size" \
++  --script 'rpgpanel saturn fixture; rpgkey down f none; rpgkey down l1 load; rpgkey up l1 none; rpgkey down l2 fps; rpgkey up l2 none; rpgkey down r1 save; rpgkey up r1 none; rpgkey down r2 fast; rpgkey up r2 none; rpgkey up f none; rpgmenuassert 0 0;' > "$d/yabadabadoo.log" 2>&1 || { cat "$d/yabadabadoo.log" >&2; exit 1; }
++ printf '%s: native hotkey actions, presses/releases, repeat suppression, pause gating and menu routing OK\n' "$size"
+ done
