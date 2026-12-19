@@ -1,0 +1,138 @@
+--- a/src/config.h
++++ b/src/config.h
+@@ -30,7 +30,7 @@
+  * select, start, l3, up, down, left, right) or none. HK_REWIND_TOGGLE and
+  * HK_FF_TOGGLE turn rewinding / fast-forwarding on until pressed again
+  * (issue #88; no button at first). */
+-enum { HK_QUIT, HK_GAME, HK_SAVE, HK_LOAD, HK_BAR, HK_SWAP, HK_SHADER, HK_TOGGLE, HK_REWIND_TOGGLE, HK_FF_TOGGLE, HK_COUNT };
++enum { HK_QUIT, HK_GAME, HK_SAVE, HK_LOAD, HK_BAR, HK_SWAP, HK_SHADER, HK_TOGGLE, HK_REWIND_TOGGLE, HK_FF_TOGGLE, HK_FPS, HK_COUNT };
+ extern const char* const hotkeyNames[HK_COUNT]; /* quit (close the emulator), close_game, save_state, ... */
+ /* Held buttons (issue #88): rewind and fast forward while a button is held,
+  * on its own or with the hotkey button (rewind_button = l2,
+--- a/src/config.c
++++ b/src/config.c
+@@ -12,8 +12,8 @@
+ const char* const filterNames[FILTER_COUNT] = { "0", "1", "scale2x", "scale4x", "hq2x", "mmpx", "xbr-lv2", "xbr-lv3", "omniscale" }; /* gba-ds.cfg's "smooth" */
+ const char* const shaderNames[SH_COUNT] = { N_("off"), "grid", "scanlines", "soft", "subpixels-light", "subpixels", "subpixels-strong" };
+ const char* const hotkeyNames[HK_COUNT] = { "quit", "close_game", "save_state", "load_state", "quick_menu", "swap_screens", "shader", "toggle",
+-	                                          "rewind_toggle", "fast_forward_toggle" };
+-static const char* const hotkeyDefaults[HK_COUNT] = { "start", "b", "r", "l", "x", "up", "down", "a", "none", "none" };
++	                                          "rewind_toggle", "fast_forward_toggle", "fps" };
++static const char* const hotkeyDefaults[HK_COUNT] = { "start", "b", "r", "l", "x", "up", "down", "a", "none", "none", "none" };
+ const char* const holdNames[HOLD_COUNT] = { "rewind_button", "fast_forward_button" };
+ static const char* const holdDefaults[HOLD_COUNT] = { "l2", "r2" };
+ 
+@@ -27,6 +27,11 @@
+ 	strcpy(c->accent, "purple");
+ 	strcpy(c->hotkey, "home");
+ 	for (int i = 0; i < HK_COUNT; ++i) strcpy(c->hotkeyBtn[i], hotkeyDefaults[i]);
++	const char* banana_hotkeys = getenv("GBADS_BANANA_STANDARD_HOTKEYS");
++	if (banana_hotkeys && !strcmp(banana_hotkeys, "1")) {
++		strcpy(c->hotkeyBtn[HK_FPS], "l2");
++		strcpy(c->hotkeyBtn[HK_FF_TOGGLE], "r2");
++	}
+ 	for (int i = 0; i < HOLD_COUNT; ++i) strcpy(c->holdBtn[i], holdDefaults[i]);
+ 	c->shaderLast = SH_GRID;
+ 	strcpy(c->menuCombo, "none");
+@@ -299,7 +304,6 @@
+ 	INT("solar_level", solarLevel)
+ 	BOOL("ab_swap", abSwap)
+ 	STR("hotkey", hotkey)
+-	if (!strcmp(key, "hotkey_fps")) return true; /* (a test build's: the quick menu has the FPS counter) */
+ 	if (!strncmp(key, "hotkey_", 7)) {
+ 		for (int i = 0; i < HK_COUNT; ++i) {
+ 			if (strcmp(key + 7, hotkeyNames[i])) continue;
+@@ -572,7 +576,7 @@
+ 	        "  --ab-swap              GBA A on the bottom face button\n"
+ 	        "  --hotkey=home|select|start|l3|r3   the hotkey button, held with another for a shortcut\n"
+ 	        "  --hotkey-quit=BUTTON (and -close-game, -save-state, -load-state, -quick-menu, -swap-screens, -shader,\n"
+-	        "                         -toggle, -rewind-toggle, -fast-forward-toggle)\n"
++	        "                         -toggle, -rewind-toggle, -fast-forward-toggle, -fps)\n"
+ 	        "                         each shortcut's button (a, b, x, y, l, r, l2, r2, select,\n"
+ 	        "                         start, l3, r3, up, down, left, right) or none\n"
+ 	        "  --rewind-button=BUTTON, --fast-forward-button=BUTTON   held to rewind / fast-forward\n"
+--- a/src/hotkeys.c
++++ b/src/hotkeys.c
+@@ -20,7 +20,7 @@
+ static const char* const btnTitles[B_COUNT] = { "A", "B", "X", "Y", "Start", "Select", HOME_TITLE, "L1", "R1", "L2", "R2", "L3",
+ 	                                            N_("Up"), N_("Down"), N_("Left"), N_("Right"), "R3"};
+ static const char* const actionTitles[HK_COUNT] = { N_("Close emulator"), N_("Close game"), N_("Quick save state"), N_("Quick load state"), N_("Open quick menu"), N_("Swap screens"),
+-                                                    N_("Toggle selected shader"), N_("Turn second screen"), N_("Rewind on/off"), N_("Fast forward on/off")};
++                                                    N_("Toggle selected shader"), N_("Turn second screen"), N_("Rewind on/off"), N_("Fast forward on/off"), N_("Show FPS")};
+ static const char* const holdTitles[HOLD_COUNT] = { N_("Rewind (hold)"), N_("Fast forward (hold)")};
+ 
+ static int btn_by_name(const char* s) {
+@@ -95,7 +95,7 @@
+ enum { E_MOD = 0, E_ACT = 1, E_HOLD = 1 + HK_COUNT, N_LIST = 1 + HK_COUNT + HOLD_COUNT };
+ static const int listOrder[N_LIST] = { E_MOD, E_ACT + HK_QUIT, E_ACT + HK_GAME, E_ACT + HK_SAVE, E_ACT + HK_LOAD, E_ACT + HK_BAR,
+ 	                                   E_ACT + HK_SWAP, E_ACT + HK_SHADER, E_ACT + HK_TOGGLE, E_HOLD + HOLD_REWIND,
+-	                                   E_ACT + HK_REWIND_TOGGLE, E_HOLD + HOLD_FF, E_ACT + HK_FF_TOGGLE };
++	                                   E_ACT + HK_REWIND_TOGGLE, E_HOLD + HOLD_FF, E_ACT + HK_FF_TOGGLE, E_ACT + HK_FPS };
+ enum { P_RESET = N_LIST, P_DONE, N_POS };
+ #define LIST_VIS 8 /* rows shown at once */
+ 
+@@ -190,7 +190,12 @@
+ 	} else if (selE == E_ACT + HK_REWIND_TOGGLE || selE == E_ACT + HK_FF_TOGGLE) {
+ 		foot = N_("Press once to start, again to stop");
+ 	} else if (v->sel == P_RESET) {
+-		snprintf(line, sizeof(line), tr("%s as the hotkey button, with Start, B, R1, L1, X, Up, Down and A; L2 and R2 held"), HOME_TITLE), foot = line;
++		const char* banana = getenv("GBADS_BANANA_STANDARD_HOTKEYS");
++		if (banana && !strcmp(banana, "1"))
++			snprintf(line, sizeof(line), tr("F+L1 Load, F+L2 FPS, F+R1 Save, F+R2 Fast forward"));
++		else
++			snprintf(line, sizeof(line), tr("%s as the hotkey button, with Start, B, R1, L1, X, Up, Down and A; L2 and R2 held"), HOME_TITLE);
++		foot = line;
+ 	} else if (v->sel == P_DONE) {
+ 		foot = N_("Kept for every game");
+ 	}
+--- a/src/game.c
++++ b/src/game.c
+@@ -7019,6 +7019,7 @@
+ 	trace_memory("game loaded");
+ 	trace_phase("game");
+ 	const char* tracePh = "game";
++	bool hold_chord[HOLD_COUNT] = { false };
+ 	while (!done) {
+ 		Uint64 loopT0 = SDL_GetPerformanceCounter(); /* (before the wait for the frame buffer's thread: capture_throttle counts it) */
+ 		{
+@@ -7491,8 +7492,17 @@
+ 		const bool canRewind = cfg->rewind && !ra_hardcore();
+ 		const bool canFF = cfg->fastForward && !ra_hardcore(); /* (hardcore: no fast forward either; RetroAchievements counts it with the speed-ups they don't allow) */
+ 		if (!canFF) ffOn = false;
+-		bool rewindHeld = canRewind && hkHold[HOLD_REWIND] >= 0 && btnNow[hkHold[HOLD_REWIND]] && !(mod && hk_is_action(hkHold[HOLD_REWIND]));
+-		bool ffHeld = canFF && hkHold[HOLD_FF] >= 0 && btnNow[hkHold[HOLD_FF]] && !(mod && hk_is_action(hkHold[HOLD_FF]));
++		/* A dual-role trigger pressed with F remains a chord until it
++		 * is let go, even when the player releases F first. */
++		for (int h = 0; h < HOLD_COUNT; ++h) {
++			const int b = hkHold[h];
++			if (b < 0 || !btnNow[b]) hold_chord[h] = false;
++			else if (mod && !menuOpen && btn_pressed(b) && hk_is_action(b)) hold_chord[h] = true;
++		}
++		bool rewindHeld = canRewind && !hold_chord[HOLD_REWIND] && hkHold[HOLD_REWIND] >= 0 &&
++		                  btnNow[hkHold[HOLD_REWIND]] && !(mod && hk_is_action(hkHold[HOLD_REWIND]));
++		bool ffHeld = canFF && !hold_chord[HOLD_FF] && hkHold[HOLD_FF] >= 0 &&
++		              btnNow[hkHold[HOLD_FF]] && !(mod && hk_is_action(hkHold[HOLD_FF]));
+ 		bool ffMod = mod && !menuOpen && (rewindHeld || ffHeld);
+ 		if (ffMod) comboUsed = ffModUsed = true;
+ 		if (mod && !menuOpen && !ffMod) {
+@@ -7527,6 +7537,10 @@
+ 					if (ra_hardcore()) ui_osd("Fast forward isn't available in hardcore mode.");
+ 					else if (!cfg->fastForward) ui_osd("Fast forward is off in the settings.");
+ 					else ffOn = !ffOn, rewindOn = false;
++					break;
++				case HK_FPS:
++					cfg->showFps = !cfg->showFps;
++					ui_osd(cfg->showFps ? "Show FPS: On" : "Show FPS: Off");
+ 					break;
+ 				case HK_SHADER:
+ 					if (ui_upscaling()) { /* (every shader is off while an upscaler is the scaling filter) */
+--- a/dist/launch.sh
++++ b/dist/launch.sh
+@@ -108,6 +108,7 @@
+ # Banana's paths replace ROCKNIX's for the settings still at ROCKNIX's
+ # defaults in gba-ds.cfg (anything you changed there is kept).
+ if [ -d /etc/banana ]; then
++	export GBADS_BANANA_STANDARD_HOTKEYS=1
+ 	LOG="$DIR/gba-ds.log"
+ 	VIDEO=${GBADS_BANANA_VIDEO:-kmsdrm}
+ 	echo "BananaOS, video: $VIDEO" >> "$LOG"
