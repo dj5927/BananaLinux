@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import signal
 import struct
 import subprocess
@@ -252,14 +253,38 @@ def unpack070(shelf, dest):
             target.chmod(0o700 if rel.name in ('pocket-native','power') else 0o600)
     return dest / 'engine'
 
-def launch070(item, forward_child, interrupted):
+BASE_DATA = Path('/data')
+FONT_KEY = 'BANANA_3DS_SHARED_FONT'
+FONT_OPT_IN = 'BANANA_3DS_UXBX'
+
+def game_font_for_launch(launcher, env, *, data_root=BASE_DATA, helper_dir=None):
+    # Only the selected game's stored setting can authorize this runtime
+    # override. Do not inherit a stale font request or read one from the kit.
+    env.pop(FONT_KEY, None)
+    env.pop(FONT_OPT_IN, None)
+    if helper_dir is None:
+        helper_dir = Path(__file__).resolve().parent
+    try:
+        opts = runpy.run_path(str(helper_dir/'sa-settings-lizahar.py'))
+        if opts['peel_font_choice'](data_root/'banana', Path(launcher)) != 'uxbx':
+            return 'default'
+        env[FONT_OPT_IN] = '1'
+        font = runpy.run_path(str(helper_dir/'peel-3ds'))['installed_uxbx'](data_root)
+        if font is not None:
+            env[FONT_KEY] = str(font)
+            return 'uxbx'
+    except (OSError, ValueError, ImportError):
+        pass
+    return 'uxbx (installed fallback unavailable)' if FONT_OPT_IN in env else 'default'
+
+def launch070(item, launcher, forward_child, interrupted):
     # This override is used only by the test fixture.
     override = os.environ.get('BANANA_NATIVE_RUNTIME_070')
     if override:
-        return run070(item, Path(override), forward_child, interrupted)
+        return run070(item, launcher, Path(override), forward_child, interrupted)
     bundled = Path('/usr/lib/banana/3ds-native-070')
     if (bundled/'pocket-native').is_file():
-        return run070(item, bundled, forward_child, interrupted)
+        return run070(item, launcher, bundled, forward_child, interrupted)
     raise LaunchError('Pocket Native 0.7.0 엔진이 없습니다. BananaOS 업데이트를 확인하세요.')
 
 def pause_language():
@@ -277,7 +302,7 @@ def pause_language():
             pass
     return 'en'
 
-def run070(item, runtime, forward_child, interrupted):
+def run070(item, launcher, runtime, forward_child, interrupted):
     shelf, title_id, game, code, rom = item
     binary = runtime/'pocket-native'
     if not binary.is_file() or not os.access(binary, os.X_OK):
@@ -304,11 +329,13 @@ def run070(item, runtime, forward_child, interrupted):
     if drops.is_file() and not drops.is_symlink():
         with drops.open(encoding='utf-8') as stream:
             env['ZAKURO_DROP_DRAWS'] = stream.read(65536)
+    game_font = game_font_for_launch(launcher, env)
     logpath = data/'log.txt'
     quick_restarts = 0
     try:
         with os.fdopen(os.open(logpath, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644), 'w', encoding='utf-8', buffering=1) as log:
             log.write('3DS_NATIVE BananaOS / Pocket Native 0.7.0\n')
+            log.write(f'game_font={game_font}\n')
             while not interrupted:
                 start = time.monotonic()
                 proc = subprocess.Popen([str(binary),str(rom)],cwd=game,env=env,stdout=log,stderr=subprocess.STDOUT)
@@ -405,7 +432,7 @@ def main(argv):
     try:
         v070 = inspect070(argv[0])
         if v070 is not None:
-            return launch070(v070, register_child, interrupted)
+            return launch070(v070, argv[0], register_child, interrupted)
         raise LaunchError('Pocket Native 0.7.0용 Linux ARM64 게임을 roms/3ds/Pocket Native에 넣으세요. 기존 세이브 파일은 변경하지 않았습니다.')
     except (LaunchError,OSError,ValueError) as error:
         report_error(str(error));return 1

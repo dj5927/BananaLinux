@@ -35,6 +35,43 @@ sys.exit(3 if os.environ.get('TEST_RESTART')=='1' and count==0 else 0)
     def run_launcher(self,extra=None,path=None):
         return subprocess.run([sys.executable,str(root/'rootfs/usr/libexec/banana/native3ds_launcher.py'),str(path or self.game)],env=self.env|(extra or {}),capture_output=True,text=True,timeout=12)
 
+    def test_070_game_fonts_are_title_specific_and_default_clears_inherited_flags(self):
+        fake_data = self.root/'data'
+        trusted = fake_data/'emulator-font.bin'
+        trusted.parent.mkdir(parents=True)
+        trusted.write_bytes(b"TEST, not a distributed font")
+        helper = self.root/'trusted-helpers'
+        helper.mkdir()
+        (helper/'sa-settings-lizahar.py').write_text(
+            'def peel_font_choice(settings, rom):\n'
+            '    return "uxbx" if rom.name == "한글 타이틀.sh" else "default"\n')
+        (helper/'peel-3ds').write_text(
+            'def installed_uxbx(data):\n'
+            '    return data/"emulator-font.bin"\n')
+        shelf = self.root/'roms'/'3ds'/'Pocket Native'
+        game = shelf/'games'/'sample'
+        game.mkdir(parents=True)
+        code = game/'title.so'
+        rom = game/'game.3ds'
+        (game/'sentinel.save').write_bytes(b'SAVE')
+        real = module.game_font_for_launch
+        def select(launcher, env):
+            return real(launcher, env, data_root=fake_data, helper_dir=helper)
+        with patch.object(module,'game_font_for_launch',select), patch.dict(os.environ,{
+            'BANANA_3DS_UXBX':'1','BANANA_3DS_SHARED_FONT':'/unexpected/inherited.bin',
+        }):
+            for title, name in (('A','한글 타이틀.sh'), ('B','Other.sh')):
+                self.assertEqual(module.run070((shelf,title,game,code,rom),shelf/name,
+                                               self.runtime,lambda proc: None,[]),0)
+            aa=json.loads((shelf/'saves/A/test-env.json').read_text())
+            bb=json.loads((shelf/'saves/B/test-env.json').read_text())
+            self.assertEqual(aa['BANANA_3DS_UXBX'],'1')
+            self.assertEqual(aa['BANANA_3DS_SHARED_FONT'],str(trusted))
+            self.assertNotIn('BANANA_3DS_UXBX',bb)
+            self.assertNotIn('BANANA_3DS_SHARED_FONT',bb)
+            self.assertEqual((game/'sentinel.save').read_bytes(),b'SAVE')
+            self.assertEqual(list(game.iterdir()),[game/'sentinel.save'])
+
     def test_kit_and_legacy_choose_separate_defaults(self):
         with patch.dict(os.environ,{},clear=True):
             self.assertEqual(module.runtime_for(self.platform),Path('/usr/lib/banana/3ds-native'))
