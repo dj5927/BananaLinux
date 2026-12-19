@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.20",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.20 시험 OTA · RG DS / RG DS Plus\n\n- 홈의 **3DS_NATIVE**를 **포켓 네이티브**로 표시합니다. 일반 닌텐도 3DS 메뉴는 그대로입니다.\n- 시스템 언어를 한국어로 쓰면 Pocket Native 인게임 메뉴·설정·도움말, 화면 배치·터치 편집, 홈의 게임별·공통 설정을 한국어로 표시합니다. 게임 자체의 언어와 파일명은 바꾸지 않습니다.\n- 게임용 SD를 다시 꽂으면 홈이나 게임 목록에서 자동으로 다시 검색하며, 상단에 검색 안내를 표시합니다.\n- 0.7.0 Linux ARM64로 이미 빌드한 게임은 다시 빌드하지 않아도 됩니다. 경로와 세이브는 그대로입니다.\n\n**설정 → 시스템 → 업데이트**에서 시험판 표시를 켜세요. 정식 채널은 변경하지 않습니다. 가상 환경에서 검증했고, 실기 카드 탈착과 상단 패널 표시는 별도 확인이 필요합니다.\n",
+    "assets": [
+      {
+        "size": 622202880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.20/banana-rgds-0.8.0.20.update.tar"
+      },
+      {
+        "size": 622223360,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.20/banana-rgds-plus-0.8.0.20.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.20/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.20/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.19",
     "draft": false,
     "prerelease": true,
