@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.21",
+    "draft": false,
+    "prerelease": true,
+    "body": "## BananaOS 0.8.0.21 시험 OTA · RG DS / RG DS Plus\n\n- 포켓 네이티브의 홈 X 화면, 게임별 설정, 공통 설정을 인게임과 같은 큐하치 스타일의 탭·목록·도움말로 정리했습니다.\n- X 메뉴 맨 위 **게임 폰트**에서 **기본값 / UX·BX**를 선택할 수 있습니다. 게임별로 저장되고 다음 실행부터 적용됩니다. 기본값은 기존 글꼴 경로를 유지합니다. UX·BX용 파일이 없거나 읽을 수 없으면 기본 글꼴 경로로 돌아갑니다.\n- 게임 재빌드나 세이브 이동은 필요 없습니다. 기존 한글화와 SD 자동 검색을 유지합니다.\n\n**설정 → 시스템 → 업데이트**에서 시험판 표시를 켜세요. 양 기종 가상 테스트를 통과했으며, 실제 게임 화면의 폰트는 실기 확인 전입니다.\n",
+    "assets": [
+      {
+        "size": 622213120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.21/banana-rgds-0.8.0.21.update.tar"
+      },
+      {
+        "size": 622243840,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.21/banana-rgds-plus-0.8.0.21.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.21/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.21/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.20",
     "draft": false,
     "prerelease": true,
