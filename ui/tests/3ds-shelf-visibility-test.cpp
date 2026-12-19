@@ -1,0 +1,79 @@
+// Test the actual home row assembled by Library::scan, using the shipped systems.conf.
+#include "library.h"
+#include "theme.h"
+#include "../rnds/RndsRaster.h"
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <string>
+namespace banana { std::string themedIcon(const std::string&, const std::string& def) { return def; } }
+namespace rnds { Bitmap romIcon(const std::string&) { return Bitmap(); } }
+extern "C" int stbi_write_png(char const*, int, int, int, const void*, int) { return 0; }
+namespace fs = std::filesystem;
+
+int main(int argc, char** argv) {
+    if (argc != 3) return 2;
+    auto pattern = (fs::path(argv[2]) / "3ds-shelves.XXXXXX").string();
+    if (!mkdtemp(pattern.data())) return 2;
+    const fs::path root = pattern, roms = root / "roms", sd2 = root / "sd2", data = root / "data";
+    struct Clean { fs::path p; ~Clean() { std::error_code e; fs::remove_all(p, e); } } clean{root};
+    auto write = [](const fs::path& p, const std::string& bytes) {
+        fs::create_directories(p.parent_path());
+        std::ofstream f(p, std::ios::binary);
+        if (!(f << bytes)) std::exit(2);
+    };
+    auto modes = [&](const std::string& standard, const std::string& native) {
+        write(data/"settings.conf", "shelf.n3ds = "+standard+"\nshelf.3ds_native = "+native+"\nshelf_order = 3ds_native,n3ds\n");
+    };
+    setenv("BANANA_RUN", (root/"run").c_str(), 1);
+    // Use a private assets path so the fixture is independent of installed themes.
+    banana::Library lib(argv[1], roms.string(), data.string(), (root/"assets").string());
+    int failures = 0, cases = 0;
+    auto expect = [&](const char* name, bool standard, bool native) {
+        lib.scan();
+        bool a = false, b = false;
+        for (int i = 0; i < lib.systemCount(); ++i) {
+            a |= lib.shelf(i).def.id == "n3ds";
+            b |= lib.shelf(i).def.id == "3ds_native";
+        }
+        ++cases;
+        if (a != standard || b != native) {
+            std::cerr << "FAIL " << name << " expected " << standard << "/" << native << ", got " << a << "/" << b << "\n";
+            ++failures;
+        }
+    };
+    modes("auto","auto");
+    expect("missing folders", false, false);
+    fs::create_directories(roms/"3ds");
+    fs::create_directories(roms/"3DS_NATIVE");
+    expect("empty folders", false, false);
+    fs::create_directories(roms/"3ds/Empty category");
+    fs::create_directories(roms/"3DS_NATIVE/Empty category");
+    write(roms/"3ds/updata_dlc/patch.3ds", std::string(512,'x'));
+    write(roms/"3ds/Pocket Native/README.txt","kit only");
+    write(roms/"3DS_NATIVE/Incomplete/game.3ds",std::string(512,'x'));
+    expect("folders, DLC and incomplete kit are not games", false, false);
+    modes("show","auto"); expect("always standard only", true, false);
+    modes("auto","show"); expect("always native only", false, true);
+    modes("auto","auto");
+    write(roms/"3ds/Empty category/Game.3ds",std::string(512,'x'));
+    expect("nested standard game", true, false);
+    write(sd2/"3DS_NATIVE/Second Card/game.3ds",std::string(512,'x'));
+    write(sd2/"3DS_NATIVE/Second Card/title.so",std::string(64,'x'));
+    write(root/"run/sd2/roms",sd2.string()+"\n");
+    expect("standard SD1 and compiled native SD2", true, true);
+    modes("hide","auto"); expect("hidden standard despite game", false, true);
+    modes("auto","hide"); expect("hidden native despite game", true, false);
+    modes("auto","auto");
+    fs::remove(roms/"3ds/Empty category/Game.3ds");
+    write(sd2/"3ds/Second.3ds",std::string(512,'x'));
+    expect("both games only on SD2", true, true);
+    fs::remove(root/"run/sd2/roms");
+    expect("last games removed or SD2 unmounted", false, false);
+    modes("show","show"); expect("both always despite no games", true, true);
+    fs::remove(data/"settings.conf");
+    expect("unset display modes", false, false);
+    if (!failures) std::cout << "PASS " << cases << " 3DS home-shelf cases\n";
+    return failures ? 1 : 0;
+}

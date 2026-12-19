@@ -207,6 +207,9 @@ tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/par
 tests/arcade-tile-test: tests/arcade-tile-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp src/library.h src/parental.h src/lang.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/arcade-tile-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp -lpthread -lz
 
+tests/3ds-shelf-visibility-test: tests/3ds-shelf-visibility-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp src/library.h src/parental.h src/lang.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/3ds-shelf-visibility-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp -lpthread -lz
+
 install:
 	install -D -m 755 perfect-overlay-fit $(DESTDIR)/usr/libexec/banana/perfect-overlay-fit
 	install -D -m 755 libbanana-port-audio.so $(DESTDIR)/usr/lib/banana/ports/libbanana-port-audio.so

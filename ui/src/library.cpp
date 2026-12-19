@@ -1125,8 +1125,12 @@ namespace banana
                 }
             if (kids) sh.folders.erase(std::remove_if(sh.folders.begin(), sh.folders.end(),
                 [](const Game& folder) { return folder.folderGames == 0; }), sh.folders.end());
-            bool launchable = !sh.games.empty() || !sh.folders.empty();
-			if (launchable || (!kids && (def.always || mode == "show"))) shelves.push_back(sh);
+            // A 3DS folder may contain only the kit, assets, or empty categories.
+            // Count launchable entries, not folders, and let the user's mode control the tile.
+            const bool is3ds = def.id == "n3ds" || native3ds::isSystem(def.id);
+            const bool launchable = !sh.games.empty() || (!is3ds && !sh.folders.empty());
+            const bool showEmpty = mode == "show" || (!is3ds && def.always);
+            if (launchable || (!kids && showEmpty)) shelves.push_back(sh);
 		}
 		if (!apps.games.empty()) shelves.push_back(apps);
 		arrange();

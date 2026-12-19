@@ -51,6 +51,7 @@ fi
 # defaults it uses up to date with git (tools/systems-history.sh)
 sh "$HERE/tests/systems-merge.sh" || fail=1
 sh "$HERE/tests/shelf-order.sh" || fail=1
+make -s -C "$HERE" tests/3ds-shelf-visibility-test >/dev/null && "$HERE/tests/3ds-shelf-visibility-test" "$HERE/../system/rootfs/etc/banana/systems.conf" "$OUT" || fail=1
 sh "$HERE/../tools/systems-history.sh" --check || fail=1
 # the Pokémon companion's decoder (on data made from the documented layouts), and the made-up game and replies it
 # leaves in $OUT for the game panel's run below
