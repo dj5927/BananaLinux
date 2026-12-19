@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.28",
+    "draft": false,
+    "prerelease": true,
+    "body": "## PSP 화면 수정\n- 화면 전환 중 DRM이 일시적으로 바쁘면 재시도합니다. 계속 바쁠 때는 현재 화면을 유지하고 해당 프레임만 건너뜁니다.\n- 이전 버전에서 남은 하단 꺼짐 기본값을 듀얼 화면을 사용할 때 한 번만 이관합니다. 이후 사용자가 바꾼 설정은 유지됩니다.\n- PPSSPP 2.0.1, EasyPSP 0.0.5, 기존 BananaOS 메뉴·핫키 및 세이브를 유지합니다.\n\nRG DS / RG DS Plus 시험 OTA. 화면 재시도·설정 이관 자동 검사와 가상 실행·설치·롤백을 확인했습니다. 하단 화면과 PPSSPP 메뉴의 실제 출력은 실기 재확인이 필요합니다.\r\n",
+    "assets": [
+      {
+        "size": 638412800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.28/banana-rgds-0.8.0.28.update.tar"
+      },
+      {
+        "size": 638433280,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.28/banana-rgds-plus-0.8.0.28.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.28/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.28/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.27",
     "draft": false,
     "prerelease": true,
