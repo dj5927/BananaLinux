@@ -1,0 +1,13 @@
+--- a/ui/src/settings_gamepanel.cpp
++++ b/ui/src/settings_gamepanel.cpp
+@@ -1775,8 +1775,8 @@
+ 					if(gSysId!="saturn" || gSaYab) action=G_FFWD;
+ 					return true;
+ 				}
+-				if(ev.code==BTN_TL || (!ev.code && ev.key==Key::L)) {action=saTile(1);return true;}
+-				if(ev.code==BTN_TR || (!ev.code && ev.key==Key::R)) {action=saTile(0);return true;}
++				if(ev.code==BTN_TL || ev.code==KEY_PAGEUP || (!ev.code && ev.key==Key::L)) {action=saTile(1);return true;}
++				if(ev.code==BTN_TR || ev.code==KEY_PAGEDOWN || (!ev.code && ev.key==Key::R)) {action=saTile(0);return true;}
+ 			}
+ 			return false;
+ 		}
