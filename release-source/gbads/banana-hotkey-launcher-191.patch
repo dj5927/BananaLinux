@@ -1,0 +1,130 @@
+diff --git a/system/rootfs/usr/libexec/banana/run-gbads b/system/rootfs/usr/libexec/banana/run-gbads
+new file mode 100755
+--- /dev/null
++++ b/system/rootfs/usr/libexec/banana/run-gbads
+@@ -0,0 +1,60 @@
++#!/usr/bin/python3
++# SPDX-License-Identifier: GPL-3.0-or-later
++"""BananaOS F-shoulder frontend for the exact seeded GBA DS 1.9.1 only."""
++import hashlib
++import os
++from pathlib import Path
++import sys
++
++BINARY = Path("/usr/lib/banana/gbads/hotkey-191/gba-ds")
++APPLICATION = Path("/data/store/apps/gbads")
++TILE = Path("/data/store/tiles/GBADS.sh")
++ORIGINAL_BIN = "ad225a306a6c01d98884443355413200c282652253e0855587f4deca3ed1538d"
++ORIGINAL_SCRIPT = "857e2c230099201d609e301431fce992abe68c2c7d9f9f886c9806950211a60e"
++TILE_BODY = (
++    b"#!/bin/sh\n# GBA DS, from the Store (written by rocknixds-store: an install or an update writes it again)\n"
++    b'exec /data/store/apps/gbads/launch.sh "$@"\n'
++)
++
++def choose(argv, app=APPLICATION, tile=TILE, binary=BINARY):
++    env = dict(os.environ)
++    if argv and argv[0] == "--store-tile":
++        if len(argv) != 2 or Path(argv[1]) != tile:
++            raise ValueError("invalid GBA DS tile path")
++        if tile.is_symlink() or tile.read_bytes() != TILE_BODY:
++            return ["/bin/bash", str(tile)], env
++        argv = [str(app/"launch.sh")]
++    if not argv or not Path(argv[0]).is_absolute() or Path(argv[0]).name != "launch.sh":
++        raise ValueError("expected an absolute GBA DS launch.sh")
++    stock = ["/bin/bash", *argv]
++    launcher = Path(argv[0])
++    program = launcher.with_name("gba-ds")
++    if launcher != app/"launch.sh" or launcher.is_symlink() or program.is_symlink():
++        return stock, env
++    if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
++        return stock, env
++    try:
++        original = launcher.read_bytes()
++        if hashlib.sha256(original).hexdigest() != ORIGINAL_SCRIPT:
++            return stock, env
++        with program.open("rb") as f:
++            if hashlib.file_digest(f, "sha256").hexdigest() != ORIGINAL_BIN:
++                return stock, env
++    except OSError:
++        return stock, env
++    needle = 'GBADS=./gba-ds\n'
++    script = original.decode("utf-8")
++    if script.count(needle) != 1:
++        return stock, env
++    # Preserve all stock launcher logic; the process gets the original script
++    # name as $0 and installed assets as GBADS_HOME. No rewrites or bind mounts
++    # on the Store folder, so it can still install a newer upstream release.
++    script = script.replace(needle, 'GBADS="$BANANA_GBADS_HOTKEY_BINARY"\n', 1)
++    env["BANANA_GBADS_HOTKEY_BINARY"] = str(binary)
++    env["GBADS_BANANA_STANDARD_HOTKEYS"] = "1"
++    env["GBADS_HOME"] = str(app)
++    return ["/bin/bash", "-c", script, *argv], env
++
++if __name__ == "__main__":
++    argv, env = choose(sys.argv[1:])
++    os.execve(argv[0], argv, env)
+diff --git a/system/rootfs/usr/libexec/banana/run-store-app b/system/rootfs/usr/libexec/banana/run-store-app
+--- a/system/rootfs/usr/libexec/banana/run-store-app
++++ b/system/rootfs/usr/libexec/banana/run-store-app
+@@ -35,6 +35,8 @@
+ # started (as run-port)
+ if [ "$NOSWAP" = 1 ] && [ -d "$NOSWAP_BIN" ]; then
+     PATH="$NOSWAP_BIN:$PATH" setsid bash "$1" &
++elif [ "$1" = /data/store/tiles/GBADS.sh ] && [ -x /usr/libexec/banana/run-gbads ]; then
++    setsid /usr/libexec/banana/run-gbads --store-tile "$1" &
+ else
+     setsid bash "$1" &
+ fi
+diff --git a/ui/src/gbarun.h b/ui/src/gbarun.h
+--- a/ui/src/gbarun.h
++++ b/ui/src/gbarun.h
+@@ -139,8 +139,18 @@
+ 		{
+ 			std::string path="'";
+ 			for(char c:dir+"/launch.sh") path+=c=='\''?"'\\''":std::string(1,c);
+-			return "banana-perf performance >/dev/null 2>&1; exec bash "+path+"' %ROM%";
++			return "banana-perf performance >/dev/null 2>&1; exec /usr/libexec/banana/run-gbads "+path+"' %ROM%";
+ 		}
++
++        // The generated Store v1.9.1 list entry is the only default route we
++        // can safely replace after probing the title. Preserve a hand-written
++        // command, external installs and the existing companion fallback.
++        inline bool stockListRun(const std::string& run, const std::string& dir, const std::string& own) {
++            if (dir != "/data/store/apps/gbads" || own.empty()) return false;
++            const auto script=dir+"/banana-play.sh";
++            return run == script+" %ROM%" ||
++                   run == "if [ -f '"+script+"' ]; then bash '"+script+"' %ROM%; else "+own+"; fi";
++        }
+ 
+ 		// the line for one game.
+ 		//   listRun   the Game Boy Advance list's run line (/run/banana/systems.conf)
+diff --git a/ui/src/main.cpp b/ui/src/main.cpp
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -424,6 +424,8 @@
+ 	const bool needsProbe=!explicitGbads && !comp && choice!="banana" && (gbads || choice=="gbads");
+ 	const auto effective=needsProbe && !gbarun::dual(dir,rom)?"banana":choice;
+ 	std::string r = gbarun::pick(listRun, effective, comp, own, dir);
++	if (needsProbe && effective != "banana" && r == listRun &&
++	    gbarun::stockListRun(listRun, dir, own)) r = gbarun::gbadsRun(dir);
+ 	if (r != listRun) logf("gba: %s for this game (%s)", r.c_str(), choice.empty() ? "a companion's game" : ("its own choice: " + choice).c_str());
+ 	return r;
+ }
+diff --git a/ui/tests/gbarun-test.cpp b/ui/tests/gbarun-test.cpp
+--- a/ui/tests/gbarun-test.cpp
++++ b/ui/tests/gbarun-test.cpp
+@@ -47,8 +47,13 @@
+ 	expect(pick(OWN, "gbads", false, OWN, ""), OWN, "GBA DS chosen but not installed: the list's line");
+ 	expect(pick(GB, "banana", false, OWN, D), OWN, "Banana chosen on GBA DS's list: Banana's line");
+ 	expect(pick(OWN, "banana", true, OWN, D), OWN, "Banana chosen on Banana's list: the list's line");
+-	expect(gbadsRun(D), "banana-perf performance >/dev/null 2>&1; exec bash '" + D + "/launch.sh' %ROM%", "GBA DS's start");
++	expect(gbadsRun(D), "banana-perf performance >/dev/null 2>&1; exec /usr/libexec/banana/run-gbads '" + D + "/launch.sh' %ROM%", "GBA DS's start");
+ 	expect(gbadsRun(D).find("run-retroarch") == std::string::npos ? "y" : "n", "y", "GBA DS's start never reads as a one-panel line");
++    expect(stockListRun(D+"/banana-play.sh %ROM%",D,OWN)?"y":"n","y","direct Store list");
++    const auto script=D+"/banana-play.sh";
++    expect(stockListRun("if [ -f '"+script+"' ]; then bash '"+script+"' %ROM%; else "+OWN+"; fi",D,OWN)?"y":"n","y","stock Store list");
++    expect(stockListRun(GB,D,OWN)?"y":"n","n","do not rewrite custom Store list fallbacks");
++    expect(stockListRun("bash "+script+" %ROM%",D,OWN)?"y":"n","n","do not rewrite arbitrary commands");
+ 	if (!fails) fprintf(stderr, "gbarun-test: all passed\n");
+ 	return fails ? 1 : 0;
+ }
