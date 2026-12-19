@@ -1,5 +1,7 @@
 #!/usr/bin/python3
 """Run compiled Pocket Native folders as a native BananaOS platform."""
+import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -10,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 class LaunchError(Exception):
     pass
@@ -181,7 +184,9 @@ def inspect(path):
     needed=validate_code(code)
     return folder,platform,rom,code,needed
 
-V070_RUNTIME = Path('/usr/lib/banana/3ds-native-070')
+V070_ARCHIVE = 'pocket-native-handheld-0.7.0-aarch64.zip'
+V070_DIGEST = 'd187062a5a536b3c2ded5dbed35c4de49d198a45d24d575f2899e872b3842009'
+V070_SIZE = 3670742
 V070_LINE = re.compile(r'(?m)^[ \t]*exec[ \t]+"\$d/engine/run"[ \t]+([0-9A-Fa-f]{16})[ \t\r]*$')
 
 def inspect070(path):
@@ -222,10 +227,42 @@ def inspect070(path):
     canonical_id = rom.stem
     return shelf, canonical_id, game, code, rom
 
+def unpack070(shelf, dest):
+    archive = shelf / V070_ARCHIVE
+    try:
+        with os.fdopen(os.open(archive, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK),
+                       'rb') as f:
+            payload = f.read(V070_SIZE + 1)
+    except OSError:
+        raise LaunchError('Pocket Native 0.7.0 공식 ARM64 ZIP을 Pocket Native 폴더에 넣어 주세요.')
+    if len(payload) != V070_SIZE or hashlib.sha256(payload).hexdigest() != V070_DIGEST:
+        raise LaunchError('Pocket Native 0.7.0 공식 ARM64 ZIP이 아니거나 손상됐습니다.')
+    # Read the same verified bytes; do not reopen a mutable file on the SD card.
+    with zipfile.ZipFile(io.BytesIO(payload)) as z:
+        for item in z.infolist():
+            rel = Path(item.filename)
+            if not rel.parts or rel.parts[0] != 'engine' or '..' in rel.parts:
+                raise LaunchError('Pocket Native 공식 ZIP 구조가 올바르지 않습니다.')
+            if item.is_dir() or rel.name in ('run', 'migrate', '3ds'):
+                continue
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open('xb') as f:
+                f.write(z.read(item))
+            target.chmod(0o700 if rel.name in ('pocket-native','power') else 0o600)
+    return dest / 'engine'
+
 def launch070(item, forward_child, interrupted):
+    # This override is used only by the test fixture.
+    override = os.environ.get('BANANA_NATIVE_RUNTIME_070')
+    if override:
+        return run070(item, Path(override), forward_child, interrupted)
+    with tempfile.TemporaryDirectory(prefix='pocket-native-070-') as work:
+        runtime = unpack070(item[0], Path(work))
+        return run070(item, runtime, forward_child, interrupted)
+
+def run070(item, runtime, forward_child, interrupted):
     shelf, title_id, game, code, rom = item
-    # This is the firmware-managed engine, not the copy on the card.
-    runtime = Path(os.environ.get('BANANA_NATIVE_RUNTIME_070', str(V070_RUNTIME)))
     binary = runtime/'pocket-native'
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise LaunchError('Pocket Native 0.7.0 엔진이 설치되지 않았습니다.')
