@@ -16,6 +16,22 @@ with tempfile.TemporaryDirectory() as t:
  check(driver_for(d,key)=='mali','per game')
  check(driver_for(d,'ports/Other.sh')=='panfrost','independent game')
  check(driver_for(d,key,True)=='panfrost','manager')
+ defaults=d/'banana/emulator-defaults.conf'
+ defaults.write_text('ports.gpu_driver=mali\nother.gpu_driver=panfrost\n')
+ check(driver_for(d,'ports/Other.sh')=='mali','new global inherited')
+ check(driver_for(d,key,True)=='panfrost','manager ignores global')
+ (d/'banana/rpg-per-game.conf').write_text(k+' = panfrost\nother = preserved\n')
+ check(driver_for(d,key)=='panfrost','saved Panfrost overrides global Mali')
+ (d/'banana/rpg-per-game.conf').write_text(k+' = mali\nother = preserved\n')
+ defaults.write_text('ports.gpu_driver=panfrost\n')
+ check(driver_for(d,key)=='mali','saved Mali overrides global Panfrost')
+ defaults.write_text('ports.gpu_driver=bad\n')
+ check(driver_for(d,'ports/Other.sh')=='panfrost','invalid global reverts Panfrost')
+ defaults.write_text('ports.gpu_driver=mali\n')
+ (d/'banana/rpg-per-game.conf').write_text(k+' = invalid\n')
+ check(driver_for(d,key)=='mali','invalid per game inherits global')
+ # Exercise the inherited Mali route in the normal scoped GPU transaction below.
+ (d/'banana/rpg-per-game.conf').write_text('other = preserved\n')
  modules=d/'modules';modules.mkdir();runtime=d/'runtime';runtime.mkdir();run=d/'run';run.mkdir()
  names=('libEGL.so.1','libGLESv1_CM.so.1','libGLESv2.so.2','libgbm.so.1','libmali.so.1','libmali-hook.so.1','libMaliVulkan.so.1','libvulkan.so.1')
  for name in names:(runtime/name).write_text(name)
@@ -45,6 +61,7 @@ with tempfile.TemporaryDirectory() as t:
  except RuntimeError:count+=1
  finally:gpu.close()
  check(not (modules/'mali_kbase').exists(),'failure restoration')
+ defaults.write_text('ports.gpu_driver=panfrost\n')
  gpu=PortGPU(d,'ports/Other.sh',events.append,io.BytesIO(),run_dir=run,session_factory=lambda *a:(_ for _ in ()).throw(AssertionError('Panfrost switched')),modules=modules)
  env=gpu.start({'KEEP':'yes'});check(env['KEEP']=='yes' and env['BANANA_PORT_GPU_DRIVER']=='panfrost','Panfrost environment');gpu.close()
  # Real child lifecycle: a detached grandchild, pause/resume, cleanup after launcher exits.
@@ -75,8 +92,11 @@ while True:time.sleep(.01)
  script=d/'game.sh';script.write_text('echo "$BANANA_PORT_GPU_DRIVER" >> "$BANANA_PORT_DATA/driver.txt"\nwhile true; do sleep .1; done\n')
  fifo=d/'cmd';os.mkfifo(fifo);fd=os.open(fifo,os.O_RDWR|os.O_NONBLOCK);pause=d/'pause'
  env=os.environ|{'BANANA_PORT_DATA':str(d),'BANANA_GAME_KEY':'ports/Test.sh','BANANA_RA_CMD':str(fifo),'BANANA_SA_PAUSE_FILE':str(pause)}
+ # Use global Mali + explicit per-game Panfrost through the genuine supervisor main.
+ defaults.write_text('ports.gpu_driver=mali\n')
+ (d/'banana/rpg-per-game.conf').write_text('ports/Test.sh'.encode().hex()+'.gpu_driver=panfrost\n')
  p=subprocess.Popen([sys.executable,str(root/'port-supervisor.py'),str(script)],env=env)
- wait(lambda:(d/'driver.txt').exists());check((d/'driver.txt').read_text().strip()=='panfrost','supervisor selected driver')
+ wait(lambda:(d/'driver.txt').exists());check((d/'driver.txt').read_text().strip()=='panfrost','supervisor respected explicit Panfrost over global Mali')
  os.write(fd,b'RESET\n');wait(lambda:len((d/'driver.txt').read_text().splitlines())==2);count+=1
  pause.touch();time.sleep(.3);pause.unlink();os.write(fd,b'QUIT\n');check(p.wait(timeout=5)==0,'supervisor quit');os.close(fd)
 print('PORT_GPU_QA_PASS',count,flush=True)

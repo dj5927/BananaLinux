@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-port graphics selection. Driver changes are restricted to a GPU lease."""
+"""Port graphics defaults and per-game overrides, restricted to a GPU lease."""
 import ctypes
 import fcntl
 import importlib.util
@@ -17,7 +17,7 @@ def read_conf(path):
         for line in Path(path).read_text(encoding='utf-8-sig',errors='replace').splitlines():
             if '=' in line and not line.lstrip().startswith(('#',';')):
                 k,v=line.split('=',1);values[k.strip()]=v.strip()
-    except FileNotFoundError:
+    except OSError:
         pass
     return values
 
@@ -25,10 +25,13 @@ def read_conf(path):
 def driver_for(data,key,manager=False):
     if manager:
         return 'panfrost'
-    default='panfrost'
-    per=read_conf(Path(data)/'banana/rpg-per-game.conf')
+    settings = Path(data)/'banana'
+    per=read_conf(settings/'rpg-per-game.conf')
     value=per.get(key.encode('utf-8','surrogateescape').hex()+'.gpu_driver','')
-    return value if value in ('panfrost','mali') else default
+    if value in ('panfrost','mali'):
+        return value
+    default=read_conf(settings/'emulator-defaults.conf').get('ports.gpu_driver','')
+    return default if default in ('panfrost','mali') else 'panfrost'
 
 
 class PortGPU:

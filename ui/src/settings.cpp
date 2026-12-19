@@ -1008,6 +1008,15 @@ namespace banana
 				if(id=="mkxp")
 					add(sec.c_str(),"gamepad","Buttons","MKXP controller assignments are in Other systems > Buttons > MKXP.","","rpg_buttons.mkxp",{},{},Item::PAGE);
 			}
+            {
+                page("ports","Ports");
+                const auto sec=emulatorDefaultsSection("Ports");
+                const bool ko=lang::current().code=="ko";
+                add(sec.c_str(),"gamepad",ko?"그래픽 드라이버":"Graphics driver",
+                    ko?"64비트 포트에만 적용됩니다. 게임별 설정이 우선하며 PortMaster는 Panfrost를 유지합니다.":
+                        "Preferred driver for 64-bit ports. Per-game choices take priority; PortMaster stays on Panfrost.",
+                    df,"ports.gpu_driver",{"Panfrost","Mali"},{"panfrost","mali"});
+            }
 			for(const auto& p:std::vector<std::pair<std::string,std::string>>{{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"}}) {
 				const auto sec=emulatorDefaultsSection(p.second);
 				page(p.first,p.second);
@@ -2087,7 +2096,7 @@ namespace banana
 				v.push_back({raButtonsKey(sys),raButtonsSection(sys)});
 				v.push_back({emulatorDefaultsKey(sys.id),emulatorDefaultsSection(sys.label)});
 			}
-			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"saturn","Sega Saturn"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"}})
+			for (const auto& p : std::vector<std::pair<std::string,std::string>>{{"scummvm","ScummVM"},{"easyrpg","EasyRPG"},{"mkxp","MKXP"},{"psp","PlayStation Portable"},{"dreamcast","Dreamcast"},{"saturn","Sega Saturn"},{"gameandwatch","Game & Watch"},{"n3ds","Nintendo 3DS"},{"nds","Nintendo DS"},{"ports","Ports"}})
 				v.push_back({emulatorDefaultsKey(p.first),emulatorDefaultsSection(p.second)});
 			return v;
 		}();
@@ -4059,7 +4068,7 @@ namespace banana
 		std::vector<std::string> keys;
 		for(const auto& it:items) if(it.section=="Emulators" && it.kind==Item::PAGE) keys.push_back(it.key);
 		const bool saturnAvailable=access("/usr/lib/banana/saturn/yabasanshiro",X_OK)==0 || yabadabadooAvailable();
-		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+8+size_t(saturnAvailable)) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
+		if(keys.size()!=sizeof(RA_SYSTEMS)/sizeof(RA_SYSTEMS[0])+9+size_t(saturnAvailable)) { log("FAIL emulator page count "+std::to_string(keys.size())); return false; }
 		for(const auto& key:keys) {
 			openSection("Emulators");
 			for(size_t i=0;i<items.size();++i) if(items[i].section=="Emulators"&&items[i].key==key) sel=int(i);
