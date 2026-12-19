@@ -1,0 +1,185 @@
+--- a/engine/core/src/services/apt.rs
++++ b/engine/core/src/services/apt.rs
+@@ -66,17 +66,87 @@
+ ];
+ 
+ /// maps the system's shared font, if the user has dumped it.
++// BananaOS points at its already-installed optional game-font asset. It is
++// never bundled into Pocket Native, and does not modify the game's files.
++const BANANA_SHARED_FONT_ENV: &str = "BANANA_3DS_SHARED_FONT";
++
++fn banana_font_bytes(mut data: Vec<u8>) -> Option<Vec<u8>> {
++    if data.len() < 0x94 || data.len() > 16 * 1024 * 1024
++        || !matches!(data.get(0x80..0x84)?, b"CFNT" | b"CFNU")
++        || data.get(0x84..0x88)? != b"\xff\xfe\x14\x00" {
++        return None;
++    }
++    let word = |i: usize| Some(u32::from_le_bytes(data.get(i..i + 4)?.try_into().ok()?) as usize);
++    if word(8)? != data.len() - 0x80 || word(0x8c)? != data.len() - 0x80 {
++        return None;
++    }
++    let mut at = 0x94;
++    let mut required = 0;
++    while at < data.len() {
++        let size = word(at + 4)?;
++        let flags = match data.get(at..at + 4)? {
++            b"FINF" if size >= 0x20 => 1,
++            b"TGLP" if size >= 0x20 => 2,
++            b"CWDH" if size >= 0x10 => 4,
++            b"CMAP" if size >= 0x14 => 8,
++            _ => return None,
++        };
++        if size > data.len() - at { return None; }
++        required |= flags;
++        at += size;
++    }
++    if required != 15 { return None; }
++    // APT publishes a loaded shared-memory font (CFNU), even though the
++    // optional font asset uses the on-disk CFNT signature.
++    data[0x83] = b'U';
++    Some(data)
++}
++
++fn read_banana_font(path: &std::path::Path) -> Option<Vec<u8>> {
++    use std::io::Read;
++    if !std::fs::symlink_metadata(path).ok()?.file_type().is_file() { return None; }
++    let file = std::fs::File::open(path).ok()?;
++    if !file.metadata().ok()?.is_file() { return None; }
++    let mut bytes = Vec::new();
++    file.take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes).ok()?;
++    banana_font_bytes(bytes)
++}
++
++fn banana_font_for_title(opt_in: bool, title: &std::path::Path, installed: Option<&std::path::Path>) -> Option<Vec<u8>> {
++    if !opt_in { return None; }
++    if let Some(font) = read_banana_font(title) {
++        log::info!("3DS shared font: title patch (APT)");
++        return Some(font);
++    }
++    if let Some(font) = installed.and_then(read_banana_font) {
++        log::info!("3DS shared font: BananaOS UX/BX (APT)");
++        return Some(font);
++    }
++    log::warn!("3DS shared font: UX/BX unavailable; using original game font");
++    None
++}
++
++fn banana_font_override() -> Option<Vec<u8>> {
++    let opt_in = std::env::var_os("BANANA_3DS_UXBX").as_deref() == Some(std::ffi::OsStr::new("1"));
++    let installed = std::env::var_os(BANANA_SHARED_FONT_ENV).map(std::path::PathBuf::from);
++    banana_font_for_title(opt_in, std::path::Path::new("sysdata/patch_font.bin"), installed.as_deref())
++}
++
+ fn shared_font(system: &mut System) -> Option<(u32, u32)> {
+     if let Some(cached) = system.services.apt.shared_font {
+         return Some(cached);
+     }
+ 
+     let data_dir = system.config.data_dir.clone();
+-    let dump = SHARED_FONT_PATHS
++    let dump = banana_font_override().or_else(|| SHARED_FONT_PATHS
+         .iter()
+         .map(std::path::PathBuf::from)
+         .chain(SHARED_FONT_PATHS.iter().filter_map(|path| Some(data_dir.as_ref()?.join(path))))
+-        .find_map(|path| std::fs::read(path).ok());
++        .find_map(|path| std::fs::read(path).ok()));
++    shared_font_with_dump(system, dump)
++}
++
++fn shared_font_with_dump(system: &mut System, dump: Option<Vec<u8>>) -> Option<(u32, u32)> {
+     // a bare .bcfnt gets the header the system keeps before the font: the
+     // font's kind (standard, Chinese, Korean, Taiwanese) and its size
+     let kind = match system.config.region { 4 => 2, 5 => 3, 6 => 4, _ => 1 };
+@@ -713,3 +783,77 @@
+         assert_eq!(seal(&mut system, &buffer, 0x0047, &altered, 40).0, WRAP_FAILED);
+     }
+ }
++
++
++#[cfg(test)]
++mod banana_font_tests {
++    use super::*;
++
++    #[test]
++    fn optional_font_accepts_only_wrapped_complete_cfnt_or_cfnu() {
++        let mut data = vec![0; 0x94];
++        data[0x80..0x88].copy_from_slice(b"CFNT\xff\xfe\x14\x00");
++        for (tag, size) in [(*b"FINF", 0x20u32), (*b"TGLP", 0x20), (*b"CWDH", 0x10), (*b"CMAP", 0x14)] {
++            data.extend_from_slice(&tag);
++            data.extend_from_slice(&size.to_le_bytes());
++            data.resize(data.len() + size as usize - 8, 0);
++        }
++        let size = ((data.len() - 0x80) as u32).to_le_bytes();
++        data[8..12].copy_from_slice(&size);
++        data[0x8c..0x90].copy_from_slice(&size);
++        let old = data.clone();
++        data[0x83] = b'U';
++        assert_eq!(banana_font_bytes(old), Some(data.clone()));
++        assert!(banana_font_bytes(data.clone()).is_some());
++        let mut malformed = data.clone();
++        malformed[0x98] = 0xff;
++        assert!(banana_font_bytes(malformed).is_none());
++        data.truncate(data.len() - 1);
++        assert!(banana_font_bytes(data).is_none());
++    }
++
++    #[test]
++    fn apt_maps_the_opt_in_cfnt_header_and_glyph_bytes() {
++        use zakuro_cpu::Bus;
++        let mut source = crate::services::shared_font::build(0);
++        source[0x83] = b'T';
++        let selected = banana_font_bytes(source.clone()).expect("wrapped sample");
++        let mut system = crate::System::new(crate::Config::default());
++        let (base, _) = shared_font_with_dump(&mut system, Some(selected)).expect("APT maps optional font");
++        assert_eq!(system.memory.read32(base), FONT_STATUS_LOADED);
++        assert_eq!(system.memory.read32(base + 0x80), u32::from_le_bytes(*b"CFNU"));
++        let sheet = system.memory.read32(base + 0xa4);
++        let texture = system.memory.read32(sheet + 20);
++        let bytes = system.memory.read32(sheet + 4) as usize * system.memory.read16(sheet + 8) as usize;
++        assert!(bytes > 0 && texture >= base);
++        let offset = (texture - base) as usize;
++        let mut guest = vec![0; bytes];
++        system.memory.read_bytes(texture, &mut guest);
++        assert_eq!(guest, source[offset..offset + bytes]);
++    }
++
++
++    #[test]
++    fn default_and_opt_in_choose_only_the_correct_title_asset() {
++        let root = std::env::temp_dir().join(format!("pocket-native-uxbx-test-{}", std::process::id()));
++        std::fs::create_dir(&root).unwrap();
++        struct Remove(std::path::PathBuf);
++        impl Drop for Remove {
++            fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
++        }
++        let _cleanup = Remove(root.clone());
++        let stock = crate::services::shared_font::build(0);
++        let mut patched = stock.clone();
++        patched[0x10] ^= 5; // unique, harmless byte in the outer wrapper
++        let custom = root.join("patch_font.bin");
++        let installed = root.join("existing-uxbx.bin");
++        std::fs::write(&custom, &patched).unwrap();
++        std::fs::write(&installed, &stock).unwrap();
++        assert!(banana_font_for_title(false, &custom, Some(&installed)).is_none());
++        assert_eq!(banana_font_for_title(true, &custom, Some(&installed)), Some(patched));
++        std::fs::write(&custom, b"corrupt").unwrap();
++        assert_eq!(banana_font_for_title(true, &custom, Some(&installed)), Some(stock));
++        assert!(banana_font_for_title(true, &custom, None).is_none());
++    }
++
++}
+--- a/BUILD-BANANA.md
++++ b/BUILD-BANANA.md
+@@ -36,3 +36,12 @@
+         tools/banana_menu_font_codepoints.txt assets/fonts/banana-menu.font
+ 
+ See `assets/fonts/NanumGothic-OFL.txt` for the font license.
++
++## Per-game UX/BX shared font
++
++The BananaOS launcher reads the title's existing shared-font choice. The
++upstream default path is unchanged. For an opted-in title, APT uses a valid
++`sysdata/patch_font.bin` from that title first, then the existing verified
++BananaOS UX/BX installation. A missing or broken asset falls back to the
++original font path. The runtime only reads these files; no UX/BX font binary
++or game/console data is included in this source archive.
