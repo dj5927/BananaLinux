@@ -51,7 +51,7 @@ drastic)
         ctl["menu"] = "MENU"; ctl["a"] = "A"; ctl["b"] = "B"; ctl["x"] = "X"; ctl["y"] = "Y"; ctl["l"] = "L"; ctl["r"] = "R"
         ctl["start"] = "START"; ctl["select"] = "SELECT"
         split("a b x y l r start select", d, " "); for (i in d) ds[d[i]] = 1
-        mine[1030] = mine[1031] = mine[1035] = mine[1036] = mine[1054] = mine[1055] = 1
+        mine[1030] = mine[1031] = mine[1035] = mine[1036] = mine[1053] = mine[1054] = mine[1055] = 1
         n = split(map, m, " ")
         for (i = 1; i <= n; i++) {
             split(m[i], kv, "="); code = kv[1]; job = kv[2]
@@ -62,6 +62,7 @@ drastic)
             if (!(("a", c) in want)) want["a", c] = code
             else if (!(job in ds) && !(("b", c) in want)) want["b", c] = code
         }
+        if (!(("a", "FAST_FORWARD") in want)) want["a", "FAST_FORWARD"] = 1053
         if (!(("a", "SAVE_STATE") in want)) want["a", "SAVE_STATE"] = 1054
         if (!(("a", "LOAD_STATE") in want)) want["a", "LOAD_STATE"] = 1055
         printed["A"] = 1025; printed["B"] = 1024; printed["X"] = 1026; printed["Y"] = 1027
