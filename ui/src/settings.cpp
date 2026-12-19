@@ -7566,7 +7566,8 @@ namespace banana
 			for(char ch:v) q += ch=='\'' ? "'\\''" : std::string(1,ch);
 			return q+"'";
 		};
-		const std::string command="/usr/libexec/banana/nintendo-3ds-game-font "+quote(data)+" "+quote(rom)+(value?" "+quote(value):"");
+		const char* helper=getenv("BANANA_3DS_GAME_FONT_HELPER");
+        const std::string command=quote(helper&&*helper?helper:"/usr/libexec/banana/nintendo-3ds-game-font")+" "+quote(data)+" "+quote(rom)+(value?" "+quote(value):"");
 		FILE* stream=popen(command.c_str(),"r");
 		if(!stream) return {};
 		char buffer[32]={};
@@ -8273,8 +8274,8 @@ namespace banana
             return std::string(buf,size_t(in.gcount())).find("exec \"$d/engine/run\"")!=std::string::npos;
         }();
         if(pocket070) {
-            pgRows.push_back(PG_RA_SETTINGS);
-            pgRows.push_back(PG_POCKET_GLOBAL);
+            pgRows.insert(pgRows.begin(), {PG_3DS_FONT, PG_RA_SETTINGS, PG_POCKET_GLOBAL});
+            pg3dsUxbx=n3dsFont(data,path)=="uxbx";
         } else if (!path.empty() && (raSettingsAvailable(system) || !standaloneSettings(system).empty() ||
             (running && ((system=="psx" && activeEngine=="duckstation_sa") || (system=="pc98" && activeEngine=="kyuhachi_sa"))))) pgRows.push_back(PG_RA_SETTINGS);
 		if (!pgRunning && !path.empty()) pgRows.push_back(PG_RESET);
@@ -8332,7 +8333,8 @@ namespace banana
 			pgSaveError.clear();
 			pgRow = (pgRow + (k == Key::UP ? n - 1 : 1)) % n;
 			if (pgRow < pgTop) pgTop = pgRow;
-			if (pgRow >= pgTop + ROWS) pgTop = pgRow - ROWS + 1;
+			const int rows=pocketNativeGamePage()?COMPACT_ROWS:ROWS;
+            if (pgRow >= pgTop + rows) pgTop = pgRow - rows + 1;
 			return MOVED;
 		case Key::LEFT: case Key::RIGHT:
 		{
@@ -8442,7 +8444,8 @@ namespace banana
 		}
 		case Key::A: case Key::START:
 			// on the name or the sort title: the keyboard (kept as soon as it's typed); else Done
-			if(k==Key::A && row==PG_MKXP_PAD) { openMkxpPad(GAME); return MOVED; }
+			if(k==Key::A && row==PG_3DS_FONT && pocketNativeGamePage()) return pressGame(Key::RIGHT);
+            if(k==Key::A && row==PG_MKXP_PAD) { openMkxpPad(GAME); return MOVED; }
 			if(k==Key::A && row==PG_PCE_CARD) {
                 if(kyuhachi::selected(pgSystem,gameCoreOverride(pgSystem,pgPath),getConfValue(data+"/settings.conf","core.pc98",""),kyuhachi::installed())) {
                     openRaSettings(pgSystem,pgPath,true,"kyuhachi");
@@ -8552,6 +8555,18 @@ namespace banana
 	Settings::Result Settings::touchGame(float cx, float cy)
 	{
 		(void)cx; (void)cy;
+        if(pocketNativeGamePage()) {
+            if(downY>=COMPACT_FOOTER_Y && downY<=466) return pressGame(downX<320?Key::B:Key::A);
+            if(downX<16 || downX>=624 || downY<COMPACT_LIST_Y || downY>=COMPACT_LIST_END) return NONE;
+            const int offset=int(downY-COMPACT_LIST_Y);
+            if(offset%COMPACT_ROW_H>=31) return NONE;
+            const int r=pgTop+offset/COMPACT_ROW_H;
+            if(r>=int(pgRows.size())) return NONE;
+            if(r!=pgRow) {pgResetArmed=pgDelArmed=false;pgSaveError.clear();pgRow=r;return MOVED;}
+            if(pgRows[r]==PG_3DS_FONT) return pressGame(downX<320?Key::LEFT:Key::RIGHT);
+            if(pgRows[r]==PG_ART_TOP || pgRows[r]==PG_ART_BOTTOM) return pressGame(downX<320?Key::LEFT:Key::RIGHT);
+            return pressGame(Key::A);
+        }
 		if (downY >= 418 && downY <= 466) return pressGame(downX < 320 ? Key::B : Key::A);
 		for (int r = pgTop; r < (int)pgRows.size() && r < pgTop + ROWS; r++)
 		{
@@ -8576,7 +8591,13 @@ namespace banana
 		if(row==PG_PCE_CARD) return lang::current().code=="ko"
 			? "bios/pcenginecd 폴더에서 이 게임에 사용할 시스템카드를 선택합니다."
 			: "Choose a System Card from bios/pcenginecd for this game only.";
-		if(row==PG_POCKET_GLOBAL) return lang::current().code=="ko"?"같은 키트의 모든 게임에서 쓰는 공통 설정입니다.":"Defaults for other games in this kit.";
+		        if(row==PG_3DS_FONT && pocketNativeGamePage()) {
+            if(!pgSaveError.empty()) return pgSaveError;
+            return lang::current().code=="ko"?
+                "이 게임의 글꼴입니다. 다음 실행부터 적용됩니다.":
+                "Font for this game only. Takes effect on next launch.";
+        }
+        if(row==PG_POCKET_GLOBAL) return lang::current().code=="ko"?"같은 키트의 모든 게임에서 쓰는 공통 설정입니다.":"Defaults for other games in this kit.";
         if(row==PG_RA_SETTINGS && pgSystem=="3ds_native") return lang::current().code=="ko"?"이 게임에만 적용합니다.":"Only affects this game.";
         if(row==PG_RA_SETTINGS && (pgNds || !standaloneSettings(pgSystem).empty())) return "Set this game only. Changes are saved once on exit and apply on the next launch.";
 		if(row==PG_RA_SETTINGS) return "Set core options and frontend options for this game without opening RetroArch. Other games keep their defaults.";
@@ -8780,6 +8801,37 @@ namespace banana
 		std::string help = gameHelpOf(row);
 		helpText(help, HELP_TOP, HELP_BOTTOM, p.muted);
 		be->endScreen();
+
+        if(pocketNativeGamePage()) {
+            const bool ko=lang::current().code=="ko";
+            beginScreen(1);
+            box("screen",false,0,0,640,480);
+            box("bubble",false,16,10,608,43);
+            textFitCentered(ko?"포켓 네이티브":"Pocket Native",false,21,30,31.5f,218,p.ink);
+            { AsNamed named(*this);textFitCentered(pgTitle,true,17,272,31.5f,330,p.muted,false,true); }
+            box("pc98-tab",true,16,COMPACT_TAB_Y,152,COMPACT_TAB_H);
+            textFitCentered(ko?"이 게임":"This game",false,15,31,COMPACT_TAB_Y+17,120,p.onPick,true);
+            for(int i=pgTop;i<n && i<pgTop+COMPACT_ROWS;++i) {
+                const auto item=pgRows[i];
+                const bool on=i==pgRow;
+                const auto ink=on?p.onPick:p.ink;
+                const float y=COMPACT_LIST_Y+(i-pgTop)*COMPACT_ROW_H;
+                box("pc98-row",on,16,y,608,31);
+                textFitCentered(label(item),true,18,34,y+15.5f,280,ink,on);
+                const bool choice=item==PG_3DS_FONT||item==PG_ART_TOP||item==PG_ART_BOTTOM;
+                textFitCentered(value(item),true,16,370,y+15.5f,190,on?p.onPick:p.muted,on,true);
+                if(choice) arrow(false,340,y+8,ink);
+                if(choice||on) arrow(true,586,y+8,ink);
+            }
+            box("bubble",false,16,COMPACT_HELP_Y,608,37);
+            wrappedImpl(help,14,29,COMPACT_HELP_Y+18.5f,580,2,p.muted,true);
+            faceImpl("B","Back",16,faceWidth("B","Back"),true);
+            const char* act=row==PG_3DS_FONT?"Change":"Select";
+            const float aw=faceWidth("A",act);
+            faceImpl("A",act,624-aw,aw,true);
+            be->endScreen();
+            return;
+        }
 
 		beginScreen(1);
 		box("screen", false, 0, 0, 640, 480);
