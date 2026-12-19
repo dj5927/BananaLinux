@@ -552,7 +552,7 @@ void Settings::renderRaSettings() {
         box("bubble",false,16,10,608,43);
         const std::string heading=pause?(ko?"PC-98 설정":"PC-98 Settings"):
             (ko?"포켓 네이티브":"Pocket Native");
-        textFitCentered(heading,false,21,30,31.5f,206,p.ink);
+        textFitCentered(heading,false,21,30,31.5f,206,p.ink,false);
         const std::string tabsHint=ko?"L/R · 탭 이동":"L/R · Switch tab";
         textCentered(tabsHint,false,14,250,31.5f,p.muted);
         const std::string scope=common?(ko?"공통 설정":"Kit defaults"):(ko?"게임별 설정":"Per-game settings");

@@ -8333,8 +8333,8 @@ namespace banana
 			pgSaveError.clear();
 			pgRow = (pgRow + (k == Key::UP ? n - 1 : 1)) % n;
 			if (pgRow < pgTop) pgTop = pgRow;
-			const int rows=pocketNativeGamePage()?COMPACT_ROWS:ROWS;
-            if (pgRow >= pgTop + rows) pgTop = pgRow - rows + 1;
+			{ const int rows=pocketNativeGamePage()?COMPACT_ROWS:ROWS;
+              if (pgRow >= pgTop + rows) pgTop = pgRow - rows + 1; }
 			return MOVED;
 		case Key::LEFT: case Key::RIGHT:
 		{
@@ -8807,7 +8807,7 @@ namespace banana
             beginScreen(1);
             box("screen",false,0,0,640,480);
             box("bubble",false,16,10,608,43);
-            textFitCentered(ko?"포켓 네이티브":"Pocket Native",false,21,30,31.5f,218,p.ink);
+            textFitCentered(ko?"포켓 네이티브":"Pocket Native",false,21,30,31.5f,218,p.ink,false);
             { AsNamed named(*this);textFitCentered(pgTitle,true,17,272,31.5f,330,p.muted,false,true); }
             box("pc98-tab",true,16,COMPACT_TAB_Y,152,COMPACT_TAB_H);
             textFitCentered(ko?"이 게임":"This game",false,15,31,COMPACT_TAB_Y+17,120,p.onPick,true);
