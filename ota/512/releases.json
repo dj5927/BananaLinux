@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.29",
+    "draft": false,
+    "prerelease": true,
+    "body": "## PSP 화면·기본값 업데이트\n- 잔 다르크 일본 기반 한글 HGN 1.5에서 하단 전투 정보(턴, 아군·적 HP/MP)가 표시되도록 판본별 읽기를 분리했습니다. 기존 미국판은 그대로입니다.\n- 잔 다르크 하단 제목은 한글 UI에서 ‘잔 다르크’로 표시합니다.\n- 하드웨어 볼륨 버튼은 BananaOS 볼륨바와 시스템 볼륨만 사용합니다. PPSSPP 설정 메뉴의 게임 볼륨은 그대로입니다.\n- PPSSPP 2.0.1 기본 내부 해상도는 2배(960×544)입니다. 기존 게임별 해상도 지정과 4배 이상 전역값은 유지됩니다.\n- 로컬 PPSSPP에서 HGN 1.5 첫 전투 상태 및 프로필 마이그레이션 검증을 마쳤습니다. RG DS / Plus 실기 화면과 볼륨 버튼은 설치 후 확인이 필요합니다.\n\n별도 다운로드 없이 기기의 시험 OTA로 설치합니다. 게임 또는 저장 데이터는 포함하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 638412800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.29/banana-rgds-0.8.0.29.update.tar"
+      },
+      {
+        "size": 638443520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.29/banana-rgds-plus-0.8.0.29.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.29/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.29/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.28",
     "draft": false,
     "prerelease": true,
