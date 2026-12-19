@@ -787,7 +787,7 @@ systems		ROCKNIXDS	ROCKNIXDS
 systems		Poketool	Poketool
 systems		PICO-8	PICO-8
 systems		Lexaloffle	Lexaloffle
-systems		Ports	포트 게임
+systems		Ports	Ports
 systems		PortMaster	PortMaster
 settings		Text on accent	강조 영역 글자 색상
 settings		The text on the selection's colour. Auto picks dark or light, whichever reads better on the accent.	선택 영역의 글자 색상입니다. 자동은 강조색에서 더 읽기 좋은 밝거나 어두운 색을 선택합니다.
@@ -809,7 +809,7 @@ settings		Which systems are on the home row. Each one: with games (when it has s
 settings		With games	게임이 있는 경우
 settings		Hidden	숨기기
 settings		Always	항상
-settings		With games: on the home row while there is something in it to start. Hidden: never. Always: with nothing in it too (Ports: for PortMaster, which gets ports).	게임이 있는 경우: 실행할 게임이 있으면 홈에 표시합니다. 숨기기: 표시하지 않습니다. 항상: 게임이 없어도 표시합니다(포트 게임은 PortMaster용).
+settings		With games: on the home row while there is something in it to start. Hidden: never. Always: with nothing in it too (Ports: for PortMaster, which gets ports).	게임이 있는 경우: 실행할 게임이 있으면 홈에 표시합니다. 숨기기: 표시하지 않습니다. 항상: 게임이 없어도 표시합니다(Ports는 PortMaster용).
 settings		Hotkeys	단축키
 settings		The buttons that do something everywhere, in the menu and in each emulator.	메뉴와 각 에뮬레이터에서 동작하는 버튼을 설명합니다.
 settings		Volume keys	음량 버튼
@@ -4040,5 +4040,5 @@ menu		Top screen	상단 화면
 menu		Bottom screen	하단 화면
 menu		Open RetroArch	RetroArch 열기
 settings		RetroArch's own menu: cores, playlists and its updater. F + Start comes back.	코어, 재생 목록, 온라인 업데이트를 관리하는 RetroArch 메뉴입니다. F + 시작 버튼으로 돌아옵니다.
-settings		Pocket Native	포켓 네이티브
+settings		Pocket Native	Pocket Native
 menu		Platform defaults	기본설정

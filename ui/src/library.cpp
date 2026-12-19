@@ -404,6 +404,15 @@ namespace banana
 				while (is >> e) cur->exts.push_back(lower(e[0] == '.' ? e.substr(1) : e));
 			}
 		}
+		// An SD card may keep a copy of the system configuration across OTA
+		// updates. Refresh the previously bundled label without altering paths,
+		// launch rules, or a genuinely custom name.
+		for (auto& def : defs)
+			if (native3ds::isSystem(def.id) && (def.name.empty() || def.name == "Pocket Native" || def.name == "포켓 네이티브"))
+			{
+				def.name = "Nintendo 3DS";
+				def.maker = "Pocket Native";
+			}
         // The Apps shelf must exist even on a pre-Store custom systems.conf.
         if (std::none_of(defs.begin(), defs.end(), [](const SystemDef& d) { return d.id == "storeapps"; })) {
             SystemDef d;
@@ -1466,6 +1475,12 @@ namespace banana
 		return rnds::Color::hex(0x3d8ec4);
 	}
 
+	std::string platformLabel(const SystemDef& system)
+	{
+		const std::string name = system.name.empty() ? system.id : system.name;
+		return native3ds::isSystem(system.id) && name != "Pocket Native" ? name + " (Pocket Native)" : name;
+	}
+
 	rnds::SysInfo Library::system(int i)
 	{
 		rnds::SysInfo r;
@@ -1586,7 +1601,7 @@ namespace banana
         std::vector<std::string> names;
         for(auto p=scope;!p.empty();p=romfolders::parent(p,folderNames))
             for(const auto& f:shelves[lib].folders)if(f.rel==p){names.push_back(f.title);break;}
-        std::string out=shelves[lib].def.name;
+        std::string out=platformLabel(shelves[lib].def);
         for(auto i=names.rbegin();i!=names.rend();++i){if(!out.empty())out+=" / ";out+=*i;}
         return out;
     }
@@ -1611,6 +1626,7 @@ namespace banana
 		if (system.id == "gba" && gbarun::dual(gbarun::installed(dataDir), g.path))
 			r.dualBadge = lang::current().code == "ko" ? "\ub4c0\uc5bc" : "DUAL";
 		r.sub = r.dualBadge.empty() ? (!g.genre.empty() && !g.year.empty() ? g.genre + " · " + g.year : (!g.genre.empty() ? g.genre : (!g.year.empty() ? g.year : system.name))) : system.name;
+		if (native3ds::isSystem(system.id)) r.sub = platformLabel(system);
 		r.genre = g.genre; r.year = g.year;
 		r.developer = g.developer; r.publisher = g.publisher; r.players = g.players; r.esrb = g.esrb;
 		r.plays = std::to_string(g.plays);

@@ -27,6 +27,9 @@ namespace banana
 										// one tile there (Arcade), which opens a row of those systems
 	};
 
+	// A single-line label for lists without the carousel's maker subtitle.
+	std::string platformLabel(const SystemDef& system);
+
 	struct Game
 	{
 		std::string path, rel, title, genre, year;	// rel: the path under the system's folder

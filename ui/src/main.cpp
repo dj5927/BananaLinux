@@ -976,7 +976,7 @@ static std::pair<int, int> artCount(Host& lib)
 static std::vector<std::pair<std::string, std::string>> shelfSystems(const Host& lib)
 {
 	std::vector<std::pair<std::string, std::string>> r;
-	for (auto& d : lib.systemDefs()) r.push_back({ d.id, d.name });
+	for (auto& d : lib.systemDefs()) r.push_back({ d.id, platformLabel(d) });
 	return r;
 }
 // the systems with games on the home row (Scrape artworks > Systems lists them)
@@ -5164,9 +5164,9 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             std::ifstream failure("/run/banana/3ds-native.error");
             std::string message;
             if (std::getline(failure, message) && !message.empty())
-                settingsView.popup(lang::current().code == "ko" ? "포켓 네이티브 실행 실패" : "Pocket Native launch failed", message.substr(0, 1000));
+                settingsView.popup(lang::current().code == "ko" ? "Pocket Native 실행 실패" : "Pocket Native launch failed", message.substr(0, 1000));
             else if (pid > 0 && (!WIFEXITED(status) || WEXITSTATUS(status) != 0))
-                settingsView.popup(lang::current().code == "ko" ? "포켓 네이티브 실행 실패" : "Pocket Native launch failed",
+                settingsView.popup(lang::current().code == "ko" ? "Pocket Native 실행 실패" : "Pocket Native launch failed",
                     lang::current().code == "ko" ? "saves의 게임별 log.txt를 확인하세요." : "Check the game log.txt under saves.");
         }
         if(bananaPeel && pid>0 && (!WIFEXITED(status) || WEXITSTATUS(status)!=0)) {

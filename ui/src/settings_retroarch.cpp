@@ -551,7 +551,7 @@ void Settings::renderRaSettings() {
         const bool dirty=raResetPending||!raEdits.empty()||!raRemoved.empty();
         box("bubble",false,16,10,608,43);
         const std::string heading=pause?(ko?"PC-98 설정":"PC-98 Settings"):
-            (ko?"포켓 네이티브":"Pocket Native");
+            "Pocket Native";
         textFitCentered(heading,false,21,30,31.5f,206,p.ink,false);
         const std::string tabsHint=ko?"L/R · 탭 이동":"L/R · Switch tab";
         textCentered(tabsHint,false,14,250,31.5f,p.muted);

@@ -1,5 +1,6 @@
 // Test the actual home row assembled by Library::scan, using the shipped systems.conf.
 #include "library.h"
+#include "lang.h"
 #include "theme.h"
 #include "../rnds/RndsRaster.h"
 #include <cstdlib>
@@ -13,7 +14,8 @@ extern "C" int stbi_write_png(char const*, int, int, int, const void*, int) { re
 namespace fs = std::filesystem;
 
 int main(int argc, char** argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 4) return 2;
+    if (argc == 4 && !banana::lang::load(argv[3], "ko", banana::lang::uiParts())) return 2;
     auto pattern = (fs::path(argv[2]) / "3ds-shelves.XXXXXX").string();
     if (!mkdtemp(pattern.data())) return 2;
     const fs::path root = pattern, roms = root / "roms", sd2 = root / "sd2", data = root / "data";
@@ -30,12 +32,38 @@ int main(int argc, char** argv) {
     // Use a private assets path so the fixture is independent of installed themes.
     banana::Library lib(argv[1], roms.string(), data.string(), (root/"assets").string());
     int failures = 0, cases = 0;
+    auto check = [&](bool ok, const char* message) {
+        if (!ok) { std::cerr << "FAIL " << message << "\n"; ++failures; }
+    };
+    if (argc == 4) {
+        check(banana::lang::tr("Ports") == "Ports", "Korean name of Ports stays English");
+        check(banana::lang::tr("Pocket Native") == "Pocket Native", "Korean name of Pocket Native stays English");
+        check(banana::lang::tr("Nintendo 3DS") == "Nintendo 3DS", "upstream native name stays English");
+        check(banana::lang::tr("Files") != "Files", "utility labels remain localized");
+        check(banana::lang::tr("Settings") != "Settings", "app UI remains localized");
+    }
+    const auto oldConfig = root/"old-systems.conf";
+    write(oldConfig, "[3ds_native]\nname = Pocket Native\nmaker = Nintendo\nfolder = 3DS_NATIVE\n");
+    banana::Library old(oldConfig.string(),roms.string(),data.string(),(root/"assets").string());
+    const auto& oldNative = old.systemDefs().front();
+    check(oldNative.name=="Nintendo 3DS" && oldNative.maker=="Pocket Native" &&
+        oldNative.folder=="3DS_NATIVE", "old system configuration label refresh does not change folder");
     auto expect = [&](const char* name, bool standard, bool native) {
         lib.scan();
         bool a = false, b = false;
         for (int i = 0; i < lib.systemCount(); ++i) {
-            a |= lib.shelf(i).def.id == "n3ds";
-            b |= lib.shelf(i).def.id == "3ds_native";
+            const auto& def = lib.shelf(i).def;
+            if (def.id == "n3ds") {
+                a = true;
+                check(lib.system(i).name == "Nintendo 3DS", "standard carousel name");
+                check(banana::platformLabel(def) == "Nintendo 3DS", "standard settings list name");
+            }
+            if (def.id == "3ds_native") {
+                b = true;
+                const auto tile = lib.system(i);
+                check(tile.name == "Nintendo 3DS" && tile.maker == "Pocket Native", "native carousel name and subtitle");
+                check(banana::platformLabel(def) == "Nintendo 3DS (Pocket Native)", "native settings list name");
+            }
         }
         ++cases;
         if (a != standard || b != native) {
@@ -96,6 +124,9 @@ int main(int argc, char** argv) {
     for(int n=0;n<lib.systemCount();++n) {
         const auto& sh=lib.shelf(n);
         if(sh.def.id!="3ds_native") continue;
+        lib.openLibrary(n);
+        check(lib.gameCount() == 1 && lib.game(0).sub == "Nintendo 3DS (Pocket Native)", "native game list platform label");
+        check(lib.gameCount() == 1 && lib.game(0).title == "test070", "game title is unchanged");
         for(const auto& game:sh.games) {
             oldGame |= game.title=="legacy";
             newGame |= game.title=="test070";

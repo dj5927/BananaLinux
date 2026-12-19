@@ -221,13 +221,13 @@ def select_kit(a):
     ko = a.language == 'ko'
     if a.game:
         item=inspect070(a.game)
-        if item is None: raise ValueError('포켓 네이티브 0.7.0 키트 게임에서만 열 수 있어요.' if ko else 'This requires a Pocket Native 0.7.0 kit game.')
+        if item is None: raise ValueError('Pocket Native 0.7.0 키트 게임에서만 열 수 있어요.' if ko else 'This requires a Pocket Native 0.7.0 kit game.')
         kit, title, _, _, _=item
         return kit,title
     roots=[Path(os.environ.get('BANANA_ROMS',str(a.data.parent/'roms'))),Path('/run/sd2/roms')]
     kits={x.resolve() for r in roots if r.is_dir() for d in r.iterdir() if d.name.casefold()=='3ds' and d.is_dir() and not d.is_symlink() for x in d.iterdir()
           if x.name.casefold()=='pocket native' and x.parent.name.casefold()=='3ds' and x.is_dir() and not x.is_symlink() and not x.parent.is_symlink()}
-    if len(kits)!=1: raise ValueError('포켓 네이티브에서 게임을 선택하고 X → 공통 설정을 열어 주세요.' if ko else 'Select a Pocket Native game and use X to open kit defaults.')
+    if len(kits)!=1: raise ValueError('Pocket Native에서 게임을 선택하고 X → 공통 설정을 열어 주세요.' if ko else 'Select a Pocket Native game and use X to open kit defaults.')
     return next(iter(kits)),None
 
 def value_at(d,k,fallback=None):
