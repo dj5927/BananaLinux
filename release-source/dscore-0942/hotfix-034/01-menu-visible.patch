@@ -1,0 +1,169 @@
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
+@@ -359,6 +359,10 @@
+   void finish_views();
+   void present();
+ 
++  // Repaint BananaOS's full-screen pause/settings UI without running the core.
++  // Native scanline displays have no retained gameplay buffer to replay.
++  bool present_banana_menu(const u32* const fb[SCREENS]);
++
+   // After a present with no frame following (the pause menu): make sure the
+   // scanout tier has put it on its way. See ScanoutOut::flush.
+   void flush() {
+@@ -470,6 +474,7 @@
+   };
+ 
+   bool prepare_gpu(GpuFrame& f); // false: nothing to present (the presenter was lost)
++  void paint_banana_gpu_overlay(GpuFrame& f);
+   void draw_gpu(const u32* const fb[SCREENS]);
+   void draw_renderer(const u32* const fb[SCREENS], u32 width, u32 height,
+                      const bool* enhanced); // draw() without sync()
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -742,13 +742,22 @@
+   return true;
+ }
+ 
++void Display::paint_banana_gpu_overlay(GpuFrame& f) {
++  if (!banana::overlay.enabled) {
++    return;
++  }
++  CanvasView c{};
++  if (canvas(c) && banana::overlay.draw_pixels(c.px, c.w, c.h, int(c.pitch), display_index_, true)) {
++    // The RGA and Vulkan composition passes ignore overlay pixels if no
++    // drawn area accompanies them. Register it on this frame, not the next.
++    f.params.drawn = frontend::Rect{0, 0, c.w, c.h};
++  }
++}
++
+ void Display::draw_gpu(const u32* const fb[SCREENS]) {
+   GpuFrame f;
+   if (prepare_gpu(f)) {
+-    if(banana::overlay.enabled){
+-      CanvasView c{};
+-      if(canvas(c))banana::overlay.draw_pixels(c.px,c.w,c.h,int(c.pitch),display_index_,true);
+-    }
++    paint_banana_gpu_overlay(f);
+     f.p->present(fb, f.v, f.n, f.params);
+   }
+ }
+@@ -775,10 +784,7 @@
+       continue;
+     }
+     if (d.prepare_gpu(frames[nf])) {
+-      if(banana::overlay.enabled){
+-        CanvasView c{};
+-        if(d.canvas(c))banana::overlay.draw_pixels(c.px,c.w,c.h,int(c.pitch),d.display_index_,true);
+-      }
++      d.paint_banana_gpu_overlay(frames[nf]);
+       owners[nf++] = &d;
+     }
+   }
+@@ -2375,6 +2381,64 @@
+   blit_insets();
+ }
+ 
++bool Display::present_banana_menu(const u32* const fb[SCREENS]) {
++  sync(); // Don't race the last gameplay frame's render/present job.
++  if (gpu_) {
++    GpuFrame f;
++    if (prepare_gpu(f)) {
++      paint_banana_gpu_overlay(f);
++      if (f.params.drawn.w > 0 && f.p->present(fb, f.v, f.n, f.params)) {
++        f.p->retire();
++        return true;
++      }
++    }
++    if (gpu_) {
++      return false; // Keep the same renderer; retry a temporarily busy output.
++    }
++    // prepare_gpu may have handed this display back to its scanline tier.
++  }
++  if (ren_) {
++    // An async SDL renderer owns its GL context on the present lane. Post
++    // there rather than drawing the menu on the emulation thread.
++    if (ren_async_) {
++      auto& lane = PresentThread::get(lane_);
++      lane.wait(lane.post([&] { draw_renderer(fb, SCREEN_W, SCREEN_H, nullptr); }));
++    } else {
++      draw(fb);
++    }
++    return true;
++  }
++  if (disp_) {
++    CanvasView c{};
++    if (!canvas(c) || !banana::overlay.draw_pixels(c.px, c.w, c.h, int(c.pitch), display_index_, true)) {
++      return false;
++    }
++    present();
++    return true;
++  }
++  Target targets[SCREENS]{};
++  if (!begin_frame(targets)) {
++    return false;
++  }
++  CanvasView c{};
++  const bool drawn = canvas(c) && banana::overlay.draw_pixels(c.px, c.w, c.h, int(c.pitch), display_index_);
++  if (drawn) {
++    note_canvas_draw_all(); // Clear menu pixels from the gameplay margins on resume.
++  }
++  if (out_frame_ && out_) {
++    // Paused updates do not count as game frames for phase-lock telemetry.
++    out_->set_present_tag(0);
++    out_->set_drop_if_pending(false);
++  }
++  // Both menu pages are opaque. Do not paint stale DS views/insets over
++  // them, and always return the buffer / release the SDL surface lock.
++  present();
++  if (out_) {
++    out_->issue_queued();
++  }
++  return drawn;
++}
++
+ bool Display::canvas_capable() const {
+   // Display-engine tier has no panel-resolution frame buffer, but its
+   // overlay layer serves the same purpose regardless of the scaling path.
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -3502,11 +3502,6 @@
+     if (display.scanout_direct() && (!dual_window || display2.scanout_direct())) {
+       return ds::sdl::Display::draw_scanout_async(windows, dual_window ? 2 : 1, px, held.w, held.h, flags);
+     }
+-    if (display.gpu_present() && banana_enabled) {
+-      display.draw(px,held.w,held.h,flags);
+-      if(dual_window)display2.draw(px,held.w,held.h,flags);
+-      return true;
+-    }
+     if (!display.enhanced_present() || display.gpu_present()) {
+       return false;
+     }
+@@ -3955,7 +3950,8 @@
+         break;
+       }
+     }
+-    const bool menu_held = (banana_enabled && banana::overlay.open()) || rgds::menu_hold();
++    const bool banana_menu_held = banana_enabled && banana::overlay.open();
++    const bool menu_held = banana_menu_held || rgds::menu_hold();
+     if (menu_held || (reading == 2 && reading_step <= 0)) {
+       const Uint32 now = SDL_GetTicks();
+       if (!holding) {
+@@ -3983,7 +3979,16 @@
+       if (sequence != held_sequence || now - held_present_at >= (menu_held ? 33u : 16u)) {
+         held_sequence = sequence;
+         held_present_at = now;
+-        if (present_held()) {
++        if (banana_menu_held) {
++          // This path also works at native 1x, where the scanline scaler
++          // draws straight into the panel and never sets held.src.
++          const u32* fb[2] = {nds.gpu.framebuffer(0), nds.gpu.framebuffer(1)};
++          const bool top = display.present_banana_menu(fb);
++          const bool bottom = !dual_window || display2.present_banana_menu(fb);
++          if (top && bottom) {
++            ++held_presents;
++          }
++        } else if (present_held()) {
+           ++held_presents;
+         }
+       }

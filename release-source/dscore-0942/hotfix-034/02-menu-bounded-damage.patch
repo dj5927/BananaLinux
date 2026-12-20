@@ -1,0 +1,96 @@
+--- a/dscore/src/frontend/sdl/banana_menu.h
++++ b/dscore/src/frontend/sdl/banana_menu.h
+@@ -174,14 +174,15 @@
+   }
+   // Composite only when visible, directly in the scaler's completed KMS buffer.
+   // The software renderer has no window, EGL context or page-flip of its own.
+-  bool draw_pixels(uint32_t* px,int w,int h,int stride,int panel,bool alpha=false) {
++  bool draw_pixels(uint32_t* px,int w,int h,int stride,int panel,bool alpha=false,SDL_Rect* drawn=nullptr) {
++    if(drawn)*drawn={};
+     if(!enabled || !px || w<=0 || h<=0 || stride<w)return false;
+     if(single_panel)panel=1;
+     std::lock_guard<std::mutex> lock(m);
+     if(!visible_locked(panel,SDL_GetTicks()))return false;
+     if(auto* s=SDL_CreateRGBSurfaceWithFormatFrom(px,w,h,32,stride*4,alpha?SDL_PIXELFORMAT_ARGB8888:SDL_PIXELFORMAT_RGB888)){
+       if(auto* r=SDL_CreateSoftwareRenderer(s)){
+-        draw_locked(r,panel);
++        draw_locked(r,panel,drawn);
+         SDL_RenderPresent(r);
+         SDL_DestroyRenderer(r);
+         SDL_FreeSurface(s);
+@@ -200,13 +201,13 @@
+     const bool vol_live=volume_until && !SDL_TICKS_PASSED(now,volume_until);
+     return page!=Page::Closed || ((panel==0 || single_panel) && (note_live || vol_live || fps || fast));
+   }
+-  void draw_locked(SDL_Renderer* r,int panel) {
++  void draw_locked(SDL_Renderer* r,int panel,SDL_Rect* drawn=nullptr) {
+     const Uint32 now=SDL_GetTicks();
+     if(!visible_locked(panel,now))return;
+     const bool note_live=!note.empty() && !SDL_TICKS_PASSED(now,note_until);
+     const bool vol_live=volume_until && !SDL_TICKS_PASSED(now,volume_until);
+     int w=0,h=0;if(SDL_GetRendererOutputSize(r,&w,&h)!=0||w<=0||h<=0)return;
+-    Paint p{*this,r,w,h};
++    Paint p{*this,r,w,h,drawn};
+     if(page!=Page::Closed){
+       if(panel==0)top(p);else bottom(p);
+     }
+@@ -421,12 +422,19 @@
+     return surface;
+   }
+   struct Paint {
+-    Menu& m; SDL_Renderer* r; int w,h;
++    Menu& m; SDL_Renderer* r; int w,h; SDL_Rect* drawn=nullptr;
++    void damage(const SDL_Rect& box) const {
++      if(!drawn)return;
++      const SDL_Rect area{0,0,w,h};
++      SDL_Rect clipped{};
++      if(SDL_IntersectRect(&area,&box,&clipped))SDL_UnionRect(drawn,&clipped,drawn);
++    }
+     SDL_Rect rect(int x,int y,int ww,int hh) const {
+       return {x*w/640,y*h/480,(x+ww)*w/640-x*w/640,(y+hh)*h/480-y*h/480};
+     }
+     void box(int x,int y,int ww,int hh,unsigned c) const {
+-      SDL_SetRenderDrawColor(r,c>>16,c>>8,c,255);const auto b=rect(x,y,ww,hh);SDL_RenderFillRect(r,&b);
++      SDL_SetRenderDrawColor(r,c>>16,c>>8,c,255);const auto b=rect(x,y,ww,hh);
++      if(SDL_RenderFillRect(r,&b)==0)damage(b);
+     }
+     void round(int x,int y,int ww,int hh,int radius,unsigned c) const{
+       for(int i=0;i<radius;++i){int cut=radius-int(std::sqrt(double(radius*radius-(radius-i)*(radius-i))));
+@@ -445,7 +453,8 @@
+       if(shrink)scale=std::min(1.0,scale);
+       const int sw=std::max(1,int(scale*s->w)),sh=std::max(1,int(scale*s->h));
+       b.x+=(b.w-sw)/2;b.y+=(b.h-sh)/2;b.w=sw;b.h=sh;
+-      SDL_RenderCopy(r,t,nullptr,&b);SDL_DestroyTexture(t);
++      if(SDL_RenderCopy(r,t,nullptr,&b)==0)damage(b);
++      SDL_DestroyTexture(t);
+     }
+     void text(int x,int y,int ww,int hh,std::string s,unsigned c=0xf2f4f8,int size=22,bool center=false)const{
+       const auto b=rect(x,y,ww,hh);const int pt=std::max(10,size*w/640);
+@@ -460,7 +469,8 @@
+       if(!g)return;
+       SDL_Texture* t=SDL_CreateTextureFromSurface(r,g);if(!t)return;
+       SDL_Rect d{b.x+(center?std::max(0,(b.w-g->w)/2):0),b.y+std::max(0,(b.h-g->h)/2),std::min(b.w,g->w),std::min(b.h,g->h)};
+-      SDL_Rect src{0,0,d.w,d.h};SDL_RenderCopy(r,t,&src,&d);SDL_DestroyTexture(t);
++      SDL_Rect src{0,0,d.w,d.h};if(SDL_RenderCopy(r,t,&src,&d)==0)damage(d);
++      SDL_DestroyTexture(t);
+     }
+   };
+   SDL_Surface* preview(int i){
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -747,10 +747,11 @@
+     return;
+   }
+   CanvasView c{};
+-  if (canvas(c) && banana::overlay.draw_pixels(c.px, c.w, c.h, int(c.pitch), display_index_, true)) {
+-    // The RGA and Vulkan composition passes ignore overlay pixels if no
+-    // drawn area accompanies them. Register it on this frame, not the next.
+-    f.params.drawn = frontend::Rect{0, 0, c.w, c.h};
++  SDL_Rect drawn{};
++  if (canvas(c) && banana::overlay.draw_pixels(c.px, c.w, c.h, int(c.pitch), display_index_, true, &drawn)) {
++    // Register paint in this frame's RGA/Vulkan parameters. A small FPS
++    // badge only dirties a small rectangle, not the whole display.
++    f.params.drawn = frontend::Rect{drawn.x, drawn.y, drawn.w, drawn.h};
+   }
+ }
+ 

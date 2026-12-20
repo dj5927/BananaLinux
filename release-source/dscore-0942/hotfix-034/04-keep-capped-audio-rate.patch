@@ -1,0 +1,24 @@
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -4135,11 +4135,6 @@
+         audio.clear_stream();
+       }
+     }
+-    if (ff_low_latency || (ff_responsive && !pace_locked)) {
+-      // For a paced speed-up, resample continuously instead of feeding 1x
+-      // samples and periodically dropping a whole chunk of game sound.
+-      audio.set_speed(limiter_off ? 1.0 : scale);
+-    }
+     if (ff_low_latency) {
+       const bool edge = in.buttons != ff_previous_input.buttons || in.down != ff_previous_input.down ||
+           (in.down && (in.x != ff_previous_input.x || in.y != ff_previous_input.y));
+@@ -4808,8 +4803,7 @@
+       pace_locked = want_lock;
+       lock.reset();
+       pacer.reset();
+-      audio.set_speed(want_lock ? frame_ns / lock.period_ns() :
+-                      ff_low_latency ? (limiter_off ? 1.0 : scale) : base_scale);
++      audio.set_speed(want_lock ? frame_ns / lock.period_ns() : base_scale);
+       VLOG("pace: %s (panel %.3f ms, %.2f Hz; band %.2f ms, work %.2f ms)\n",
+            want_lock ? "locked to the display" : "free again", lock.period_ns() / 1e6, 1e9 / lock.period_ns(),
+            lock.band_ns() / 1e6, lock.work_ns() / 1e6);

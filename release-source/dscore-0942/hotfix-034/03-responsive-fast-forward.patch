@@ -1,0 +1,400 @@
+diff --git a/dscore/src/frontend/sdl/audio.h b/dscore/src/frontend/sdl/audio.h
+index 310da5e..6acc874 100644
+--- a/dscore/src/frontend/sdl/audio.h
++++ b/dscore/src/frontend/sdl/audio.h
+@@ -109,6 +109,13 @@ public:
+     trim_ = 0.0;
+   }
+ 
++  void clear_stream() {
++    clear();
++    over_ = false;
++    phase_ = 0x10000; // seed the interpolator from the first new sample
++    prev_l_ = prev_r_ = 0;
++  }
++
+   // Microphone: default capture device at the SPU rate, mono. Opened
+   // separately so --no-audio still records. capture() returns everything
+   // since the last call; a backlog is dropped rather than queued.
+diff --git a/dscore/src/frontend/sdl/display.cpp b/dscore/src/frontend/sdl/display.cpp
+index c4ddb04..159dd29 100644
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -753,12 +753,16 @@ void Display::draw_gpu(const u32* const fb[SCREENS]) {
+   }
+ }
+ 
+-void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS]) {
++void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS], bool low_latency) {
+   // One copy of the frame for every window: the core writes the next frame
+   // into fb while the present thread reads this one. Reused once the job
+   // that read it is done.
+   static std::vector<u32> stage[SCREENS];
+   static u64 stage_job = 0;
++  PresentThread& pt = PresentThread::get();
++  if (low_latency && !pt.done(stage_job)) {
++    return; // never wait for the prior Vulkan fence before polling input again
++  }
+   // A frame reaches the sink at the next present, when its fence has long
+   // signalled: on the Mali-G52 a present's compute takes ~5 ms from submit
+   // to fence, so retiring it straight away holds the job that long per
+@@ -785,18 +789,17 @@ void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS
+   if (!nf) {
+     return;
+   }
+-  PresentThread& pt = PresentThread::get();
+   pt.wait(stage_job);
+   for (int s = 0; s < SCREENS; ++s) {
+     stage[s].resize(static_cast<size_t>(SCREEN_W) * SCREEN_H);
+     std::memcpy(stage[s].data(), fb[s], stage[s].size() * sizeof(u32));
+   }
+-  stage_job = pt.post([frames, nf] {
++  stage_job = pt.post([frames, nf, low_latency] {
+     const u32* const sfb[SCREENS] = {stage[0].data(), stage[1].data()};
+     for (int k = 0; k < nf; ++k) {
+       const GpuFrame& f = frames[k];
+       f.p->present(sfb, f.v, f.n, f.params);
+-      if (retire) {
++      if (retire || low_latency) {
+         f.p->retire();
+       }
+     }
+@@ -807,7 +810,7 @@ void Display::draw_async(Display* const ds[], int n, const u32* const fb[SCREENS
+ }
+ 
+ bool Display::draw_renderer_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width, u32 height,
+-                                  const bool* enhanced) {
++                                  const bool* enhanced, bool low_latency) {
+   for (int i = 0; i < n; ++i) {
+     if (!ds[i]->ren_ || ds[i]->gpu_ || ds[i]->disp_) {
+       return false;
+@@ -889,8 +892,11 @@ bool Display::draw_renderer_async(Display* const ds[], int n, const u32* const f
+       ++owners[k]->frames_;
+     }
+     const int next = (ls.set + 1) % depth;
+-    if (!pt.done(ls.job[next])) {
+-      if (drop) {
++    // In FF, allow a frame being displayed but not a stale frame queued
++    // behind it. Keep emulation and pad polling off the display wait path.
++    const bool pending = !pt.done(owners[0]->job_) || (m == 2 && !pt.done(owners[1]->job_));
++    if (low_latency ? pending : !pt.done(ls.job[next])) {
++      if (drop || low_latency) {
+         for (int k = 0; k < m; ++k) {
+           ++owners[k]->dropped_;
+         }
+@@ -1005,7 +1011,7 @@ u32* Display::try_snapshot_buffer(const bool* sized, u32 width, u32 height) {
+ }
+ 
+ bool Display::draw_scanout_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width, u32 height,
+-                                 const bool* enhanced) {
++                                 const bool* enhanced, bool low_latency) {
+   for (int i = 0; i < n; ++i) {
+     if (!ds[i]->scanout_direct()) {
+       return false;
+@@ -1072,6 +1078,10 @@ bool Display::draw_scanout_async(Display* const ds[], int n, const u32* const fb
+     if (!kms || !kms_scale || d.rot_ != 0 || d.only_screen_ < 0) {
+       continue;
+     }
++    // Do not wait for this lane just to resize a frame that FF would drop.
++    if (low_latency && !PresentThread::get(d.lane_).done(d.job_)) {
++      continue;
++    }
+     // Reading a manual shows two screens or none: the panel's own canvas.
+     const bool enh = d.reading_ == Reading::Off && (!enhanced || enhanced[d.only_screen_]);
+     const int want_w = enh ? static_cast<int>(width) : 0, want_h = enh ? static_cast<int>(height) : 0;
+@@ -1118,8 +1128,11 @@ bool Display::draw_scanout_async(Display* const ds[], int n, const u32* const fb
+       ++owners[k]->frames_;
+     }
+     const int next = (ls.set + 1) % depth;
+-    if (!pt.done(ls.job[next])) {
+-      if (drop) {
++    // In FF, allow a frame being displayed but not a stale frame queued
++    // behind it. Keep emulation and pad polling off the display wait path.
++    const bool pending = !pt.done(owners[0]->job_) || (m == 2 && !pt.done(owners[1]->job_));
++    if (low_latency ? pending : !pt.done(ls.job[next])) {
++      if (drop || low_latency) {
+         for (int k = 0; k < m; ++k) {
+           ++owners[k]->dropped_;
+         }
+diff --git a/dscore/src/frontend/sdl/display.h b/dscore/src/frontend/sdl/display.h
+index 3bb8ec9..7bf28b1 100644
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
+@@ -92,7 +92,7 @@ public:
+   // frame is copied out, so `fb` may change straight after. The others draw
+   // here, as draw() does. Every other call on a window waits for its present
+   // first, so none of them sees one half done.
+-  static void draw_async(Display* const ds[], int n, const u32* const fb[SCREENS]);
++  static void draw_async(Display* const ds[], int n, const u32* const fb[SCREENS], bool low_latency = false);
+   // RG DS: the same hand-off for SDL_Renderer windows. Each screen's image
+   // (enhanced width x height, or native) is staged, and the texture upload,
+   // draw and swap of every window run on the present thread, which then owns
+@@ -101,7 +101,7 @@ public:
+   // and a frame is skipped on a present thread that is still busy rather
+   // than waited for. False: draw() here instead.
+   static bool draw_renderer_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width = SCREEN_W,
+-                                  u32 height = SCREEN_H, const bool* enhanced = nullptr);
++                                  u32 height = SCREEN_H, const bool* enhanced = nullptr, bool low_latency = false);
+ 
+   // RG DS direct present: on a scanout tier (kms, dmabuf, fbdev) a finished
+   // frame -- the 640x480 compose of an enhanced screen as it is, a native
+@@ -115,7 +115,7 @@ public:
+   bool scanout_direct() const { return out_ != nullptr && !disp_ && !ren_; }
+ 
+   static bool draw_scanout_async(Display* const ds[], int n, const u32* const fb[SCREENS], u32 width = SCREEN_W,
+-                                 u32 height = SCREEN_H, const bool* enhanced = nullptr);
++                                 u32 height = SCREEN_H, const bool* enhanced = nullptr, bool low_latency = false);
+ 
+   // RG DS: who copies a frame's screens for draw_scanout_async's present thread. start() copies words[s] words from
+   // src[s] into dst[s] (a null src skips the screen), possibly on another thread, and returns a ticket; the present
+diff --git a/dscore/src/frontend/sdl/fast_present.h b/dscore/src/frontend/sdl/fast_present.h
+new file mode 100644
+index 0000000..837eb39
+--- /dev/null
++++ b/dscore/src/frontend/sdl/fast_present.h
+@@ -0,0 +1,50 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator.
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++
++namespace ds::sdl {
++
++class FastPresent {
++public:
++  static constexpr std::uint64_t interval = 16'666'667;
++
++  void reset() { *this = {}; }
++
++  // The guest still sees every input and emulates every frame. The renderer
++  // merely avoids falling to a fixed 15-30 Hz when FF cannot reach 4x.
++  void sample(std::uint64_t now, bool input_edge) {
++    if (!active_) {
++      active_ = true;
++      urgent_ = 3;
++    } else {
++      const auto step = std::clamp(now - previous_, std::uint64_t{100'000}, interval);
++      estimate_ = (estimate_ * 3 + step) / 4;
++      if (urgent_) {
++        --urgent_;
++      }
++    }
++    previous_ = now;
++    if (input_edge) {
++      urgent_ = 3; // cover the core's one-frame-ahead skip decision
++    }
++  }
++
++  bool want_present() const { return urgent_ || !submitted_ || previous_ - submitted_ >= interval; }
++
++  bool want_next_raster() const {
++    return urgent_ || !submitted_ || previous_ - submitted_ + estimate_ >= interval;
++  }
++
++  void submitted(std::uint64_t now) { submitted_ = now; }
++
++private:
++  static_assert(interval >= 100'000);
++  std::uint64_t previous_ = 0, estimate_ = interval, submitted_ = 0;
++  unsigned urgent_ = 0;
++  bool active_ = false;
++};
++
++} // namespace ds::sdl
+diff --git a/dscore/src/frontend/sdl/main.cpp b/dscore/src/frontend/sdl/main.cpp
+index 593bf37..e6cbd0c 100644
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -60,6 +60,7 @@ static std::atomic<int> g_rgds_adaptive{-1};
+ #include <algorithm>
+ #include "mic_alsa.h"
+ #include "mic_queue.h"
++#include "fast_present.h"
+ 
+ #include <SDL2/SDL.h>
+ #include <sched.h>
+@@ -3423,6 +3424,11 @@ sdl_ready:
+   banana::overlay.single_panel=!dual_window;
+   const char* banana_settings=std::getenv("BANANA_DSCORE_SETTINGS");
+   const bool banana_enabled=banana::overlay.enabled;
++  // Standalone upstream retains its fixed fast-forward cadence.
++  const char* ff_env = std::getenv("BANANA_DSCORE_FF_RESPONSIVE");
++  const bool ff_responsive = std::getenv("BANANA_DSCORE_HOTKEYS") && (!ff_env || std::atoi(ff_env) != 0);
++  ds::sdl::FastPresent ff_cadence;
++  ds::input::Frame ff_previous_input;
+   if(banana_enabled)banana::overlay.catalog(banana_settings?banana_settings:"/usr/share/banana/dscore/settings-0942.tsv",
+     [&](const std::string& key,const std::string& fallback){return cfg.str(key,fallback);});
+   int banana_volume=std::clamp(cfg.num("audio.volume",100),0,100);
+@@ -4114,9 +4120,28 @@ sdl_ready:
+       }
+       fast = false;
+     }
++    const bool ff_low_latency = ff_responsive && fast;
++    const double scale = fast && ff_speed > 0 ? std::max(base_scale, static_cast<double>(ff_speed)) : base_scale;
+     if (fast != was_fast) {
+       was_fast = fast;
+       pacer.reset();
++      if (ff_responsive) {
++        ff_cadence.reset();
++        audio.clear_stream();
++      }
++    }
++    if (ff_low_latency || (ff_responsive && !pace_locked)) {
++      // For a paced speed-up, resample continuously instead of feeding 1x
++      // samples and periodically dropping a whole chunk of game sound.
++      audio.set_speed(limiter_off ? 1.0 : scale);
++    }
++    if (ff_low_latency) {
++      const bool edge = in.buttons != ff_previous_input.buttons || in.down != ff_previous_input.down ||
++          (in.down && (in.x != ff_previous_input.x || in.y != ff_previous_input.y));
++      ff_cadence.sample(mono_ns(), edge);
++    }
++    if (ff_responsive) {
++      ff_previous_input = in;
+     }
+     // FF's presentation cadence can also save invisible raster work. Capture
+     // and FIFO frames always render: their pixels can be read by the guest.
+@@ -4145,7 +4170,10 @@ sdl_ready:
+       if (fs_left == 0) { // a block ended: pick the next one
+         // Fixed skips its blocks whatever the clock says; adaptive skips only
+         // while it is behind, and both stop at the limit and draw a period.
+-        const bool want = ff_raster || !fs_adaptive || fs_debt_ms > frame_budget_ms * 0.5;
++        const bool want_ff_skip = ff_raster &&
++            (!ff_low_latency || period != 1 || !ff_cadence.want_next_raster());
++        const bool want_user_skip = fs_limit > 0 && (!fs_adaptive || fs_debt_ms > frame_budget_ms * 0.5);
++        const bool want = want_ff_skip || want_user_skip;
+         const bool skip = max_blocks > 0 && want && fs_blocks < max_blocks;
+         fs_blocks = skip ? fs_blocks + 1 : 0;
+         fs_in_skip = skip;
+@@ -4173,10 +4201,13 @@ sdl_ready:
+                    "frameskip: this game display-captures its frames, which cannot be skipped exactly;\n"
+                    "           drop --no-frameskip-capture (or [emu] frameskip_capture = true) to skip them anyway\n");
+     }
+-    const bool present = shot_pending
+-                             ? !skipped
+-                             : (!skipped && !fs_partial &&
+-                                (ff_raster || !fast || ff_skip <= 0 || frames % static_cast<u64>(ff_skip + 1) == 0));
++    const bool ff_draw = ff_raster || !fast || ff_skip <= 0 ||
++        (ff_low_latency && fs_period == 1 ? ff_cadence.want_present()
++                                         : frames % static_cast<u64>(ff_skip + 1) == 0);
++    const bool present = shot_pending ? !skipped : (!skipped && !fs_partial && ff_draw);
++    if (present && ff_low_latency) {
++      ff_cadence.submitted(mono_ns());
++    }
+     // Translucent PiP inset comes up to opaque while touched, holds
+     // pip_touch_hold frames, then fades back. Only when the inset IS the bottom screen.
+     {
+@@ -4212,7 +4243,8 @@ sdl_ready:
+     }();
+     const bool direct =
+         direct_env != 0 && display.scanout_direct() && (!dual_window || display2.scanout_direct()) &&
+-        (direct_env == 1 || nds.gpu.enhanced_framebuffer(0) != nullptr || rgds::present_hook() != nullptr);
++        (direct_env == 1 || nds.gpu.enhanced_framebuffer(0) != nullptr || rgds::present_hook() != nullptr ||
++         (ff_low_latency && !display.gpu_present() && (!dual_window || !display2.gpu_present())));
+     if (present && !shot_pending && !direct) {
+       // Scanout tiers block here until a buffer is free (DS_FPS "wait").
+       const Uint64 tw = SDL_GetPerformanceCounter();
+@@ -4427,7 +4459,7 @@ sdl_ready:
+ 
+         if (!present_sync && display.gpu_present() && (!dual_window || display2.gpu_present())) {
+           ds::sdl::Display* const ds_[2] = {&display, &display2};
+-          ds::sdl::Display::draw_async(ds_, dual_window ? 2 : 1, fb);
++          ds::sdl::Display::draw_async(ds_, dual_window ? 2 : 1, fb, ff_low_latency && !shot_pending);
+         } else {
+           // Pinned (thread layout), the emulation thread presents here as a
+           // normal task: the kernel work a present queues on this core (a
+@@ -4495,7 +4527,8 @@ sdl_ready:
+           if (direct) {
+             // Each screen as the core finished it (the compose, or native), to the panel without a GPU job.
+             if (!ds::sdl::Display::draw_scanout_async(windows, dual_window ? 2 : 1, enhanced, ds::gpu::Gpu::PRESENT_W,
+-                                                      ds::gpu::Gpu::PRESENT_H, enhanced_screen)) {
++                                                      ds::gpu::Gpu::PRESENT_H, enhanced_screen,
++                                                       ff_low_latency && !shot_pending)) {
+               static bool said = false;
+               if (!said) {
+                 said = true;
+@@ -4505,13 +4538,17 @@ sdl_ready:
+           } else if (detail) {
+             if (!renderer_async ||
+                 !ds::sdl::Display::draw_renderer_async(windows, dual_window ? 2 : 1, enhanced, ds::gpu::Gpu::PRESENT_W,
+-                                                       ds::gpu::Gpu::PRESENT_H, enhanced_screen)) {
++                                                       ds::gpu::Gpu::PRESENT_H, enhanced_screen,
++                                                       ff_low_latency && !shot_pending)) {
+               display.draw(enhanced, ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, enhanced_screen);
+               if (dual_window) {
+                 display2.draw(enhanced, ds::gpu::Gpu::PRESENT_W, ds::gpu::Gpu::PRESENT_H, enhanced_screen);
+               }
+             }
+-          } else if (!renderer_async || !ds::sdl::Display::draw_renderer_async(windows, dual_window ? 2 : 1, fb)) {
++          } else if (!renderer_async ||
++                     !ds::sdl::Display::draw_renderer_async(windows, dual_window ? 2 : 1, fb,
++                                                          ds::SCREEN_W, ds::SCREEN_H, nullptr,
++                                                          ff_low_latency && !shot_pending)) {
+             display.draw(fb);
+             if (dual_window) {
+               display2.draw(fb);
+@@ -4677,7 +4714,7 @@ sdl_ready:
+     }
+     // Auto buffer size needs to know if the machine keeps up; fast forward
+     // doesn't get a vote, since it's behind by design.
+-    if (audio.active() && !(fast && ff_speed <= 0)) {
++    if (audio.active() && !(fast && (ff_responsive || ff_speed <= 0))) {
+       audio.auto_tick(static_cast<double>(t2 - t0) * ticks_to_ms <= frame_budget_ms);
+     }
+     // DS_AUDIO_QUEUE=<path>: one line a frame -- depth, rate-control ppm,
+@@ -4733,9 +4770,6 @@ sdl_ready:
+         }
+       }
+     }
+-    // base_scale is the limiter+emu.speed clock; fast forward floors it
+-    // rather than multiplying (ff_speed is a multiple of real time). 0 uncaps.
+-    const double scale = fast && ff_speed > 0 ? std::max(base_scale, static_cast<double>(ff_speed)) : base_scale;
+     // The display lock holds at real-time speed only (a limiter within 3 % of
+     // the panel's rate), once the panel's period has held still.
+     if (lock.locked()) {
+@@ -4769,7 +4803,8 @@ sdl_ready:
+       pace_locked = want_lock;
+       lock.reset();
+       pacer.reset();
+-      audio.set_speed(want_lock ? frame_ns / lock.period_ns() : base_scale);
++      audio.set_speed(want_lock ? frame_ns / lock.period_ns() :
++                      ff_low_latency ? (limiter_off ? 1.0 : scale) : base_scale);
+       VLOG("pace: %s (panel %.3f ms, %.2f Hz; band %.2f ms, work %.2f ms)\n",
+            want_lock ? "locked to the display" : "free again", lock.period_ns() / 1e6, 1e9 / lock.period_ns(),
+            lock.band_ns() / 1e6, lock.work_ns() / 1e6);
+@@ -4780,7 +4815,11 @@ sdl_ready:
+     }
+     frame_late_start = false;
+     if ((fast && ff_speed <= 0) || limiter_off) {
+-      pacer.reset(); // unthrottled: do not bank the time it gains
++      if (ff_low_latency) {
++        pacer.run_unlimited(); // no speed cap, but still give RT bandwidth back
++      } else {
++        pacer.reset(); // unthrottled: do not bank the time it gains
++      }
+     } else if (pace_locked) {
+       audio.set_speed(frame_ns / lock.period_ns()); // follows the period estimate; the trim takes the rest
+       // The lock's deadline is on CLOCK_MONOTONIC; the pacer counts SDL ticks: convert by the distance from now.
+diff --git a/dscore/src/frontend/sdl/pacer.h b/dscore/src/frontend/sdl/pacer.h
+index 598c929..e243c2a 100644
+--- a/dscore/src/frontend/sdl/pacer.h
++++ b/dscore/src/frontend/sdl/pacer.h
+@@ -99,6 +99,16 @@ public:
+     }
+   }
+ 
++  // Uncapped still respects RT bandwidth. Bypassing this book-keeping
++  // under sustained FF can leave the task throttled for the rest of a period.
++  void run_unlimited() {
++    next_ = SDL_GetPerformanceCounter();
++    if (relief_) {
++      frame_start_ = next_ = relieve(next_);
++    }
++    late_ = lost_ = 0;
++  }
++
+   // The display-locked wait (phase_lock.h): the deadline is given (in
+   // performance-counter ticks), one per frame, placed by the lock on the
+   // panel's vblank grid. No debt is kept here: the lock decides whether a
