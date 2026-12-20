@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.36",
+    "draft": false,
+    "prerelease": true,
+    "body": "## DSCore 2D 화면 필터\n\n- 2D 화면 필터를 기본값이 아닌 모드로 선택하면, 필터를 그릴 수 있는 직접 화면 출력 경로를 사용합니다.\n- Vulkan 3D 설정, 내부 해상도, 저장한 화면 확대 처리 설정은 그대로 보존합니다. 필터를 기본으로 돌리면 원래 화면 출력 설정으로 돌아갑니다.\n- 게임을 다시 실행하면 적용됩니다. RG DS·Plus 시험 OTA이며, 핫키·빨리감기 구현·세이브 경로는 0.8.0.35와 같습니다.\n- 양 기종 가상 부팅과 업데이트·되돌리기, ARM64 필터 픽셀 테스트를 확인했습니다. 실제 패널은 미검증입니다.\n",
+    "assets": [
+      {
+        "size": 646010880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.36/banana-rgds-0.8.0.36.update.tar"
+      },
+      {
+        "size": 646041600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.36/banana-rgds-plus-0.8.0.36.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.36/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.36/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.35",
     "draft": false,
     "prerelease": true,
