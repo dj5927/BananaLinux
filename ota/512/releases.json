@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.35",
+    "draft": false,
+    "prerelease": true,
+    "body": "## DSCore 0.9.4.2\n\n- Vulkan 2배 이상을 선택하면 펌웨어에 포함된 런타임을 사용합니다. 새로 받을 파일은 없으며, 초기화에 실패하면 1배 소프트웨어로 실행합니다.\n- 배속 중 화면 장치가 이전 프레임을 표시하고 있으면 새 프레임을 쌓지 않습니다. 일반 속도와 기존 핫키는 그대로입니다.\n- RG DS와 RG DS Plus용 시험 OTA입니다. 두 기종 패키지와 설치·되돌리기를 검증했습니다. Vulkan 화면과 배속 체감은 실기 확인이 필요합니다.\n",
+    "assets": [
+      {
+        "size": 646010880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.35/banana-rgds-0.8.0.35.update.tar"
+      },
+      {
+        "size": 646041600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.35/banana-rgds-plus-0.8.0.35.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.35/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.35/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.34",
     "draft": false,
     "prerelease": true,
