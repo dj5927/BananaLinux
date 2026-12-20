@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.38",
+    "draft": false,
+    "prerelease": true,
+    "body": "## Nano DS 화면 표시 정리\n\n- Nano DS 배속 아이콘과 프레임 숫자는 화면 오른쪽 끝에 표시합니다. 테두리와 배경 상자를 없애고, 숫자는 옅은 그림자로 구분합니다.\n- 별도 실험용 DSCore를 제거했습니다. 기존 세이브·상태 저장은 지우지 않으며, 이미 저장된 게임별 DSCore 선택은 전역 설정을 따릅니다. 전역 설정이 DSCore였다면 BananaDS로 시작합니다.\n- RG DS와 RG DS Plus 시험 OTA입니다. 안정판은 변경하지 않습니다.\n",
+    "assets": [
+      {
+        "size": 641996800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.38/banana-rgds-0.8.0.38.update.tar"
+      },
+      {
+        "size": 642027520,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.38/banana-rgds-plus-0.8.0.38.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.38/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.38/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.37",
     "draft": false,
     "prerelease": true,
