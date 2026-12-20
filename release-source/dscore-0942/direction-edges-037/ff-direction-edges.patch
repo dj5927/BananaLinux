@@ -1,0 +1,74 @@
+--- a/dscore/src/frontend/sdl/input.h
++++ b/dscore/src/frontend/sdl/input.h
+@@ -99,10 +99,30 @@
+ 
+   // State for the coming frame. A press+release both arrived since the last
+   // frame still counts as held this frame; the release lands on the next one.
+-  input::Frame frame() {
++  input::Frame frame(bool preserve_direction_edges = false) {
+     held_back_ &= buttons_ | stick_ | face_stick_;
+     touch_held_back_ = touch_held_back_ && (touching_ || stylus_down_ != 0);
+-    input::Frame f{static_cast<u16>((buttons_ | pressed_ | stick_ | face_stick_) & ~held_back_),
++    u32 keys = (buttons_ | pressed_ | stick_ | face_stick_) & ~held_back_;
++    if (preserve_direction_edges) {
++      // The compact per-frame press latch can otherwise hide a release if
++      // another press of the same direction arrived in the same SDL batch.
++      // Emit the release now. If the new tap already ended, replay it once
++      // on the next sample rather than holding the original direction.
++      constexpr u32 h = (1u << io::Io::BTN_LEFT) | (1u << io::Io::BTN_RIGHT);
++      constexpr u32 v = (1u << io::Io::BTN_UP) | (1u << io::Io::BTN_DOWN);
++      const u32 merged = prev_guest_directions_ & released_directions_ & pressed_ &
++          ~(stick_ | face_stick_ | held_back_) & (h | v);
++      u32 replay = ff_direction_replay_ & ~held_back_;
++      if ((keys & h) && !(keys & h & replay)) replay &= ~h;
++      if ((keys & v) && !(keys & v & replay)) replay &= ~v;
++      keys = (keys | replay) & ~merged;
++      ff_direction_replay_ = merged & ~buttons_;
++    } else {
++      ff_direction_replay_ = 0;
++    }
++    prev_guest_directions_ = keys;
++    released_directions_ = 0;
++    input::Frame f{static_cast<u16>(keys),
+                    static_cast<u8>(touch_x_), static_cast<u8>(touch_y_),
+                    !touch_held_back_ && (touching_ || touched_ || stylus_down_ != 0)};
+     fill_analog(f);
+@@ -147,6 +167,9 @@
+       touch_held_back_ = touching_ || stylus_down_ != 0;
+     }
+     menu_open_ = on;
++    if (on) {
++      prev_guest_directions_ = released_directions_ = ff_direction_replay_ = 0;
++    }
+     if (!on) {
+       menu_faces_ = 0;
+     }
+@@ -330,6 +353,7 @@
+       buttons_ |= 1u << b;
+       pressed_ |= 1u << b;
+     } else {
++      released_directions_ |= buttons_ & (1u << b);
+       buttons_ &= ~(1u << b);
+       held_back_ &= ~(1u << b);
+     }
+@@ -378,6 +402,7 @@
+     }
+   }
+ 
++  u32 prev_guest_directions_ = 0, released_directions_ = 0, ff_direction_replay_ = 0;
+   u32 buttons_ = 0, pressed_ = 0, stick_ = 0; // held now; pressed since the last frame; stick as d-pad
+   u32 stick_prev_ = 0, stick_pressed_ = 0;    // stick-as-d-pad edges, for the pause menu
+   // Face-button stick is game-only: on the Controls page X/B are reserved
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -4049,7 +4049,9 @@
+       std::fprintf(stderr, "RG DS: game resumed (%u presents while held)\n", held_presents);
+     }
+     input.update_stylus();
+-    ds::input::Frame in = input.frame();
++    const bool ff_direction_edges = banana_enabled && !speed_locked &&
++        (ff_toggle || input.fast_forward_held());
++    ds::input::Frame in = input.frame(ff_direction_edges);
+     if (log.reading()) {
+       if (!log.read(in)) {
+         break; // the controls still quit; the log ends the run
