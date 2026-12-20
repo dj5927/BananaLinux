@@ -142,6 +142,11 @@ def render(args, common, own):
         if not cfg.has_section(section):
             cfg.add_section(section)
         cfg.set(section, field, value)
+    # The external RGA/Vulkan scaler takes native frames and bypasses the
+    # engine's 2D reconstruction. Override this launch copy only; the profile
+    # retains its selected scaler for use when the filter is disabled.
+    if current["banana.filter2d"] != "0":
+        cfg.set("video", "gpu_present", "false")
     scale = current["banana.scale3d"] if current["video.gpu3d"] == "true" else "1"
     smooth = "1" if current["banana.smooth3d"] == "true" else "0"
     from io import StringIO

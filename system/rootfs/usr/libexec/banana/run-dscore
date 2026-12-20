@@ -102,12 +102,18 @@ run() {
         if grep -Fxq 'gpu_present = vulkan' "$conf"; then
             set -- "$@" --no-gpu-present
         fi
-        DS_GPU3D=0 RGDS_VK_SCALE=1 BANANA_DSCORE_GPU_ACTIVE=fallback "$@" >"$session/start.log" 2>&1 &
+        set -- env DS_GPU3D=0 RGDS_VK_SCALE=1 BANANA_DSCORE_GPU_ACTIVE=fallback "$@"
     elif grep -Fxq 'gpu3d = true' "$conf" || grep -Fxq 'gpu_present = vulkan' "$conf"; then
-        python3 "$lib/dscore-vulkan.py" "$@" >"$session/start.log" 2>&1 &
-    else
-        "$@" >"$session/start.log" 2>&1 &
+        set -- python3 "$lib/dscore-vulkan.py" "$@"
     fi
+    # At native resolution the engine would otherwise scale scanlines in
+    # place and skip the filtered-frame path. Scope the direct-present
+    # override to this child so restarting with Off restores the old route.
+    if [ "${RGDS_2D_FILTER:-0}" != 0 ]; then
+        set -- env DS_DIRECT_PRESENT=1 "$@"
+        echo "run-dscore: 2D filter $RGDS_2D_FILTER uses direct display scaling."
+    fi
+    "$@" >"$session/start.log" 2>&1 &
     child=$!
     rc=0
     wait "$child" || rc=$?
