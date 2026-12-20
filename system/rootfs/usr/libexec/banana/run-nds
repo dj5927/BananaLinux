@@ -1,7 +1,6 @@
 #!/bin/sh
 # Nintendo DS: the emulator chosen in Settings > Nintendo DS > Emulator (banana/settings.conf nds_emulator:
-# bananads, superdrastic, nanods or dscorelatest). A retired DSCore choice is treated as BananaDS even if migration
-# could not write the data volume.
+# bananads, superdrastic or nanods). Retired DSCore choices fall back without changing user files.
 #   run-nds <rom>
 # A game can have its own (the library's X on a DS game): /data/banana/nds-per-game.conf, "<rom file name> = <emulator>"
 # per line, the name as on the card (a zipped game's is the .zip's), without its folder; the last line for it counts.
@@ -10,6 +9,7 @@ launch=${BANANA_NDS_LAUNCHERS:-/usr/libexec/banana}
 want=$(awk -v k="${1##*/}" '/^#/ { next } match($0, / *= *[a-z]+[ \t\r]*$/) {
 	v = substr($0, RSTART); gsub(/[ =\t\r]/, "", v); if (substr($0, 1, RSTART - 1) == k) w = v } END { print w }' \
 	"$base/nds-per-game.conf" 2>/dev/null)
+case "$want" in dscore|dscorelatest) want= ;; esac
 [ -n "$want" ] && echo "run-nds: ${1##*/} has its own emulator: $want" >&2
 [ -n "$want" ] || want=$(sed -n '/^ *nds_emulator *= */{s///p;q}' "$base/settings.conf" 2>/dev/null)
 # A DSi game (DSiWare as .dsi, or as the 3DS eShop's .cia; a DSi-only cartridge's .nds, unit code 3 at 0x12): only
@@ -30,12 +30,6 @@ if [ $dsi = 1 ] && [ "$want" != bananads ]; then
     echo "run-nds: ${1##*/} is a DSi game: BananaDS" >&2; want=bananads
 fi
 case $want in
-dscorelatest)
-    if [ -x "${BANANA_DSCORE_BIN:-/usr/libexec/banana/dscore/dsperate}" ] && [ -x "$launch/run-dscore" ]; then
-        exec "$launch/run-dscore" "$1"
-    fi
-    echo "run-nds: DSCore not installed; using BananaDS" >&2
-    exec "$launch/run-bananads" "$1" ;;
 nanods)
     if [ -x "${BANANA_NANODS_BIN:-/usr/bin/banana-nanods}" ] && [ -x "$launch/run-nanods" ]; then
         exec "$launch/run-nanods" "$1"
