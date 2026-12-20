@@ -69,6 +69,18 @@ class ResetTests(unittest.TestCase):
         self.assertTrue(result['shared']);self.assertEqual(result['changed'],2)
         self.assertTrue(shared.exists());self.assertTrue(stem_ini.exists())
         self.assertFalse(unique.exists());self.assertFalse(exact.exists())
+    def test_latest_dscore_reset_leaves_same_title_and_global(self):
+        prefix='banana/emulators/dscore-0942/profiles/'
+        game=self.put('roms/nds/first/Same.nds',b'\0'*12+b'ABCD')
+        other=self.put('roms/nds/second/Same.nds',b'\0'*12+b'EFGH')
+        one=self.put(prefix+M.digest(str(game))+'.json',b'{"banana.scale3d":"4"}')
+        two=self.put(prefix+M.digest(str(other))+'.json',b'{"banana.scale3d":"2"}')
+        common=self.put(prefix+'global.json',b'{"banana.scale3d":"3"}')
+        result=self.reset('nds',str(game),'nds/first/Same.nds')
+        self.assertEqual(result['changed'],1)
+        self.assertFalse(one.exists())
+        self.assertEqual(two.read_bytes(),b'{"banana.scale3d":"2"}')
+        self.assertEqual(common.read_bytes(),b'{"banana.scale3d":"3"}')
     def test_nds_shared_code_not_removed(self):
         game=self.put('roms/nds/first/left.nds',b'\0'*12+b'ABCD')
         self.put('roms/nds/second/right.nds',b'\0'*12+b'ABCD')

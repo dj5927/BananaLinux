@@ -149,6 +149,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
                               raStandalone=="duck"?"BANANA_SA_DUCK_SETTINGS_HELPER":
                               raStandalone=="bananads"?"BANANA_SA_BANANADS_SETTINGS_HELPER":
                               raStandalone=="nanods"?"BANANA_SA_NANODS_SETTINGS_HELPER":
+                              raStandalone=="dscore"?"BANANA_SA_DSCORE_SETTINGS_HELPER":
                               raStandalone=="psp"?"BANANA_SA_PSP_SETTINGS_HELPER":
                               raStandalone=="dreamcast"?"BANANA_SA_DREAMCAST_SETTINGS_HELPER":
                               raStandalone=="scummvm"?"BANANA_SA_SCUMMVM_SETTINGS_HELPER":
@@ -173,7 +174,7 @@ void Settings::startRaJob(const std::string& action,const std::string& key,const
             if(action=="batch" && !raPocketKit.empty()) cmd+=" --kit "+raQuote(raPocketKit);
         }
     }
-    if(raStandalone=="yabadabadoo" || raStandalone=="kyuhachi" || raStandalone=="pocket-native") cmd+=" --language "+raQuote(lang::current().code);
+    if(raStandalone=="yabadabadoo" || raStandalone=="kyuhachi" || raStandalone=="pocket-native" || raStandalone=="dscore") cmd+=" --language "+raQuote(lang::current().code);
     if(!raGame.empty()) cmd+=" --game "+raQuote(raGame);
     if(raStandalone=="psp" && !raGame.empty()) {
         if(raCoreOverride=="easypsp_old" || raCoreOverride=="easypsp_20") cmd+=" --psp-engine "+raQuote(raCoreOverride);
@@ -567,12 +568,14 @@ void Settings::renderRaSettings() {
         be->beginScreen(1);box("screen",false,0,0,640,480);
         const bool dirty=raResetPending||!raEdits.empty()||!raRemoved.empty();
         box("bubble",false,16,10,608,43);
+        const bool dsCore=raStandalone=="dscore";
         const std::string heading=pause?(ko?"PC-98 설정":"PC-98 Settings"):
-            "Pocket Native";
+            dsCore?"DSCore":"Pocket Native";
         textFitCentered(heading,false,21,30,31.5f,206,p.ink,false);
         const std::string tabsHint=ko?"L/R · 탭 이동":"L/R · Switch tab";
         textCentered(tabsHint,false,14,250,31.5f,p.muted);
-        const std::string scope=common?(ko?"공통 설정":"Kit defaults"):(ko?"게임별 설정":"Per-game settings");
+        const std::string scope=common?(ko?(dsCore?"전역 설정":"공통 설정"):(dsCore?"Global defaults":"Kit defaults")):
+            (ko?"게임별 설정":"Per-game settings");
         textFitCentered(dirty?scope+(ko?" · 변경됨":" · Edited"):scope,
             false,15,413,31.5f,195,dirty?p.accent:p.muted,false,true);
 
@@ -602,7 +605,8 @@ void Settings::renderRaSettings() {
             // not the narrow help strip below what looks like an empty list.
             box("bubble",false,16,COMPACT_LIST_Y,608,148);
             const auto state=raBusy?(ko?"설정 읽는 중…":"Loading settings…"):
-                (ko?"Pocket Native 설정을 열 수 없어요":"Could not open Pocket Native settings");
+                (dsCore?(ko?"DSCore 설정을 열 수 없어요":"Could not open DSCore settings"):
+                        (ko?"Pocket Native 설정을 열 수 없어요":"Could not open Pocket Native settings"));
             textFit(state,false,22,34,COMPACT_LIST_Y+31,566,p.ink,true);
             if(!raError.empty()) wrappedImpl(raError,17,34,COMPACT_LIST_Y+79,566,4,p.muted,true);
         } else {

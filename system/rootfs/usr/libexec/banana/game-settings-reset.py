@@ -194,6 +194,7 @@ class Reset:
         if self.system=='nds':
             self.remove(self.data/'bananads-games'/(digest(self.game)+'.conf'))
             self.remove(self.data/'emulators/nanods/config/dsperate/games'/(digest(os.path.normpath(self.game))+'.ini'))
+            self.remove(self.data/'emulators/dscore-0942/profiles'/(digest(os.path.normpath(self.game))+'.json'))
             legacy=[self.data/('nds-per-game'+field+'.conf') for field in DS_PROFILE_FIELDS]
             # Don't scan a large card if there are no matching legacy rows.
             legacy=[p for p in legacy if any(

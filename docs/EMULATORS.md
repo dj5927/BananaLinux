@@ -325,6 +325,12 @@ as they are downloaded: nothing per game in BananaOS, no layouts of its own.
   RomM's covers aren't downloaded (`covers = own` in systems.conf): every game's cover is gw-meta's, synced or copied
   by hand alike. `covers =` in the card's `banana/systems.conf` brings RomM's (box art from its scraper) instead.
 
+### DSCore 0.9.4.2 (experimental)
+
+The 0.8.0.33 trial makes DSCore selectable again without changing the BananaDS default. Use the global Nintendo DS emulator setting or the specific game's X menu. The new engine writes separate battery saves, save states and settings; it does not import or alter legacy DSCore, BananaDS, NanoDS or SuperDrastic files. DSi-only titles use BananaDS. See [DSCore setup](DSCORE-0942.ko.md) and [the common hotkeys](HOTKEYS.ko.md).
+
+The following describe historical DSCore builds only, not the current settings or hotkeys.
+
 ### DSCore (experimental)
 
 DSCore (DSperate) is a standalone Nintendo DS emulator from [RG DS Core](https://github.com/kleinrein/rgds-core).

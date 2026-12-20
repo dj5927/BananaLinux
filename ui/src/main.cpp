@@ -1821,6 +1821,14 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
                 return 2;
             }
         }
+        else if(op=="dscore-ui-check")
+        {
+            const char* path=getenv("BANANA_DSCORE_TEST_GAME");
+            if(!path || !settings.dsCoreMenuCheck(path,[&](const char* name){return save(0,o.headless+name+"-top.png") && save(1,o.headless+name+"-bot.png");})) {
+                logf("FAIL DSCore X menu scope/roundtrip");return 2;
+            }
+            logf("PASS DSCore Banana X menu, compact global+game settings, apply, inherit and reopen");
+        }
         else if(op=="pocket-native-ui-check")
         {
             const char* path=getenv("BANANA_POCKET_TEST_GAME");

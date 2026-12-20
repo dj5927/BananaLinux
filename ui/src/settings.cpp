@@ -1,9 +1,22 @@
 #include "kyuhachirun.h"
 #include <cstdlib>
+#include <string>
+#include <vector>
 #include <unistd.h>
 static bool nanoDsInstalled() {
   const char* p=std::getenv("BANANA_NANODS_BIN");
   return ::access(p&&*p?p:"/usr/bin/banana-nanods",X_OK)==0;
+}
+static bool latestDsCoreInstalled() {
+  const char* p=std::getenv("BANANA_DSCORE_BIN");
+  return ::access(p&&*p?p:"/usr/libexec/banana/dscore/dsperate",X_OK)==0;
+}
+static std::vector<std::string> ndsEngineChoices(bool names) {
+  std::vector<std::string> options = names ? std::vector<std::string>{"BananaDS", "SuperDrastic"} :
+                                           std::vector<std::string>{"bananads", "superdrastic"};
+  if(nanoDsInstalled()) options.push_back(names?"Nano DS":"nanods");
+  if(latestDsCoreInstalled()) options.push_back(names?"DSCore":"dscorelatest");
+  return options;
 }
 #include "board.h"
 #include "settings_storage.h"
@@ -707,7 +720,7 @@ namespace banana
 		// before switching to it). Both draw the DS's 3D with SuperDrastic's Gengis Engine, always (run-drastic, run-bananads).
 		const char* N = "Nintendo DS";
 		add(N, "nds", "Emulator", "Which emulator plays DS games. X on a game in the library picks one for that game alone.",
-			menu, "nds_emulator", nanoDsInstalled()?std::vector<std::string>{"BananaDS","SuperDrastic","Nano DS"}:std::vector<std::string>{"BananaDS","SuperDrastic"},nanoDsInstalled()?std::vector<std::string>{"bananads","superdrastic","nanods"}:std::vector<std::string>{"bananads","superdrastic"});
+			menu, "nds_emulator", ndsEngineChoices(true),ndsEngineChoices(false));
 		items.back().hints = { "Banana's own, built on melonDS: the most accurate. Its own settings are on its page below.", "DraStic: the fastest. Its own settings are on its page below." };
 		add(N, "nds", "Quick resume", "What quitting a game does.",
 			menu, "quick_resume", { "Off", "On" }, { "off", "on" });
@@ -722,6 +735,9 @@ namespace banana
 			"", "ds_name", {}, {}, Item::PAGE);
 		add(N, "nds", "SuperDrastic", "SuperDrastic's own settings: picture, speed, sound and its hotkeys.", "", "nds_superdrastic", {}, {}, Item::PAGE);
 		add(N, "nds", "BananaDS", "BananaDS's own settings: picture, speed, sound and its hotkeys.", "", "nds_bananads", {}, {}, Item::PAGE);
+		if (latestDsCoreInstalled()) add(N, "nds", lang::current().code=="ko"?"DSCore 설정":"DSCore settings",
+			lang::current().code=="ko"?"DSCore 전역 설정을 엽니다.":"Open DSCore global settings.",
+			"", "dscore_settings", {}, {}, Item::PAGE);
 		std::vector<std::string> shaderNames, shaderValues;
 		shaderChoices(data, shaderNames, shaderValues);
 		std::string shaderHelpS = "Sharp pixels: every DS pixel an exact square, no blur (4x4 on the RG DS Plus, 2x2 in a frame on the RG DS). Crisp: exact pixel-area scaling. Grid and LCD: the DS's screen grid. Colours: the DS's own, duller colours. CRT: a TV's scanlines. FSR: smooth edges, the heaviest. None: smooth scaling, no GPU work. Your own: .frag files in banana/shaders (letters, digits and . _ + - in the name).";
@@ -1066,11 +1082,14 @@ namespace banana
 			// DS already has its original dedicated settings. Provide the same engine settings here too.
 			page("nds","Nintendo DS");
 			const std::string ds=emulatorDefaultsSection("Nintendo DS");
-			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",nanoDsInstalled()?std::vector<std::string>{"BananaDS","SuperDrastic","Nano DS"}:std::vector<std::string>{"BananaDS","SuperDrastic"},nanoDsInstalled()?std::vector<std::string>{"bananads","superdrastic","nanods"}:std::vector<std::string>{"bananads","superdrastic"});
+			add(ds.c_str(),"nds","Emulator","Choose the default DS emulator.",menu,"nds_emulator",ndsEngineChoices(true),ndsEngineChoices(false));
 			if(nanoDsInstalled()) add(ds.c_str(),"nds","Nano DS","화면, 소리, 조작과 성능 기본값을 설정합니다.","","nanods_settings",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","Quick resume","What quitting a game does.",menu,"quick_resume",{"Off","On"},{"off","on"});
 			add(ds.c_str(),"nds","SuperDrastic","SuperDrastic's own settings: picture, speed, sound and its hotkeys.","","nds_superdrastic",{},{},Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS","BananaDS's own settings: picture, speed, sound and its hotkeys.","","nds_bananads",{},{},Item::PAGE);
+			if (latestDsCoreInstalled()) add(ds.c_str(), "nds", lang::current().code=="ko"?"DSCore 설정":"DSCore settings",
+				lang::current().code=="ko"?"DSCore 전역 설정을 엽니다.":"Open DSCore global settings.",
+				"", "dscore_settings", {}, {}, Item::PAGE);
 			add(ds.c_str(),"nds","BananaDS controls","Open this emulator's default game controls. F and RetroArch shortcuts are fixed.",
 				"","button_engine.nds.bananads",{},{},Item::PAGE);
 			add(O,"gamepad","Emulators","Default settings for every installed game system and emulator.","","ra_cores",{},{},Item::PAGE);
@@ -1620,6 +1639,59 @@ namespace banana
                test(PG_RA_SETTINGS,"screens.layout","SideBySide",true) &&
                test(PG_POCKET_GLOBAL,"screens.layout","TopOnly",false) &&
                test(PG_RA_SETTINGS,"screens.layout","SideBySide",false);
+    }
+
+    bool Settings::dsCoreMenuCheck(const std::string& rom,const std::function<bool(const char*)>& capture)
+    {
+        if (!latestDsCoreInstalled() || !openPlatformDefaults("nds")) return false;
+        auto poll=[&] {
+            for(int i=0;i<100 && raBusy;i++) {pollRaJob();if(raBusy)usleep(10000);}
+            return !raBusy && raError.empty();
+        };
+        auto selectOption=[&](const std::string& key,const std::string& expected) {
+            const auto row=std::find_if(raRows.begin(),raRows.end(),[&](const RaRow& j){return j.id==key;});
+            if(row==raRows.end() || row->option<0 || raOptions[row->option].current!=expected) return false;
+            raSel=int(row-raRows.begin());return true;
+        };
+        const auto pageItem=std::find_if(items.begin(),items.end(),[](const Item& item) {
+            return item.section=="Nintendo DS defaults" && item.key=="dscore_settings";
+        });
+        const auto choose=std::find_if(items.begin(),items.end(),[](const Item& item) {
+            return item.section=="Nintendo DS defaults" && item.key=="nds_emulator";
+        });
+        if(pageItem==items.end() || choose==items.end() || choose->values[choose->at]!="bananads" ||
+           std::find(choose->values.begin(),choose->values.end(),"dscorelatest")==choose->values.end()) return false;
+        sel=int(pageItem-items.begin());
+        if(change(1)!=MOVED || !poll() || page!=RASETTINGS || !compactRaPage() || raStandalone!="dscore") return false;
+        if(capture) {renderRaSettings();if(!capture("dscore-common")) return false;}
+        if(!selectOption("banana.scale3d","1") || pressRaSettings(Key::RIGHT)!=MOVED ||
+           !selectOption("banana.scale3d","2") || pressRaSettings(Key::START)!=MOVED || !poll()) return false;
+        close();
+        auto openGameFixture=[&] {openGame("DSCore fixture","Fixture.nds",true,"nds/Fixture.nds","","",rom,"","nds");};
+        openGameFixture();
+        const auto emulator=std::find(pgRows.begin(),pgRows.end(),PG_EMU);
+        if(emulator==pgRows.end()) return false;
+        pgRow=int(emulator-pgRows.begin());
+        if(pressGame(Key::LEFT)!=MOVED || gameEmulator("Fixture.nds")!="dscorelatest" || page!=GAME) return false;
+        if(capture) {renderGame();if(!capture("dscore-x")) return false;}
+        auto gameEditor=[&] {
+            const auto settings=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
+            if(settings==pgRows.end())return false;
+            pgRow=int(settings-pgRows.begin());
+            return pressGame(Key::A)==MOVED && poll() && page==RASETTINGS &&
+                   compactRaPage() && raStandalone=="dscore" && raGame==rom;
+        };
+        if(!gameEditor() || !selectOption("banana.scale3d","2")) return false;
+        if(capture) {renderRaSettings();if(!capture("dscore-game")) return false;}
+        if(pressRaSettings(Key::RIGHT)!=MOVED || !selectOption("banana.scale3d","3") ||
+           pressRaSettings(Key::START)!=MOVED || !poll() || page!=GAME) return false;
+        openGameFixture();
+        if(!gameEditor() || !selectOption("banana.scale3d","3") ||
+           pressRaSettings(Key::X)!=MOVED || !selectOption("banana.scale3d","2") ||
+           pressRaSettings(Key::B)!=MOVED || !poll() || page!=GAME) return false;
+        openGameFixture();
+        if(!gameEditor() || !selectOption("banana.scale3d","2")) return false;
+        close();return true;
     }
 
     bool Settings::gbaOptionsCheck(const std::string& supported,const std::string& plain)
@@ -2176,6 +2248,7 @@ namespace banana
 				openRaSettings("n3ds","",false,it.key=="n3ds_settings.peel"?"peel":"3ds");
 				return MOVED;
 			}
+			if (it.key == "dscore_settings" && latestDsCoreInstalled()) { openRaSettings("nds","",false,"dscore"); return MOVED; }
 			if (it.key == "nanods_settings") { openRaSettings("nds","",false,"nanods"); return MOVED; }
 			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
@@ -7672,9 +7745,12 @@ namespace banana
 		const bool read=fgets(buffer,sizeof(buffer),stream)!=nullptr;
 		return pclose(stream)==0 && read ? trim(buffer) : std::string();
 	}
-	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads", "nanods" };
-	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS", "Nano DS" };
+	static const char* GAME_EMUS[] = { "", "superdrastic", "bananads", "nanods", "dscorelatest" };
+	static const char* GAME_EMU_NAMES[] = { "", "SuperDrastic", "BananaDS", "Nano DS", "DSCore" };
 	static constexpr int GAME_EMU_COUNT = sizeof(GAME_EMUS) / sizeof(*GAME_EMUS);
+	static bool ndsGameEngineAvailable(int index) {
+		return (index != 3 || nanoDsInstalled()) && (index != 4 || latestDsCoreInstalled());
+	}
 	// a Game Boy Advance game's own emulator (banana/gba-per-game.conf, read by banana-ui as it starts the game: gbarun.h,
 	// #322): the list's line, Banana's own (RetroArch, the game panel and its companions), or GBA DS (kyannon/gba-ds)
 	static const char* GBA_EMUS[] = { "", "banana", "gbads" };
@@ -8105,7 +8181,7 @@ namespace banana
 	int Settings::globalDsEmulator() const
 	{
 		const auto global = getConfValue(data + "/settings.conf", "nds_emulator", "bananads");
-		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i] && (i!=3 || nanoDsInstalled())) return i;
+		for (int i = 1; i < GAME_EMU_COUNT; ++i) if (global == GAME_EMUS[i] && ndsGameEngineAvailable(i)) return i;
 		return 2; // BananaDS, including retired DSCore selections
 	}
 
@@ -8126,56 +8202,9 @@ namespace banana
 		pgDsIni.clear();
 		std::vector<PgRow> rows{PG_EMU};
 		const std::string emulator = GAME_EMUS[effectiveDsEmulator()];
-		if (emulator == "nanods") {
-			// Use the shared tabbed page, not legacy flat options.
-		} else if (emulator == "dscore") {
-			pgDsIni = dscore::gamePath(data, pgRom);
-			if (!pgDsIni.empty()) {
-				const auto catalog = dscore::catalog();
-				dscore::Ini own, code;
-				own.read(pgDsIni);
-				const auto codePath = dscore::gameCodePath(data, pgPath);
-				if (!codePath.empty() && codePath != pgDsIni) code.read(codePath);
-				static constexpr const char* applyNext = "DSCore setting for this game. Changes apply next launch.";
-				const struct { PgRow row; const char* key; const char* label; const char* help; } options[] = {
-					{PG_DSCORE_RENDER,"video.gpu3d","3D renderer",applyNext},
-					{PG_DSCORE_RES,"video.render_scale","Internal resolution","DSCore Vulkan 3D resolution. Software rendering stays at 1×."},
-					{PG_DSCORE_RGA,"video.rga_scaling","RGA scaling","Hardware display scaling. Integer scaling or nearest uses SDL instead."},
-					{PG_DSCORE_SHADER,"video.screen_shader","Shader","Applies to both DS screens. Overrides the screen filter. Integer scaling takes priority."},
-					{PG_DSCORE_FILTER,"video.panel_filter","Screen filter",applyNext},
-					{PG_DSCORE_EFFECT,"video.ds_2d_effect","2D composition effect","Applies to 2D artwork in enhanced Vulkan 2×+ output when integer scaling is off."},
-					{PG_DSCORE_INTEGER,"video.integer_scale","Integer scaling",applyNext},
-					{PG_DSCORE_BEZEL,"video.bezel","Screen bezel",applyNext},
-					{PG_DSCORE_ADAPTIVE,"video.adaptive","Adaptive GPU",applyNext},
-					{PG_DSCORE_AA,"video.aa","Anti-aliasing",applyNext},
-					{PG_DSCORE_FPS,"video.fps_overlay","Emulation speed display",applyNext},
-					{PG_DSCORE_FRAMESKIP,"emu.frameskip","Frame skip",applyNext},
-					{PG_DSCORE_VOLUME,"audio.volume","Game volume",applyNext},
-					{PG_DSCORE_MIC,"audio.mic","Microphone",applyNext},
-				};
-				for (const auto& option : options) {
-					const auto c = std::find_if(catalog.begin(), catalog.end(),
-						[&](const auto& entry) { return entry.key == option.key; });
-					if (c == catalog.end()) continue;
-					const auto inherited = code.get(c->key, dscore::get(dscore::path(data), c->key, c->def));
-					RpgChoice choice{option.row, option.key, option.label, option.help,
-						{lang::tr("Inherit DSCore setting") + " (" + lang::tr(dscore::choiceName(c->key, inherited)) + ")"}, {""}};
-					for (const auto& value : c->values) {
-						choice.values.push_back(value);
-						choice.names.push_back(dscore::choiceName(c->key, value));
-					}
-					const auto current = own.get(c->key, "");
-					auto at = std::find(choice.values.begin(), choice.values.end(), current);
-					if (at != choice.values.end()) pgDsValues[option.row] = int(at - choice.values.begin());
-					else {
-						pgDsValues[option.row] = int(choice.values.size());
-						choice.names.push_back(current);
-						choice.values.push_back(current);
-					}
-					pgDsChoices.push_back(std::move(choice));
-					rows.push_back(option.row);
-				}
-			}
+		if (emulator == "nanods" || emulator == "dscorelatest") {
+			// Keep the Banana library X list; open a second, tabbed editor on A.
+			if (!pgPath.empty()) rows.push_back(PG_RA_SETTINGS);
 		} else {
 			rows.insert(rows.end(), {PG_SHADER, PG_RES});
 			if (emulator == "superdrastic") rows.push_back(PG_3D);
@@ -8195,7 +8224,6 @@ namespace banana
 				rows.insert(rows.end(), {PG_TIMING, PG_CPU});
 			}
 		}
-		if (!pgPath.empty() && emulator=="nanods") rows.push_back(PG_RA_SETTINGS);
 		// Guide stays the first action, also when switching DS emulators rebuilds the settings rows.
 		const auto first = !pgRows.empty() && pgRows.front() == PG_GUIDE ? pgRows.begin() + 1 : pgRows.begin();
 		pgRows.insert(first, rows.begin(), rows.end());
@@ -8386,7 +8414,7 @@ namespace banana
 		pgResetArmed=false;
 		std::string cur = gameEmulator(romName);
 		pgEmu = cur == "dscore" ? 2 : 0;
-		for (int i = 1; i < GAME_EMU_COUNT; i++) if (cur == GAME_EMUS[i] && (i!=3 || nanoDsInstalled())) pgEmu = i;
+		for (int i = 1; i < GAME_EMU_COUNT; i++) if (cur == GAME_EMUS[i] && ndsGameEngineAvailable(i)) pgEmu = i;
 		// the shaders as Settings lists them (the card's included, as they are now), after "As in Settings"
 		std::vector<std::string> names, values;
 		shaderChoices(data, names, values);
@@ -8488,8 +8516,8 @@ namespace banana
 			}
 			if (row == PG_EMU) {
 				if (pgDsiOnly) return NONE;
-				const int total = nanoDsInstalled() ? GAME_EMU_COUNT : GAME_EMU_COUNT-1;
-				const int to = (pgEmu + d + total) % total;
+				int to = pgEmu;
+				do { to = (to + d + GAME_EMU_COUNT) % GAME_EMU_COUNT; } while (!ndsGameEngineAvailable(to));
 				setGameEmulator(pgRom, GAME_EMUS[to]);
 				if (gameEmulator(pgRom) == GAME_EMUS[to]) {
 					pgEmu = to;
@@ -8587,6 +8615,10 @@ namespace banana
                          (choice.empty() && getConfValue(data+"/settings.conf","saturn_engine","pirry")=="yabadabadoo")));
                     openRaSettings(pgSystem,pgPath,true,yab?"yabadabadoo":"saturn");
                     return MOVED;
+                }
+                if (pgNds && ((pgRunning && pgActiveEngine=="dscorelatest") ||
+                              (!pgRunning && std::string(GAME_EMUS[effectiveDsEmulator()])=="dscorelatest"))) {
+                    openRaSettings("nds",pgPath,true,"dscore");return MOVED;
                 }
                 std::string standalone=pgNds?(effectiveDsEmulator()==3?"nanods":"bananads"):standaloneSettings(pgSystem), core;
 				if (!pgRunning) {

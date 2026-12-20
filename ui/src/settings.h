@@ -401,7 +401,7 @@ namespace banana
 		GameAction kyuhachiAction=G_NONE, kyuhachiAfterSave=G_NONE;
 		int kyuhachiConfirm=0;
 		bool kyuhachiPausePage() const { return pgRunning && raStandalone=="kyuhachi"; }
-        bool compactRaPage() const { return kyuhachiPausePage() || raStandalone=="pocket-native"; }
+        bool compactRaPage() const { return kyuhachiPausePage() || raStandalone=="pocket-native" || raStandalone=="dscore"; }
         bool pocketNativeGamePage() const { return !pgRunning && pgSystem=="3ds_native" && !pgPath.empty(); }
         static constexpr int COMPACT_TAB_Y=62, COMPACT_TAB_H=34, COMPACT_LIST_Y=106;
         static constexpr int COMPACT_ROW_H=34, COMPACT_ROWS=8, COMPACT_HELP_Y=382, COMPACT_FOOTER_Y=422;
@@ -499,7 +499,8 @@ namespace banana
 		static constexpr PgRow PG_CORE=static_cast<PgRow>(int(PG_GBA)+5);
 		bool bananaDsGameSound(std::string& current, std::string& base, const char* value = nullptr);
 	public:
-		bool pocketNativeMenuCheck(const std::string& path, const std::function<bool(const char*)>& capture={});
+		bool dsCoreMenuCheck(const std::string& path, const std::function<bool(const char*)>& capture={});
+    bool pocketNativeMenuCheck(const std::string& path, const std::function<bool(const char*)>& capture={});
 		bool bananaDsSoundCheck(const std::function<void(const std::string&)>& log);
 	private:
 		bool pgResetArmed=false,pgResetBusy=false;

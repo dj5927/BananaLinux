@@ -1,0 +1,14 @@
+video	0	video.gpu3d	3D 렌더러	false	e:false|true	Vulkan은 3D를 GPU로 그립니다. 시작에 실패하면 기본 해상도로 다시 실행합니다.
+video	1	banana.scale3d	3D 내부 해상도	1	e:1|2|3|4|5	Vulkan 전용입니다. 2배부터 시험하세요. 소프트웨어는 1배로 실행됩니다.
+video	2	banana.filter2d	2D 화면 필터	0	e:0|1|2|3|4|5	게임 내부 해상도는 그대로 두고 화면에 표시되는 2D 화질을 조절합니다.
+video	3	banana.smooth3d	3D 부드럽게	true	e:false|true	고해상도 3D 화면을 패널에 보내기 전에 부드럽게 처리합니다.
+video	4	video.adaptive	적응형 3D 해상도	true	e:false|true	렌더링이 밀리면 Vulkan 3D 해상도를 잠시 낮춥니다.
+video	5	video.aa	계단 현상 완화	false	e:false|true	폴리곤 가장자리를 부드럽게 그립니다. Vulkan 멀티샘플링은 느려질 수 있습니다.
+video	6	video.gpu_present	화면 확대 처리	true	e:true|rga|vulkan|false	자동은 RGA를 우선 사용합니다. 지원하지 않는 경로는 CPU로 확대합니다.
+video	7	video.fps	시작할 때 FPS 표시	false	e:false|true	게임을 켤 때 프레임 수를 표시합니다. 실행 중에는 F + L2로 전환합니다.
+audio	8	audio.volume	게임 소리 크기	100	n:0:100:5	이 에뮬레이터의 게임 소리에만 적용합니다.
+audio	9	audio.mic	마이크	true	e:false|true	게임이 DS 마이크를 사용하도록 허용합니다.
+emu	10	emu.frameskip	프레임 스킵	0	e:0|1|2|3	연속해서 건너뛸 수 있는 화면 수를 조절합니다. 0은 끄기입니다.
+emu	11	emu.frameskip_mode	프레임 스킵 방식	adaptive	e:adaptive|fixed	적응형은 지연될 때만, 고정은 정해진 간격으로 건너뜁니다.
+emu	12	emu.ff_speed	빨리감기 최소 배속	0	e:0|1|2|3|4|5	빨리감기의 최소 배속을 정합니다. 무제한은 제한 없이 실행합니다.
+emu	13	emu.timing	CPU 타이밍	fast	e:fast|exact	정확 모드는 일부 게임의 호환성을 높이지만 느려질 수 있습니다.
