@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.34",
+    "draft": false,
+    "prerelease": true,
+    "body": "## DSCore 인게임 메뉴와 빨리감기 수정 · RG DS / RG DS Plus\n\n- F를 눌렀을 때 게임은 멈추지만 메뉴가 보이지 않던 경로를 수정했습니다. 기본 소프트웨어 1배 출력도 게임 프레임과 별도로 메뉴를 그립니다.\n- 빨리감기 중 화면 출력이 바쁠 때 오래된 프레임을 뒤에 쌓지 않고, 새 입력이 들어온 화면을 우선 표시하도록 조정했습니다. 일반 속도 동작과 기존 F 핫키는 그대로입니다.\n- Banana DS 기본 선택, 게임별 설정, 세이브는 유지됩니다. 시험 OTA에서만 제공됩니다.\n\n두 기종 가상 부팅과 A/B 설치·롤백을 확인했습니다. 실제 기기에서 메뉴 표시와 빨리감기 입력·소리는 추가 확인이 필요합니다. 대응 소스는 이 릴리스에 첨부했습니다.\n",
+    "assets": [
+      {
+        "size": 646010880,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.34/banana-rgds-0.8.0.34.update.tar"
+      },
+      {
+        "size": 646041600,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.34/banana-rgds-plus-0.8.0.34.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.34/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.34/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.33",
     "draft": false,
     "prerelease": true,
