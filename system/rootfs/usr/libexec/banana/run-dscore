@@ -77,6 +77,8 @@ export SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1 SDL_TOUCH_MOUSE_EVENTS=0
 export SDL_KMSDRM_FIRST="${BANANA_TOP:-DSI-2}"
 export BANANA_DSCORE_DRM_TOP="$SDL_KMSDRM_FIRST"
 export DS_DUAL_SCREENS=upper=0,lower=1
+# Bounded phase timings for the trial fast-forward path.
+export BANANA_DSCORE_FF_TIMING="${BANANA_DSCORE_FF_TIMING:-1}"
 export DS_REWIND=0 DS_LID_PULSE=0 BANANA_DSCORE_HOTKEYS=1 BANANA_DSCORE_MENU=1 BANANA_DSCORE_POCKET_MENU=1
 export BANANA_DSCORE_GAME="$original" BANANA_DSCORE_CONFIG_DIR="$data"
 export BANANA_DSCORE_LANGUAGE="$(sed -n 's/^[[:space:]]*language[[:space:]]*=[[:space:]]*//p' "$data/settings.conf" 2>/dev/null | head -n 1)"
@@ -93,24 +95,42 @@ for event in /sys/class/input/event*; do
 done
 printf '%s\n' 'BananaOS DSCore v0.9.4.2 (experimental)' "ROM: $original" "Touch: $BANANA_DSCORE_TOUCH_DEVICE"
 run() {
-    "$bin" --config "$conf" --ds-mode --dual-window --fullscreen --no-autoload --save "$saves/game.sav" "$rom" >"$session/start.log" 2>&1 &
+    fallback=$1
+    set -- "$bin" --config "$conf" --ds-mode --dual-window --fullscreen --no-autoload --save "$saves/game.sav" "$rom"
+    if [ "$fallback" = yes ]; then
+        # An explicit Vulkan scaler otherwise tries the same unavailable ICD.
+        if grep -Fxq 'gpu_present = vulkan' "$conf"; then
+            set -- "$@" --no-gpu-present
+        fi
+        DS_GPU3D=0 RGDS_VK_SCALE=1 BANANA_DSCORE_GPU_ACTIVE=fallback "$@" >"$session/start.log" 2>&1 &
+    elif grep -Fxq 'gpu3d = true' "$conf" || grep -Fxq 'gpu_present = vulkan' "$conf"; then
+        python3 "$lib/dscore-vulkan.py" "$@" >"$session/start.log" 2>&1 &
+    else
+        "$@" >"$session/start.log" 2>&1 &
+    fi
     child=$!
     rc=0
     wait "$child" || rc=$?
     child=
     cat "$session/start.log"
 }
-run
-if [ "$rc" = 75 ]; then
+restarts=0
+while :; do
+    run no
+    # Retry only pre-launch lease failure or the tagged engine startup error.
+    # Refuse a software retry while another session still owns the Mali driver.
+    if { [ "$rc" = 76 ] && grep -Fq 'DSCore Vulkan: not started:' "$session/start.log"; } ||
+       { [ "$rc" = 1 ] && grep -Fq 'RG DS: high-resolution renderer unavailable (' "$session/start.log"; }; then
+        if [ -d /sys/module/mali_kbase ]; then
+            echo 'run-dscore: a Mali graphics session is still active; not starting software.' >&2
+            exit "$rc"
+        fi
+        echo 'run-dscore: Vulkan startup failed; retrying native software 3D.'
+        run yes
+    fi
+    [ "$rc" = 75 ] || exit "$rc"
+    restarts=$((restarts + 1))
+    [ "$restarts" -le 32 ] || exit 1
     echo 'run-dscore: restarting after in-game settings change.'
     render_settings
-    run
-fi
-# Retry only the tagged frontend's early Vulkan failure, never a runtime crash.
-if [ "$rc" = 1 ] && grep -Fq 'RG DS: high-resolution renderer unavailable (' "$session/start.log"; then
-    echo 'run-dscore: Vulkan startup failed; retrying native software 3D.'
-    export DS_GPU3D=0 RGDS_VK_SCALE=1 BANANA_DSCORE_GPU_ACTIVE=fallback
-    run
-fi
-exit "$rc"
-
+done

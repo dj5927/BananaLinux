@@ -1,0 +1,108 @@
+--- a/dscore/src/frontend/sdl/main.cpp
++++ b/dscore/src/frontend/sdl/main.cpp
+@@ -3427,6 +3427,10 @@
+   // Standalone upstream retains its fixed fast-forward cadence.
+   const char* ff_env = std::getenv("BANANA_DSCORE_FF_RESPONSIVE");
+   const bool ff_responsive = std::getenv("BANANA_DSCORE_HOTKEYS") && (!ff_env || std::atoi(ff_env) != 0);
++  const char* ff_trace_env = std::getenv("BANANA_DSCORE_FF_TIMING");
++  const bool ff_trace = ff_responsive && ff_trace_env && std::atoi(ff_trace_env) != 0;
++  unsigned ff_trace_edges = 0, ff_trace_slow = 0, ff_trace_menu = 0;
++  u64 ff_menu_at = 0;
+   ds::sdl::FastPresent ff_cadence;
+   ds::input::Frame ff_previous_input;
+   if(banana_enabled)banana::overlay.catalog(banana_settings?banana_settings:"/usr/share/banana/dscore/settings-0942.tsv",
+@@ -3740,12 +3744,19 @@
+       ff_toggle = false;
+     }
+     SDL_Event e;
++    const u64 ff_poll_at = ff_trace && was_fast ? mono_ns() : 0;
++    unsigned ff_pad_edges = 0;
+     const bool banana_open=banana_enabled && banana::overlay.open();
+     input.set_menu_open(banana_open);
+     while (SDL_PollEvent(&e)) {
+       if(banana_open && (banana::overlay.type_event(e)||banana::overlay.finger(e,dual_window?display2.window_id():display.window_id())))continue;
++      if (ff_poll_at && (e.type == SDL_CONTROLLERBUTTONUP || e.type == SDL_CONTROLLERBUTTONDOWN ||
++                         e.type == SDL_KEYUP || e.type == SDL_KEYDOWN)) {
++        ++ff_pad_edges;
++      }
+       input.handle(e, display, dual_window ? &display2 : nullptr);
+     }
++    const u64 ff_polled_at = ff_poll_at ? mono_ns() : 0;
+     auto actions=input.take_actions();
+     if(banana_open){
+       using B=ds::io::Io;
+@@ -3801,7 +3812,17 @@
+       using A = ds::sdl::Action;
+       switch (a) {
+       case A::Pause:
+-        if(banana_enabled)banana::overlay.toggle(state_slot);
++        if(banana_enabled){
++          banana::overlay.toggle(state_slot);
++          if (ff_poll_at && banana::overlay.open() && ff_trace_menu < 6) {
++            ++ff_trace_menu;
++            ff_menu_at = mono_ns();
++            std::fprintf(stderr, "[dscore-ff] menu-action speed=%d after-poll=%.2fms\n",
++                         ff_speed, (ff_menu_at - ff_poll_at) / 1e6);
++          } else if (!banana::overlay.open()) {
++            ff_menu_at = 0;
++          }
++        }
+         else rgds::request_menu();
+         break;
+       case A::FpsToggle:
+@@ -3991,6 +4012,10 @@
+           const u32* fb[2] = {nds.gpu.framebuffer(0), nds.gpu.framebuffer(1)};
+           const bool top = display.present_banana_menu(fb);
+           const bool bottom = !dual_window || display2.present_banana_menu(fb);
++          if (ff_menu_at && top && bottom) {
++            std::fprintf(stderr, "[dscore-ff] menu-submit %.2fms after action\n", (mono_ns() - ff_menu_at) / 1e6);
++            ff_menu_at = 0;
++          }
+           if (top && bottom) {
+             ++held_presents;
+           }
+@@ -4261,6 +4286,7 @@
+     fb_current = present && !scaled; // a skipped frame renders nothing
+ 
+     const Uint64 t0 = SDL_GetPerformanceCounter();
++    const u64 ff_core_at = ff_poll_at ? mono_ns() : 0;
+ #if DSPERATE_NET
+     if (lan) {
+       lan->process(); // the LAN's turn, once a frame, on this thread
+@@ -4411,6 +4437,7 @@
+     }
+ 
+     const Uint64 t1 = SDL_GetPerformanceCounter();
++    const u64 ff_draw_at = ff_poll_at ? mono_ns() : 0;
+     if (present) {
+       const bool cursor = input.stylus_visible() && !log.reading();
+       // Crosshair is drawn in DS pixels, so it shrinks with a small view;
+@@ -4574,6 +4601,7 @@
+       screenshot(nds, session.shots_dir, display.current_layout());
+     }
+     const Uint64 t2 = SDL_GetPerformanceCounter();
++    const u64 ff_draw_done = ff_poll_at ? mono_ns() : 0;
+     const u64 frame_done_ns = mono_ns(); // the frame is handed to the present thread (or drawn)
+     const u64 lane_wait_ns = ds::sdl::Display::take_lane_wait_ns();
+     if (lane_wait_ns && pace_display) {
+@@ -4834,6 +4862,20 @@
+     }
+     ++pace_frames;
+     const u64 next_start_ns = mono_ns();
++    if (ff_poll_at && ff_low_latency) {
++      const bool edge_report = ff_pad_edges && ff_trace_edges < 24;
++      const bool late_report = next_start_ns - ff_poll_at >= 25'000'000 && ff_trace_slow < 24;
++      if (edge_report || late_report) {
++        ff_trace_edges += edge_report;
++        ff_trace_slow += late_report;
++        std::fprintf(stderr, "[dscore-ff] speed=%d tier=%s buttons=%u frame=%.2fms poll=%.2fms setup=%.2fms "
++                             "core=%.2fms output-audio=%.2fms tail=%.2fms present=%d\n",
++                     ff_speed, direct ? "scanout" : display.gpu_present() ? "gpu" : scaled ? "surface" : "renderer",
++                     ff_pad_edges, (next_start_ns - ff_poll_at) / 1e6, (ff_polled_at - ff_poll_at) / 1e6,
++                     (ff_core_at - ff_polled_at) / 1e6, (ff_draw_at - ff_core_at) / 1e6,
++                     (ff_draw_done - ff_draw_at) / 1e6, (next_start_ns - ff_draw_done) / 1e6, int(present));
++      }
++    }
+     // Free frames teach it the work too.
+     pace_frame = pace_display && !fast && !limiter_off ? lock.started(next_start_ns, frame_late_start) : 0;
+ 

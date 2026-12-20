@@ -1,0 +1,131 @@
+--- a/dscore/src/frontend/sdl/display_drm.h
++++ b/dscore/src/frontend/sdl/display_drm.h
+@@ -74,7 +74,7 @@
+   u32* begin_frame() override;
+   // The emulation thread can aim an asynchronous snapshot at an idle buffer.
+   // Never wait for a flip or for the other panel to release the DRM lock.
+-  u32* try_begin_frame();
++  u32* try_begin_frame(bool reap_completed = false);
+   bool dmabuf_plane(int buf, DmabufPlane& out) const override;
+ 
+   void set_gpu_writes(bool on) override { gpu_writes_ = on; }
+--- a/dscore/src/frontend/sdl/display_drm.cpp
++++ b/dscore/src/frontend/sdl/display_drm.cpp
+@@ -774,9 +774,20 @@
+   return nullptr;
+ }
+ 
+-u32* DrmOut::try_begin_frame() {
++u32* DrmOut::try_begin_frame(bool reap_completed) {
+   std::unique_lock<std::mutex> lk(g_m, std::try_to_lock);
+   if (!lk || dead_ || fd_ < 0 || gpu_writes_ || cur_ >= 0) {
++    return nullptr;
++  }
++  // The FF caller never waits for a vblank. Reap an already completed flip
++  // before looking for a free buffer so bursty presentation cannot strand it.
++  if (reap_completed && !pump(lk, fd_, false)) {
++    dead_ = true;
++    return nullptr;
++  }
++  // Do not build a mailbox queue while fast-forwarding. The next poll
++  // can submit the latest frame once the live flip has completed.
++  if (dead_ || (reap_completed && pending_ >= 0)) {
+     return nullptr;
+   }
+   return acquire_free();
+--- a/dscore/src/frontend/sdl/display.h
++++ b/dscore/src/frontend/sdl/display.h
+@@ -482,9 +482,9 @@
+   // On the present thread; sized[s]: screen s is width x height; tag: the frame's present tag. own: fb is this
+   // window's private copy of the frame, which it may draw on (draw_scanout_async's stage, when no other window
+   // reads it).
+-  void draw_scanout(u32* const fb[SCREENS], u32 width, u32 height, const bool* sized, int tag, bool own);
++  void draw_scanout(u32* const fb[SCREENS], u32 width, u32 height, const bool* sized, int tag, bool own, bool nonblocking = false);
+   void compose_canvas(const u32* const fb[SCREENS], u32 width, u32 height, const bool* sized, int lw, int lh);
+-  void present_frame(u32* frame, int lw, int lh, int tag, int native, bool filled = false);
++  void present_frame(u32* frame, int lw, int lh, int tag, int native, bool filled = false, bool nonblocking = false);
+   bool filter_frame(u32* px, int dp, const u32* frame, int lw, int lh); // screen_filter.h's copy, or false
+   ScreenFilter filter_;                                                 // the present thread's (present_frame)
+   u64 filter_frames_ = 0;                                               // DS_FILTER_DUMP's count
+--- a/dscore/src/frontend/sdl/display.cpp
++++ b/dscore/src/frontend/sdl/display.cpp
+@@ -1170,7 +1170,7 @@
+       src[s] = fb[s];
+     }
+     u32* filled = nullptr;
+-    if (copier_ && kms && m == 1 && pt.done(owners[0]->job_)) {
++    if (!low_latency && copier_ && kms && m == 1 && pt.done(owners[0]->job_)) {
+       filled = owners[0]->try_snapshot_buffer(sized, width, height);
+       if (filled) {
+         dst[owners[0]->views_[0].screen] = filled;
+@@ -1197,7 +1197,7 @@
+     }
+     FrameCopier* const copier = copier_;
+     ls.job[next] = pt.post([st, width, height, s0 = sized[0], s1 = sized[1], owners, m, t0 = tags[0], t1 = tags[1],
+-                            copier, ticket, filled] {
++                            copier, ticket, filled, low_latency] {
+       if (copier) {
+         copier->wait(ticket);
+       }
+@@ -1215,7 +1215,7 @@
+       u32* const sfb[SCREENS] = {st[0].data(), st[1].data()};
+       const bool on[SCREENS] = {s0, s1};
+       for (int k = 0; k < m; ++k) {
+-        owners[k]->draw_scanout(sfb, width, height, on, k ? t1 : t0, m == 1);
++        owners[k]->draw_scanout(sfb, width, height, on, k ? t1 : t0, m == 1, low_latency);
+       }
+     });
+     for (int k = 0; k < m; ++k) {
+@@ -1228,7 +1228,8 @@
+ // The present thread's half of draw_scanout_async: the views onto the canvas
+ // (an enhanced screen copied, a native one scaled by the scanline tables, an
+ // inset blended at its alpha), the bridge's hook, the tier's buffer, the flip.
+-void Display::draw_scanout(u32* const fb[SCREENS], u32 width, u32 height, const bool* sized, int tag, bool own) {
++void Display::draw_scanout(u32* const fb[SCREENS], u32 width, u32 height, const bool* sized, int tag, bool own,
++                           bool nonblocking) {
+   if (!out_ || !scaled_) {
+     return;
+   }
+@@ -1284,7 +1285,7 @@
+     ++direct_frames_;
+     direct_compose_ns_ += static_cast<u64>((now() - tp0).count());
+   }
+-  present_frame(frame, lw, lh, tag, native);
++  present_frame(frame, lw, lh, tag, native, false, nonblocking);
+ }
+ 
+ // The views onto the canvas: an enhanced screen copied, a native one scaled by the scanline tables, an inset blended
+@@ -1421,7 +1422,7 @@
+ 
+ // Give the bridge a finished frame for overlays, capture and telemetry.
+ // A native view finishes in the panel buffer itself, so run its hook there.
+-void Display::present_frame(u32* frame, int lw, int lh, int tag, int native, bool filled) {
++void Display::present_frame(u32* frame, int lw, int lh, int tag, int native, bool filled, bool nonblocking) {
+   static const bool profile = std::getenv("DS_PRESENT_PROFILE") != nullptr;
+   const auto now = [&] {
+     return profile ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+@@ -1434,8 +1435,12 @@
+   }
+   // begin_frame() blocks only while the panel is two frames behind.
+   const auto tp2 = now();
+-  u32* px = filled ? frame : out_->begin_frame();
++  auto* drm = nonblocking ? dynamic_cast<DrmOut*>(out_.get()) : nullptr;
++  u32* px = filled ? frame : drm ? drm->try_begin_frame(true) : out_->begin_frame();
+   if (!px) {
++    if (drm) {
++      return; // contention or no spare buffer: leave the current picture up
++    }
+     if (!direct_lost_) {
+       direct_lost_ = true;
+       std::fprintf(stderr, "video: the scanout tier gave no buffer; frames not presented\n");
+@@ -1487,8 +1492,8 @@
+   out_->set_present_tag(tag & ~2); // the flip's record (KmsFlips::Flip::tag): this frame started late, and which it is
+   out_->end_frame();
+   static const bool prompt = !std::getenv("DS_KMS_PROMPT") || std::atoi(std::getenv("DS_KMS_PROMPT")) != 0;
+-  if (prompt) {
+-    out_->issue_queued(); // DS_KMS_PROMPT=0: a queued frame waits for the next frame's present, as before
++  if (prompt && !drm) {
++    out_->issue_queued(); // FF's KMS worker never sleeps for the outstanding flip
+   }
+   if (profile) {
+     const auto tp4 = std::chrono::steady_clock::now();

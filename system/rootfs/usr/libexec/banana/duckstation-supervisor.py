@@ -217,7 +217,9 @@ def prepare(data, schema=SCHEMA, log=lambda msg: None, game_options=None):
 
 class MaliSession:
     """Use the same pinned runtime/module transaction as EasyPSP/EasyCast."""
-    def __init__(self, log, logfile):
+    def __init__(self, log, logfile, *, allow_download=True, tune_power=True):
+        self.allow_download=allow_download
+        self.tune_power=tune_power
         self.log=log
         self.logfile=logfile
         self.removed=False
@@ -239,24 +241,26 @@ class MaliSession:
         mod=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         manifest=json.loads(Path("/usr/share/banana/easyemu/bundle.json").read_text())
-        runtime=mod.install_bundle(data,manifest,self.log,cancelled,progress)
+        runtime=mod.install_bundle(data,manifest,self.log,cancelled,progress,allow_download=self.allow_download)
         if cancelled(): raise RuntimeError("cancelled")
         module=runtime/"mali_kbase.ko"
         magic=re.search(rb"vermagic=([^\0]+)",module.read_bytes())
         if not magic or magic[1].split()[0].decode()!=os.uname().release or os.uname().machine!="aarch64":
             raise RuntimeError("GPU module kernel/architecture mismatch")
         if Path("/sys/module/mali_kbase").exists(): raise RuntimeError("Mali session already active")
-        for name in ("max_freq","min_freq","governor"):
-            try: self.saved[name]=(self.freq/name).read_text().strip()
-            except OSError: pass
+        if self.tune_power:
+            for name in ("max_freq","min_freq","governor"):
+                try: self.saved[name]=(self.freq/name).read_text().strip()
+                except OSError: pass
         if Path("/sys/module/panfrost").exists():
             self.command("rmmod","panfrost");self.removed=True
         self.command("insmod",str(module));self.loaded=True
         if not Path("/dev/mali0").exists(): raise RuntimeError("Mali device missing")
-        for path,value in ((self.freq/"governor","performance"),
-                (Path("/sys/devices/platform/fde60000.gpu/power_policy"),"coarse_demand")):
-            try: path.write_text(value)
-            except OSError as e: self.log("GPU policy: "+str(e))
+        if self.tune_power:
+            for path,value in ((self.freq/"governor","performance"),
+                    (Path("/sys/devices/platform/fde60000.gpu/power_policy"),"coarse_demand")):
+                try: path.write_text(value)
+                except OSError as e: self.log("GPU policy: "+str(e))
         lib=runtime/"lib"
         env.update(LD_LIBRARY_PATH=str(lib),VK_ICD_FILENAMES=str(lib/"mali.json"),
                    VK_DRIVER_FILES=str(lib/"mali.json"),BANANA_DUCK_VK_DRM="1")
