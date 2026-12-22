@@ -22,8 +22,7 @@ RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
 TAG = "v0.3.0"
-FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
-SHA = "d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389"
+UPSTREAM_RECEIPT_SHA = "d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389"
 FALLBACKS = (
     ("v0.2.10", "49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5"),
     ("v0.2.9", "3fbb16a62347b329d55c05671a7e90dacd23838ed5dc559cda6776d104c9a661"),
@@ -38,12 +37,13 @@ FALLBACKS = (
     ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
     ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
 )
-SIZE = 63483678
 UNPACKED_LIMIT = 172 * 1024 * 1024
 RG_OPENGL_RECEIPT = "rgds-opengl-only-v1"
 PREFIX = ("store", "apps", "peel3ds")
-URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
-BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
+OFFLINE_FILE = "Peel-3DS-v0.3.0-rgds-opengl-offline-only.zip"
+OFFLINE_SIZE = 64810398
+OFFLINE_SHA = "e939d57d941f164796292bbd3a03dfeb4d5c4167787f70469127b34d49fcae52"
+BUNDLED = Path("/usr/share/banana/peel3ds") / OFFLINE_FILE
 FONT_SIZE = 1416704
 FONT_SHA = "e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e"
 FONT_NAME = "BananaOS-UX-BX-e4994bf8.bin"
@@ -54,6 +54,7 @@ REQUIRED = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/azahar_li
 CURRENT_REQUIRED = REQUIRED | {"manage.py", "vendor/qrcodegen.py", "runtime/peel-cia", "runtime/opendsp.cdc",
                                "VERSION", "runtime/peel-runtime.json"}
 PACKAGE_REQUIRED = CURRENT_REQUIRED | {"runtime/menutrim", "runtime/pinyin.bin", "runtime/cheats.db", "runtime/licenses/Sharkive-GPL-3.0.txt", "runtime/whats-new.tsv", "runtime/mesa/libgallium-26.3.1.so"}
+OFFLINE_REQUIRED = PACKAGE_REQUIRED - {"runtime/peel-cia"}
 EXECUTABLE = {"library", "play.sh", "run-peel", "runtime/peel", "runtime/peel-cia", "runtime/menutrim"}
 WRAPPER = """#!/bin/sh
 exec /usr/libexec/banana/peel-3ds game "$@"
@@ -102,10 +103,10 @@ def app_path(data):
     return checked(data / BIN_DIR / f"runtime-{TAG}")
 
 
-def verify(path):
+def verify_offline(path):
     with checked(path).open("rb") as f:
-        if os.fstat(f.fileno()).st_size != SIZE or hashlib.file_digest(f, "sha256").hexdigest() != SHA:
-            raise ValueError("The Peel ZIP does not match the official release checksum.")
+        if os.fstat(f.fileno()).st_size != OFFLINE_SIZE or hashlib.file_digest(f, "sha256").hexdigest() != OFFLINE_SHA:
+            raise ValueError("The bundled Peel OpenGL seed does not match its offline checksum.")
 
 
 def patch_launcher(text):
@@ -169,30 +170,35 @@ def extract(zip_path, dest):
             if name in seen:
                 raise ValueError("Duplicate Peel archive entry")
             seen.add(name)
-            if name in {"runtime/vulkan.sh", "runtime/azahar_vulkan_libretro.so"} or name.startswith("runtime/vulkan/"):
-                continue
+            if name in {"runtime/vulkan.sh", "runtime/peel-cia", "runtime/azahar_vulkan_libretro.so"} or name.startswith("runtime/vulkan/"):
+                raise ValueError("Unapproved file in the offline Peel ZIP")
             dest_file = dest.joinpath(*tail)
             dest_file.parent.mkdir(parents=True, exist_ok=True)
             with z.open(member) as src, dest_file.open("xb") as out:
                 shutil.copyfileobj(src, out)
             dest_file.chmod(0o755 if name in EXECUTABLE else 0o644)
-        if not PACKAGE_REQUIRED <= seen:
+        if not OFFLINE_REQUIRED <= seen:
             raise ValueError("Incomplete Peel app package")
     upstream = dest / "run-peel.banana-pinned"
     upstream.write_text(patch_launcher((dest/"run-peel").read_text(encoding="utf-8")),encoding="utf-8")
     (dest/"run-peel").write_text(WRAPPER)
     (dest/"update.py").write_text(UPDATER)
-    (dest/".banana-ready").write_text(SHA+"\n"+RG_OPENGL_RECEIPT+"\n")
+    (dest/".banana-ready").write_text(OFFLINE_SHA+"\n"+RG_OPENGL_RECEIPT+"\n")
 
 
-def installed(path, sha=SHA, required=PACKAGE_REQUIRED):
-    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha == SHA else sha
+def installed(path, sha=None, required=None):
+    if sha is None:
+        # Keep an already verified .39 install, but never install an official
+        # package or obtain anything from the network in this version.
+        return (installed(path, OFFLINE_SHA, OFFLINE_REQUIRED) or
+                installed(path, UPSTREAM_RECEIPT_SHA, PACKAGE_REQUIRED))
+    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha in {OFFLINE_SHA, UPSTREAM_RECEIPT_SHA} else sha
     return (path.is_dir() and checked(path/".banana-ready").is_file()
             and (path/".banana-ready").read_text().strip() == expected
             and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
 
 
-class DownloadUnavailable(OSError):
+class OfflineSeedUnavailable(OSError):
     pass
 
 
@@ -206,7 +212,7 @@ def prior_runtime(base):
     return None
 
 
-def provision(data=DATA, run=RUN, board=None):
+def provision(data=DATA, run=RUN, board=None, offline=None):
     if board is None:
         board = Path("/etc/banana/board").read_text().strip()
     if board not in {"rgds", "rgds-plus"}:
@@ -222,27 +228,18 @@ def provision(data=DATA, run=RUN, board=None):
             if previous:
                 return previous
             raise OSError("An incomplete Peel runtime already exists; it was not overwritten.")
-        with tempfile.TemporaryDirectory(prefix=".peel-download-", dir=base) as tmp:
-            tmp = Path(tmp)
-            # Official private art and the Mali driver are not redistributed
-            # in an OTA. Verify even an explicitly copied official ZIP again.
-            package = checked(base/FILE)
-            if not package.is_file():
-                package = tmp/FILE
-                print("First launch: downloading the official Peel 3DS package", flush=True)
-                try:
-                    subprocess.run(["/usr/bin/curl","-fL","--silent","--show-error","--proto","=https",
-                                    "--proto-redir","=https","--connect-timeout","12","--max-time","150",
-                                    "--max-filesize",str(SIZE),"--output",str(package),URL],check=True)
-                except (OSError, subprocess.CalledProcessError) as error:
-                    previous = prior_runtime(base)
-                    if previous:
-                        return previous
-                    raise DownloadUnavailable("Could not download the official Peel package.") from error
-            dest=directory(tmp/"app")
+        bundle = checked(BUNDLED if offline is None else offline)
+        try:
+            verify_offline(bundle)
+        except (OSError, ValueError) as error:
+            previous = prior_runtime(base)
+            if previous:
+                return previous
+            raise OfflineSeedUnavailable("The offline Peel files are missing or damaged.") from error
+        with tempfile.TemporaryDirectory(prefix=".peel-offline-", dir=base) as tmp:
+            dest=directory(Path(tmp)/"app")
             try:
-                verify(package)
-                extract(package,dest)
+                extract(bundle,dest)
             except (OSError, ValueError, zipfile.BadZipFile):
                 previous = prior_runtime(base)
                 if previous:
@@ -501,8 +498,8 @@ if __name__=="__main__":
         print(f"Peel 3DS: {e}",file=sys.stderr)
         if sys.argv[1:2] in (["library"],["direct"]):
             try:
-                if isinstance(e, DownloadUnavailable):
-                    notice = "Peel 3DS 설치 파일을 내려받지 못했어요. Wi-Fi 연결을 확인하세요."
+                if isinstance(e, OfflineSeedUnavailable):
+                    notice = "Peel 3DS 오프라인 설치 파일이 없거나 손상됐어요. BananaOS 업데이트 파일을 확인하세요."
                 else:
                     notice = "Peel 3DS 설치 또는 실행에 실패했어요. 저장공간과 설치 파일을 확인하세요."
                 checked(RUN/"peel-3ds.error").write_text(

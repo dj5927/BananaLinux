@@ -1,0 +1,284 @@
+{
+  "NotoSansKR-600.ttf": {
+    "license": "OFL-1.1",
+    "sha256": "e6542ed6d4decde87ca2e8a9bddefe45626efae93cf2c2083a7988c16f7d500e",
+    "size": 3135256,
+    "source": "standalone/assets/assets.lock, standalone/vendor/NotoSansKR-600.ttf"
+  },
+  "VERSION": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "d915cc95d6ca8f47ae297713ed46d4e5c5d99ddd29fc3c61e263bdf305f2b5b0",
+    "size": 6,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "library": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "599115f9a97183bcbc94a93b56ed2770687606da435a41716d892bc1cfedadd1",
+    "size": 1603624,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "manage.py": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "9f5960f5e28f2717e59b84272f44f104250d710f69eeb9346bd21544ca23ddd5",
+    "size": 82574,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "play.sh": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "5b82900497194295e407ae77f7185b867442f4a4462f95d97146a309690433ae",
+    "size": 4735,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "probe.3dsx": {
+    "license": "GPL-3.0-or-later and libctru/Newlib notices",
+    "sha256": "442646a802868217210ebda742e169501f24bf1259a264323ce5aea9d50dba28",
+    "size": 110820,
+    "source": "standalone/assets/build-probe.sh, standalone/probe.c; public input-test homebrew, not third-party firmware/game"
+  },
+  "run-peel": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "198f70de615f59aef8a15bc47d883683c56de6eba294a00b676e9db544a89671",
+    "size": 32386,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "runtime/azahar_dynamic_libretro.so": {
+    "license": "upstream text marker, GPL-3.0-or-later packaging",
+    "sha256": "8b86d3b824a855c1b156ba78756ca36a80a6f1b1290204878987a662e0951324",
+    "size": 8,
+    "source": "standalone/package.py; literal retired plus LF (not an ELF)"
+  },
+  "runtime/azahar_libretro.so": {
+    "license": "GPL-3.0 combined work",
+    "sha256": "1c724141eb47e6b22aed9e09cb12b9f3c46fb97e6b03165d4a9773e15ac2c0b1",
+    "size": 32331656,
+    "source": "core/ and standalone/state/build-core.sh; THIRD_PARTY.md"
+  },
+  "runtime/cheats.db": {
+    "license": "GPL-3.0",
+    "sha256": "c166cc96d91b8c0027d55a748a26eadb24dbbfadd88565fe37ec66818ef7700a",
+    "size": 441808,
+    "source": "cheats/ generator and source data; THIRD_PARTY.md"
+  },
+  "runtime/core-options.cfg": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "fd63195a7419de164c6e5249aa1a3f41bc7873d668f8d188f1da62360ceeb940",
+    "size": 1108,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "runtime/licenses/Azahar-GPL-2.0.txt": {
+    "license": "original component license text/notice",
+    "sha256": "8780e78a1a737e127f25a65f6d95269bffd36158dc261114de7859b490bfc5aa",
+    "size": 18600,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/Azahar.txt": {
+    "license": "original component license text/notice",
+    "sha256": "52b66866c785f554207a4685d3d6f5f067938050f61c4cdc0a05b4bf20c6e037",
+    "size": 36597,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/BananaLinux.txt": {
+    "license": "original component license text/notice",
+    "sha256": "642b2f0d78ef7b0748daa39b6168ab707b159b983f2301dc7a29c9400183b401",
+    "size": 1114,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/Dynarmic-LICENSE.txt": {
+    "license": "original component license text/notice",
+    "sha256": "14ef8e5ce8e564bbbe28bc7a306de80c786124de34955b2b4e868cb64bbe9faa",
+    "size": 651,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/Mesa-license.rst": {
+    "license": "original component license text/notice",
+    "sha256": "0d1a0472ecc81830e75c20d59b0ea02841e3db21255e0ebad97ab682c54d6615",
+    "size": 1816,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/NotoSansKR-OFL.txt": {
+    "license": "original component license text/notice",
+    "sha256": "a8d3d8ce8cf767c9b69894ebe2596747201215f2c6bae33af67094f90f02da2d",
+    "size": 4442,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/OpenDSP-LICENSE.txt": {
+    "license": "original component license text/notice",
+    "sha256": "8b839a42ef593e25f89e70205b1316456c7da8abdd2e9ddf3564bd1195ee6376",
+    "size": 9319,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/PeeledOS-LICENSE": {
+    "license": "original component license text/notice",
+    "sha256": "6f713c0f530bc82d54f033abdc67d6963ccd4dcefe6737b236053013f1068e4e",
+    "size": 1093,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/PeeledOS-LICENSE.txt": {
+    "license": "original component license text/notice",
+    "sha256": "642b2f0d78ef7b0748daa39b6168ab707b159b983f2301dc7a29c9400183b401",
+    "size": 1114,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/Sharkive-GPL-3.0.txt": {
+    "license": "original component license text/notice",
+    "sha256": "589ed823e9a84c56feb95ac58e7cf384626b9cbf4fda2a907bc36e103de1bad2",
+    "size": 35141,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/THIRD-PARTY-NOTICES.txt": {
+    "license": "original component license text/notice",
+    "sha256": "6392d581801697170bc1185fc726b673eef78ccf89ee039e4c8cb5f39e6da9e6",
+    "size": 183681,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/Unicode-License.txt": {
+    "license": "original component license text/notice",
+    "sha256": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
+    "size": 1995,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/ZSTD-LICENSE.txt": {
+    "license": "original component license text/notice",
+    "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+    "size": 1549,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/fusion-pixel-licenses/OFL.txt": {
+    "license": "original component license text/notice",
+    "sha256": "bc518cf64b8032c07690f33cc270c35c179255a6ac8efa7c165ebae7e8f76a63",
+    "size": 4418,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/fusion-pixel-licenses/ark-pixel-OFL.txt": {
+    "license": "original component license text/notice",
+    "sha256": "3ab41567e68e3988ba1ef16dd2644eca95ca5648ea12e7d46e6287fc0bbe5aee",
+    "size": 4412,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/fusion-pixel-licenses/cubic-11-OFL.txt": {
+    "license": "original component license text/notice",
+    "sha256": "2b6e5938e5cffa0b9e183bd05f8c363e174e7ebed1a0556e2855fd1707fa2188",
+    "size": 5364,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/fusion-pixel-licenses/galmuri-LICENSE.txt": {
+    "license": "original component license text/notice",
+    "sha256": "86a3ee9495f942f0243f18c103da9faca27adb88142613edb8bb852e56c892c1",
+    "size": 4360,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/licenses/snapdragon-gsr.txt": {
+    "license": "original component license text/notice",
+    "sha256": "b8f17877a797d7ffd850eb56d7a228c1645171f0aa904fe43fdd9e4cae5c7531",
+    "size": 1557,
+    "source": "corresponding first-party/third-party license retained as-is; standalone/assets/assets.lock or standalone/vendor/"
+  },
+  "runtime/menutrim": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "32ca8dd19e159daed042bf5ce85b834e079b8bf16d3b6720fa04e0469fb5bf40",
+    "size": 67496,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "runtime/mesa/gbm/dri_gbm.so": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "05e0326bb52977d3b2de2bedfda9ad0ad6a00e2731f7bdbeaec62c3481329662",
+    "size": 133776,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libEGL.so": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "66841e75123e316edbedd25e09fdaf1d6d495c6a84f291ca44db8418e3f3e905",
+    "size": 396680,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libEGL.so.1": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "66841e75123e316edbedd25e09fdaf1d6d495c6a84f291ca44db8418e3f3e905",
+    "size": 396680,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libEGL.so.1.0.0": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "66841e75123e316edbedd25e09fdaf1d6d495c6a84f291ca44db8418e3f3e905",
+    "size": 396680,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libGLESv2.so": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "561cc0cb6bc2ff2deb1c4598208a1f4b0f6d5fba990685d8900575a97cdba4ea",
+    "size": 67360,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libGLESv2.so.2": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "561cc0cb6bc2ff2deb1c4598208a1f4b0f6d5fba990685d8900575a97cdba4ea",
+    "size": 67360,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libGLESv2.so.2.0.0": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "561cc0cb6bc2ff2deb1c4598208a1f4b0f6d5fba990685d8900575a97cdba4ea",
+    "size": 67360,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libgallium-26.3.1.so": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "7d8f07321f33fbec70549b25c8f6550016e225b32f813677f6ed6f4312c08045",
+    "size": 23707040,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libgbm.so": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "b5de0374383916345c925a12e4588b38732f3db1f27acf2116db60e031f7f2b7",
+    "size": 67672,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libgbm.so.1": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "b5de0374383916345c925a12e4588b38732f3db1f27acf2116db60e031f7f2b7",
+    "size": 67672,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/mesa/libgbm.so.1.0.0": {
+    "license": "Mesa license (mostly MIT); per-file terms",
+    "sha256": "b5de0374383916345c925a12e4588b38732f3db1f27acf2116db60e031f7f2b7",
+    "size": 67672,
+    "source": "standalone/mesa/sources.lock and ./standalone/mesa/source.sh; runtime/licenses/Mesa-license.rst"
+  },
+  "runtime/opendsp.cdc": {
+    "license": "BSD-2-Clause and bundled dependency notices",
+    "sha256": "0039935e1f4dc4962d7331f557a88c110beea3144276de1a477d4dec71c7e500",
+    "size": 222528,
+    "source": "OpenDSP f115ee7564f1d09a3110bda4bdbd70a8d4cb7a63; THIRD_PARTY.md"
+  },
+  "runtime/peel": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "790809efd72d3bb83279e65540a47531630d0aa09e698a95e1ff7b0583d40937",
+    "size": 661136,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "runtime/peel-runtime.json": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "77bef2b7fa902451f4efee1055ccef06cfa08300c2a58f234d4231b2468f3c6f",
+    "size": 20794,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "runtime/pinyin.bin": {
+    "license": "Unicode-3.0",
+    "sha256": "ff8de25e0693c9adc8b24b5eccce3152f42cd1800631257f2c34af45bbb1b5c2",
+    "size": 92802,
+    "source": "standalone/play-card/build-pinyin.py and Unicode 17.0 Unihan; runtime/licenses/Unicode-License.txt"
+  },
+  "runtime/whats-new.tsv": {
+    "license": "GPL-3.0-or-later",
+    "sha256": "1d2dddfc2c01d23fd92fa680b94be068c03e4eef5d969ccaf2bd66cf161dec1d",
+    "size": 14699,
+    "source": "THIRD_PARTY.md; standalone/ build and source"
+  },
+  "vendor/qrcodegen.py": {
+    "license": "MIT",
+    "sha256": "d9ac5943cb22fbd8a72e2ad846ecb055a1484ab74d8af8d118071eaeb684affb",
+    "size": 39142,
+    "source": "standalone/vendor/qrcodegen.py"
+  }
+}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Stage the exact Peel package pinned by the integration launcher."""
+"""Stage only the exact cleaned RG DS/Plus offline seed, never the official ZIP."""
 import os
 from pathlib import Path
 import runpy
@@ -14,9 +14,10 @@ root = Path(sys.argv[1]).resolve(strict=True)
 source = Path(sys.argv[2]).resolve(strict=True)
 launcher = root / "usr/libexec/banana/peel-3ds"
 integration = runpy.run_path(str(launcher))
-integration["verify"](source)
-if integration["TAG"] == "v0.3.0":
-    raise SystemExit("Peel v0.3.0 media is origin-only; do not include the upstream ZIP in this OTA.")
+boardpath=root/"etc/banana/board"
+if not boardpath.is_file() or boardpath.read_text().strip() not in {"rgds","rgds-plus"}:
+    raise SystemExit("This offline Peel seed may only be staged in an RG DS or RG DS Plus root.")
+integration["verify_offline"](source)
 dest = root / integration["BUNDLED"].relative_to("/")
 dest.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".peel-stage-") as tmp:
