@@ -1,0 +1,54 @@
+name: RG DS Peel 0.3.0 OTA artifact proof
+on:
+  push:
+    branches: ['review/rgds-peel-v030-ota-repack']
+    paths: ['.github/workflows/firmware-peel-v030-artifact.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rgds-peel-v030-artifact-only
+  cancel-in-progress: false
+jobs:
+  repack:
+    if: github.repository == 'dj5927/BananaLinux' && github.ref == 'refs/heads/review/rgds-peel-v030-ota-repack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rgds, rgds-plus]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: review
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 760dc2ac87b16a6bfc1c7bbf57b1f8f165b02a32
+          path: baseline
+      - name: Install SquashFS tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends squashfs-tools
+      - name: Preserve .38 and repack tested source only
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          set -euo pipefail
+          p="$GITHUB_WORKSPACE/review/docs/review/rgds-peel-v030"
+          test -s "$p/rgds-peel-v030-origin-only.patch"
+          git -C baseline apply --check "$p/rgds-peel-v030-origin-only.patch"
+          git -C baseline apply "$p/rgds-peel-v030-origin-only.patch"
+          mkdir -p "$RUNNER_TEMP/peel-artifact"
+          test "$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')" -ge $((8*1024*1024))
+          pkg="banana-$BOARD-0.8.0.38.update.tar"
+          curl --proto '=https' --proto-redir '=https' --retry 1 --fail --silent --show-error --max-time 300 --max-filesize 643000000 -L -o "$RUNNER_TEMP/$pkg" "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.38/$pkg"
+          python3 "$p/repack-rgds-peel-v030.py" "$BOARD" "$RUNNER_TEMP/$pkg" "baseline/system/rootfs/usr/libexec/banana/peel-3ds" "$RUNNER_TEMP/peel-artifact"
+          (cd "$RUNNER_TEMP/peel-artifact" && sha256sum -c "SHA256SUMS-512-$BOARD.txt")
+          python3 "$p/filebacked-ab.py" "$GITHUB_WORKSPACE/baseline" "$RUNNER_TEMP"
+      - name: Store trial candidate for review only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: peel-v030-${{ matrix.board }}-candidate
+          if-no-files-found: error
+          retention-days: 2
+          path: ${{ runner.temp }}/peel-artifact/

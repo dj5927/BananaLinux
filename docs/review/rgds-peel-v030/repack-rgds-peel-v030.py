@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Create artifact-only .39 from exact .38 for one selected board. Never publish."""
+import hashlib
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+OLD="0.8.0.38"
+NEW="0.8.0.39"
+IGNORED_ZIP="usr/share/banana/peel3ds/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"
+LAUNCHER="usr/libexec/banana/peel-3ds"
+VERS="etc/banana/version"
+NEEDED=6*1024**3
+BASE_SHA={
+    "rgds":"2b49fd5e24d22d7801436b4482000dd1aedf4121a4dfdf974dd0ed1b1438e5a5",
+    "rgds-plus":"c356fcff150c06f1504519c6ef54b9975853396aed5fc39c18bb8fdb0c07f0dd",
+}
+def fingerprint(p):
+    with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def checks(text):
+    d={}
+    for line in text.splitlines():
+        h,n=line.split(None,1); n=n.lstrip("*")
+        if not re.fullmatch("[0-9a-f]{64}",h) or not re.fullmatch("[a-zA-Z0-9_.-]+",n) or n in d:
+            raise ValueError("unexpected member in checksum manifest")
+        d[n]=h
+    return d
+def main():
+    board,original,updated,destination=sys.argv[1:]
+    archive=Path(original).resolve(strict=True)
+    new_launcher=Path(updated).resolve(strict=True)
+    dest=Path(destination).resolve(strict=True)
+    assert board in BASE_SHA and dest.is_dir() and shutil.disk_usage(dest).free>=NEEDED
+    assert fingerprint(archive)==BASE_SHA[board], "not exact official published .38 OTA bytes"
+    assert 'TAG = "v0.3.0"' in new_launcher.read_text() and 'rgds-opengl-only-v1' in new_launcher.read_text()
+    assert 'if false; then # integrated RG DS trial uses OpenGL only' in new_launcher.read_text()
+    old_name=f"banana-{board}-{OLD}.update"
+    new_name=f"banana-{board}-{NEW}.update"
+    assert not (dest/(new_name+".tar")).exists() and not (dest/f"SHA256SUMS-512-{board}.txt").exists()
+    with tempfile.TemporaryDirectory(dir=dest,prefix=f"stage-{board}-") as tmp:
+        tmp=Path(tmp); image=tmp/old_name
+        with tarfile.open(archive,"r:") as tf:
+            seen=set()
+            for m in tf:
+                if m.name.rstrip("/") == old_name:
+                    assert m.isdir();continue
+                path=Path(m.name)
+                assert m.isfile() and len(path.parts)==2 and path.parts[0]==old_name and path.name not in seen
+                seen.add(path.name)
+                tf.extract(m,tmp,filter="data")
+        assert (image/"VERSION").read_text().strip()==OLD and (image/"board").read_text().strip()==board
+        assert (image/"boot-confirm").read_text().strip()=="banana-boot-trial-v1"
+        recorded=checks((image/"sha256sums").read_text())
+        assert set(recorded)|{"VERSION","board","sha256sums"}==seen, seen
+        assert all(fingerprint(image/name)==expected for name,expected in recorded.items())
+        oldfs=image/"rootfs.squashfs"; tree=tmp/"tree"
+        stat=subprocess.check_output(["unsquashfs","-s",oldfs],text=True)
+        assert "Compression zstd" in stat and "Block size 262144" in stat and "Number of ids 1" in stat
+        subprocess.run(["unsquashfs","-d",tree,"-no-progress","-processors","2",oldfs],check=True)
+        # Preserve the source file modes and exact board/root/update files.
+        l=tree/LAUNCHER; v=tree/VERS; previous=tree/IGNORED_ZIP
+        assert l.is_file() and not l.is_symlink() and 'TAG = "v0.2.10"' in l.read_text()
+        assert v.is_file() and not v.is_symlink() and v.read_text().strip()==OLD
+        assert (tree/"etc/banana/board").read_text().strip()==board
+        assert previous.is_file() and not previous.is_symlink()
+        assert fingerprint(previous)=="49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5"
+        # Do not redistribute even the old seed anew. The unmodified .38
+        # inactive slot plus already-installed user copy are both rollback paths.
+        previous.unlink()
+        l.write_bytes(new_launcher.read_bytes());v.write_text(NEW+"\n")
+        candidate=tmp/"new.squashfs"
+        subprocess.run(["mksquashfs",tree,candidate,"-noappend","-comp","zstd","-Xcompression-level","8",
+                        "-b","262144","-all-root","-no-progress","-processors","2"],check=True)
+        assert 0<candidate.stat().st_size<=512*1024**2, "candidate cannot exceed either advertised 512 MiB slot"
+        for n in (LAUNCHER,VERS):
+            assert subprocess.check_output(["unsquashfs","-cat",candidate,n])==(tree/n).read_bytes()
+        no_peel_payload=subprocess.check_output(["unsquashfs","-ls",candidate,"usr/share/banana/peel3ds"],text=True)
+        assert ".zip" not in no_peel_payload and "libmali" not in no_peel_payload
+        candidate.replace(oldfs); (image/"VERSION").write_text(NEW+"\n")
+        new_hash=fingerprint(oldfs)
+        recorded["rootfs.squashfs"]=new_hash
+        (image/"sha256sums").write_text("".join(f"{h}  {n}\n" for n,h in recorded.items()))
+        assert all(fingerprint(image/n)==h for n,h in recorded.items())
+        assert fingerprint(archive)==BASE_SHA[board], "old delivery changed"
+        renamed=tmp/new_name;image.rename(renamed)
+        draft=tmp/(new_name+".tar")
+        with tarfile.open(draft,"w") as tf:tf.add(renamed,arcname=new_name)
+        h=fingerprint(draft);draft.replace(dest/draft.name)
+        (dest/f"SHA256SUMS-512-{board}.txt").write_text(f"{h}  {draft.name}\n")
+        print(f"{board} {OLD}->{NEW}; compressed system {oldfs.stat().st_size if oldfs.exists() else (renamed/'rootfs.squashfs').stat().st_size} B; root SHA256 {new_hash}; OTA SHA256 {h}")
+if __name__=="__main__":main()

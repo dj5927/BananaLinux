@@ -1,0 +1,8 @@
+2b49fd5e24d22d7801436b4482000dd1aedf4121a4dfdf974dd0ed1b1438e5a5  official-baseline-rgds-0.8.0.38.update.tar
+rgds origin payload verified; install/reuse and prior-runtime fallback passed; RG OpenGL only; saves unchanged
+rgds-plus origin payload verified; install/reuse and prior-runtime fallback passed; RG OpenGL only; saves unchanged
+release offline ZIP staging refused
+Exact unmodified .38 embedded official ZIP still verified; installed fallback v0.2.10 works offline; no .39 copy of ZIP
+rgds .38 -> .39 own trial manifest; wrong device and oversize reject; inactive-slot apply/rollback
+rgds-plus .38 -> .39 own trial manifest; wrong device and oversize reject; inactive-slot apply/rollback
+Miniature artifact verified; full production repack still pending.

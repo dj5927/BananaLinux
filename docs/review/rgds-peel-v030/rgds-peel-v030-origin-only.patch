@@ -1,0 +1,167 @@
+--- a/system/rootfs/usr/libexec/banana/peel-3ds
++++ b/system/rootfs/usr/libexec/banana/peel-3ds
+@@ -21,10 +21,11 @@
+ RUN = Path("/run/banana")
+ BIN_DIR = "banana/emulators/peel3ds"
+ TITLE = "Peel 3DS (BananaOS)"
+-TAG = "v0.2.10"
++TAG = "v0.3.0"
+ FILE = f"Peel-3DS-{TAG}-BananaOS-aarch64.zip"
+-SHA = "49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5"
++SHA = "d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389"
+ FALLBACKS = (
++    ("v0.2.10", "49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5"),
+     ("v0.2.9", "3fbb16a62347b329d55c05671a7e90dacd23838ed5dc559cda6776d104c9a661"),
+     ("v0.2.8", "9c187c2a2c89e1c841a6a2c2cb868e86ccf69281609cf3194bbad30a5c01bed3"),
+     ("v0.2.7", "17a9050e8e9f8296cdf883971c2d8561265156f2ef5e67c7f71c4850ae0df578"),
+@@ -37,7 +38,9 @@
+     ("v0.1.6", "494a90377f1075b3b8b59956e3fa5bcc65ad58bbeef248e3ba20f7e8b19771d2"),
+     ("v0.1.4", "97bbe5cfd9ec3884f448148fcd568ffd98803d5e86a0dbc011ad532b3d42d830"),
+ )
+-SIZE = 33533224
++SIZE = 63483678
++UNPACKED_LIMIT = 172 * 1024 * 1024
++RG_OPENGL_RECEIPT = "rgds-opengl-only-v1"
+ PREFIX = ("store", "apps", "peel3ds")
+ URL = f"https://github.com/ievy3/Peel-3DS/releases/download/{TAG}/{FILE}"
+ BUNDLED = Path("/usr/share/banana/peel3ds") / FILE
+@@ -106,6 +109,13 @@
+ 
+ 
+ def patch_launcher(text):
++    # This OTA qualifies Panfrost OpenGL only. Steam/Adreno stacks and the
++    # kernel-specific Arm Vulkan blobs are not installed or invoked.
++    renderer = 'if [ "$(peel_setting peel_renderer \'^(opengl|vulkan)$\')" = vulkan ]; then'
++    if text.count(renderer) != 1:
++        raise ValueError("Unexpected Peel v0.3.0 renderer selection")
++    text = text.replace(renderer,
++                        'if false; then # integrated RG DS trial uses OpenGL only', 1)
+     # Pin the launcher shape. If upstream changes, fail instead of falling back
+     # to an unrelated save directory or passing the old folder to the core.
+     for name in ("save", "system", "mesa"):
+@@ -144,7 +154,7 @@
+ 
+ def extract(zip_path, dest):
+     with zipfile.ZipFile(zip_path) as z:
+-        if sum(m.file_size for m in z.infolist()) > 130 * 1024 * 1024:
++        if sum(m.file_size for m in z.infolist()) > UNPACKED_LIMIT:
+             raise ValueError("Unexpected Peel archive size")
+         seen = set()
+         for member in z.infolist():
+@@ -159,6 +169,8 @@
+             if name in seen:
+                 raise ValueError("Duplicate Peel archive entry")
+             seen.add(name)
++            if name in {"runtime/vulkan.sh", "runtime/azahar_vulkan_libretro.so"} or name.startswith("runtime/vulkan/"):
++                continue
+             dest_file = dest.joinpath(*tail)
+             dest_file.parent.mkdir(parents=True, exist_ok=True)
+             with z.open(member) as src, dest_file.open("xb") as out:
+@@ -170,12 +182,13 @@
+     upstream.write_text(patch_launcher((dest/"run-peel").read_text(encoding="utf-8")),encoding="utf-8")
+     (dest/"run-peel").write_text(WRAPPER)
+     (dest/"update.py").write_text(UPDATER)
+-    (dest/".banana-ready").write_text(SHA+"\n")
++    (dest/".banana-ready").write_text(SHA+"\n"+RG_OPENGL_RECEIPT+"\n")
+ 
+ 
+ def installed(path, sha=SHA, required=PACKAGE_REQUIRED):
++    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha == SHA else sha
+     return (path.is_dir() and checked(path/".banana-ready").is_file()
+-            and (path/".banana-ready").read_text().strip() == sha
++            and (path/".banana-ready").read_text().strip() == expected
+             and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
+ 
+ 
+@@ -183,7 +196,21 @@
+     pass
+ 
+ 
+-def provision(data=DATA, run=RUN):
++def prior_runtime(base):
++    for tag, sha in FALLBACKS:
++        previous = checked(base / f"runtime-{tag}")
++        required = CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED
++        if installed(previous, sha, required):
++            print(f"Peel update unavailable; using installed Peel {tag}", flush=True)
++            return previous
++    return None
++
++
++def provision(data=DATA, run=RUN, board=None):
++    if board is None:
++        board = Path("/etc/banana/board").read_text().strip()
++    if board not in {"rgds", "rgds-plus"}:
++        raise OSError("This Peel package is only for the RG DS family.")
+     base = directory(data / BIN_DIR)
+     app = app_path(data)
+     with checked(run/"peel-install.lock").open("ab") as lock:
+@@ -191,14 +218,15 @@
+         if installed(app):
+             return app
+         if os.path.lexists(app):
++            previous = prior_runtime(base)
++            if previous:
++                return previous
+             raise OSError("An incomplete Peel runtime already exists; it was not overwritten.")
+         with tempfile.TemporaryDirectory(prefix=".peel-download-", dir=base) as tmp:
+             tmp = Path(tmp)
+-            # Firmware-owned package is immutable and already on the device.
+-            # Prefer it to a cached download on the writable data partition.
+-            package = checked(BUNDLED)
+-            if not package.is_file():
+-                package = checked(base/FILE)
++            # Official private art and the Mali driver are not redistributed
++            # in an OTA. Verify even an explicitly copied official ZIP again.
++            package = checked(base/FILE)
+             if not package.is_file():
+                 package = tmp/FILE
+                 print("First launch: downloading the official Peel 3DS package", flush=True)
+@@ -207,16 +235,19 @@
+                                     "--proto-redir","=https","--connect-timeout","12","--max-time","150",
+                                     "--max-filesize",str(SIZE),"--output",str(package),URL],check=True)
+                 except (OSError, subprocess.CalledProcessError) as error:
+-                    for tag, sha in FALLBACKS:
+-                        previous = checked(base / f"runtime-{tag}")
+-                        required = CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED
+-                        if installed(previous, sha, required):
+-                            print(f"Download unavailable; using installed Peel {tag}", flush=True)
+-                            return previous
++                    previous = prior_runtime(base)
++                    if previous:
++                        return previous
+                     raise DownloadUnavailable("Could not download the official Peel package.") from error
+-            verify(package)
+             dest=directory(tmp/"app")
+-            extract(package,dest)
++            try:
++                verify(package)
++                extract(package,dest)
++            except (OSError, ValueError, zipfile.BadZipFile):
++                previous = prior_runtime(base)
++                if previous:
++                    return previous
++                raise
+             os.sync()
+             dest.rename(app)
+             os.sync()
+@@ -354,7 +385,7 @@
+     for key in ("PEEL_BANANA_FONT", "PEEL_BANANA_SHARED_FONT",
+                 "PEEL_BANANA_FIXED_CORE", "PEEL_BANANA_DYNAMIC_CORE"):
+         env.pop(key, None)
+-    if app.name in {f"runtime-{TAG}", "runtime-v0.2.9", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
++    if app.name in {f"runtime-{TAG}", "runtime-v0.2.10", "runtime-v0.2.9", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
+         try:
+             if options["peel_font_choice"](data/"banana", rom) == "uxbx":
+                 font = installed_uxbx(data)
+--- a/tools/stage-peel-offline.py
++++ b/tools/stage-peel-offline.py
+@@ -15,6 +15,8 @@
+ launcher = root / "usr/libexec/banana/peel-3ds"
+ integration = runpy.run_path(str(launcher))
+ integration["verify"](source)
++if integration["TAG"] == "v0.3.0":
++    raise SystemExit("Peel v0.3.0 media is origin-only; do not include the upstream ZIP in this OTA.")
+ dest = root / integration["BUNDLED"].relative_to("/")
+ dest.parent.mkdir(parents=True, exist_ok=True)
+ with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".peel-stage-") as tmp:
