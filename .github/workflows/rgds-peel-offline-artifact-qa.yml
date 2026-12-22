@@ -1,0 +1,70 @@
+name: RG DS and RG DS Plus • Peel 3DS offline OTA proof
+on:
+  push:
+    branches: ['review/rgds-peel-v030-offline-qa']
+    paths: ['.github/workflows/rgds-peel-offline-artifact-qa.yml']
+permissions:
+  contents: read
+concurrency:
+  group: rgds-peel-offline-artifact-qa
+  cancel-in-progress: false
+jobs:
+  repack:
+    if: github.repository == 'dj5927/BananaLinux' && github.ref == 'refs/heads/review/rgds-peel-v030-offline-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rgds, rgds-plus]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          repository: dj5927/BananaLinux
+          ref: 0f21e283e8273b6b252a1c05f1b72703c41034b2
+          path: source
+      - name: Install SquashFS tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends squashfs-tools
+      - name: Pack exact offline seed, prove no-download installer and .39 slot recovery
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = '0f21e283e8273b6b252a1c05f1b72703c41034b2'
+          test "$(cat source/VERSION)" = 0.8.0.40
+          test "$(df -Pk "$RUNNER_TEMP" | awk 'END {print $4}')" -ge $((11*1024*1024))
+          d="$GITHUB_WORKSPACE/source/docs/review/rgds-peel-v030-offline"
+          launcher='system/rootfs/usr/libexec/banana/peel-3ds'
+          upstream="$RUNNER_TEMP/Peel-3DS-v0.3.0-BananaOS-aarch64.zip"
+          seed="$RUNNER_TEMP/Peel-3DS-v0.3.0-rgds-opengl-offline-only.zip"
+          old="banana-$BOARD-0.8.0.39.update.tar"
+          dest="$RUNNER_TEMP/peel-artifact"
+          base="banana-$BOARD-0.8.0.40.update"
+          mkdir "$dest"
+          curl --proto '=https' --proto-redir '=https' --retry 1 --fail --silent --show-error --max-time 120 --max-filesize 63483678 -L -o "$upstream" 'https://github.com/ievy3/Peel-3DS/releases/download/v0.3.0/Peel-3DS-v0.3.0-BananaOS-aarch64.zip'
+          python3 "$d/pack-offline-peel.py" "$upstream" "$d/rgds-opengl-0.3.0-files.json" "$seed"
+          python3 "$d/test-offline-install.py" "$seed" "$upstream" "$GITHUB_WORKSPACE/source"
+          curl --proto '=https' --proto-redir '=https' --retry 1 --fail --silent --show-error --max-time 300 --max-filesize 610000000 -L -o "$RUNNER_TEMP/$old" "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.39/$old"
+          python3 "$d/repack-offline-ota.py" "$BOARD" "$RUNNER_TEMP/$old" "source/$launcher" source/tools/stage-peel-offline.py "$seed" "$dest"
+          (cd "$dest" && sha256sum -c "SHA256SUMS-512-$BOARD.txt")
+          ota="$dest/$base.tar"
+          python3 "$d/test-offline-ab.py" "$GITHUB_WORKSPACE/source" "$RUNNER_TEMP/$old" "$ota" "$RUNNER_TEMP" "$BOARD"
+          root="$RUNNER_TEMP/readback.squashfs"
+          tar -xOf "$ota" "$base/rootfs.squashfs" >"$root"
+          unsquashfs -cat "$root" "${launcher#system/rootfs/}" | cmp - "source/$launcher"
+          unsquashfs -cat "$root" "usr/share/banana/peel3ds/${seed##*/}" | cmp - "$seed"
+          test "$(unsquashfs -cat "$root" etc/banana/version)" = 0.8.0.40
+          test "$(unsquashfs -cat "$root" etc/banana/board)" = "$BOARD"
+          stat --printf='%s bytes %n\n' "$ota" "$dest/SHA256SUMS-512-$BOARD.txt"
+          printf '### %s offline-only Peel payload verified against source %s\n\n' "$BOARD" '0f21e283e8273b6b252a1c05f1b72703c41034b2' >> "$GITHUB_STEP_SUMMARY"
+          cat "$dest/SHA256SUMS-512-$BOARD.txt" >> "$GITHUB_STEP_SUMMARY"
+      - name: Store only RG DS / Plus trial comparison artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: rgds-peel-offline-${{ matrix.board }}-candidate
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            ${{ runner.temp }}/peel-artifact/banana-${{ matrix.board }}-0.8.0.40.update.tar
+            ${{ runner.temp }}/peel-artifact/SHA256SUMS-512-${{ matrix.board }}.txt
