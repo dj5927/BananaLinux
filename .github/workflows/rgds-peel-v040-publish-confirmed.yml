@@ -1,0 +1,32 @@
+name: RG DS .40 • verify and publish one exact existing prerelease
+on:
+  push:
+    branches: ['review/rgds-peel-v040-publish-confirmed']
+    paths: ['.github/workflows/rgds-peel-v040-publish-confirmed.yml']
+permissions: {}
+concurrency:
+  group: rgds-peel-v040-publish-confirmed
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'dj5927/BananaLinux' && github.ref == 'refs/heads/review/rgds-peel-v040-publish-confirmed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact .40 archive inventory and publish only one known RG prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 0f21e283e8273b6b252a1c05f1b72703c41034b2
+          d=docs/review/rgds-peel-v030-offline
+          printf '%s  %s\n' 3fd11747e9ed99eb5c7f38e334c8a36812f17f3c7d9f92e34b49e163d63a8e93 "$d/publish-verified-v040-native.py" | sha256sum -c
+          python3 -I -B "$d/test-publish-verified-v040-native.py"
+          python3 -I -B "$d/publish-verified-v040-native.py"
