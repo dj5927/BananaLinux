@@ -3,6 +3,7 @@
 import hashlib
 from pathlib import Path
 import re
+import stat
 import shutil
 import subprocess
 import sys
@@ -44,6 +45,45 @@ def squash_metadata(image):
         assert name not in metadata and (not mode.startswith("l") or arrow)
         metadata[name]=(mode,owner,None if mode.startswith("d") else size,target)
     return metadata
+
+# These are the only two baseline-owned setuid files that extraction can
+# demote when unsquashfs is run as the unprivileged hosted user. Never grant
+# another privilege or use runner root to unpack/build the candidate.
+RG_STOCK_SUID = {
+    "bin/busybox": ("-rwsr-xr-x", 0o4755),
+    "usr/libexec/dbus-daemon-launch-helper": ("-rwsr-x---", 0o4750),
+}
+
+def restore_exact_stock_suid(tree, original, image):
+    root=tree.resolve(strict=True)
+    for name,(mode,expected) in RG_STOCK_SUID.items():
+        archived=original.get("squashfs-root/"+name)
+        assert archived is not None and archived[:2]==(mode,"0/0"), (name,archived)
+        path=root/name
+        # Both files must be original regular files, never traversing a link.
+        assert path.resolve(strict=True)==path, name
+        actual=path.lstat()
+        assert stat.S_ISREG(actual.st_mode) and str(actual.st_size)==archived[2], name
+        raw=subprocess.check_output(["unsquashfs","-cat",image,name])
+        assert len(raw)==actual.st_size, name
+        original_sha=hashlib.sha256(raw).hexdigest()
+        assert fingerprint(path)==original_sha, name
+        perms=stat.S_IMODE(actual.st_mode)
+        if perms!=expected:
+            assert perms==(expected&~stat.S_ISUID), (name,oct(perms),oct(expected))
+            path.chmod(expected,follow_symlinks=False)
+            assert stat.S_IMODE(path.lstat().st_mode)==expected and fingerprint(path)==original_sha, name
+            print("Restored exact recorded original mode",name,oct(expected))
+
+def require_metadata_equal(candidate,original):
+    changes=[]
+    for path in sorted(candidate.keys()|original.keys()):
+        before=original.get(path);after=candidate.get(path)
+        if before==after:continue
+        # Only this bounded diagnostic: path, type/mode, owner, size; no payload
+        # or symlink targets are emitted, even when the target caused a mismatch.
+        changes.append((path[:160],before[:3] if before else None,after[:3] if after else None))
+    assert not changes, (f"recursive metadata mismatch ({len(changes)} paths); first eight",changes[:8])
 
 def extracted_contents(tree):
     entries={};links={}
@@ -100,6 +140,7 @@ def main():
         # inactive slot plus already-installed user copy are both rollback paths.
         previous.unlink()
         l.write_bytes(new_launcher.read_bytes());v.write_text(NEW+"\n")
+        restore_exact_stock_suid(tree,old_meta,oldfs)
         candidate=tmp/"new.squashfs"
         subprocess.run(["mksquashfs",tree,candidate,"-noappend","-comp","zstd","-Xcompression-level","8",
                         "-b","262144","-all-root","-no-progress","-processors","2"],check=True)
@@ -113,7 +154,7 @@ def main():
             else:
                 actual=new_meta.pop(path)
                 assert actual[:2]==original[:2], (rel,actual,original)
-        assert new_meta==old_meta, "recursive type/mode/owner/size/symlink mismatch"
+        require_metadata_equal(new_meta,old_meta)
         readback=tmp/"readback"
         subprocess.run(["unsquashfs","-d",readback,"-no-progress","-processors","2",candidate],check=True)
         assert extracted_contents(readback)==expected_contents, "unrelated file bytes or hardlink identity changed"
