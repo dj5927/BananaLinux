@@ -1,0 +1,32 @@
+name: RG DS .40 • resume exact draft 492479173 assets only
+on:
+  push:
+    branches: ['review/rgds-peel-v040-resume-draft']
+    paths: ['.github/workflows/rgds-peel-v040-resume-draft.yml']
+permissions: {}
+concurrency:
+  group: rgds-peel-v040-resume-draft
+  cancel-in-progress: false
+jobs:
+  draft-only:
+    if: github.repository == 'dj5927/BananaLinux' && github.ref == 'refs/heads/review/rgds-peel-v040-resume-draft'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify input script and resume exact unpublished RG draft 492479173
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 0f21e283e8273b6b252a1c05f1b72703c41034b2
+          d=docs/review/rgds-peel-v030-offline
+          printf '%s  %s\n' 445fa9f226101dd3ab5dbcc3f019ec6d3858d9c211a338bb74a8a1f1ef26ff4a "$d/resume-draft-assets.py" | sha256sum -c
+          python3 -I -B "$d/test-resume-draft-assets.py"
+          python3 -I -B "$d/resume-draft-assets.py"
