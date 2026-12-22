@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.40",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·Plus 시험 OTA. Peel 3DS 0.3.0을 포함해 Wi-Fi나 별도 다운로드 없이 첫 실행이 가능합니다. OpenGL 사용, 기존 세이브 유지. 두 기종 OTA 적용·되돌리기·타 기종 차단 검증을 통과했으며 실기 게임은 별도 확인이 필요합니다.",
+    "assets": [
+      {
+        "size": 628418560,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.40/banana-rgds-0.8.0.40.update.tar"
+      },
+      {
+        "size": 628449280,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.40/banana-rgds-plus-0.8.0.40.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.40/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.40/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.39",
     "draft": false,
     "prerelease": true,
