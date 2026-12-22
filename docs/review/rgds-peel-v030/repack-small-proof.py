@@ -30,4 +30,10 @@ with tempfile.TemporaryDirectory(dir=w,prefix='mini-repack-') as tmp:
     stem='banana-rgds-0.8.0.39.update/'
     assert p.extractfile(stem+'VERSION').read()==b'0.8.0.39\n'
     assert p.extractfile(stem+'Image').read()==b'synthetic; not a kernel'
+ if len(sys.argv)>3:
+    # Optional in the local synthetic case; the hosted lane calls validator
+    # against the real sources directly after output is built.
+    pass
+ stock=pathlib.Path(__import__('os').environ['PEEL_TEST_STOCK'])
+ subprocess.run([sys.executable,w/'candidate-readback.py',stock,a,out,t,'rgds'],check=True)
  print('Miniature artifact verified; full production repack still pending.')

@@ -14,7 +14,7 @@ NEW="0.8.0.39"
 IGNORED_ZIP="usr/share/banana/peel3ds/Peel-3DS-v0.2.10-BananaOS-aarch64.zip"
 LAUNCHER="usr/libexec/banana/peel-3ds"
 VERS="etc/banana/version"
-NEEDED=6*1024**3
+NEEDED=9*1024**3
 BASE_SHA={
     "rgds":"2b49fd5e24d22d7801436b4482000dd1aedf4121a4dfdf974dd0ed1b1438e5a5",
     "rgds-plus":"c356fcff150c06f1504519c6ef54b9975853396aed5fc39c18bb8fdb0c07f0dd",
@@ -29,6 +29,32 @@ def checks(text):
             raise ValueError("unexpected member in checksum manifest")
         d[n]=h
     return d
+def squash_metadata(image):
+    stats=subprocess.check_output(["unsquashfs","-s",image],text=True)
+    assert "Number of ids 1" in stats and "Number of xattr ids 0" in stats, stats
+    metadata={}
+    listing=subprocess.check_output(["unsquashfs","-lln",image],text=True)
+    for line in listing.splitlines():
+        m=re.fullmatch(r"([dl-][rwxstST-]{9})\s+(0/0)\s+(\d+)\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2} (squashfs-root.*)",line)
+        if not m: raise ValueError("Unrecognized type, owner or listing: "+line)
+        mode,owner,size,loc=m.groups()
+        # Ignore directory byte sizes (changed entries affect them). Keep
+        # exact permission/type/uid/gid, regular size, and symlink text.
+        name,arrow,target=loc.partition(" -> ") if mode.startswith("l") else (loc,"","")
+        assert name not in metadata and (not mode.startswith("l") or arrow)
+        metadata[name]=(mode,owner,None if mode.startswith("d") else size,target)
+    return metadata
+
+def extracted_contents(tree):
+    entries={};links={}
+    for p in sorted(tree.rglob("*")):
+        q=p.relative_to(tree).as_posix()
+        if q in (IGNORED_ZIP,LAUNCHER,VERS) or p.is_symlink() or not p.is_file():continue
+        st=p.stat()
+        entries[q]=fingerprint(p)
+        if st.st_nlink>1: links.setdefault((st.st_dev,st.st_ino),[]).append(q)
+    return entries,sorted(tuple(sorted(v)) for v in links.values())
+
 def main():
     board,original,updated,destination=sys.argv[1:]
     archive=Path(original).resolve(strict=True)
@@ -60,7 +86,9 @@ def main():
         oldfs=image/"rootfs.squashfs"; tree=tmp/"tree"
         stat=subprocess.check_output(["unsquashfs","-s",oldfs],text=True)
         assert "Compression zstd" in stat and "Block size 262144" in stat and "Number of ids 1" in stat
+        old_meta=squash_metadata(oldfs)
         subprocess.run(["unsquashfs","-d",tree,"-no-progress","-processors","2",oldfs],check=True)
+        expected_contents=extracted_contents(tree)
         # Preserve the source file modes and exact board/root/update files.
         l=tree/LAUNCHER; v=tree/VERS; previous=tree/IGNORED_ZIP
         assert l.is_file() and not l.is_symlink() and 'TAG = "v0.2.10"' in l.read_text()
@@ -76,6 +104,20 @@ def main():
         subprocess.run(["mksquashfs",tree,candidate,"-noappend","-comp","zstd","-Xcompression-level","8",
                         "-b","262144","-all-root","-no-progress","-processors","2"],check=True)
         assert 0<candidate.stat().st_size<=512*1024**2, "candidate cannot exceed either advertised 512 MiB slot"
+        new_meta=squash_metadata(candidate)
+        for rel in (LAUNCHER,VERS,IGNORED_ZIP):
+            path="squashfs-root/"+rel
+            original=old_meta.pop(path)
+            if rel==IGNORED_ZIP:
+                assert path not in new_meta
+            else:
+                actual=new_meta.pop(path)
+                assert actual[:2]==original[:2], (rel,actual,original)
+        assert new_meta==old_meta, "recursive type/mode/owner/size/symlink mismatch"
+        readback=tmp/"readback"
+        subprocess.run(["unsquashfs","-d",readback,"-no-progress","-processors","2",candidate],check=True)
+        assert extracted_contents(readback)==expected_contents, "unrelated file bytes or hardlink identity changed"
+        print("Exact recursive mode/UID/GID/type/symlink and xattr-free device-node-free proof; unchanged files/hardlinks re-read")
         for n in (LAUNCHER,VERS):
             assert subprocess.check_output(["unsquashfs","-cat",candidate,n])==(tree/n).read_bytes()
         no_peel_payload=subprocess.check_output(["unsquashfs","-ls",candidate,"usr/share/banana/peel3ds"],text=True)
