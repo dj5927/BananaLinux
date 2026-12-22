@@ -15,6 +15,8 @@ source = Path(sys.argv[2]).resolve(strict=True)
 launcher = root / "usr/libexec/banana/peel-3ds"
 integration = runpy.run_path(str(launcher))
 integration["verify"](source)
+if integration["TAG"] == "v0.3.0":
+    raise SystemExit("Peel v0.3.0 media is origin-only; do not include the upstream ZIP in this OTA.")
 dest = root / integration["BUNDLED"].relative_to("/")
 dest.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".peel-stage-") as tmp:
