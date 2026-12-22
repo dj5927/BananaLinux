@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.39",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS 및 RG DS Plus 시험 OTA입니다. 안정 채널과 Duo Lite는 변경하지 않습니다.\r\n\r\n- Peel 3DS 0.3.0 베타: 4:3 Vert+, 화면별 자동 해상도, 메모리 부족 시 긴급 복구, LCD 필터. 이 시험판은 OpenGL만 사용합니다.\r\n- 첫 0.3.0 설치에는 [공식 Peel 패키지](https://github.com/ievy3/Peel-3DS/releases/tag/v0.3.0) 다운로드가 필요합니다. 기존 설치가 있으면 다운로드 실패 때 이전 버전을 계속 사용할 수 있습니다.\r\n- 두 기종의 OTA 적용·읽기 검증·되돌리기는 파일 기반 환경에서 통과했으며, 실기 게임 구동 검증은 별도입니다.\r\n\r\n[대응 소스](https://github.com/dj5927/BananaLinux/commit/64b4d461514acc71a15f5930030d4aff8ad9584e) · [두 기종의 검증 빌드](https://github.com/dj5927/bananaos_duo/actions/runs/50991306188)",
+    "assets": [
+      {
+        "size": 608757760,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.39/banana-rgds-0.8.0.39.update.tar"
+      },
+      {
+        "size": 608788480,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.39/banana-rgds-plus-0.8.0.39.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.39/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.39/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.38",
     "draft": false,
     "prerelease": true,
