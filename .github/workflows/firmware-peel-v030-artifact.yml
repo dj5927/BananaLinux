@@ -36,6 +36,7 @@ jobs:
           set -euo pipefail
           p="$GITHUB_WORKSPACE/review/docs/review/rgds-peel-v030"
           test -s "$p/rgds-peel-v030-origin-only.patch"
+          printf '%s  %s\n' a8ff9466f15072ba5f57de19971cfc7f422c5e36c0016709899ea4633af77f39 "$p/rgds-peel-v030-origin-only.patch" | sha256sum -c
           git -C baseline apply --check "$p/rgds-peel-v030-origin-only.patch"
           git -C baseline apply "$p/rgds-peel-v030-origin-only.patch"
           mkdir -p "$RUNNER_TEMP/peel-artifact"
