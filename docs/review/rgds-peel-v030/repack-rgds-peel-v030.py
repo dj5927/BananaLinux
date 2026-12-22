@@ -127,7 +127,9 @@ def main():
         stat=subprocess.check_output(["unsquashfs","-s",oldfs],text=True)
         assert "Compression zstd" in stat and "Block size 262144" in stat and "Number of ids 1" in stat
         old_meta=squash_metadata(oldfs)
-        subprocess.run(["unsquashfs","-d",tree,"-no-progress","-processors","2",oldfs],check=True)
+        # Scope umask to the one verified original extractor process.
+        # The caller and unrelated subprocesses keep their safe default.
+        subprocess.run(["unsquashfs","-d",tree,"-no-progress","-processors","2",oldfs],umask=0,check=True)
         expected_contents=extracted_contents(tree)
         # Preserve the source file modes and exact board/root/update files.
         l=tree/LAUNCHER; v=tree/VERS; previous=tree/IGNORED_ZIP

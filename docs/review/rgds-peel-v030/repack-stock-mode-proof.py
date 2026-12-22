@@ -1,5 +1,7 @@
 """Exercise the actual exact published RG root inode modes without a large copy."""
+from collections import Counter
 import os
+import stat
 from pathlib import Path
 import runpy
 import subprocess
@@ -9,11 +11,30 @@ import tempfile
 image=Path(sys.argv[1]).resolve(strict=True)
 script=Path(sys.argv[2]).resolve(strict=True)
 m=runpy.run_path(str(script))
-targets=(*m["RG_STOCK_SUID"],"tmp")
 orig=m["squash_metadata"](image)
+groups=Counter(attrs[0] for attrs in orig.values())
+# Ubuntu loses group/world write for ordinary files under 022. All 2,531
+# exact stock files in those families account for the hosted failure.
+masked=sum(n for mode,n in groups.items() if mode[0]=="-" and (mode[5]=="w" or mode[8]=="w"))
+assert masked==2531, groups
+sample={}
+for path,(mode,owner,size,target) in orig.items():
+ if mode[0]=="-" and (mode not in sample or int(size)<int(orig[sample[mode]][2])):
+  sample[mode]=path
+targets=(*sorted({f.split("/",1)[1] for f in sample.values()}|set(m["RG_STOCK_SUID"])),"tmp")
+print("All archived mode families and counts:",dict(sorted(groups.items())))
 with tempfile.TemporaryDirectory(dir=script.parent,prefix="exact-rg-mode-") as directory:
  root=Path(directory)/"stock"; rebuilt=Path(directory)/"mode.sqsh"
- subprocess.run(["unsquashfs","-d",root,"-no-progress","-processors","2",image,*targets],check=True)
+ original_extraction=["unsquashfs","-no-progress","-processors","2",image,*targets]
+ subprocess.run([original_extraction[0],"-d",root,*original_extraction[1:]],umask=0,check=True)
+ stripped=Path(directory)/"host-umask-022"
+ subprocess.run([original_extraction[0],"-d",stripped,*original_extraction[1:]],umask=0o22,check=True)
+ for mode,path in sample.items():
+  if mode[5]=="w" or mode[8]=="w":
+   suffix=path.split("/",1)[1]
+   assert stat.filemode((root/suffix).stat().st_mode)==mode
+   assert stat.filemode((stripped/suffix).stat().st_mode)!=mode
+   print("Matched affected family",mode,"at",suffix)
  assert all((root/path).stat().st_mode & 0o4000 == 0 for path in m["RG_STOCK_SUID"]), os.getuid()
  m["restore_exact_stock_suid"](root,orig,image)
  subprocess.run(["mksquashfs",root,rebuilt,"-noappend","-all-root","-b","262144","-comp","zstd","-no-progress","-processors","2"],check=True)
