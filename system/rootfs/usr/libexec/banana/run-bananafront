@@ -44,6 +44,11 @@ if [ "${BANANAFRONT_EXPERIMENTAL_N64_GLES:-}" = 1 ] && [ "${BANANA_SYSTEM:-}" = 
     esac
 fi
 CFG=/data/retroarch/retroarch.cfg
+RAW_HELPER=/usr/libexec/banana/raw-console-saves.py
+if [ -f "$RAW_HELPER" ] && { [ -e /data/retroarch/.banana-console-save-dir.keep ] ||
+        [ -L /data/retroarch/.banana-console-save-dir.keep ]; }; then
+    /usr/bin/python3 "$RAW_HELPER" recover || exit 1
+fi
 ra_cfg() {
     if command -v ra_profile_override >/dev/null 2>&1; then
         v=$(ra_profile_override "$1")
@@ -53,8 +58,17 @@ ra_cfg() {
     if [ -n "$v" ]; then printf '%s' "$v"; return; fi
     sed -n "/^$1 = \"\(.*\)\"/{s//\1/;h};\${x;p}" $CFG 2>/dev/null; }
 mkdir -p /data/saves /data/states /data/screenshots
-# the saves in the one folder the Home server syncs (saves-flat: a card's core folders migrated once per boot)
-[ -x /usr/libexec/banana/saves-flat ] && /usr/libexec/banana/saves-flat
+RAW_POLICY=
+case "${BANANA_SYSTEM:-}:${CORE##*/}" in
+    nes:banananes_libretro.so|snes:snes9x_libretro.so|megadrive:picodrive_libretro.so)
+        if [ -f "$RAW_HELPER" ] && { [ -d /data/banana/raw-console-saves ] || [ -L /data/banana/raw-console-saves ] ||
+                 grep -q '^[[:space:]]*console_raw_saves[[:space:]]*=' /data/banana/settings.conf 2>/dev/null; }; then
+            RAW_POLICY=$(/usr/bin/python3 "$RAW_HELPER" policy --system "$BANANA_SYSTEM" --core="$CORE" --rom="$ROM") || exit 1
+        fi ;;
+esac
+if [ -z "$RAW_POLICY" ] && [ -x /usr/libexec/banana/saves-flat ]; then
+    /usr/libexec/banana/saves-flat
+fi
 set -- --system "${BANANA_SYSTEM:-}" --config "${BANANA_RA_PROFILE_CONFIG:-/data/retroarch/config}" "$CORE" "$ROM"
 [ -z "${BANANA_RA_PROFILE_BIOS:-}" ] || set -- --bios "$BANANA_RA_PROFILE_BIOS" "$@"
 if [ "${CORE##*/}" = kairo98_libretro.so ]; then
@@ -103,10 +117,14 @@ if [ "$BANANA_SYSTEM" = gba ]; then
     fi
     set -- --save-dir $G "$@"
 else
-    # every other system's saves flat in /data/saves, as RetroArch keeps them now (sort_savefiles_enable false) and
-    # the Home server syncs them: BananaFront's own default is a folder per core (/data/saves/<core>), which
-    # saves-flat has just emptied
-    set -- --save-dir /data/saves "$@"
+    # Flat remains the legacy and Home server route. Only eligible, opt-in
+    # standalone raw-save directories are passed to the same libretro core.
+    RAW=
+    if [ "$RAW_POLICY" = candidate ]; then
+        RAW=$(/usr/bin/python3 "$RAW_HELPER" select --system "$BANANA_SYSTEM" --core="$CORE" --rom="$ROM" \
+            --override "${BANANA_RA_PROFILE_CONFIG:-}" --override "${BANANA_RA_PROFILE_APPEND:-}") || exit 1
+    fi
+    set -- --save-dir "${RAW:-/data/saves}" "$@"
 fi
 # Settings > Other systems > Audio latency (RetroArch's setting, the same buffer)
 lat=$(setting ra_audio_latency)

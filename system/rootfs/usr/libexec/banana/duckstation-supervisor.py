@@ -16,6 +16,7 @@ import sys
 import time
 import tempfile
 from pathlib import Path
+from standalone_storage import save_dir
 
 SCHEMA = Path("/usr/share/banana/duckstation-options.tsv")
 ENGINE = Path("/usr/lib/banana/duckstation/duckstation-nogui")
@@ -164,7 +165,9 @@ def prepare(data, schema=SCHEMA, log=lambda msg: None, game_options=None):
     home = user/"home"
     home.mkdir(parents=True, exist_ok=True)
     # Distinct memory cards/states: no overwrite of RetroArch's saves.
-    for folder in ("memcards", "savestates", "cache", "gamesettings", "bios"):
+    memcards = save_dir(data, user/"memcards", Path("saves/psx/duckstation"), log, data/"saves/psx")
+    savestates = save_dir(data, user/"savestates", Path("states/psx/duckstation"), log, data/"states/psx")
+    for folder in ("cache", "gamesettings", "bios"):
         (user/folder).mkdir(exist_ok=True)
     wanted=read_values(cfg)
     selected={k:wanted.get(k,d) if wanted.get(k,d) in allowed else d
@@ -183,8 +186,8 @@ def prepare(data, schema=SCHEMA, log=lambda msg: None, game_options=None):
         "Logging.LogLevel":"Info", "InputSources.SDL":"true",
         "InputSources.SDLControllerEnhancedMode":"false", "Cheevos.Enabled":"false",
         "BIOS.SearchDirectory":str(data/"bios"),
-        "MemoryCards.Directory":str(user/"memcards"),
-        "Folders.SaveStates":str(user/"savestates"),
+        "MemoryCards.Directory":str(memcards),
+        "Folders.SaveStates":str(savestates),
         "MemoryCards.Card1Type":"PerGameTitle", "MemoryCards.Card2Type":"None",
     })
     if not ini.exists():

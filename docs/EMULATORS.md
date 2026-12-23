@@ -84,6 +84,20 @@ game report its save data as corrupted — and the file replaced is kept as `.ba
 no save (the smallest, a 4 Kbit EEPROM's, is 512): it never goes over one with something in it, which goes over it
 instead (#96). The emulators' own save states (`.dss`, `.mst`) are not shared.
 
+NanoDS and BananaDS can use the **same in-game raw save** for a new, unambiguous retail DS cartridge, at
+`/data/saves/nds/<ROM basename>.sav`. The launcher checks both active library roots, the cartridge's nominal
+length and matching save chip definitions from both packaged engines, and records the full ROM SHA-256 in
+`/data/saves/nds/.banana-nds-rom-owners-v1` before letting NanoDS write there. Save states remain private to each
+engine. The BananaDS/SuperDrastic converter is unchanged; if a DraStic save is newer, open the same title once with
+the existing stock launcher before switching back to NanoDS.
+
+ZIP/7z, DSi, trimmed or unrecognized cartridges, duplicate basenames and custom BananaDS save-folder settings may
+keep their prior save layout. Existing unowned saves and legacy DSCore/NanoDS private saves are never moved,
+rewritten, or claimed by the shared-save router; their old path alone does not prove ROM identity. An owned slot
+with a conflicting cartridge or wrong-sized in-game save is protected from stock writes until the conflict is
+resolved. Any future legacy import needs independently recorded full cartridge identity, verified raw capacity and
+an atomic no-replacement destination; the path hash or a matching file size alone is not enough.
+
 ## Settings
 
 Settings > Nintendo DS holds the emulator and Quick resume, then only the chosen emulator's own settings, each kept in

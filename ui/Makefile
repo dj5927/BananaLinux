@@ -198,11 +198,11 @@ perfect-overlay-fit: src/perfect-overlay-fit.c
 	$(CC) $(CFLAGS) $(LDFLAGS) $(shell $(PKG_CONFIG) --cflags libpng) -O2 -o $@ $< $(shell $(PKG_CONFIG) --libs libpng)
 
 # PICO-8 cart artwork and cover precedence
-tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/library.h
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
+tests/pico8-art-test: tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp src/library.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/pico8-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
 # PortMaster's installed gameinfo artwork and its precedence against gamelist.xml
-tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/library.h
-	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
+tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp src/library.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/portmaster-art-test.cpp src/library.cpp src/parental.cpp src/lang.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp tests/library-test-image.cpp -lz -lpthread
 
 tests/arcade-tile-test: tests/arcade-tile-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp src/library.h src/parental.h src/lang.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/arcade-tile-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp -lpthread -lz

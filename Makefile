@@ -62,6 +62,12 @@ ui:
 
 test: ui
 	ui/tests/run.sh
+	python3 -B system/tests/standalone-storage-test.py
+	python3 -B system/tests/nds-save-share-test.py
+	python3 -B system/tests/raw-console-saves-test.py
+	python3 -B system/tests/raw-console-save-launchers-test.py
+	python3 -B system/tests/sa-settings-duck-test.py
+	python3 -B system/tests/duck-rumble-defaults-test.py
 	@sh store/apps/randomizer/tests/run.sh
 	@if [ -x ui/banana-bshare ]; then sh ui/tests/bshare-test.sh; fi
 	@if [ -x ui/banana-fetch ]; then sh ui/tests/fetch-test.sh; fi

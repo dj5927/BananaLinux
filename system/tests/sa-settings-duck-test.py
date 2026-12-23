@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1] / "rootfs/usr"
 LIBEXEC = ROOT / "libexec/banana"
 CLI = LIBEXEC / "sa-settings-duck.py"
 SCHEMA = ROOT / "share/banana/duckstation-options.tsv"
+sys.path.insert(0, str(LIBEXEC))
 spec = importlib.util.spec_from_file_location("duck", LIBEXEC / "duckstation-supervisor.py")
 duck = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(duck)
@@ -102,7 +103,9 @@ class DuckSettings(unittest.TestCase):
         _, ini, _, _, selected = duck.prepare(self.data, SCHEMA)
         self.assertEqual(selected["GPU.Renderer"], "OpenGL")
         self.assertEqual(duck.read_values(ini, True)["Audio.OutputVolume"], "90")
-        self.assertTrue((user / "memcards").is_dir())
+        native = duck.read_values(ini, True)
+        self.assertEqual(native["MemoryCards.Directory"], str(self.data / "saves/psx/duckstation"))
+        self.assertEqual(native["Folders.SaveStates"], str(self.data / "states/psx/duckstation"))
 
     def test_game_pad_profile_changes_only_p1_and_preserves_original_file(self):
         self.cmd("batch", edits={"values": {"Pad1.Type":"DigitalController", "banana_pad_a":"Cross"}})

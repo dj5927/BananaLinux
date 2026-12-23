@@ -28,4 +28,12 @@ case $rom in
     rom=$(unpacked "$archive" run-nanods) || exit 1
     ;;
 esac
+unset BANANA_NANODS_CANONICAL_SAVE
+# Archive members and explicit/private save roots retain the existing scope.
+if [ -z "${BANANA_NANODS_SAVE_ROOT:-}" ] && [ "${BANANA_ROM:-$rom}" = "$rom" ] &&
+   [ -x "$lib/nds-save-share.py" ]; then
+    BANANA_NANODS_CANONICAL_SAVE=$(python3 "$lib/nds-save-share.py" nano "$rom") || BANANA_NANODS_CANONICAL_SAVE=
+    export BANANA_NANODS_CANONICAL_SAVE
+fi
+export BANANA_NANODS_WRAPPER_ACTIVE=1
 exec "$lib/nanods-runtime" "$rom"

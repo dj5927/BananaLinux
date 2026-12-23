@@ -15,9 +15,10 @@ uid=$(printf '%s' "$rom" | sha256sum)
 uid=${uid%% *}
 game="$work/games/$uid"
 log="$data/banana/logs/kyuhachi.log"
-mkdir -p "$game/saves" "$game/log" "$work/config" "$work/soundfonts" "${log%/*}"
+mkdir -p "$game/log" "$work/config" "$work/soundfonts" "${log%/*}"
 exec >"$log" 2>&1
 [ -x "$runtime/kyuhachi-x" ] && [ -r "$runtime/lib/libfluidsynth.so.3" ] || { echo 'Kyuhachi X runtime is missing.'; exit 127; }
+savedir=$(/usr/bin/python3 "$(dirname "$0")/standalone_storage.py" kyuhachi "$data" "$uid")
 export BANANA_KYUHACHI_DIRECT=1
 export BANANA_KYUHACHI_HOME="$work/config"
 export BANANA_KYUHACHI_SOUNDFONTS="$work/soundfonts"
@@ -70,8 +71,8 @@ restarts=0
 while :; do
   load_profile
   status=0
-  "$runtime/kyuhachi-x" --gamefile "$rom" --out "$game/log" --savedir "$game/saves" \
-    --state "$game/saves/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader "$shader" --fit "$fit" --shaderdir "$runtime/res/shaders" ${ems_arg:+$ems_arg} || status=$?
+  "$runtime/kyuhachi-x" --gamefile "$rom" --out "$game/log" --savedir "$savedir" \
+    --state "$savedir/quick.g98s" --kbbtn 0 --ovbtn 0 --vpad 0 --shader "$shader" --fit "$fit" --shaderdir "$runtime/res/shaders" ${ems_arg:+$ems_arg} || status=$?
   [ "$status" -eq 75 ] || exit "$status"
   restarts=$((restarts+1))
   [ "$restarts" -le 3 ] || exit 75

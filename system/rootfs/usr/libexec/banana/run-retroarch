@@ -143,6 +143,11 @@ if [ "$c" = swanstation ]; then
 fi
 CFG=/data/retroarch/retroarch.cfg
 [ -f $CFG ] || { mkdir -p /data/retroarch; cp /etc/banana/retroarch.cfg $CFG; }
+RAW_HELPER=/usr/libexec/banana/raw-console-saves.py
+if [ -f "$RAW_HELPER" ] && { [ -e /data/retroarch/.banana-console-save-dir.keep ] ||
+        [ -L /data/retroarch/.banana-console-save-dir.keep ]; }; then
+    /usr/bin/python3 "$RAW_HELPER" recover || exit 1
+fi
 SKEEP=/data/retroarch/.banana-system.keep
 SKEYS=/data/retroarch/.banana-system.keys
 restore_system_defaults() {
@@ -179,9 +184,22 @@ fi
 # Migration for an older interrupted run that left no marker.
 grep -qxF 'savefile_directory = "/data/saves/gba"' "$CFG" && set_cfg savefile_directory /data/saves
 
-# the saves in the one folder the Home server syncs (saves-flat: a card's core folders migrated once per boot)
-[ -x /usr/libexec/banana/saves-flat ] && /usr/libexec/banana/saves-flat
-set_cfg sort_savefiles_enable false   # (always: BananaFront reads the same flat folder, whether or not the move finished)
+# The old saves-flat migrator may replace a flat file with a newer core-file
+# backup. In eligible opt-in runs, keep the explicit legacy files untouched.
+RAW_POLICY=
+if [ "$MENU" = 0 ] && [ -f "$RAW_HELPER" ]; then
+    case "${BANANA_SYSTEM:-}:${CORE##*/}" in
+        nes:banananes_libretro.so|snes:snes9x_libretro.so|megadrive:picodrive_libretro.so)
+            if { [ -d /data/banana/raw-console-saves ] || [ -L /data/banana/raw-console-saves ] ||
+                 grep -q '^[[:space:]]*console_raw_saves[[:space:]]*=' /data/banana/settings.conf 2>/dev/null; }; then
+                RAW_POLICY=$(/usr/bin/python3 "$RAW_HELPER" policy --system "$BANANA_SYSTEM" --core="$CORE" --rom="$ROM") || exit 1
+            fi ;;
+    esac
+fi
+if [ -z "$RAW_POLICY" ] && [ -x /usr/libexec/banana/saves-flat ]; then
+    /usr/libexec/banana/saves-flat
+fi
+[ "$RAW_POLICY" = override ] || set_cfg sort_savefiles_enable false # legacy behavior only
 # Banana's choices over what RetroArch wrote on a card before they were in retroarch.cfg, once (a change made in
 # RetroArch's menu afterwards is kept): A confirms and B goes back in its menu, F + Start quits with one press, and
 # the N64 core's GLideN64 on its own thread (Super Mario 64 on an RG DS Plus: 40-50 frames a second, 55-60 with it,
@@ -633,6 +651,17 @@ case "$v" in true|false)
     scoped savestate_auto_save "$v"
     [ "$ONCE" = 1 ] || scoped savestate_auto_load "$v" ;;
 esac
+# Scoped SRAM/RTC only. A journal restores the legacy global save path
+# if RetroArch writes an append setting on shutdown or the unit loses power.
+RAW=
+if [ "$RAW_POLICY" = candidate ]; then
+    RAW=$(/usr/bin/python3 "$RAW_HELPER" select --system "${BANANA_SYSTEM:-}" --core="$CORE" --rom="$ROM" \
+        --override "${BANANA_RA_PROFILE_CONFIG:-}" --override "${BANANA_RA_PROFILE_APPEND:-}") || exit 1
+    if [ -n "$RAW" ]; then
+        /usr/bin/python3 "$RAW_HELPER" guard --folder "$RAW" || exit 1
+        printf 'savefile_directory = "%s"\n' "$RAW" >> "$SCFG"
+    fi
+fi
 SA=
 [ ! -s "$SCFG" ] || SA="|$SCFG"
 PA=
@@ -728,6 +757,7 @@ if [ -n "$fix_d" ]; then
     sed -i "$fix_d" $CFG && printf '%s' "$fix_l" >> $CFG || saved=0
 fi
 restore_system_defaults
+[ -z "$RAW" ] || /usr/bin/python3 "$RAW_HELPER" recover || saved=0
 rm -f "$SCFG"
 sync || saved=0    # (the slot, save folder and hotkeys are back on the card before the menu returns)
 [ "$saved" = 1 ] && [ -n "$GBASAVE" ] && rm -f "$GKEEP"

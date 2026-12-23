@@ -34,7 +34,15 @@ nanods)
     if [ -x "${BANANA_NANODS_BIN:-/usr/bin/banana-nanods}" ] && [ -x "$launch/run-nanods" ]; then
         exec "$launch/run-nanods" "$1"
     fi
-    exec "$launch/run-bananads" "$1" ;;
-superdrastic) exec "$launch/run-drastic" "$1" ;;
-*) exec "$launch/run-bananads" "$1" ;;
+    stock=run-bananads ;;
+superdrastic) stock=run-drastic ;;
+*) stock=run-bananads ;;
 esac
+# Only reserve fresh, verified save ownership. The stock launchers still run
+# their existing BananaDS/DraStic converter in the original order.
+if [ -x "$launch/nds-save-share.py" ]; then
+    rc=0
+    python3 "$launch/nds-save-share.py" stock "$1" >/dev/null || rc=$?
+    [ "$rc" -ne 42 ] || exit 42
+fi
+exec "$launch/$stock" "$1"

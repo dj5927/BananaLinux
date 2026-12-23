@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Test the real launch-profile writer without a device."""
 import importlib.util
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1] / "rootfs"
 path = root / "usr/libexec/banana/duckstation-supervisor.py"
+sys.path.insert(0, str(path.parent))
 spec = importlib.util.spec_from_file_location("duck_rumble", path)
 duck = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(duck)

@@ -1,21 +1,26 @@
 #!/bin/sh
-# DSCore's native SDL/KMS frontend, deliberately not registered as libretro.
+# NanoDS native SDL/KMS runtime, invoked only by run-nanods. The inherited
+# environment names below are part of the vendored NanoDS SDL interface.
+# This runner never launches the retired DSCore executable or uses its saves.
 set -eu
-case ${1:-} in /*) rom=$1;; *) echo 'run-dscore: expected an absolute ROM path' >&2; exit 2;; esac
-[ -f "$rom" ] || { echo 'run-dscore: ROM file not found' >&2; exit 2; }
-dir=${BANANA_DSCORE_DATA:-/data/banana/emulators/dscore}
-share=${BANANA_DSCORE_SHARE:-/usr/share/banana/dscore}
-bin=${BANANA_DSCORE_BIN:-/usr/bin/banana-dscore}
-logs=${BANANA_DSCORE_LOGS:-/data/banana/logs/dscore}
-[ -x "$bin" ] || { echo 'run-dscore: DSCore is not installed in this image' >&2; exit 1; }
-saves=${BANANA_DSCORE_SAVES:-/data/saves/nds/dscore}
-states=${BANANA_DSCORE_STATES:-/data/states/nds/dscore}
+[ "${BANANA_NANODS_WRAPPER_ACTIVE:-0}" = 1 ] || { echo 'NanoDS: use run-nanods to start the runtime' >&2; exit 2; }
+case ${1:-} in /*) rom=$1;; *) echo 'NanoDS: expected an absolute ROM path' >&2; exit 2;; esac
+[ -f "$rom" ] || { echo 'NanoDS: ROM file not found' >&2; exit 2; }
+dir=${BANANA_DSCORE_DATA:-/data/banana/emulators/nanods}
+share=${BANANA_DSCORE_SHARE:-/usr/share/banana/nanods}
+bin=${BANANA_DSCORE_BIN:-/usr/bin/banana-nanods}
+logs=${BANANA_DSCORE_LOGS:-/data/banana/logs/nanods}
+[ -x "$bin" ] || { echo 'NanoDS: not installed in this image' >&2; exit 1; }
+saves=${BANANA_DSCORE_SAVES:-/data/saves/nds/nanods}
+states=${BANANA_DSCORE_STATES:-/data/states/nds/nanods}
 mkdir -p "$dir/config/dsperate/games" "$dir/cache" "$logs"
 # Game states are incompatible with the existing emulators, and two ROMs can
 # have the same four-byte game code (translations, hacks). Keep each separate.
 key=$(printf '%s' "${BANANA_ROM:-$rom}" | sha256sum)
 key=${key%% *}
-mkdir -p "$saves/$key" "$states/$key"
+native_save=${BANANA_NANODS_CANONICAL_SAVE:-$saves/$key/game.sav}
+mkdir -p "$states/$key"
+[ -n "${BANANA_NANODS_CANONICAL_SAVE:-}" ] || mkdir -p "$saves/$key"
 config=$dir/config/dsperate/dsperate.ini
 if [ ! -f "$config" ]; then
     tmp=$(mktemp "$dir/config/dsperate/settings.XXXXXX")
@@ -54,6 +59,6 @@ export SDL_GAMECONTROLLERCONFIG='190000004b4800000111000000010000,RetroGame Joyp
 exec >>"$logs/dscore.log" 2>&1
 printf '%s\n' 'BananaOS Nano DS (experimental)' "ROM: $rom"
 export BANANA_DSCORE_SETTINGS="$share/settings.tsv"
-gpu=${BANANA_DSCORE_GPU_SUPERVISOR:-/usr/libexec/banana/dscore-gpu.py}
+gpu=${BANANA_DSCORE_GPU_SUPERVISOR:-/usr/libexec/banana/nanods-gpu.py}
 exec "$gpu" "$bin" "$rom" "$config" --config "$config" --dual-window --fullscreen --sink renderer --no-gpu-present \
-    --save "$saves/$key/game.sav" --states-dir "$states/$key" --cache-dir "$dir/cache"
+    --save "$native_save" --states-dir "$states/$key" --cache-dir "$dir/cache"

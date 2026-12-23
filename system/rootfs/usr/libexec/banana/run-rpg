@@ -14,7 +14,8 @@ case "$sys" in
     mkxp) case "$(basename "$entry" | tr '[:upper:]' '[:lower:]')" in game.ini|mkxp.json|*.rxproj|*.rvproj|*.rvproj2) ;; *) exit 2 ;; esac ;;
 esac
 D=${BANANA_RPG_DATA:-/data}
-. "$(dirname "$0")/emulator-defaults"
+helperdir=$(CDPATH="" cd -- "$(dirname -- "$0")" && pwd)
+. "$helperdir/emulator-defaults"
 layout=$(BANANA_FACE_SETTINGS="$D/banana/settings.conf" face_layout)
 export BANANA_FACE_LAYOUT="$layout"
 face_sdl_mapping "$layout"
@@ -121,9 +122,9 @@ if [ "$sys" = easyrpg ]; then
     case "$(basename "$entry" | tr '[:upper:]' '[:lower:]')" in
         *.zip|*.easyrpg)
             project="$entry"
-            # Writable saves never go into the read-only archive or share another game's path.
-            save="$entry.save"
-            if [ ! -d "$save" ]; then mkdir -p "$save"; fi
+            # Preserve existing archive sidecars; new archives use their own
+            # identity under the media saves directory. Loose projects stay as-is.
+            save=$(/usr/bin/python3 "$helperdir/standalone_storage.py" easyrpg-archive "$D" "$entry")
             ;;
     esac
     set -- --project-path "$project" --save-path "$save" --config-path "$cfg" --fullscreen --font-path "$fonts" --soundfont-path "$midi"
