@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.41",
+    "draft": false,
+    "prerelease": true,
+    "body": "RG DS·Plus 시험판: 알로샤 FBNeo 코어, 패드 테스트, 추가 SA 설정·X 메뉴, 검증된 호환 인게임 세이브 경로 개선. 기존 파일과 기본 바나나DS·GBADS·Peel 유지. 두 기종 A/B·ARM 메뉴·가상 부팅 검증 완료, 실기 게임은 별도 확인 필요.",
+    "assets": [
+      {
+        "size": 629340160,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.41/banana-rgds-0.8.0.41.update.tar"
+      },
+      {
+        "size": 629381120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.41/banana-rgds-plus-0.8.0.41.update.tar"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.41/SHA256SUMS-512-rgds-plus.txt"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.41/SHA256SUMS-512-rgds.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.40",
     "draft": false,
     "prerelease": true,
