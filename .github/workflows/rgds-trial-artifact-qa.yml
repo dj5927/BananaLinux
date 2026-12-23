@@ -22,6 +22,7 @@ jobs:
       BR2_DL_DIR: ${{ github.workspace }}/dl
       BASE_ASSET: banana-rgds-0.8.0.40.update
       BASE_SHA256: f478eceb8d21190282ea91cc09c9a35031a97579c5ed05bc679adc1050ea9ef1
+      BX_SHA256: e62f3259ff356d31b3d0978ae085818ee837b03d4bda88042e57526d89665e38
       PEEL_SHA256: e939d57d941f164796292bbd3a03dfeb4d5c4167787f70469127b34d49fcae52
     steps:
       - uses: actions/checkout@v4
@@ -49,7 +50,7 @@ jobs:
           path: ~/.buildroot-ccache
           key: ccache-${{ matrix.board }}-qa-${{ github.run_id }}
           restore-keys: ccache-${{ matrix.board }}-
-      - name: Stage exact offline Peel seed already shipped in trial .40
+      - name: Stage and verify unchanged 3DS inputs from trial .40
         run: |
           set -eu
           tmp=$(mktemp -d)
@@ -62,10 +63,18 @@ jobs:
           unsquashfs -cat "$tmp/rootfs" "usr/share/banana/peel3ds/$seed" > "$RUNNER_TEMP/peel-seed.zip"
           test "$(wc -c < "$RUNNER_TEMP/peel-seed.zip")" -eq 64810398
           printf '%s  %s\n' "$PEEL_SHA256" "$RUNNER_TEMP/peel-seed.zip" | sha256sum -c
-          echo "BANANA_PEEL_OFFLINE_ZIP=$RUNNER_TEMP/peel-seed.zip" >> "$GITHUB_ENV"
+          unsquashfs -cat "$tmp/rootfs" usr/lib/banana/3ds-native/pocket-native > "$RUNNER_TEMP/pocket-native"
+          test "$(wc -c < "$RUNNER_TEMP/pocket-native")" -eq 27307272
+          printf '%s  %s\n' "$BX_SHA256" "$RUNNER_TEMP/pocket-native" | sha256sum -c
+          python3 system/native3ds/prepare-bx-shared-font.py --check-binary "$RUNNER_TEMP/pocket-native" | tee qa/legacy-3ds-font.txt
+          chmod 0755 "$RUNNER_TEMP/pocket-native"
+          {
+            echo "BANANA_PEEL_OFFLINE_ZIP=$RUNNER_TEMP/peel-seed.zip"
+            echo "BANANA_NATIVE3DS_BX_BIN=$RUNNER_TEMP/pocket-native"
+          } >> "$GITHUB_ENV"
       - name: Official board build
         run: make "$BOARD"
-      - name: Verify packaged seed and boot the exact build
+      - name: Verify both packaged 3DS inputs and boot the exact build
         run: |
           set -eu
           image="output/$BOARD/images"
@@ -75,6 +84,9 @@ jobs:
           unsquashfs -cat "$root" "usr/share/banana/peel3ds/$seed" > "$RUNNER_TEMP/packaged-peel"
           printf '%s  %s\n' "$PEEL_SHA256" "$RUNNER_TEMP/packaged-peel" | sha256sum -c
           unsquashfs -ll "$root" usr/libexec/banana/peel-3ds | grep -- '-rwxr-xr-x' | tee qa/peel-mode.txt
+          unsquashfs -cat "$root" usr/lib/banana/3ds-native/pocket-native > "$RUNNER_TEMP/packaged-pocket-native"
+          printf '%s  %s\n' "$BX_SHA256" "$RUNNER_TEMP/packaged-pocket-native" | sha256sum -c
+          unsquashfs -ll "$root" usr/lib/banana/3ds-native/pocket-native | grep -- '-rwxr-xr-x' | tee qa/legacy-3ds-mode.txt
           sha256sum "$image/banana-$BOARD.img.gz" "$image"/banana-"$BOARD"-*.update.tar > qa/package-sha256.txt
           sh tools/qemu-boot.sh "$image/banana-$BOARD.img.gz" qa/boot
       - name: Record compiler cache status
