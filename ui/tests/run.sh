@@ -329,19 +329,19 @@ for size in 640x480 1024x768; do
         --roms "$FX/roms" --data "$FX/data" --script "lib nds 0; press a; wait 3000; press a; wait 3000; gameend" 2>> "$tlog" || { echo "FAIL $size: banana-ui (titles 2) exited $?"; fail=1; }
     grep -q "launch 0: .*Yellow Planet" "$tlog" || { echo "FAIL $size: the sort title didn't put it first: $(grep launch "$tlog")"; fail=1; }
     rm -f "$T"
-    # #228: an app started from its tile on the home row (Activity: systems.conf's [activity], "[app]" in systems.cfg)
-    # comes back to the home row on its tile when it quits, not to its one-entry list; a game still comes back to its
-    # system's list on the game (Activity's folder is the image's /usr/share/banana/apps/activity: one in $OUT here)
+    # Activity launched from the Apps list returns to that same entry. A DS game returns to its own list and row.
     alog=$OUT/$size-app-end.log; AC=$OUT/app-end
     mkdir -p "$AC/activity"; : > "$AC/activity/Activity.app"
     sed "s|^folder = /usr/share/banana/apps/activity\$|folder = $AC/activity|" "$HERE/../system/rootfs/etc/banana/systems.conf" > "$AC/systems.conf"
     grep -q "^folder = $AC/activity\$" "$AC/systems.conf" || { echo "FAIL $size: app end: no [activity] folder line in systems.conf"; fail=1; }
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$AC/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "homeid activity; press a; wait 3000; wait 1; gameend; shot app-end; home 0; press a; press right; press a; wait 3000; wait 1; gameend" \
+        --roms "$FX/roms" --data "$FX/data" --script "homeid activity; press a; wait 3000; gameend; shot app-end; homeid nds; press a; press right; press a; wait 3000; press a; wait 3000; gameend" \
         2> "$alog" || { echo "FAIL $size: banana-ui (app end) exited $?"; fail=1; }
-    grep -q "launch 0: $AC/activity/Activity.app (system activity)" "$alog" || { echo "FAIL $size: app end: Activity didn't start from its tile: $(grep 'launch\|homeid' "$alog")"; fail=1; }
-    grep -q "gameend: view 0 sys [0-9]* game [-0-9]* (activity)" "$alog" || { echo "FAIL $size: app end: Activity's end isn't the home row on its tile: $(grep gameend "$alog" | head -n 1)"; fail=1; }
-    grep -q "gameend: view 1 sys 0 game 1 (nds)" "$alog" || { echo "FAIL $size: app end: a DS game's end isn't its list on the game: $(grep gameend "$alog" | tail -n 1)"; fail=1; }
+    app_slot=$(sed -n 's/.*homeid activity: app \([0-9][0-9]*\) on the Apps tile \([0-9][0-9]*\)$/\1 \2/p' "$alog")
+    nds_slot=$(sed -n 's/.*homeid nds: tile \([0-9][0-9]*\)$/\1/p' "$alog")
+    grep -Fxq "banana-ui: launch ${app_slot%% *}: $AC/activity/Activity.app (system activity)" "$alog" || { echo "FAIL $size: app end: Activity didn't start from Apps: $(grep 'launch\|homeid' "$alog")"; fail=1; }
+    grep -Fxq "banana-ui: gameend: view 1 sys ${app_slot#* } game ${app_slot%% *} (storeapps)" "$alog" || { echo "FAIL $size: app end: Activity didn't return to its entry: $(grep gameend "$alog" | head -n 1)"; fail=1; }
+    grep -Fxq "banana-ui: gameend: view 1 sys ${nds_slot:-absent} game 1 (nds)" "$alog" || { echo "FAIL $size: app end: a DS game's end isn't its list on the game: $(grep gameend "$alog" | tail -n 1)"; fail=1; }
     # #348: Settings > System > Apps in play time. Off: an app's time (Activity) isn't added to playstats.tsv, a game's
     # still is; on (the default): both are. "gameend <seconds>" records the play as the handheld's end of a game does
     plog=$OUT/$size-playtime.log; PT=$OUT/playtime-data
@@ -382,24 +382,24 @@ for size in 640x480 1024x768; do
     clog=$OUT/$size-colors.log; CF="$FX/data/screen-colors.conf"; rm -f "$CF"
     L10="press left; press left; press left; press left; press left; press left; press left; press left; press left; press left;"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home 0; press start; press r; press r; press a; press down; press down; press down; press down; press down; press down; press down; press down; press a; press down; $L10 shot colors; press a" 2> "$clog" \
+        --roms "$FX/roms" --data "$FX/data" --script "home 0; settingssection Screens; settingskey colors; press a; press down; $L10 shot colors; press a" 2> "$clog" \
         || { echo "FAIL $size: banana-ui (screen colours) exited $?"; fail=1; }
     grep -qx 'screen = bottom' "$CF" && grep -qx 'red = 0.90' "$CF" || { echo "FAIL $size: screen-colors.conf: $(tr '\n' ' ' < "$CF" 2>/dev/null)"; fail=1; }
-    # X is no correction on the Screen row too: from the bottom kept, X then Right is None -> the bottom again (it
-    # stayed "Correct the bottom" and Right went to the top); Red one step (0.99) and A keep that
+    # X on the Screen row clears the selected bottom calibration. Right changes the target to both.
+    # A single red step then starts from neutral on both screens (not from the old 0.90 on the bottom).
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home 0; press start; press r; press r; press a; press down; press down; press down; press down; press down; press down; press down; press down; press a; press x; press right; press down; press left; press a" 2>> "$clog" \
+        --roms "$FX/roms" --data "$FX/data" --script "home 0; settingssection Screens; settingskey colors; press a; press x; press right; press down; press left; press a" 2>> "$clog" \
         || { echo "FAIL $size: banana-ui (screen colours X) exited $?"; fail=1; }
-    grep -qx 'screen = bottom' "$CF" && grep -qx 'red = 0.99' "$CF" || { echo "FAIL $size: X didn't set the Screen row to None: $(grep -v '^#' "$CF" | tr '\n' ' ')"; fail=1; }
+    grep -qx 'target = both' "$CF" && grep -Fxq 'top.red = 0.99' "$CF" && grep -Fxq 'bottom.red = 0.99' "$CF" || { echo "FAIL $size: X didn't clear the selected screen before a linked red adjustment: $(grep -v '^#' "$CF" | tr '\n' ' ')"; fail=1; }
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home 0; press start; press r; press r; press a; press down; press down; press down; press down; press down; press down; press down; press down; press a; press x; press a" 2>> "$clog" \
+        --roms "$FX/roms" --data "$FX/data" --script "home 0; settingssection Screens; settingskey colors; press a; press x; press a" 2>> "$clog" \
         || { echo "FAIL $size: banana-ui (screen colours 2) exited $?"; fail=1; }
     grep -qx 'screen = none' "$CF" && grep -qx 'red = 1.00' "$CF" || { echo "FAIL $size: X then A didn't take the correction away: $(tr '\n' ' ' < "$CF")"; fail=1; }
     # a file edited by hand (review M1/L1): a capital, an empty value, a letter O for a zero, an indented key: the page
     # opens on them read as meant (empty and wrong: the default, not the bottom of the range), and A keeps that
     printf 'screen = Bottom\nred =\ngreen = O.9\n  blue = 0.8\n' > "$CF"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home 0; press start; press r; press r; press a; press down; press down; press down; press down; press down; press down; press down; press down; press a; press a" 2>> "$clog" \
+        --roms "$FX/roms" --data "$FX/data" --script "home 0; settingssection Screens; settingskey colors; press a; press a" 2>> "$clog" \
         || { echo "FAIL $size: banana-ui (screen colours 3) exited $?"; fail=1; }
     [ "$(grep -E '^(screen|red|green|blue) ' "$CF" | tr '\n' ' ')" = "screen = bottom red = 1.00 green = 1.00 blue = 0.80 " ] || { echo "FAIL $size: a hand-edited file: $(grep -v '^#' "$CF" | tr '\n' ' ')"; fail=1; }
     rm -f "$CF"
@@ -408,7 +408,7 @@ for size in 640x480 1024x768; do
     # down 3 dB and A keeps it in settings.conf and the file; B puts back what was kept; Off and A: no file; a profile of
     # the player's own in banana/speaker-eq (comments dropped, its preamp kept), picked with Right twice from Tuned
     elog=$OUT/$size-speaker-eq.log; EQF=$OUT/$size-speaker-eq; S="$FX/data/settings.conf"; rm -f "$EQF"
-    EQ_OPEN="home 0; press start; press r; press r; press a; press down; press a;"
+    EQ_OPEN="home 0; settingssection Sound; settingskey speaker_eq_page; press a;"
     eqrun() { BANANA_BOARD=rgds-plus BANANA_SPEAKER_EQ="$EQF" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
         --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" --script "$1" 2>> "$elog" \
         || { echo "FAIL $size: banana-ui (speaker EQ: $2) exited $?"; fail=1; }; }
