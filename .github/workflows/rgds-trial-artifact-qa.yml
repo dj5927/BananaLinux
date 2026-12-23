@@ -1,0 +1,112 @@
+name: RG DS two-board compile and boot QA only
+on:
+  push:
+    branches: [review/rgds-trial-artifact-qa]
+    paths: [.github/workflows/rgds-trial-artifact-qa.yml]
+permissions:
+  contents: read
+concurrency:
+  group: rgds-trial-artifact-qa
+  cancel-in-progress: false
+jobs:
+  qualification:
+    if: github.repository == 'dj5927/BananaLinux' && github.ref == 'refs/heads/review/rgds-trial-artifact-qa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [rgds, rgds-plus]
+    env:
+      BOARD: ${{ matrix.board }}
+      BR2_DL_DIR: ${{ github.workspace }}/dl
+      BASE_ASSET: banana-rgds-0.8.0.40.update
+      BASE_SHA256: f478eceb8d21190282ea91cc09c9a35031a97579c5ed05bc679adc1050ea9ef1
+      PEEL_SHA256: e939d57d941f164796292bbd3a03dfeb4d5c4167787f70469127b34d49fcae52
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard QA source and free disk space
+        run: |
+          set -eu
+          test "$(cat VERSION)" = 0.8.0.40
+          mkdir -p qa
+          printf 'QA_ONLY\n%s\n%s\n' "$GITHUB_SHA" "$BOARD" > qa/source.txt
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y build-essential bc bison flex libssl-dev libelf-dev unzip rsync cpio file wget python3-dev swig libgnutls28-dev squashfs-tools qemu-system-arm qemu-utils mtools exfatprogs exfat-fuse
+      - name: Restore downloads
+        uses: actions/cache/restore@v4
+        id: download-cache
+        with:
+          path: dl
+          key: dl-qa-${{ matrix.board }}-${{ github.run_id }}
+          restore-keys: dl-
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        id: compiler-cache
+        with:
+          path: ~/.buildroot-ccache
+          key: ccache-${{ matrix.board }}-qa-${{ github.run_id }}
+          restore-keys: ccache-${{ matrix.board }}-
+      - name: Stage exact offline Peel seed already shipped in trial .40
+        run: |
+          set -eu
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          curl -fsSL --retry 2 --max-time 360 "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.40/$BASE_ASSET.tar" -o "$tmp/base.tar"
+          printf '%s  %s\n' "$BASE_SHA256" "$tmp/base.tar" | sha256sum -c
+          tar -xOf "$tmp/base.tar" "$BASE_ASSET/rootfs.squashfs" > "$tmp/rootfs"
+          seed=$(sed -n 's/^OFFLINE_FILE = "\([A-Za-z0-9._-]*\)"/\1/p' system/rootfs/usr/libexec/banana/peel-3ds)
+          test -n "$seed"
+          unsquashfs -cat "$tmp/rootfs" "usr/share/banana/peel3ds/$seed" > "$RUNNER_TEMP/peel-seed.zip"
+          test "$(wc -c < "$RUNNER_TEMP/peel-seed.zip")" -eq 64810398
+          printf '%s  %s\n' "$PEEL_SHA256" "$RUNNER_TEMP/peel-seed.zip" | sha256sum -c
+          echo "BANANA_PEEL_OFFLINE_ZIP=$RUNNER_TEMP/peel-seed.zip" >> "$GITHUB_ENV"
+      - name: Official board build
+        run: make "$BOARD"
+      - name: Verify packaged seed and boot the exact build
+        run: |
+          set -eu
+          image="output/$BOARD/images"
+          root="$image/rootfs.squashfs"
+          seed=$(sed -n 's/^OFFLINE_FILE = "\([A-Za-z0-9._-]*\)"/\1/p' system/rootfs/usr/libexec/banana/peel-3ds)
+          test -n "$seed"
+          unsquashfs -cat "$root" "usr/share/banana/peel3ds/$seed" > "$RUNNER_TEMP/packaged-peel"
+          printf '%s  %s\n' "$PEEL_SHA256" "$RUNNER_TEMP/packaged-peel" | sha256sum -c
+          unsquashfs -ll "$root" usr/libexec/banana/peel-3ds | grep -- '-rwxr-xr-x' | tee qa/peel-mode.txt
+          sha256sum "$image/banana-$BOARD.img.gz" "$image"/banana-"$BOARD"-*.update.tar > qa/package-sha256.txt
+          sh tools/qemu-boot.sh "$image/banana-$BOARD.img.gz" qa/boot
+      - name: Record compiler cache status
+        if: always()
+        env:
+          COMPILER_RESTORE_KEY: ${{ steps.compiler-cache.outputs.cache-matched-key }}
+          DOWNLOAD_RESTORE_KEY: ${{ steps.download-cache.outputs.cache-matched-key }}
+        run: |
+          mkdir -p qa
+          printf 'compiler=%s\ndownloads=%s\n' "$COMPILER_RESTORE_KEY" "$DOWNLOAD_RESTORE_KEY" > qa/cache.txt
+          if [ -x "output/$BOARD/host/bin/ccache" ]; then
+            CCACHE_DIR="$HOME/.buildroot-ccache" "output/$BOARD/host/bin/ccache" -s >> qa/cache.txt
+          fi
+      - name: Save download cache for board reruns
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: dl
+          key: dl-qa-${{ matrix.board }}-${{ github.run_id }}
+      - name: Save compiler cache for board reruns
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.buildroot-ccache
+          key: ccache-${{ matrix.board }}-qa-${{ github.run_id }}
+      - name: Keep only QA evidence (no firmware or OTA asset)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-only-${{ matrix.board }}
+          path: |
+            qa/*.txt
+            qa/boot/*.png
+            qa/boot/*.log
+          retention-days: 5
