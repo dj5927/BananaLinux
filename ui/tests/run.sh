@@ -1409,5 +1409,9 @@ for size in 640x480 1024x768; do
         --script "ndsoverlay" 2> "$OUT/$size-ndsoverlay.log" ||
         { echo "FAIL $size: the DS companion's overlay: $(grep -h 'FAIL\|ndsoverlay:' "$OUT/$size-ndsoverlay.log" | head -2)"; fail=1; }
 done
+# The fork-only compact emulator settings and pause routes, in both languages and panel sizes.
+sh "$HERE/tests/fork-standalone-style.sh" "$HERE/banana-ui" > "$OUT/fork-standalone-style.log" 2>&1 || {
+    echo "FAIL: fork standalone settings and pause styles"; tail -20 "$OUT/fork-standalone-style.log"; fail=1;
+}
 [ $fail = 0 ] && echo "banana-ui: all checks passed ($OUT)"
 exit $fail
