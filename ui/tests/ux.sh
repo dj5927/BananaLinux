@@ -36,7 +36,7 @@ ux_mean() { convert "$1" -crop "$(awk -v k=$ux_k -v y=$2 'BEGIN { printf "%dx%d+
 # the box art's frame (Pixel): it fits the picture (owner, 0.5.0: a square frame stood taller than a DS box): a tall
 # cover's frame top is elsewhere than a wide one's, and a game without one keeps the square
 convert -size 260x420 "gradient:#3d9e9a-black" "$UXFX/roms/nds/media/box/Peel Quest.png"
-ux_run cover "lib 0 0; wait 2400; shot ux-cover-wide; press right; wait 2400; shot ux-cover-none; press right; wait 2400; shot ux-cover-tall"
+ux_run cover "lib nds 0; wait 2400; shot ux-cover-wide; press right; wait 2400; shot ux-cover-none; press right; wait 2400; shot ux-cover-tall"
 ux_strip() { convert "$1" -crop "$(awk -v k=$ux_k -v y=$2 -v h=$3 'BEGIN { printf "%dx%d+%d+%d", 250 * k, h * k, 38 * k, y * k }')" +repage "$4"; }
 for s in wide none tall; do
     ux_strip "$OUT/$size-ux-cover-$s-top.png" 146 14 "$OUT/$size-ux-cover-$s-edge.png"	# (to y 160: the picture's own top edge, no border round it since 0.5.1)
@@ -51,9 +51,9 @@ rm -rf "$RIFX"; "$HERE/tests/fixture.sh" "$RIFX" >/dev/null
 convert -size 420x380 "gradient:#4060d0-black" "$RIFX/roms/nds/media/box/Yellow Planet [!].png"
 printf 'nds/Yellow Planet [!].zip\t2\t600\t%s\n' "$(date +%s)" >> "$RIFX/data/playstats.tsv"
 UXFX_SAVE=$UXFX; UXFX=$RIFX
-ux_run resume-box "home 0; wait 2400; shot ux-resume-box"
+ux_run resume-box "home nds; wait 2400; shot ux-resume-box"
 echo "ds_cart_art = icon" >> "$RIFX/data/settings.conf"
-ux_run resume-icon "home 0; wait 2400; shot ux-resume-icon"
+ux_run resume-icon "home nds; wait 2400; shot ux-resume-icon"
 UXFX=$UXFX_SAVE
 ux_yellow() { convert "$1" -crop "$(awk -v k=$ux_k 'BEGIN { printf "%dx%d+%d+%d", 30 * k, 30 * k, 233 * k, 333 * k }')" -format '%[fx:mean.r > 0.8 && mean.b < 0.3]' info: 2>/dev/null; }
 [ "$(ux_yellow "$OUT/$size-ux-resume-icon-top.png")" = 1 ] || { echo "FAIL $size: Last played doesn't show the DS game's icon (Game icon)"; fail=1; }
@@ -65,7 +65,7 @@ mkdir -p "$RIFX/roms/nds/media/label"
 convert -size 256x192 xc:'#203080' -fill '#30c040' -draw 'rectangle 0,0 31,191' "$RIFX/roms/nds/media/label/Banana Kart DS.png"
 sed -i '/^ds_cart_art = /d' "$RIFX/data/settings.conf"	# (the label art, not the icons)
 UXFX=$RIFX
-ux_run label "lib 0 0; wait 2400; shot ux-label"
+ux_run label "lib nds 0; wait 2400; shot ux-label"
 UXFX=$UXFX_SAVE
 ux_rgb() { convert "$1" -crop "$(awk -v k=$ux_k -v w=$2 -v h=$3 -v x=$4 -v y=$5 'BEGIN { printf "%dx%d+%d+%d", w * k, h * k, x * k, y * k }')" -format "%[fx:$6]" info: 2>/dev/null; }
 [ "$(ux_rgb "$OUT/$size-ux-label-bot.png" 4 30 281 230 'mean.g > 0.6 && mean.r < 0.3')" = 1 ] || { echo "FAIL $size: the label art cut at its sides"; fail=1; }
@@ -88,15 +88,16 @@ sed -i 's/^accent_text = .*//' "$UXFX/data/settings.conf"
 # L/R go a page: five games in a list (the shoulders name the games they land on), five rows in a settings list
 # (Display & sound, the third tile: R twice from Volume is its last row, up is Menu look; A opens it, Clock is its first
 # row, Right sets 12-hour)
-ux_run page "lib 0 0; wait 2400; shot ux-page; press r; press l; press start; press r; press r; press a; press r; press r; press up; press a; press right; press b; press b; press b"
-ux_check page "press r: used, view 1 sys 0 game 4"
-ux_check page "press l: used, view 1 sys 0 game 0"
+ux_run page "homeid nds; lib nds 0; wait 2400; shot ux-page; press r; press l; press start; press r; press r; press a; press r; press r; press up; press a; press right; press b; press b; press b"
+nds_page_idx=$(sed -n 's/.*homeid nds: tile \([0-9][0-9]*\)$/\1/p' "$OUT/$size-page.log")
+ux_check page "press r: used, view 1 sys ${nds_page_idx:-absent} game 4"
+ux_check page "press l: used, view 1 sys ${nds_page_idx:-absent} game 0"
 grep -q '^clock = 12h' "$UXFX/data/settings.conf" || { echo "FAIL $size: R twice in Display & sound and Menu look didn't reach Clock"; fail=1; }
 sed -i 's/^clock = 12h/clock = 24h/' "$UXFX/data/settings.conf"
 
 # no noise: the home bubble has no second line repeating the name ("Nintendo DS" / "Nintendo"), and no count under a
 # shelf of a few systems (the rail runs on under where "01 / 07" was)
-ux_run noise "home 0; wait 2400; shot ux-noise"
+ux_run noise "home nds; wait 2400; shot ux-noise"
 ux_lt "$(ux_std "$OUT/$size-ux-noise-bot.png" 200 18 220 124)" 0.03 || { echo "FAIL $size: a second line under Nintendo DS"; fail=1; }
 ux_lt "$(ux_std "$OUT/$size-ux-noise-bot.png" 50 3 566 400)" 0.12 || { echo "FAIL $size: a count beside the home rail"; fail=1; }
 
@@ -118,13 +119,13 @@ ux_run poweroff "home 0; press start; press y; press down; press down; press a; 
 # two games whose names are the same once the brackets are off (#137: a game and its hack): each keeps its file's name;
 # a game whose name is its own keeps the tidy one
 echo x > "$UXFX/roms/gb/Pocket Peel [Hack v1.0].gb"
-ux_run same-names "lib 2 0; press x; press b; lib 2 1; press x; press b; lib 1 0; press x"
+ux_run same-names "lib gb 0; press x; press b; lib gb 1; press x; press b; lib gba 0; press x"
 ux_check same-names "game page title: Pocket Peel\$"
 ux_check same-names "game page title: Pocket Peel \[Hack v1.0\]\$"
 ux_check same-names "game page title: Orchard Tactics\$"
 rm -f "$UXFX/roms/gb/Pocket Peel [Hack v1.0].gb"
 echo x > "$UXFX/roms/gb/Pocket Peel (USA).gb"; mv "$UXFX/roms/gb/Pocket Peel.gb" "$UXFX/roms/gb/Pocket Peel (Europe).gb"
-ux_run same-names2 "lib 2 0; press x; press b; lib 2 1; press x"
+ux_run same-names2 "lib gb 0; press x; press b; lib gb 1; press x"
 ux_check same-names2 "game page title: Pocket Peel (Europe)\$"
 ux_check same-names2 "game page title: Pocket Peel (USA)\$"
 rm -f "$UXFX/roms/gb/Pocket Peel (USA).gb"; mv "$UXFX/roms/gb/Pocket Peel (Europe).gb" "$UXFX/roms/gb/Pocket Peel.gb"
@@ -142,7 +143,7 @@ mkdir -p "$UXFX/saves/nds" "$UXFX/states/nds" "$UXFX/drastic/backup" "$UXFX/bios
 for f in "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "saves/nds/Peel Quest 2.sav" "bios/Peel Quest.bin" "saves/nds/Split Racers (USA).sav"; do echo x > "$UXFX/$f"; done
 DELETE="press up; press up;" # DS: immediately above Reset game settings.
 DELETE_GBA="$DELETE press up;" # RetroArch: also skip Game settings.
-ux_run delete-keep "lib 0 3; press x; $DELETE press a; press b; press b; lib 0 3; press x; $DELETE press a; shot ux-delete-ask; press a; wait 300; shot ux-delete-done"
+ux_run delete-keep "lib nds 3; press x; $DELETE press a; press b; press b; lib nds 3; press x; $DELETE press a; shot ux-delete-ask; press a; wait 300; shot ux-delete-done"
 [ ! -e "$UXFX/roms/nds/Split Racers (USA).nds" ] && [ -e "$UXFX/saves/nds/Split Racers (USA).sav" ] && [ -e "$UXFX/roms/nds/media/box/Split Racers (USA).png" ] \
     || { echo "FAIL $size: Delete game (the game only): $(ls "$UXFX/roms/nds" "$UXFX/saves/nds" | tr '\n' ' ')"; fail=1; }
 [ "$(grep -c '^banana-ui: deleted ' "$OUT/$size-delete-keep.log")" = 1 ] || { echo "FAIL $size: the first A deleted, or more than the ROM went"; fail=1; }
@@ -151,7 +152,7 @@ ux_check delete-keep "deleted: nds's list again, 4 games"
 # folders every system shares; nor those of a game whose name goes on from there in another system's folder)
 mkdir -p "$UXFX/saves/gba" "$UXFX/states"
 for f in "roms/snes/Peel Quest.sfc" "saves/Peel Quest.srm" "states/Peel Quest.state1" "roms/gb/Peel Quest.v2.gb" "saves/Peel Quest.v2.srm"; do echo x > "$UXFX/$f"; done
-ux_run delete-all "lib 0 2; press x; $DELETE press right; press a; press a; wait 300"
+ux_run delete-all "lib nds 2; press x; $DELETE press right; press a; press a; wait 300"
 for f in "roms/nds/Peel Quest.nds" "saves/nds/Peel Quest.sav" "states/nds/Peel Quest.ml1" "drastic/backup/Peel Quest.dsv" "roms/nds/media/box/Peel Quest.png"; do
     [ -e "$UXFX/$f" ] && { echo "FAIL $size: Delete game left $f"; fail=1; }
 done
@@ -163,7 +164,7 @@ rm -f "$UXFX/roms/snes/Peel Quest.sfc" "$UXFX/saves/Peel Quest.srm" "$UXFX/state
 # the other way round: a GBA game named as a DS game, deleted with its saves: its own save goes (saves/gba), the DS
 # game's stay (DraStic's newest one in drastic/backup, BananaDS's in saves/nds)
 for f in "roms/gba/Banana Kart DS.gba" "saves/gba/Banana Kart DS.srm" "drastic/backup/Banana Kart DS.dsv" "saves/nds/Banana Kart DS.sav"; do echo x > "$UXFX/$f"; done
-ux_run delete-gba "lib 1 0; press x; $DELETE_GBA press right; press a; press a; wait 300"
+ux_run delete-gba "lib gba 0; press x; $DELETE_GBA press right; press a; press a; wait 300"
 for f in "roms/gba/Banana Kart DS.gba" "saves/gba/Banana Kart DS.srm"; do
     [ -e "$UXFX/$f" ] && { echo "FAIL $size: Delete game (a GBA game named as a DS game) left $f"; fail=1; }
 done
@@ -173,7 +174,7 @@ done
 rm -f "$UXFX/drastic/backup/Banana Kart DS.dsv" "$UXFX/saves/nds/Banana Kart DS.sav"
 # a game with ".." or "bios" in its name has its Delete row too (only a folder of that name is kept from it)
 echo x > "$UXFX/roms/gba/Biosphere.gba"; echo x > "$UXFX/roms/gba/Wait... What.gba"
-ux_run delete-names "lib 1 0; press x; $DELETE_GBA press a; press a; wait 300; lib 1 2; press x; $DELETE_GBA press a; press a; wait 300"
+ux_run delete-names "lib gba 0; press x; $DELETE_GBA press a; press a; wait 300; lib gba 2; press x; $DELETE_GBA press a; press a; wait 300"
 for f in "roms/gba/Biosphere.gba" "roms/gba/Wait... What.gba"; do
     [ -e "$UXFX/$f" ] && { echo "FAIL $size: no Delete for $f"; fail=1; rm -f "$UXFX/$f"; }
 done
@@ -323,9 +324,10 @@ LTFX=$OUT/ux-title-fixture-$size
 rm -rf "$LTFX"; "$HERE/tests/fixture.sh" "$LTFX" >/dev/null
 head -c 4096 /dev/zero > "$LTFX/roms/nds/Pokemon Mystery Dungeon - Explorers of Darkness.nds"    # three lines
 UXFX_SAVE=$UXFX; UXFX=$LTFX
-ux_run title "lib 0 1; wait 2400; shot ux-title-one; press right; press right; wait 2400; shot ux-title-three"
+ux_run title "homeid nds; lib nds 1; wait 2400; shot ux-title-one; press right; press right; wait 2400; shot ux-title-three"
+ux_title_idx=$(sed -n 's/.*homeid nds: tile \([0-9][0-9]*\)$/\1/p' "$OUT/$size-title.log")
 UXFX=$UXFX_SAVE
-ux_check title "press right: used, view 1 sys 0 game 3"
+ux_check title "press right: used, view 1 sys ${ux_title_idx:-absent} game 3"
 # the "Nintendo DS" line and the stats under it (x 300-596, y 226-330): the same pixels for a one-line title and a
 # three-line one (both games never played: the same values)
 ux_crop() { convert "$1" -crop "$(awk -v k=$ux_k 'BEGIN { printf "%dx%d+%d+%d", 296 * k, 104 * k, 300 * k, 226 * k }')" +repage "$2"; }
