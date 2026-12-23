@@ -8305,7 +8305,9 @@ namespace banana
 		pgRows.clear();
 		loadRpgChoices(system,key,path);
 		if(system=="mkxp") pgRows.push_back(PG_MKXP_PAD);
-		for (const auto& c : pgRpgChoices) pgRows.push_back(c.row);
+        if (!running && rpg::isSystem(system) && !path.empty() && !pgRpgChoices.empty())
+            pgRows.push_back(PG_RA_SETTINGS);
+        for (const auto& c : pgRpgChoices) pgRows.push_back(c.row);
 		pg3d = pgMic = pgRes = pgTiming = pgCpu = 0;
 		{
 			std::string v = perGame("nds-per-game-3d.conf", romName), m = perGame("nds-per-game-mic.conf", romName);
@@ -8591,6 +8593,7 @@ namespace banana
                 openRaSettings(pgSystem,pgPath,true,"pocket-native","kit-global");return MOVED;
             }
             if(k==Key::A && row==PG_RA_SETTINGS) {
+                if(rpg::isSystem(pgSystem)) {openRaSettings(pgSystem,pgPath,true,"rpg-profile");return MOVED;}
                 if(pgSystem=="3ds_native") {openRaSettings(pgSystem,pgPath,true,"pocket-native");return MOVED;}
                 if(pgSystem=="pc98" && ((pgRunning && pgActiveEngine=="kyuhachi_sa") || (!pgRunning && kyuhachi::selected(pgSystem,gameCoreOverride(pgSystem,pgPath),
                     getConfValue(data+"/settings.conf","core.pc98",""),kyuhachi::installed())))) {

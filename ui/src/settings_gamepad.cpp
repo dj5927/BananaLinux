@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "input_repeat.h"
 #include "settings_draw.h"
 #include <cerrno>
 #include <cstdio>
@@ -140,8 +141,8 @@ namespace banana
 		const bool down = e.type == InputEvent::PRESS;
 		const bool newSeen = down && (e.gamepadButton & ~gamepadSeen);
 		if (down) gamepadSeen |= e.gamepadButton;
-		// Input's analog-to-D-pad compatibility events have no evdev code. Never let a stick being calibrated
-		// select settings. Hat directions carry their actual evdev code (see input.cpp).
+		// Calibration samples the stick itself. Its compatibility events may not move the controls.
+		if (e.stickDirection) return NONE;
 		if (e.key == Key::MENU) {
 			gamepadFn = down;
 			return down ? MOVED : NONE;
@@ -241,9 +242,10 @@ namespace banana
 			return MOVED;
 		}
 		if (k == Key::X) { gamepadView = PAD_RESET; return MOVED; }
-		if ((k == Key::LEFT || k == Key::RIGHT) && (gamepadRow == LeftDead || gamepadRow == RightDead)) {
+		const int delta = calibrationDeadzoneDelta(k);
+		if (delta != 0 && (gamepadRow == LeftDead || gamepadRow == RightDead)) {
 			int& d = gamepadEdit.dead[gamepadRow - LeftDead];
-			d = std::clamp(d + (k == Key::LEFT ? -1 : 1), 0, kMaxDead);
+			d = std::clamp(d + delta, 0, kMaxDead);
 			return MOVED;
 		}
 		if (k != Key::A) return NONE;

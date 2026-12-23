@@ -1,0 +1,105 @@
+Apply the compact pause layout only to the PC-98 Kairo98 session.
+
+--- a/src/frontend.h
++++ b/src/frontend.h
+@@ -28,6 +28,7 @@
+
+ uint32_t* bf_frame_rgb(unsigned* w, unsigned* h);  // main.c: the last picture as XRGB8888, malloc'd
+ void bf_command(const char* line);                  // main.c: one of RetroArch's command words
++bool bf_kairo98_pause_style(void);                  // only the PC-98 Kairo98 core
+ bool bf_game_settings_available(void);             // main.c: verified menu bridge and live command pipe
+ void bf_game_settings_reply(void);                 // main.c: emits this core id to banana-ui
+ void bf_game_settings_ack(bool open);              // menu_host.c: acknowledges taking or returning input
+--- a/src/main.c
++++ b/src/main.c
+@@ -513,6 +513,13 @@
+     fwrite(b, 1, o, reply_out);
+     fflush(reply_out);
+     free(b);
++}
++
++bool bf_kairo98_pause_style(void)
++{
++    if (!A.system || strcmp(A.system, "pc98") || !A.core) return false;
++    const char* leaf = strrchr(A.core, '/');
++    return !strcmp(leaf ? leaf + 1 : A.core, "kairo98_libretro.so");
+ }
+
+ bool bf_game_settings_available(void)
+--- a/src/menu.h
++++ b/src/menu.h
+@@ -50,6 +50,7 @@
+     // the emulator's own settings on the Quick settings page, after Volume, Brightness and Microphone (the shader,
+     // edge marking, fog...): how many, each one's label, its values' names and the current one; opt_set applies a new
+     // value at once (and keeps it for the next game). opt_count 0 or unset: none
++    int compact_pc98_pause; /* enabled only for Kairo98, not the stock menu */
+     void (*game_settings)(void* ctx); /* host-owned per-game editor, while this menu is paused */
+     int (*opt_count)(void* ctx);
+     const char* (*opt_label)(void* ctx, int i);
+--- a/src/menu_host.c
++++ b/src/menu_host.c
+@@ -320,6 +320,7 @@
+     if (!inited) {
+         bmenu_host h = { 0 };
+         h.rom = bf_rom();
++        h.compact_pc98_pause = bf_kairo98_pause_style();
+         h.resume_on = bf_resume_on();
+         h.canvas = canvas;
+         h.show = show;
+--- a/src/menu.c
++++ b/src/menu.c
+@@ -895,6 +895,30 @@
+ static void dialog(canvas *c, const char *title, const char *body, const char *no, const char *yes, int danger) {
+     dialog3(c, title, body, no, yes, danger, 0);
+ }
++static void draw_compact_pc98_main(canvas *c) {
++    const int x0 = S(16), x1 = c->w - S(16), bw = S(2) < 1 ? 1 : S(2);
++    char sub[120]; snprintf(sub, sizeof sub, "%s", gtitle);
++    draw_header(c, "PC-98", sub, 0);
++    box(c, x0, S(62), x0+S(146), S(96), S(6), bw, C_LIGHT, C_BLUE);
++    text(c, &F_MED, "Paused", x0+S(73), S(71), S(16), C_ONSEL, S(124), 1);
++    for (int i = 0; i < 6; ++i) {
++        const int y = S(106 + 34*i), h = S(31), selected = i == sel_main;
++        const uint32_t fg = selected ? C_ONSEL : i == 5 ? C_REDL : C_LIGHT;
++        R_TILE[i] = (rect){ x0, y, x1, y+h };
++        box(c, x0, y, x1, y+h, S(6), bw, selected ? C_LIGHT : C_BORDER, selected ? C_BLUE : C_PANEL);
++        const int k = S(1) < 1 ? 1 : S(1);
++        bitmap(c, tile_icon[i], 12, x0+S(12), y+(h-12*k)/2, k, fg);
++        mq_pick = selected;
++        text(c, &F_MED, tile_label[i], x0+S(38), y+S(5), S(18), fg, x1-x0-S(54), 0);
++        mq_pick = 0;
++    }
++    R_MBRI = (rect){ x0, S(316), x1, S(366) };
++    level_row(c, x0, S(316), x1, S(50), sel_main == MAIN_BRI, IC_SUN, "Brightness", bri, &R_MBRI_BAR);
++    box(c, x0, S(382), x1, S(419), S(6), bw, C_BORDER, C_PANEL);
++    text(c, &F_REG, sel_main == MAIN_BRI ? "Left / right to change, both screens" : "Move with the D-pad",
++         x0+S(13), S(391), S(15), C_GREY, x1-x0-S(26), 0);
++}
++
+ static void draw_bottom(void) {
+     canvas *c = &CV[1];
+     dots(c, 0, 0, c->w, c->h, C_BG, C_DOT);
+@@ -909,7 +933,9 @@
+         return;
+     }
+     menu_hangul_shift = scr == SC_SET ? 4 : scr == SC_MAIN ? 4 : 0;
+-    if (s == SC_MAIN) {
++    if (s == SC_MAIN && H.compact_pc98_pause) {
++        draw_compact_pc98_main(c);
++    } else if (s == SC_MAIN) {
+         char sub[120]; snprintf(sub, sizeof sub, "%s", gtitle);
+         draw_header(c, "Paused", sub, 0);
+         int rh = S(54), gap = S(12), ty1 = gy1 - rh - S(10), tw = (gx1 - gx0 - 2 * gap) / 3, th = (ty1 - gy0 - gap) / 2;
+@@ -1258,7 +1284,11 @@
+ static void adjust_main_bri(int d) { if (bri_set(bri + d * 5)) { play(SND_MOVE); dirty_bot = 1; } }
+ static void nav(int dx, int dy) {
+     int moved = 0;
+-    if (scr == SC_MAIN) {
++    if (scr == SC_MAIN && H.compact_pc98_pause) {
++        if (dx && sel_main == MAIN_BRI) { adjust_main_bri(dx); return; }
++        const int n = sel_main + dy;
++        if (dy && n >= 0 && n <= MAIN_BRI) { sel_main = n; moved = 1; }
++    } else if (scr == SC_MAIN) {
+         if (sel_main == MAIN_BRI) {               /* the Brightness row: left / right change it, up is the tiles */
+             if (dx) { adjust_main_bri(dx); return; }
+             if (dy < 0) { sel_main = 3 + main_col; moved = 1; }

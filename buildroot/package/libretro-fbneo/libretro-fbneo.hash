@@ -1,4 +1,5 @@
-# Locally verified codeload archive of low-spec libretro-20261213.
-sha256  65ea02a8ce8ed91b3d5b16576d82a240fad22b3ff4249b56bebd2cd898438c26  libretro-fbneo-1d99fb5f265549ca4b90a820808a2df6e69d70e8.tar.gz
-sha256  cb9529c145dd1f0cab2b0bd708edf6b3d1ba6e48c4d667ffadb9e2014933b648  src/license.txt
+# aleksei74 libretro-20261220 release source (the low-spec commit, not its master tag).
+sha256  f880bbe78e3836a8df4997fadbe68ccbb7f8dfd25bb5d8c88b2e75e5aae11603  libretro-fbneo-156ce7fea73a10b0baa808007e221856c7d36fc5.tar.gz
+sha256  96fca694dfe45cd8cc5cb68ab2c6e10efa1ec3d6d1660205a8be30d5dbce81ab  src/license.txt
 sha256  70411cebf1c000ba6fe9e27a62e96691c8b6cc84665dffe6d85edb4a5a07a917  LICENSE.md
+sha256  2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c  src/burn/snd/ymfm_LICENSE.txt

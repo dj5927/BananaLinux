@@ -17,6 +17,7 @@
 
 #include "../rnds/RndsUI.h"
 #include "input.h"
+#include "input_repeat.h"
 #include <linux/input.h>
 #include "kms.h"
 #include "library.h"
@@ -315,29 +316,6 @@ static std::string envOr(const char* name, const std::string& def)
 	const char* v = getenv(name);
 	return v && *v ? v : def;
 }
-
-// ---- held buttons repeat, like a list in any frontend -----------------------------------------------------------
-struct Repeat
-{
-	Key key = Key::NONE;
-	double since = 0, last = 0;
-	bool due(double now)
-	{
-		if (key == Key::NONE) return false;
-		double held = now - since, gap = held > 1500 ? 60 : 120;
-		if (held < 400 || now - last < gap) return false;
-		last = now;
-		return true;
-	}
-	int wait(double now) const
-	{
-		if (key == Key::NONE) return -1;
-		double held = now - since;
-		if (held < 400) return (int)std::ceil(400 - held);
-		double gap = held > 1500 ? 60 : 120;
-		return (int)std::max(0.0, std::ceil(last + gap - now));
-	}
-};
 
 static bool uiButton(Key k, rnds::UI::Button& b)
 {
@@ -1951,13 +1929,13 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             if(!save(1,o.headless+"duck-performance-below.png")) return 2;
             settings.press(Key::B);
             if(settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) return 2;
-            finger(80,325,true); // restart confirmation (upper only)
+            finger(80,291,true); // compact Restart row (upper only)
             settings.gameRender();
             if(!save(1,o.headless+"duck-restart-below.png")) return 2;
             if(finger(440,391,true)!=Settings::G_RESET || settings.rpgPauseRequested()) return 2;
             finger(320,350,false); // dashboard menu
             if(!settings.rpgPauseRequested()) return 2;
-            finger(80,372,true); // quit confirmation
+            finger(80,325,true); // compact Quit row
             settings.gameRender();
             if(!save(1,o.headless+"duck-quit-below.png")) return 2;
             if(finger(500,330,true)!=Settings::G_QUIT || settings.rpgPauseRequested()) return 2;
@@ -2016,6 +1994,12 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			std::string key; cs>>key;
 			settings.rpgMenuKey(key=="up"?Key::UP:key=="down"?Key::DOWN:key=="left"?Key::LEFT:key=="right"?Key::RIGHT:key=="a"?Key::A:Key::B);
 		}
+        else if (op == "fork-standalone-style-check") {
+            if(!settings.forkCompactMenusCheck([](const std::string& result){logf("%s",result.c_str());})) {
+                logf("FAIL fork standalone compact menu production route");
+                return 2;
+            }
+        }
         else if (op == "running-game-settings-check")
         {
             const std::string rom="/data/roms/mkxp/SharedGame/Game.exe";
@@ -3520,7 +3504,7 @@ int main(int argc, char** argv)
 	};
 	bottomReload();
 
-	Repeat rep;
+	Repeat rep, calibrationRep;
 	bool dirty = true, quit = false, drawn = false;	// drawn: a frame on the canvas waiting for the flips
 	double dispRetryAt = 0;	// the panels after a game: opened again until they come back
 	bool shuttingDown = false;	// SIGTERM: rcK (a shutdown or a restart), so the shutdown animation plays
@@ -3711,7 +3695,9 @@ int main(int argc, char** argv)
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			rep.key = Key::NONE;
+			if (ev.stickDirection) return; // preview state is read separately; never disturb physical D-pad repeat
 			applySettings(settingsView.gamepadInput(ev));
+			calibrationRepeatEdge(calibrationRep, ev, settingsView.gamepadCalibrationOptionsOpen(), nowMs());
 			return;
 		}
 		// the back button: B in the menu and on every page (Settings, Files, Bshare...), in every theme
@@ -5486,6 +5472,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			if (settingsView.isOpen()) applySettings(settingsView.press(rep.key));
 			else if (uiButton(rep.key, b) && ui->press(b)) { dirty = true; sound.play("scroll"); }
 		}
+		if (!settingsView.gamepadCalibrationOptionsOpen()) calibrationRep.key = Key::NONE;
+		if (calibrationRep.due(now)) {
+			std::lock_guard<std::mutex> l(worker.uiLock);
+			applySettings(settingsView.press(calibrationRep.key));
+		}
 		// the clock on the top screen
 		time_t wall = time(nullptr);
 		int minute = (int)(wall / 60);
@@ -5626,8 +5617,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		}
 		int toMinute = (int)((60 - wall % 60) * 1000);
 		if (timeout < 0 || timeout > toMinute) timeout = want || drawn ? timeout : toMinute;
-		int r = rep.wait(now);
-		if (r >= 0 && (timeout < 0 || r < timeout)) timeout = r;
+		for (int r : {rep.wait(now), calibrationRep.wait(now)})
+			if (r >= 0 && (timeout < 0 || r < timeout)) timeout = r;
 		double rescanAt = 0;
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);

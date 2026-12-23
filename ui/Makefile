@@ -147,7 +147,7 @@ tests/boxart-pick-test: tests/boxart-pick-test.cpp src/boxart_pick.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/boxart-pick-test.cpp
 
 # the left stick's deadzone and hysteresis (tests/run.sh runs it)
-tests/input-test: tests/input-test.cpp $(OBJ_DIR)/src/input.o src/input.h
+tests/input-test: tests/input-test.cpp $(OBJ_DIR)/src/input.o src/input.h src/input_repeat.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/input-test.cpp $(OBJ_DIR)/src/input.o
 
 # the screen colours' file, each screen's own (#74), and the software correction (tests/run.sh runs it)

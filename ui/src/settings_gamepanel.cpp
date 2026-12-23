@@ -1596,7 +1596,7 @@ namespace banana
 			return G_NONE;
 		}
 		constexpr int count=6;
-		if(gSysId=="scummvm" || kyuhachiMenu) {
+		if(kyuhachiMenu) {
 			int ix=int(std::find(std::begin(SA_GRID_ACTIONS),std::end(SA_GRID_ACTIONS),gSwanRow)-std::begin(SA_GRID_ACTIONS));
 			const int delta=key==Key::LEFT?-1:key==Key::RIGHT?1:key==Key::UP?-3:key==Key::DOWN?3:0;
 			if(delta) { gSwanRow=SA_GRID_ACTIONS[(ix+delta+6)%6]; return G_NONE; }
@@ -1627,7 +1627,11 @@ namespace banana
 		if(y>=425 && y<480 && x>=18 && x<622) hit=-2;
 		else if(gSwanConfirm) {
 			if(y>=365 && y<425 && x>=18 && x<622) hit=x<320?-2:-3;
-		} else if(!gSwanOptions && (gSysId=="scummvm" || kyuhachiMenu)) {
+        } else if (gSysId=="scummvm") {
+            const int offset=int(y-COMPACT_LIST_Y);
+            if(x>=16 && x<624 && y>=COMPACT_LIST_Y && offset/COMPACT_ROW_H<6 && offset%COMPACT_ROW_H<31)
+                hit=offset/COMPACT_ROW_H;
+		} else if(!gSwanOptions && kyuhachiMenu) {
 			for(int i=0;i<6;i++) {
 				const float tx=24+i%3*201, ty=67+i/3*140;
 				if(x>=tx && x<tx+190 && y>=ty && y<ty+128) hit=SA_GRID_ACTIONS[i];
@@ -1651,6 +1655,19 @@ namespace banana
 		gamePanelBegin(screen);
 		box("screen",false,0,0,640,480);
 		box("bubble",false,18,10,604,48);
+        if(gSysId=="scummvm" && !gSwanConfirm) {
+            compactStandaloneHeader(gTitle);
+            const char* labels[]={"Resume","Performance settings","Save state","Load state","Restart","Quit"};
+            for(int i=0;i<6;++i) {
+                const bool on=i==gSwanRow;
+                const float y=COMPACT_LIST_Y+i*COMPACT_ROW_H;
+                box("pc98-row",on,16,y,608,31);
+                textFitCentered(labels[i],false,18,34,y+15.5f,530,on?p.onPick:p.ink,on);
+            }
+            compactStandaloneHelp("Game is paused while the menu is open.");
+            gamePanelEnd();
+            return;
+        }
 		const bool classic=gSysId=="scummvm" || kyuhachiMenu;
 		text(classic?"Game menu":"SwanStation menu",true,24,30,23,p.ink);
 		if(classic) text(fit(gTitle,false,17,294),false,17,306,27,p.muted);
@@ -1837,19 +1854,18 @@ namespace banana
 					hit=30+row*3+col;
 			}
 		} else if(gRpgMenu) {
-			if(y>=425 && x>=18 && x<622) hit=-2;
-			else if(x>=18 && x<622 && y>=78) {
-				constexpr int pitch=48;
-				const int i=int((y-78)/pitch);
-				if(i<7 && y<78+i*pitch+pitch-4) {
-					hit=i;
-					if(hit==1 && x>=320 && x<620) {
-						int slot=int((x-320)/60);
-						if(slot<5 && x<320+slot*60+54) hit=20+slot;
-						else hit=-1;
-					}
-				}
-			}
+            if(y>=COMPACT_FOOTER_Y && x>=16 && x<624) hit=-2;
+            else if(x>=16 && x<624 && y>=COMPACT_LIST_Y && y<COMPACT_LIST_END) {
+                const int offset=int(y-COMPACT_LIST_Y);
+                const int i=offset/COMPACT_ROW_H;
+                if(i<7 && offset%COMPACT_ROW_H<31) {
+                    hit=i;
+                    if(hit==1 && x>=320 && x<620) {
+                        const int slot=int((x-320)/60);
+                        hit=slot<5 && x<320+slot*60+54?20+slot:-1;
+                    }
+                }
+            }
 		} else {
 			if(x>=18 && x<622 && y>=300 && y<420) {
 				int i=int((x-18)/122);
@@ -1895,13 +1911,33 @@ namespace banana
 		}
 		return saTile(hit);
 	}
+
+    // Use the same compact tiles, dimensions and help bar as Kyuhachi's
+    // lower-screen pause editor, without changing any engine action or IPC.
+    void Settings::compactStandaloneHeader(const std::string& title)
+    {
+        const auto p=pal(light);
+        box("screen",false,0,0,640,480);
+        box("bubble",false,16,10,608,43);
+        textFitCentered(title,false,21,30,31.5f,390,p.ink,false);
+        const bool ko=lang::current().code=="ko";
+        box("pc98-tab",true,16,COMPACT_TAB_Y,146,COMPACT_TAB_H);
+        textFitCentered(ko?"일시정지":"Pause",false,15,61,COMPACT_TAB_Y+COMPACT_TAB_H*.5f,99,p.onPick,true);
+    }
+
+    void Settings::compactStandaloneHelp(const std::string& hint)
+    {
+        const auto p=pal(light);
+        box("bubble",false,16,COMPACT_HELP_Y,608,37);
+        wrappedImpl(lang::tr(hint),14,29,COMPACT_HELP_Y+18.5f,580,2,p.muted,true);
+        faceImpl("B","Back",16,faceWidth("B","Back"),true);
+    }
+
 	void Settings::saMenuFrame(int screen)
 	{
 		SPal p=pal(light);
 		gamePanelBegin(screen);
-		box("screen",false,0,0,640,480);
-		box("bubble",false,18,14,604,54);
-		text("Menu",true,25,36,27,p.ink);
+        compactStandaloneHeader(gTitle);
         if(gRpgConfirm && saKeepDashboard()) {
             wrapped("Restart this game? Unsaved progress will be lost.",24,32,110,576,5,p.ink);
             box("slot",false,20,365,292,60); text("Cancel",true,21,98,383,p.ink);
@@ -1912,23 +1948,25 @@ namespace banana
 		{
 			const char* labels[]={"Resume","State slot","Performance settings","Open emulator menu","Pause","Restart","Quit"};
 			for(int i=0;i<7;i++) {
-				float y=78+i*48;bool on=i==gSaRow;auto fg=on?p.onPick:p.ink;
-				box(on?"pick":"slot",on,18,y,604,44);
-				text(gSaYab && i==3?"FPS":labels[i],true,20,36,y+11,fg);
+                const float y=COMPACT_LIST_Y+i*COMPACT_ROW_H;
+                const bool on=i==gSaRow;
+                const auto fg=on?p.onPick:p.ink;
+                box("pc98-row",on,16,y,608,31);
+                textFitCentered(gSaYab && i==3?"FPS":labels[i],false,18,34,y+15.5f,i==1?278:530,fg,on);
 				if(i==1) {
 					for(int j=0;j<5;j++) {
 						float x=320+j*60;
 						bool chosen=gSaSlot==j+1;
-						box(chosen?"pick":"slot",chosen,x,y+3,54,38);
-						auto n=std::to_string(j+1);
-						Color ink=chosen?p.onPick:p.ink;
-						float w=text(n,true,23,0,0,ink,false,0,true);
-						text(n,true,23,x+27-w/2,y+8,ink);
+                        box("pc98-tab",chosen,x,y+2,54,27);
+                        auto n=std::to_string(j+1);
+                        const auto ink=chosen?p.onPick:p.ink;
+                        const float w=text(n,false,17,0,0,ink,false,0,true);
+                        textCentered(n,false,17,x+27-w/2,y+15.5f,ink);
 					}
 				}
 			}
 		}
-		face("B","Back",18,faceWidth("B","Back"));
+        compactStandaloneHelp(gSaRow==1?"Select which state slot to use.":"Game is paused while the menu is open.");
 		gamePanelEnd();
 	}
 
@@ -2083,7 +2121,8 @@ namespace banana
 			return G_NONE;
 		}
 		if (gRpgMenu && !gRpgTopMenu) {
-			const int row=y>=425?-2:(x>=18 && x<622 && y>=78 && y<132)?1:-1;
+            const int row=y>=COMPACT_FOOTER_Y?-2:
+                (x>=16 && x<624 && y>=COMPACT_LIST_Y && y<COMPACT_LIST_Y+31)?1:-1;
 			if(down) {gDown=row;return G_NONE;}
 			const int was=gDown;gDown=-1;
 			if(row!=-1 && was==row) rpgMenuKey(row==-2?Key::B:Key::A);
@@ -2109,15 +2148,11 @@ namespace banana
 	{
 		SPal p=pal(light);
 		gamePanelBegin(screen);
-		box("screen",false,0,0,640,480);
-		box("bubble",false,18,14,604,54);
-		text("Menu",true,25,36,27,p.ink);
-		text(fit(gTitle,false,18,380),false,18,215,30,p.muted);
-		box("pick",true,18,78,604,54);
-		text("Performance settings",true,20,32,95,p.onPick);
-		arrow(true,592,98,p.onPick);
-		wrapped("Changes apply only to this game.",17,25,151,585,2,p.muted);
-		face("B","Back",18,faceWidth("B","Back"));
+        compactStandaloneHeader(gTitle);
+        box("pc98-row",true,16,COMPACT_LIST_Y,608,31);
+        textFitCentered("Performance settings",false,18,34,COMPACT_LIST_Y+15.5f,530,p.onPick,true);
+        arrow(true,586,COMPACT_LIST_Y+8,p.onPick);
+        compactStandaloneHelp("Changes apply only to this game.");
 		gamePanelEnd();
 	}
 	void Settings::rpgPanelFrame()

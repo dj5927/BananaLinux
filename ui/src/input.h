@@ -23,7 +23,17 @@ namespace banana
 		int touchId = -1;
 		bool touchPrimary = true, touchCancelled = false;
 		double t = 0;			// when the kernel had it: CLOCK_MONOTONIC ms (BANANA_FRAME_STATS's press-to-panel delay)
+		bool stickDirection = false;	// synthetic left-stick direction, on both edges
 	};
+
+	inline InputEvent stickDirectionEvent(InputEvent::Type edge, Key direction)
+	{
+		InputEvent event{};
+		event.type = edge;
+		event.key = direction;
+		event.stickDirection = true;
+		return event;
+	}
 
 	// one stick axis as a d-pad direction: dir held now (-1, 0, 1), v the axis from its centre, half its half range.
 	// Pressed past half way out, let go back under a third (a deadzone, and no flicker at the edge); flicked straight

@@ -5,6 +5,7 @@ import importlib.machinery
 import importlib.util
 from io import StringIO
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -155,6 +156,35 @@ class Calibration(unittest.TestCase):
         self.assertEqual(self.driver.read_text(), example + '\n')
         self.assertEqual(self.profile.read_text(), example + '\n')
         self.assertEqual(self.backup.read_bytes(), original)
+
+    def test_rcs_only_skips_already_initialized_boot_without_profile(self):
+        rcs = (path.parents[3] / 'etc/init.d/rcS').read_text()
+        start = rcs.index('# A first boot still records our one-time migration')
+        end = rcs.index('\nfi', start) + len('\nfi')
+        out = self.tmp / 'restore-log'
+        user = self.tmp / 'userdata'
+        user.mkdir()
+        profile = user / 'gamepad-calibration.conf'
+        marker = user / cal.RESET_MARKER
+        shell = rcs[start:end].replace('/data/banana', str(user))
+        shell = shell.replace('/usr/libexec/banana/gamepad-calibration load --boot', 'echo restore')
+        shell = shell.replace('/run/banana/gamepad-restore.log', str(out))
+        def calls_helper():
+            out.unlink(missing_ok=True)
+            subprocess.run(['sh', '-ec', shell], check=True)
+            return out.exists()
+        self.assertTrue(calls_helper(), 'uninitialized boot still goes through the migration')
+        marker.touch()
+        self.assertFalse(calls_helper(), 'no profile and a valid marker do not launch Python')
+        profile.write_text(example + '\n')
+        self.assertTrue(calls_helper(), 'existing profile still restored')
+        profile.unlink()
+        profile.symlink_to(user / 'absent')
+        self.assertTrue(calls_helper(), 'a dangling profile link still goes through rejection')
+        profile.unlink()
+        marker.unlink()
+        marker.symlink_to(user / 'absent')
+        self.assertTrue(calls_helper(), 'a dangling migration link still goes through rejection')
 
     def test_fresh_boot_does_not_reset_later_calibration(self):
         self.assertEqual(cal.main(['load', '--boot']), 0)

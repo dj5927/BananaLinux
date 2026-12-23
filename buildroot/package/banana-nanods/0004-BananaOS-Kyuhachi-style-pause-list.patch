@@ -1,0 +1,114 @@
+Use the compact pause list for the packaged NanoDS frontend only.
+
+--- a/src/frontend/sdl/banana_menu.h
++++ b/src/frontend/sdl/banana_menu.h
+@@ -101,9 +101,10 @@
+     const int x=int(e.tfinger.x*640), y=int(e.tfinger.y*480);
+     if(y>=435 && y<=469 && x>=24 && x<140){key_unlocked(Key::Back);return true;}
+     if(y>=435 && y<=469 && x>=492 && x<616){key_unlocked(Key::Ok);return true;}
+-    if(page==Page::Home) for(int i=0;i<6;++i) {
+-      int tx=24+i%3*201, ty=44+i/3*140;
+-      if(x>=tx && x<tx+190 && y>=ty && y<ty+128){pick=i;key_unlocked(Key::Ok);return true;}
++    if(page==Page::Home && x>=16 && x<624 && y>=106) {
++      const int offset=y-106;
++      const int row=offset/34;
++      if(row<6 && offset%34<31){pick=row;key_unlocked(Key::Ok);return true;}
+     }
+     if(page==Page::Save || page==Page::Load) for(int i=0;i<10;++i) {
+       int tx=24+i%5*120, ty=66+i/5*154;
+@@ -355,8 +356,7 @@
+       if(key==Key::Ok){
+         constexpr Page targets[]={Page::Closed,Page::Save,Page::Load,Page::Quick,Page::Restart,Page::Quit};
+         page=targets[pick];confirm=false;quick=0;
+-      }else if (key==Key::Up||key==Key::Down)pick=(pick+3)%6;
+-      else pick=(pick+d+6)%6;
++      }else if(key==Key::Up||key==Key::Down)pick=(pick+d+6)%6;
+     }else if(page==Page::Save||page==Page::Load){
+       if(key==Key::Ok){if(page==Page::Save||occupied(slot)){queue(page==Page::Save?Command::Save:Command::Load);page=Page::Closed;}}
+       else if(key==Key::Up||key==Key::Down)slot=(slot+5)%10;
+@@ -474,7 +474,6 @@
+   void poll_volume();
+   void refresh_session_details();
+   void volume_row(const Paint& p,int y,int height);
+-  void tile_icon(const Paint& p,int x,int y,int icon,unsigned fg);
+   void top(const Paint& p);
+   void advanced(const Paint& p);
+   void bottom(const Paint& p);
+@@ -581,15 +580,6 @@
+   for(int j=0;j<10;++j)p.box(246+j*21,bar_y,16,16,j<segments?0xffd440:0x414754);
+   p.text(501,y+4,93,height-8,level>=0?std::to_string(level)+"%":"—",0xf2f4f8,21,true);
+ }
+-inline void Menu::tile_icon(const Paint& p,int x,int y,int i,unsigned fg) {
+-  auto box=[&](int u,int v,int w,int h){p.box(x+73+u,y+12+v,w,h,fg);};
+-  if(i==0){for(int j=0;j<12;++j)box(j*3,2+j*2,3,std::max(2,45-4*j));}
+-  if(i==1){box(2,2,38,4);box(2,2,4,40);box(36,2,4,40);box(2,38,38,4);box(10,4,20,11);box(10,22,23,4);box(10,22,4,17);box(29,22,4,17);}
+-  if(i==2){box(1,10,42,4);box(1,10,4,30);box(39,10,4,30);box(1,36,42,4);box(9,3,14,4);box(9,3,4,8);box(19,16,6,16);box(14,21,16,6);}
+-  if(i==3){for(int j=0;j<3;++j){box(0,5+j*14,44,4);box(9+(j%2)*20,1+j*14,6,12);}}
+-  if(i==4){p.text(x+6,y+7,178,48,"↻",fg,38,true);}
+-  if(i==5){box(0,0,25,4);box(0,0,4,45);box(21,0,4,45);box(0,41,25,4);box(15,19,29,6);box(37,13,6,18);box(43,17,5,10);}
+-}
+ inline void Menu::bottom(const Paint& p){
+   constexpr unsigned bg=0x111317,panel=0x252831,edge=0x464b58,yellow=0xffd440,dark=0x16130d,white=0xf2f4f8;
+   p.box(0,0,640,480,bg);
+@@ -598,23 +588,27 @@
+     p.text(x+5,y,w-10,h,txt,selected?dark:white,20,true);
+   };
+   if(page==Page::Home){
+-    p.text(24,2,184,37,tr("Paused","일시 정지"),white,30);
+-    p.box(199,23,151,2,edge);p.text(362,7,254,28,title,white,17);
+-    const std::array<const char*,6> labels{tr("Resume","계속하기"),tr("Save","저장"),tr("Load","불러오기"),
+-      tr("Quick settings","빠른 설정"),tr("Restart","게임 재시작"),tr("Quit","게임 종료")};
+-    const std::array<std::string,6> caps{tr("Or press F / HOME","또는 F / HOME 누르기"),
+-      ko?"슬롯 "+std::to_string(files.size())+"개":std::to_string(files.size())+" slots",
+-      tr("Choose a state","저장 상태 선택"),tr("Audio · settings","음량 · 설정"),
+-      tr("From the title screen","타이틀 화면부터"),tr("Back to menu","메뉴로 돌아가기")};
++    // Keep the native NanoDS control, state paths and confirmations. Only
++    // arrange its existing actions like Kyuhachi's single-column pause page.
++    p.card(16,10,608,43,panel,edge);
++    p.text(30,10,540,43,title,white,21);
++    p.card(16,62,146,34,yellow,0xffe77d);
++    p.text(16,62,146,34,tr("Paused","일시정지"),dark,16,true);
++    const std::array<const char*,6> labels{tr("Resume","계속하기"),tr("Save state","상태 저장"),
++      tr("Load state","상태 불러오기"),tr("Quick settings","빠른 설정"),tr("Restart","다시 시작"),tr("Quit","끝내기")};
++    const std::array<const char*,6> hints{tr("Return to the game.","게임으로 돌아갑니다."),
++      tr("Choose a slot to save.","저장할 슬롯을 고릅니다."),tr("Choose a saved slot.","저장된 슬롯을 고릅니다."),
++      tr("Audio, speed and emulator settings.","음량, 배속 및 에뮬레이터 설정."),
++      tr("Restart from the title screen.","타이틀 화면부터 다시 시작합니다."),tr("Return to the game list.","게임 목록으로 돌아갑니다.")};
+     for(int i=0;i<6;++i){
+-      int x=24+i%3*201,y=44+i/3*140;unsigned fg=i==pick?dark:(i==5?0xff8d95:white);
+-      p.card(x,y,190,128,i==pick?yellow:panel,i==pick?0xfff6ce:i==5?0xae535e:edge,i==pick);
+-      tile_icon(p,x,y,i,fg);
+-      p.text(x+5,y+60,180,34,labels[i],fg,26,true);
+-      p.text(x+5,y+94,180,25,caps[i],fg,i==0?14:17,true);
+-    }
+-    p.box(24,321,592,2,edge);
+-    volume_row(p,339,61);
++      const int y=106+34*i;
++      const bool selected=i==pick;
++      p.card(16,y,608,31,selected?yellow:panel,selected?0xffe77d:edge);
++      p.text(34,y,560,31,labels[i],selected?dark:i==5?0xff8d95:white,18);
++    }
++    volume_row(p,316,50);
++    p.card(16,382,608,37,panel,edge);
++    p.text(29,382,582,37,hints[pick],white,14);
+   }else if(page==Page::Save || page==Page::Load){
+     p.text(24,6,592,46,page==Page::Save?tr("Save state","상태 저장"):tr("Load state","상태 불러오기"),white,27);
+     for(int i=0;i<10;++i){
+@@ -640,7 +634,7 @@
+       p.card(24,y,592,47,i==quick?yellow:panel,i==quick?0xffe77d:edge);
+       p.text(44,y,302,47,names[i],fg,23);p.text(349,y,244,47,"<  "+v[i]+"  >",fg,22,true);
+     }
+-    tile(24,101+5*51,592,47,tr("DSCore settings   >","DSCore 설정   >"),quick==5);
++    tile(24,101+5*51,592,47,tr("NanoDS settings   >","NanoDS 설정   >"),quick==5);
+   }else{
+     p.card(54,106,532,259,panel,yellow,true);
+     p.text(74,135,492,57,page==Page::Quit?tr("Quit this game?","게임을 종료할까요?"):
+@@ -663,7 +657,7 @@
+ inline void Menu::advanced(const Paint& p){
+   constexpr unsigned paper=0xf2f4f8,yellow=0xffd440,dark=0x16130d,panel=0x252831,edge=0x464b58;
+   if(page==Page::Options){
+-    p.text(24,1,590,42,tr("DSCore settings","DSCore 설정"),paper,25);
++    p.text(24,1,590,42,tr("NanoDS settings","NanoDS 설정"),paper,25);
+     const int n=static_cast<int>(book.categories.size());
+     for(int i=0;i<n;++i){
+       const int x=24+592*i/n,w=24+592*(i+1)/n-x-4;

@@ -103,7 +103,7 @@ void Settings::openRaSettings(const std::string& system,const std::string& game,
     raSystem=system;raGame=game;raFromGame=fromGame;raStandalone=standalone;raCoreOverride=core;
     raOpenControls=controls;
     raTab=controls?2:0;raSel=raTop=0;raGroup.clear();raRows.clear();raOptions.clear();
-    raError.clear();raCoreName.clear();raPocketKit.clear();raModified=0;raResetAsk=false;raChanges=false;
+    raError.clear();raCoreName.clear();raResolvedCore.clear();raPocketKit.clear();raModified=0;raResetAsk=false;raChanges=false;
     raEdits.clear();raRemoved.clear();raResetPending=raCloseAfterSave=raSaving=false;
     page=RASETTINGS;
     if(raStandalone=="rpg-profile") {
@@ -211,7 +211,7 @@ bool Settings::pollRaJob() {
         raError=doc?doc->str("error"):"Core settings could not be read.";
         return true;
     }
-    raCoreName=doc->str("name");if(raCoreName.empty())raCoreName=doc->str("core_name");raFrontend=doc->str("frontend");
+    raCoreName=doc->str("name");if(raCoreName.empty())raCoreName=doc->str("core_name");raFrontend=doc->str("frontend");raResolvedCore=doc->str("core");
     if(raStandalone=="pocket-native" && raGame.empty()) raPocketKit=doc->str("kit");
     raModified=int(doc->num("modified"));raOptions.clear();raCategories.clear();
     if(const auto* cats=doc->get("categories"))
@@ -336,7 +336,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
             const auto parent=raGroup;raChanges=false;raGroup.clear();raSel=raTop=0;rebuildRaRows();
             if(controlsGroup(parent)) {
                 const auto previous=std::find_if(raRows.begin(),raRows.end(),[&](const RaRow& r){return r.id==parent;});
-                if(previous!=raRows.end()){raSel=int(previous-raRows.begin());raTop=raSel/4*4;}
+                if(previous!=raRows.end()){raSel=int(previous-raRows.begin());const int n=compactRaPage()?COMPACT_ROWS:4;raTop=raSel/n*n;}
             }
             return MOVED;
         }
@@ -475,7 +475,7 @@ Settings::Result Settings::touchRaSettings(float x,float y) {
         if((pause && kyuhachiConfirm) || raResetAsk)
             return y>=265&&y<=319?pressRaSettings(x<320?Key::B:Key::A):NONE;
         if(y>=COMPACT_TAB_Y && y<COMPACT_TAB_Y+COMPACT_TAB_H && x>=16 && x<624 && !raBusy) {
-            const int count=int(visibleSaTabs(raOptions,false,pause).size());
+            const int count=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,false,pause).size());
             raTab=std::min(count-1,int((x-16)/(608.f/count)));
             raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
         }
@@ -569,25 +569,30 @@ void Settings::renderRaSettings() {
         const bool dirty=raResetPending||!raEdits.empty()||!raRemoved.empty();
         box("bubble",false,16,10,608,43);
         const bool dsCore=raStandalone=="dscore";
+        const bool pocket=raStandalone=="pocket-native";
         const std::string heading=pause?(ko?"PC-98 설정":"PC-98 Settings"):
-            dsCore?"DSCore":"Pocket Native";
+            dsCore?"DSCore":raStandalone=="nanods"?"NanoDS":pocket?"Pocket Native":
+            !raCoreName.empty()?raCoreName:raStandalone.empty()?"Kairo98":raStandalone;
         textFitCentered(heading,false,21,30,31.5f,206,p.ink,false);
         const std::string tabsHint=ko?"L/R · 탭 이동":"L/R · Switch tab";
         textCentered(tabsHint,false,14,250,31.5f,p.muted);
-        const std::string scope=common?(ko?(dsCore?"전역 설정":"공통 설정"):(dsCore?"Global defaults":"Kit defaults")):
+        const std::string scope=common?(ko?(pocket?"공통 설정":"전역 설정"):(pocket?"Kit defaults":"Global defaults")):
             (ko?"게임별 설정":"Per-game settings");
         textFitCentered(dirty?scope+(ko?" · 변경됨":" · Edited"):scope,
             false,15,413,31.5f,195,dirty?p.accent:p.muted,false,true);
 
         const auto visible=visibleSaTabs(raOptions,false,pause);
-        const float width=608.f/visible.size();
+        const int count=raStandalone.empty()?raCount:int(visible.size());
+        const float width=608.f/count;
+        const char* koRaTabs[]={"화면","소리","조작","구동","코어","관리"};
         const char* koTabs[]={"화면","소리","조작","구동","시스템","고급","게임 패치","빠른 설정","키 설정","관리"};
-        for(int i=0;i<int(visible.size());++i) {
+        for(int i=0;i<count;++i) {
             const bool on=i==raTab;
             const float x=16+width*i;
             box("pc98-tab",on,x,COMPACT_TAB_Y,width-4,COMPACT_TAB_H);
-            const int tab=visible[i];
-            const std::string title=tab<0?(ko?"일시정지":"Pause"):ko?koTabs[tab]:tab==8?"Keys":saTabs[tab];
+            const int tab=raStandalone.empty()?i:visible[i];
+            const std::string title=raStandalone.empty()?(ko?koRaTabs[tab]:raTabs[tab]):
+                tab<0?(ko?"일시정지":"Pause"):ko?koTabs[tab]:tab==8?"Keys":saTabs[tab];
             const auto w=text(title,false,15,0,0,p.ink,false,0,true);
             textFitCentered(title,false,15,x+std::max(4.f,(width-4-w)/2),COMPACT_TAB_Y+COMPACT_TAB_H*.5f,width-12,on?p.onPick:p.muted,on);
         }
@@ -606,7 +611,8 @@ void Settings::renderRaSettings() {
             box("bubble",false,16,COMPACT_LIST_Y,608,148);
             const auto state=raBusy?(ko?"설정 읽는 중…":"Loading settings…"):
                 (dsCore?(ko?"DSCore 설정을 열 수 없어요":"Could not open DSCore settings"):
-                        (ko?"Pocket Native 설정을 열 수 없어요":"Could not open Pocket Native settings"));
+                        pocket?(ko?"Pocket Native 설정을 열 수 없어요":"Could not open Pocket Native settings"):
+                        (ko?"에뮬레이터 설정을 열 수 없어요":"Could not open emulator settings"));
             textFit(state,false,22,34,COMPACT_LIST_Y+31,566,p.ink,true);
             if(!raError.empty()) wrappedImpl(raError,17,34,COMPACT_LIST_Y+79,566,4,p.muted,true);
         } else {
@@ -615,7 +621,7 @@ void Settings::renderRaSettings() {
                 const float y=COMPACT_LIST_Y+(i-raTop)*COMPACT_ROW_H;
                 constexpr float rowHeight=31;
                 box("pc98-row",on,16,y,608,rowHeight);
-                const RaOption* o=r.option>=0?&raOptions[r.option]:nullptr;
+                const RaOption* o=r.option>=0 && r.id!="rpg.visual_keys"?&raOptions[r.option]:nullptr;
                 float left=34;
                 if(actions && i<7) {
                     // Monochrome action marks follow the selected row and current theme.
@@ -722,6 +728,67 @@ void Settings::renderRaSettings() {
     const float xw=faceWidth(middleButton,middleLabel);face(middleButton,middleLabel,320-xw/2,xw);
     const float aw=faceWidth("START","Save and close");face("START","Save and close",622-aw,aw);
     be->endScreen();
+}
+
+bool Settings::forkCompactMenusCheck(const std::function<void(const std::string&)>& log) {
+    struct Route { const char* platform; const char* standalone; const char* core; bool compact; };
+    const Route routes[]={
+        {"psp","psp","easypsp_20",true}, {"dreamcast","dreamcast","",true},
+        {"psx","duck","",true}, {"scummvm","scummvm","",true},
+        {"saturn","saturn","",true}, {"saturn","yabadabadoo","",true},
+        {"nds","dscore","",true}, {"pc98","","kairo98",true},
+        {"pc98","","np2kai",false}, {"n3ds","peel","",false},
+        {"nds","bananads","",false}, {"nds","nanods","",true},
+        {"gba","","mgba",false}, {"psx","","swanstation",false}
+    };
+    const std::string rom=data+"/roms/test";
+    for(const auto& r:routes) {
+        open();
+        openRaSettings(r.platform,rom,true,r.standalone,r.core);
+        if(!pollRaJob() || !raError.empty() || compactRaPage()!=r.compact || raRows.size()!=10) {
+            log(std::string("FAIL standalone style ") + r.platform + "/" + r.standalone + "/" + r.core);
+            return false;
+        }
+        for(int n=0;n<8;++n) pressRaSettings(Key::DOWN);
+        if(raTop!=8 || raSel!=8) return false;
+        pressRaSettings(Key::R);
+        if(raTop || raSel) return false;
+        if(r.compact && (touchRaSettings(24,COMPACT_TAB_Y+3)!=MOVED || raTab!=0)) return false;
+        renderRaSettings();
+        log(std::string("PASS standalone style ") + r.platform + "/" + r.standalone + "/" + r.core);
+        close();
+    }
+    for(const auto system:{"easyrpg","mkxp"}) {
+        const std::string project=std::string(system)+"/Test";
+        const std::string entry=std::string(system)=="mkxp"?"Game.ini":"RPG_RT.ldb";
+        const auto path=rom+"/"+entry;
+        openGame("Game fixture",entry,false,project,"","",path,"",system);
+        const auto option=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
+        if(option==pgRows.end()) return false;
+        pgRow=int(option-pgRows.begin());
+        if(pressGame(Key::A)!=MOVED || page!=RASETTINGS || raStandalone!="rpg-profile" ||
+           !compactRaPage() || raOptions.empty()) return false;
+        renderRaSettings();
+        close();
+        gameSystem(system);gameRom(path);gameProjectKey(project);
+        gameOpen("Game fixture",system,1,true);
+        GameAction action=G_NONE;
+        InputEvent ev{}; ev.type=InputEvent::PRESS;ev.key=Key::MENU;ev.code=BTN_MODE; rpgKeyEvent(ev,action);
+        ev.key=Key::X;ev.code=BTN_WEST; rpgKeyEvent(ev,action);
+        if(action!=G_NONE || !rpgMenuActive() || !rpgPauseRequested()) return false;
+        ev.type=InputEvent::RELEASE; rpgKeyEvent(ev,action);
+        ev.key=Key::MENU;ev.code=BTN_MODE;rpgKeyEvent(ev,action);
+        gameRender();
+        gameTouch(38*s,(COMPACT_LIST_Y+16)*s,true);
+        gameTouch(38*s,(COMPACT_LIST_Y+16)*s,false);
+        if(!runningGameSettingsOpen() || !compactRaPage() || !rpgPauseRequested()) return false;
+        if(pressRaSettings(Key::B)!=MOVED || runningGameSettingsOpen() || !rpgMenuActive()) return false;
+        rpgMenuKey(Key::B);
+        if(rpgPauseRequested()) return false;
+        gameClose();
+        log(std::string("PASS library X and running F+X settings roundtrip ") + system);
+    }
+    return true;
 }
 
 bool Settings::bananaDsSoundCheck(const std::function<void(const std::string&)>& log) {

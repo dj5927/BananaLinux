@@ -53,6 +53,7 @@ namespace banana
 		int helpCheck(const std::function<void(const std::string&)>& log);
 		bool emulatorDefaultsCheck(const std::function<void(const std::string&)>& log);
 		bool pspNativeProfileCheck(const std::string& rom);
+        bool forkCompactMenusCheck(const std::function<void(const std::string&)>& log);
 		bool retroarchSettingsCheck(const std::function<void(const std::string&)>& log);
         bool n64CoreMenuCheck(const std::string& rom);
 		Settings(rnds::Backend* be, const std::string& assets, const std::string& dataDir, float scale, const std::string& variant);
@@ -197,7 +198,7 @@ namespace banana
 		void portCover(const std::string& path);
 		bool rpgTopMenu() const { return gRpgTopMenu; }
 		void rpgSetTopMenu(bool on) { gRpgTopMenu=on; }
-		void rpgMenuToggle() { gRpgConfirm=0; gRpgMenu=!gRpgMenu; gDown=-1; }
+		void rpgMenuToggle() { gRpgConfirm=0; gRpgMenu=!gRpgMenu; gRpgRow=0; gDown=-1; }
 		void rpgMenuKey(Key key);
 		bool rpgKeyEvent(const InputEvent& ev, GameAction& action);
 		int rpgConfirmation() const { return gRpgConfirm; }
@@ -290,6 +291,10 @@ namespace banana
 		Result touch(float x, float y, bool down);	// bottom panel, device px
 		void render();
 		bool gamepadOpen() const { return mOpen && page == GAMEPAD; }
+		bool gamepadCalibrationOptionsOpen() const
+		{
+			return gamepadOpen() && gamepadView == PAD_OPTIONS && gamepadCanSave && gamepadHaveRaw;
+		}
 		std::function<gamepad::Pad()> gamepadSample;
 		Result gamepadInput(const InputEvent& e);
 		// the textures the pages keep (the headless test's mem): their entries, the bytes they hold, the byte budget
@@ -379,7 +384,7 @@ namespace banana
 		std::vector<RaOption> raOptions;
 		std::vector<RaRow> raRows;
 		std::map<std::string,std::string> raCategories;
-		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError,raStandalone,raCoreOverride;
+		std::string raSystem,raGame,raCoreName,raFrontend,raGroup,raError,raStandalone,raCoreOverride,raResolvedCore;
 		std::function<std::vector<std::string>()> pocketRomRoots;
 		std::string raPocketKit; // the common editor saves only to the kit it loaded
 		bool raFromGame=false,raBusy=false,raResetAsk=false,raChanges=false,raOpenControls=false;
@@ -401,7 +406,17 @@ namespace banana
 		GameAction kyuhachiAction=G_NONE, kyuhachiAfterSave=G_NONE;
 		int kyuhachiConfirm=0;
 		bool kyuhachiPausePage() const { return pgRunning && raStandalone=="kyuhachi"; }
-        bool compactRaPage() const { return kyuhachiPausePage() || raStandalone=="pocket-native" || raStandalone=="dscore"; }
+        bool compactRaPage() const {
+            if (kyuhachiPausePage() || raStandalone=="pocket-native") return true;
+            if (!raFromGame) return raStandalone=="dscore";
+            if (raStandalone=="dscore" || raStandalone=="nanods" || raStandalone=="rpg-profile" ||
+                raStandalone=="duck" || raStandalone=="psp" || raStandalone=="dreamcast" ||
+                raStandalone=="saturn" || raStandalone=="yabadabadoo" || raStandalone=="scummvm") return true;
+            // PC-98's Kairo98 uses the libretro editor; don't restyle the stock NP2kai route.
+            return raSystem=="pc98" && raStandalone.empty() &&
+                (raCoreOverride=="kairo98" || raResolvedCore=="kairo98") &&
+                raGroup!="pcecd.system_card.direct";
+        }
         bool pocketNativeGamePage() const { return !pgRunning && pgSystem=="3ds_native" && !pgPath.empty(); }
         static constexpr int COMPACT_TAB_Y=62, COMPACT_TAB_H=34, COMPACT_LIST_Y=106;
         static constexpr int COMPACT_ROW_H=34, COMPACT_ROWS=8, COMPACT_HELP_Y=382, COMPACT_FOOTER_Y=422;
@@ -1124,6 +1139,8 @@ namespace banana
 		bool saKeepDashboard() const { return gRpgTopMenu && (!gEasyVmu.empty() || gSysId=="duckstation" || gSaYab); }
 		bool saQuickPanel() const { return gSysId=="psp" || gSysId=="dreamcast" || gSysId=="duckstation" || gSysId=="saturn"; }
 		void saQuickOpen();
+        void compactStandaloneHeader(const std::string& title);
+        void compactStandaloneHelp(const std::string& hint);
 		void saMenuToggle();
 		void saSlotStep(int step);
 		GameAction saTile(int i);
