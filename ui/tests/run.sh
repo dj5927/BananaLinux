@@ -522,31 +522,35 @@ for size in 640x480 1024x768; do
     # review fixes on the game page and the keyboard: m7 a pre-filled "Café" loses its whole é to one B (not half of it);
     # m4 a name of its own deleted, then the scraped one typed again: no name of its own; m6 a sharing name with the
     # password step left by B: nothing written
-    rlog=$OUT/$size-review.log; TT="$FX/data/game-titles.tsv"
+    # Keep the editable game independent of the previous title sorting and Recent/Favorites.
+    RF="$OUT/review-title-$size"
+    "$HERE/tests/fixture.sh" "$RF" >/dev/null
+    find "$RF/roms/nds" -maxdepth 1 -type f -name '*.nds' -delete
+    rlog=$OUT/$size-review.log; TT="$RF/data/game-titles.tsv"
     printf 'nds/Yellow Planet [!].zip\tCafé\t\n' > "$TT"
     run_r() { "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "$1" 2>> "$rlog" || { echo "FAIL $size: banana-ui (review) exited $?"; fail=1; }; }
-    run_r "lib 0 1; press x; press up; press up; press up; press up; press up; press up; press up; press up; press a; press b; press start"
+        --roms "$RF/roms" --data "$RF/data" --script "$1" 2>> "$rlog" || { echo "FAIL $size: banana-ui (review) exited $?"; fail=1; }; }
+    run_r "lib nds 0; press x; press up; press up; press up; press up; press up; press up; press up; press up; press a; press b; press start"
     [ "$(cat "$TT")" = "$(printf 'nds/Yellow Planet [!].zip\tCaf\t')" ] || { echo "FAIL $size: m7 UTF-8 delete: $(od -c "$TT" | head -2 | tr -s ' ')"; fail=1; }
     printf 'nds/Yellow Planet [!].zip\tCustom\t\n' > "$TT"
-    run_r "lib 0 1; press x; press up; press up; press up; press up; press up; press up; press up; press up; press a; press b; press b; press b; press b; press b; press b; press start; press a; shot review-m4; press start"
+    run_r "lib nds 0; press x; press up; press up; press up; press up; press up; press up; press up; press up; press a; press b; press b; press b; press b; press b; press b; press start; press a; shot review-m4; press start"
     [ -s "$TT" ] && { echo "FAIL $size: m4 the scraped name typed again kept a name: $(cat "$TT")"; fail=1; }
-    rm -f "$TT" "$FX/data/accounts.conf"
+    rm -f "$TT" "$RF/data/accounts.conf"
     run_r "home 0; press start; press r; press r; press r; press a; press up; press a; press down; press down; press a; press b; press start; press b"
-    [ -e "$FX/data/accounts.conf" ] && grep -q smb_user "$FX/data/accounts.conf" && { echo "FAIL $size: m6 the name was written without the password"; fail=1; }
-    rm -f "$FX/data/accounts.conf"
+    [ -e "$RF/data/accounts.conf" ] && grep -q smb_user "$RF/data/accounts.conf" && { echo "FAIL $size: m6 the name was written without the password"; fail=1; }
+    rm -f "$RF/data/accounts.conf"
     # Box art by name (#28): X on the last DS game, up past Reset, Delete and Achievements to Box art, A types (its name, as it is), START
     # looks (a stand-in banana-scrape: two names), down to the second, A fetches it: banana-scrape --match with the
     # game's system, file and that name; B closes the page and the library is read again
     alog2=$OUT/$size-boxart.log; SL=$OUT/$size-fake-scrape.txt; rm -f "$SL"
     BANANA_SCRAPE="$HERE/tests/fake-scrape.sh" FAKE_SCRAPE_LOG="$SL" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
-        --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
-        --script "lib 0 4; press x; press up; press up; press up; press up; shot boxart-row; press a; press start; shot boxart-list; press down; press a; shot boxart-done; press b" 2> "$alog2" \
+        --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$RF/roms" --data "$RF/data" \
+        --script "lib nds 0; press x; press up; press up; press up; press up; shot boxart-row; press a; press start; shot boxart-list; press down; press a; shot boxart-done; press b" 2> "$alog2" \
         || { echo "FAIL $size: banana-ui (box art) exited $?"; fail=1; }
-    [ "$(cat "$SL" 2>/dev/null)" = "nds|$FX/roms/nds/Yellow Planet [!].zip|Yellow Planet - Second Orbit (Europe)" ] || { echo "FAIL $size: --match: $(cat "$SL" 2>/dev/null)"; fail=1; }
+    [ "$(cat "$SL" 2>/dev/null)" = "nds|$RF/roms/nds/Yellow Planet [!].zip|Yellow Planet - Second Orbit (Europe)" ] || { echo "FAIL $size: --match: $(cat "$SL" 2>/dev/null)"; fail=1; }
     grep -q 'titles nds/Yellow Planet' "$alog2" || { echo "FAIL $size: closing the page didn't read the library again"; fail=1; }
-    [ -e "$FX/data/game-titles.tsv" ] && { echo "FAIL $size: a cover alone wrote game-titles.tsv"; fail=1; }
-    rm -f "$FX/data/game-titles.tsv"
+    [ -e "$TT" ] && { echo "FAIL $size: a cover alone wrote game-titles.tsv"; fail=1; }
+    rm -f "$TT"
     # each screen's box art source (boxart_pick.h): the SNES game has a cyan IGDB cover beside its purple scraped one. The
     # top screen IGDB's for the SNES: cyan on the top screen, the bottom's cartridge still purple; then the bottom's:
     # cyan on the bottom, the top back to purple. Then its game page: up five rows to "Box art, bottom screen", right
