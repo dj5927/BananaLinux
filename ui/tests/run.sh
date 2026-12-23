@@ -299,11 +299,11 @@ for size in 640x480 1024x768; do
             press b; press start; shot smb-pass; press start; wait 300; shot smb-done" 2> "$alog" || { echo "FAIL $size: banana-ui (sharing login) exited $?"; fail=1; }
     grep -qx 'smb_user=banan' "$FX/data/accounts.conf" && grep -qx 'smb_password=linux' "$FX/data/accounts.conf" || { echo "FAIL $size: accounts.conf: $(tr '\n' ' ' < "$FX/data/accounts.conf" 2>/dev/null)"; fail=1; }
     rm -f "$FX/data/accounts.conf"
-    # the RetroAchievements account outside the first-time setup (#56): System (the sixth tile) > RetroAchievements account
-    # (the row after Box art, "Not set"), the keyboard on the name, START, then on the password, START: both in
+    # the RetroAchievements account outside the first-time setup (#56): System > RetroAchievements account
+    # (select the stable settings key), the keyboard on the name, START, then on the password, START: both in
     # accounts.conf, where the launchers read them, and the row shows the name (BANANA_RA_CHECK=0: no site here)
     BANANA_RA_CHECK=0 "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "home 0; press start; press down; press right; press right; press a; press down; press down; press down; press down; shot ra-row; \
+        --roms "$FX/roms" --data "$FX/data" --script "home 0; settingssection System; settingskey ra_account; shot ra-row; \
             press a; type banana-fan; press start; shot ra-pass; type s3cret; press start; wait 300; shot ra-done" 2> "$OUT/$size-ra-account.log" || { echo "FAIL $size: banana-ui (RetroAchievements account) exited $?"; fail=1; }
     grep -qx 'ra_user=banana-fan' "$FX/data/accounts.conf" && grep -qx 'ra_password=s3cret' "$FX/data/accounts.conf" || { echo "FAIL $size: the RetroAchievements account isn't in accounts.conf: $(tr '\n' ' ' < "$FX/data/accounts.conf" 2>/dev/null)"; fail=1; }
     cmp -s "$OUT/$size-ra-row-bot.png" "$OUT/$size-ra-done-bot.png" && { echo "FAIL $size: the RetroAchievements account row doesn't show the name typed"; fail=1; }
@@ -315,18 +315,18 @@ for size in 640x480 1024x768; do
     echo "gba/Orchard Tactics.gba" > "$FX/data/favorites.txt"; echo favorites > "$FX/data/favorite-systems.txt"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" \
         --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
-        --script "lib 0 0; press a; wait 3000; wait 1" 2> "$flog" || { echo "FAIL $size: banana-ui (favorites) exited $?"; fail=1; }
+        --script "lib favorites 0; press a; wait 3000; press a; wait 3000; gameend" 2> "$flog" || { echo "FAIL $size: banana-ui (favorites) exited $?"; fail=1; }
     grep -q "launch 0: .*Orchard Tactics.gba (system gba)" "$flog" || { echo "FAIL $size: the favourite: $(grep launch "$flog")"; fail=1; }
     mv "$OUT/favorites.txt.keep" "$FX/data/favorites.txt"; rm -f "$FX/data/favorite-systems.txt"
     # a game's own name and sort title (#29): X on the last DS game (Yellow Planet), down to Sort title, "a" typed by
     # touch, START; up to Name, one letter deleted, START: both in game-titles.tsv, and the game first on the shelf
     tlog=$OUT/$size-titles.log; T="$FX/data/game-titles.tsv"; rm -f "$T"
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "lib 0 4; press x; press up; press up; press up; press up; press up; press up; press up; shot titles-page; press a; $(key 2,0) press start; \
+        --roms "$FX/roms" --data "$FX/data" --script "lib nds 4; press x; press up; press up; press up; press up; press up; press up; press up; shot titles-page; press a; $(key 2,0) press start; \
             press up; press a; press b; press start; wait 300; shot titles-done" 2> "$tlog" || { echo "FAIL $size: banana-ui (titles) exited $?"; fail=1; }
     [ "$(cat "$T" 2>/dev/null)" = "$(printf 'nds/Yellow Planet [!].zip\tYellow Plane\ta')" ] || { echo "FAIL $size: game-titles.tsv: $(cat "$T" 2>/dev/null)"; fail=1; }
     "$HERE/banana-ui" --headless "$OUT/$size-" --size $size --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" \
-        --roms "$FX/roms" --data "$FX/data" --script "lib 0 0; press a; wait 3000; wait 1" 2>> "$tlog" || { echo "FAIL $size: banana-ui (titles 2) exited $?"; fail=1; }
+        --roms "$FX/roms" --data "$FX/data" --script "lib nds 0; press a; wait 3000; press a; wait 3000; gameend" 2>> "$tlog" || { echo "FAIL $size: banana-ui (titles 2) exited $?"; fail=1; }
     grep -q "launch 0: .*Yellow Planet" "$tlog" || { echo "FAIL $size: the sort title didn't put it first: $(grep launch "$tlog")"; fail=1; }
     rm -f "$T"
     # #228: an app started from its tile on the home row (Activity: systems.conf's [activity], "[app]" in systems.cfg)
