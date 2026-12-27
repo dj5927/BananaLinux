@@ -429,6 +429,20 @@ minute, the dim or sleep deadline, a pending save), so an idle handheld wakes it
 down cleanly. Settings: `/etc/banana/bananad.conf`, overridden by `/data/banana/bananad.conf`
 (the settings screen writes it and sends SIGHUP).
 
+## Compressed memory
+
+Settings > System > Compressed memory (`zram` in settings.conf, off by default, #561). A game on these handhelds shares
+1 GB with the menu waiting behind it. `usr/libexec/banana/zram apply` (rcS at boot, Settings after a change) loads the
+`zram` module, makes an lz4 swap device of half the memory and turns it on; off, it takes it away again, or leaves it
+until the next restart when what is in it wouldn't fit back in memory. The kernel is built without zram's writeback and
+nothing makes a swap file, so none of it reaches the card. With the setting off no module is loaded and there is no swap.
+
+The kernel compresses only when memory is already short, so the menu doesn't wait for that: a second after a game
+starts, banana-ui hands its own private memory over (`ui/src/menumem.cpp`, `MADV_PAGEOUT`), and what it needs again comes
+back by itself. The row's page shows what the menu holds, what it held when the last game started and what of that the
+game got (what the menu let go of less the room it takes compressed; `/run/banana/menu-memory`, in kB). GPU buffers can't
+be swapped. A launcher that stops a game on low memory should count the free swap too: `MemAvailable` doesn't.
+
 ## What it costs
 
 Measured in the VM (`tools/qemu-boot.sh`, a 1 GB machine, idle in the menu): 95 MB used in all, the kernel and its
@@ -438,9 +452,9 @@ idle. The menu draws only when something changes and sleeps in `poll()` otherwis
 minute; no sound server, no udev, no compositor, no shell waiting for input. The kernel is built for these two handhelds
 only: from ROCKNIX's RK3566 config, shared by many devices, Banana's fragment leaves out what the two device trees
 don't have (other panels, touchscreens and codecs, HDMI, cameras, USB gadget mode, packet filtering, Bluetooth
-adapters other than the RTL8821CS's UART, FUSE, swap, netsched), so the kernel in memory is smaller and boot probes
-fewer drivers; the modules are Wi-Fi, the GPU, xpad, file sharing, Bluetooth (loaded only while it is on) and virtio
-for QEMU. Wi-Fi's scans back off to one every five minutes when no
+adapters other than the RTL8821CS's UART, FUSE, netsched), so the kernel in memory is smaller and boot probes
+fewer drivers; the modules are Wi-Fi, the GPU, xpad, file sharing, Bluetooth and zram (loaded only while they are on) and
+virtio for QEMU. Wi-Fi's scans back off to one every five minutes when no
 known network is in reach. Buildroot builds everything with `-O2` for the Cortex-A55, without the stack protector
 in every function and without eager symbol binding at start: a single-user game device gets the cycles instead.
 RetroArch runs with two swapchain images and nothing behind the game (no rewind buffer, no run-ahead, no shader

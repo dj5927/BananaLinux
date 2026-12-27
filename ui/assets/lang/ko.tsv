@@ -4042,3 +4042,12 @@ menu		Open RetroArch	RetroArch 열기
 settings		RetroArch's own menu: cores, playlists and its updater. F + Start comes back.	코어, 재생 목록, 온라인 업데이트를 관리하는 RetroArch 메뉴입니다. F + 시작 버튼으로 돌아옵니다.
 settings		Pocket Native	Pocket Native
 menu		Platform defaults	기본설정
+settings		Compressed memory	압축 메모리
+settings		Compresses the menu's memory while a game runs, so the game has more. It never writes to the card.	게임 실행 중 대기 메뉴의 메모리를 압축해 게임이 쓸 공간을 늘립니다. SD 카드에 기록하지 않습니다.
+settings		Off: the menu keeps its memory while you play.	끄기: 게임 중에도 메뉴 메모리를 그대로 유지합니다.
+settings		On: more memory for games, for a little processor time.	켜기: 일부 CPU 시간을 사용해 게임 메모리 여유를 늘립니다.
+settings		The menu now	현재 메뉴 메모리
+settings		Menu at the last game's start	직전 게임 시작 시 메뉴
+settings		Given to that game	게임에 반환된 메모리
+settings		Compressed now	현재 압축 메모리
+settings		No game yet	아직 실행 기록 없음

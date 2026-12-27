@@ -134,6 +134,10 @@ mark "rcS: data mounted"
 # Apply validated settings before defaults, SD binds and the frontend can write.
 /usr/libexec/banana/userdata-backup apply-pending || :
 /usr/libexec/banana/data-layout
+# Built-in Korean BananaPlayer (independent of original Store app). No download.
+if [ ! -e /run/banana/data-failed ] && [ ! -e /data/store/data/.banana-bananaplayer-kr-seeded-0.9.12.2 ]; then
+    python3 /usr/libexec/banana/seed-bananaplayer-kr.py >> /run/banana/bananaplayer-kr-seed.log 2>&1 || :
+fi
 # Seed the Store folder before the game list offers GBA DS (no download or default change).
 if [ ! -e /run/banana/data-failed ] && [ ! -e /data/store/data/.banana-gbads-seeded ]; then
     python3 /usr/libexec/banana/seed-gbads.py >> /run/banana/gbads-seed.log 2>&1 || :
@@ -212,6 +216,8 @@ mark "rcS: bananad ready"
     fi
     # Bluetooth when it was switched on in the settings (off at first: the chip's Bluetooth stays unpowered)
     grep -q '^ *bluetooth *= *on' /data/banana/settings.conf 2>/dev/null && /usr/libexec/banana/bluetooth up >/dev/null 2>&1 &
+    # compressed memory when it was switched on in the settings (off at first: its modules stay unloaded)
+    grep -q '^ *zram *= *on' /data/banana/settings.conf 2>/dev/null && /usr/libexec/banana/zram apply >/dev/null 2>&1 &
     # a wired network when there is one (a USB Ethernet adapter; QEMU's virtio): an address by DHCP
     for e in /sys/class/net/eth*; do
         [ -d "$e" ] || continue

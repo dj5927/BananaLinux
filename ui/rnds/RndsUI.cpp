@@ -2627,6 +2627,17 @@ namespace rnds
 		return true;
 	}
 
+	void UI::trim()
+	{
+		const size_t budget = d->budget;
+		const bool logged = d->budgetLogged;
+		d->budget = budget / 4;
+		d->budgetLogged = true;		// (not the budget's own limit reached: nothing to log)
+		d->evict();
+		d->budget = budget;
+		d->budgetLogged = logged;
+	}
+
 	UI::CacheStats UI::cacheStats() const
 	{
 		CacheStats st;

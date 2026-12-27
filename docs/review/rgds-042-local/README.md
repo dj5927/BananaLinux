@@ -1,0 +1,5 @@
+# RG DS/Plus 0.8.0.42 local release construction
+
+This update uses exact verified .41 OTA parents on both boards, with an independently cross-built UI, 7.2.7 kernel and matching modules. Scripts record the original dedicated WSL working layout /root/rgds042 and G:/RGDS-042-20261227; paths are local reproduction examples, not runtime dependencies. The offline Peel source and verification manifest are adjacent in rgds-peel-v033-offline. The Korean BananaPlayer package is the separate MIT-fork v0.9.12.2 Apps-SD artifact, pinned in stage-root-042.py. The stock application remains independent. Existing installed apps, saves, and rollback are not replaced by the seed operation.
+
+Upstream changes: memory menu PRs #655 and #656 (zram opt-in, default off; no backing device or card swap); menu/audio #639; PokeDaisy launcher and Store refinements #640/#650. Hardware device-tree blobs are identical to .41. The two .41 OTA files must match the repack script's hashes. The actual OTA format stays 512 MiB A/B; test only with the existing official updater. QEMU and headless fixture results do not establish physical handheld performance.

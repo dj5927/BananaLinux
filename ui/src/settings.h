@@ -300,6 +300,7 @@ namespace banana
 		// the textures the pages keep (the headless test's mem): their entries, the bytes they hold, the byte budget
 		struct CacheStats { size_t entries = 0, bytes = 0, budget = 0; };
 		CacheStats cacheStats() const;
+		void trimCache();	// a game is starting: what the pages last drew stays, the rest of the cache goes
 		// background work (the Wi-Fi scan, joining a network): true when something changed and wants a frame
 		bool update(double nowMs);
 		// ms until update() has something to do, -1 nothing pending
@@ -811,6 +812,7 @@ namespace banana
 		// Bluetooth (Settings > Network > Bluetooth > Bluetooth devices): the devices known and found, paired, connected, through
 		// the bluetooth script (BANANA_BLUETOOTH: the test's stand-in)
 		std::string btTool;
+		std::string zramTool;
 		wifi::Job btListJob, btScanJob, btActJob;
 		std::vector<bt::Device> btDevs;
 		int bsel = 0, btop = 0;
@@ -1247,6 +1249,8 @@ namespace banana
 		static constexpr float HELP_X = 50, HELP_W = 540, HELP_TOP = 152, HELP_BOTTOM = 438;
 		static constexpr float LANG_Y = 80, LANG_H = 52, LANG_PITCH = 58;	// the language list's rows (bottom panel)
 		static constexpr int LANG_VIS = 5;
+		static constexpr float ZRAM_FACTS = 358;	// Compressed memory's figures, under its hint
+		void zramFacts(const rnds::Color& label, const rnds::Color& value);
 		static constexpr float HINT_TOP = 300;	// a choice's hint, under the row's sentence
 		bool helpFit(const std::string& t, float top, float bottom, float& size, int& lines) const;
 		void helpText(const std::string& t, float top, float bottom, const rnds::Color& c);

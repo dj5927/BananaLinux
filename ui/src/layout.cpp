@@ -257,7 +257,7 @@ namespace banana
 		}
 		static size_t cacheBytes(const ShapeTex& t) { return t.bytes; }
 		static size_t cacheBytes(const TextTex&) { return 0; }
-		struct ImgTex { rnds::TexPtr tex; float ox = 0, oy = 0, w = 0, h = 0; uint64_t used = 0; };	// placed in the box (device px)
+		struct ImgTex { rnds::TexPtr tex; float ox = 0, oy = 0, w = 0, h = 0; uint64_t used = 0; size_t bytes = 0; };	// placed in the box (device px)
 		static size_t cacheBytes(const ImgTex&) { return 0; }
 		std::map<std::string, ImgTex> images;	// by key (src, fit, size ...)
 		std::map<std::string, std::string> latest;	// src -> its last key made (drawn scaled while another size is made)
@@ -1713,6 +1713,7 @@ namespace banana
 				out = roundCorners(out, j.radius);
 				it.tex = m->be->upload(out, false);
 				it.ox = std::round(ox); it.oy = std::round(oy); it.w = (float)out.w; it.h = (float)out.h;
+				it.bytes = out.px.size();
 			}
 			{
 				std::lock_guard<std::mutex> l(m->jm);
@@ -1804,6 +1805,19 @@ namespace banana
 		d->textKeys.clear();
 		d->texts.clear();
 		d->glints.clear();
+		// the pictures last drawn stay, four screens' worth (the menu comes back to them, and each is read and decoded
+		// again otherwise); the rest go
+		const size_t keep = (size_t)(4.0 * d->W * d->s * d->H * d->s * 4);
+		std::vector<std::pair<uint64_t, std::string>> byAge;
+		for (auto& kv : d->images) byAge.push_back({ kv.second.used, kv.first });
+		std::sort(byAge.rbegin(), byAge.rend());
+		size_t held = 0;
+		for (auto& a : byAge)
+		{
+			auto it = d->images.find(a.second);
+			held += it->second.bytes;
+			if (held > keep) d->images.erase(it);
+		}
 	}
 
 	void LayoutMenu::dataChanged()

@@ -22,6 +22,7 @@ static std::vector<std::string> ndsEngineChoices(bool names) {
 #include "settings_storage.h"
 #include <ctime>
 #include "settings.h"
+#include "menumem.h"
 #include "dscore_defaults.h"
 #include "zip.h"
 #include "shelf_order.h"
@@ -272,6 +273,8 @@ namespace banana
 		wifiConf = data + "/wifi.conf";
 		const char* btt = getenv("BANANA_BLUETOOTH");	// (the test's stand-in)
 		btTool = btt ? btt : "/usr/libexec/banana/bluetooth";
+		const char* zrt = getenv("BANANA_ZRAM");
+		zramTool = zrt ? zrt : "/usr/libexec/banana/zram";
 		const char* up = getenv("BANANA_UPDATE");	// (the test: the repo's script, pointed at a test feed)
 		updateTool = up ? up : "/usr/libexec/banana/update";
 		const char* run = getenv("BANANA_RUN");
@@ -1172,6 +1175,9 @@ namespace banana
 		add(S, "gear", "Apps in play time", "Whether the time spent in apps (the Store, Activity, Banana Player, PortMaster and the other Store apps) counts as play time, in the menu and in Activity. Games and ports always count.",
 			menu, "playtime_apps", { "Counted", "Not counted" }, { "on", "off" });
 		items.back().hints = { "Apps count as play time, as games do.", "Only games count. Time already counted stays." };
+		add(S, "gear", "Compressed memory", "Compresses the menu's memory while a game runs, so the game has more. It never writes to the card.",
+			menu, "zram", { "Off", "On" }, { "off", "on" });
+		items.back().hints = { "Off: the menu keeps its memory while you play.", "On: more memory for games, for a little processor time." };
 		add(S, "gear", "Updates", "New versions of Banana: checking, installing, and going back.", "", "sys_updates", {}, {}, Item::PAGE);
 		add(D, "picture", "Scrape artworks", "Covers, logos and title screens: fetch them, for the systems you pick.", "", "sys_boxart", {}, {}, Item::PAGE);
 		// the account the first-time setup asks for, here too (#56: skipped there, logging in meant the whole setup again):
@@ -1435,7 +1441,7 @@ namespace banana
 			{ "Sound", { "Volume", "Menu sounds", "Speaker EQ" } },
 			{ "Network", { "Wi-Fi", "Network", "Bluetooth", "Home server", "File sharing" } },
 			{ "Sleep & power", { "Dim when idle", "Sleep when idle", "Closing the lid", "Waking up", "Power off after sleeping", "LEDs" } },
-			{ "System", { "Updates", "Language", "Time zone", "Apps in play time", "Parental controls", "RetroAchievements account", "Hotkeys", "Gamepad test", "Game SD card", "Second SD card", "Back up settings to SD", "Restore settings from SD", "Format SD card", "Install to eMMC", "First-time setup", "Reset options", "Current system", "Credits", "About", "Developer options" } },
+			{ "System", { "Updates", "Language", "Time zone", "Apps in play time", "Compressed memory", "Parental controls", "RetroAchievements account", "Hotkeys", "Gamepad test", "Game SD card", "Second SD card", "Back up settings to SD", "Restore settings from SD", "Format SD card", "Install to eMMC", "First-time setup", "Reset options", "Current system", "Credits", "About", "Developer options" } },
 			{ "SuperDrastic", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Threaded 3D", "Microphone", "Low latency (experimental)", "Hotkeys", "Reset buttons", "Reset DraStic" } },
 			{ "BananaDS", { "Shader", "3D resolution", "CPU clock", "Frame pacing", "Timing", "DS CPU speed", "Microphone", "Mic sensitivity", "Edge marking", "Fog", "Low latency (experimental)", "Hotkeys", "Reset BananaDS" } },
 			{ "Picture & sound", { "Shader", "Screen border", "Integer scaling", "Game Boy colours", "GBC colour correction", "VSync", "Audio latency" } },
@@ -1908,6 +1914,30 @@ namespace banana
 		};
 	}
 
+	// Compressed memory's figures under its row: what the menu holds, what it held when the last game started, and what of
+	// that the game got (menumem)
+	void Settings::zramFacts(const rnds::Color& label, const rnds::Color& value)
+	{
+		auto mb = [](long kb) { return std::to_string(kb / 1024) + " MB"; };
+		const menumem::Held h = menumem::held();
+		const menumem::Zram z = menumem::zram();
+		menumem::Game g;
+		const bool played = menumem::lastGame(g);
+		const std::pair<const char*, std::string> facts[] = {
+			{ "The menu now", mb(h.ram) },
+			{ "Menu at the last game's start", played ? mb(g.held) : "No game yet" },
+			{ "Given to that game", played ? mb(g.freed) : "No game yet" },
+			{ "Compressed now", z.on ? mb(z.stored) + " > " + mb(z.takes) : "0 MB" },
+		};
+		float y = ZRAM_FACTS;
+		for (const auto& f : facts)
+		{
+			textFit(f.first, false, 15, HELP_X, y, 300, label, false);
+			textFit(f.second, true, 15, HELP_X + 320, y, HELP_W - 320, value, false);
+			y += 20;
+		}
+	}
+
 	void Settings::toRow(const std::string& key)
 	{
 		for (int i = 0; i < (int)items.size(); i++) if (items[i].key == key) sel = i;
@@ -2117,6 +2147,7 @@ namespace banana
 		if (it.key == "ssh") spawn("/usr/libexec/banana/ssh", v == "on" ? "up" : "down");
 		if (it.key == "share") spawn("/usr/libexec/banana/share", v == "on" ? "up" : "down");
 		if (it.key == "share_login") spawn("/usr/libexec/banana/share", "restart");	// (nothing when it is off)
+		if (it.key == "zram") spawn(zramTool.c_str(), "apply");	// (it reads the setting, as rcS does at boot)
 		if (it.key == "sd2_roms") spawn("/usr/libexec/banana/sd2", "scan");
 	}
 
@@ -2543,6 +2574,7 @@ namespace banana
 			spawn("/usr/libexec/banana/ssh", rs["ssh"] == "on" ? "up" : "down");
 			spawn("/usr/libexec/banana/share", rs["share"] == "on" ? "up" : "down");
 			spawn("/usr/libexec/banana/sd2", "scan");
+			spawn(zramTool.c_str(), "apply");
 			poke("bananad");
 		}
 
@@ -3191,6 +3223,15 @@ namespace banana
 			cacheBytes -= it->second.bytes;
 			cache.erase(it);
 		}
+	}
+
+	void Settings::trimCache()
+	{
+		const size_t full = budget;
+		budget = full / 4;
+		evict();
+		budget = full;
+		thumbTex.clear();	// (the theme gallery's previews, left with it open: 11 MB a theme on a 1024x768 panel)
 	}
 
 	Settings::CacheStats Settings::cacheStats() const
@@ -4432,7 +4473,8 @@ namespace banana
 					hintTop = std::min(HINT_TOP, HELP_TOP + std::max(1, n) * std::round(z * 1.4f) + 22.0f);
 			}
 			helpText(help, HELP_TOP, hintTop - 12, p.muted);
-			helpText(cur.hints[cur.at], hintTop, HELP_BOTTOM, p.ink);
+			helpText(cur.hints[cur.at], hintTop, cur.key == "zram" ? ZRAM_FACTS - 12 : HELP_BOTTOM, p.ink);
+			if (cur.key == "zram") zramFacts(p.muted, p.ink);
 		}
 		else helpText(help, HELP_TOP, HELP_BOTTOM, p.muted);
 		be->endScreen();
@@ -7170,8 +7212,8 @@ namespace banana
 					return THEME;
 				}
 			return NONE;
-		case Key::B: page = LIST; return MOVED;
-		case Key::START: page = LIST; mOpen = false; return CLOSED;
+		case Key::B: page = LIST; thumbTex.clear(); return MOVED;
+		case Key::START: page = LIST; thumbTex.clear(); mOpen = false; return CLOSED;
 		default: return NONE;
 		}
 		if (thSel < thTop) thTop = thSel / 3 * 3;

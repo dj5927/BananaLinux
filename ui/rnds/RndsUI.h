@@ -237,6 +237,7 @@ namespace rnds
 			size_t jobs = 0, done = 0, doneBytes = 0, queued = 0;
 		};
 		CacheStats cacheStats() const;
+		void trim();	// Banana: a game is starting: the cache down to a quarter of its budget, the last drawn kept
 		// one-off notes for the host's log (the cache reaching its byte budget)
 		void setLog(std::function<void(const std::string&)> log);
 

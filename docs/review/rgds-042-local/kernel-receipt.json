@@ -1,0 +1,15 @@
+{
+  "kernel": "7.2.7-banana",
+  "image_sha256": "c488e80a346165c68b54940f4c1e8ea752749a605790b9112f3b81dc51071880",
+  "image_size": 10474960,
+  "modules_before": 38,
+  "modules_after": 40,
+  "added": [
+    "kernel/drivers/block/zram/zram.ko",
+    "kernel/mm/zsmalloc.ko"
+  ],
+  "vermagic": [
+    "7.2.7-banana SMP preempt mod_unload aarch64"
+  ],
+  "dtbs": "original preserved, rebuilt source compared"
+}

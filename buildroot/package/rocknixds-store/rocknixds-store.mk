@@ -15,6 +15,8 @@ ROCKNIXDS_STORE_DEPENDENCIES = libdrm sdl2 freetype
 # Unmodified, pinned Store archive for the offline first-boot install.
 ROCKNIXDS_STORE_GBADS_ARCHIVE = gba-ds-v1.9.1-linux-aarch64.zip
 ROCKNIXDS_STORE_EXTRA_DOWNLOADS = https://github.com/kyannon/gba-ds/releases/download/v1.9.1/$(ROCKNIXDS_STORE_GBADS_ARCHIVE)
+ROCKNIXDS_STORE_PLAYER_KR_ARCHIVE = BananaPlayer_kr-0.9.12.2-Apps-SD.zip
+ROCKNIXDS_STORE_EXTRA_DOWNLOADS += https://github.com/dj5927/banana-player/releases/download/v0.9.12.2/$(ROCKNIXDS_STORE_PLAYER_KR_ARCHIVE)
 
 
 ROCKNIXDS_STORE_DK_SRC = plat.c plat_kms.c plat_sdl.c plat_headless.c input_evdev.c audio_alsa.c gfx.c font.c png.c
@@ -47,6 +49,8 @@ define ROCKNIXDS_STORE_INSTALL_TARGET_CMDS
 	touch "$(TARGET_DIR)/usr/share/banana/apps/store/Store.app"
 	$(INSTALL) -D -m 0644 $(ROCKNIXDS_STORE_DL_DIR)/$(ROCKNIXDS_STORE_GBADS_ARCHIVE) \
 		$(TARGET_DIR)/usr/share/banana/offline-apps/$(ROCKNIXDS_STORE_GBADS_ARCHIVE)
+	$(INSTALL) -D -m 0644 $(ROCKNIXDS_STORE_DL_DIR)/$(ROCKNIXDS_STORE_PLAYER_KR_ARCHIVE) \
+		$(TARGET_DIR)/usr/share/banana/offline-apps/$(ROCKNIXDS_STORE_PLAYER_KR_ARCHIVE)
 
 endef
 

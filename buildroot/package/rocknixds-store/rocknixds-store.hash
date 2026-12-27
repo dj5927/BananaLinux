@@ -4,3 +4,5 @@ sha256  42d4132cd7491bdff31cd0362dd00ac0fb5f888fe920ac685c3ce3d16ed585ae  LICENS
 
 # kyannon/gba-ds v1.9.1 published SHA-256
 sha256  3ed05edf9716d6bb07de45d3f81b45f4ff97259bc5b97c1cc9563ee93bc98917  gba-ds-v1.9.1-linux-aarch64.zip
+# Exact Korean Apps archive; accompanying source and notices at the release tag.
+sha256  596c62b9ab2ce448ae4df3197bfe89e67ae59c2658b12b82745e11656285496b  BananaPlayer_kr-0.9.12.2-Apps-SD.zip

@@ -87,6 +87,7 @@ namespace banana
 			{ "bottom_dim_percent", "25", INTEGER, nullptr, 0, 100, true },
 			{ "wifi", "on", ENUM, ON_OFF, 0, 0 },
 			{ "bluetooth", "off", ENUM, ON_OFF, 0, 0 },
+			{ "zram", "off", ENUM, ON_OFF, 0, 0 },
 			// Bluetooth audio is also defined in the image template.
 			{ "bt_audio", "latency", ENUM, BT_AUDIO, 0, 0 },
 			{ "quick_resume", "off", ENUM, ON_OFF, 0, 0, true },

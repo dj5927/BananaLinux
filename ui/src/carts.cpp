@@ -349,6 +349,18 @@ namespace banana
 		launchAt = -1;
 	}
 
+	// the cartridges, the wall and the backgrounds last seen stay: they are what the menu comes back to
+	void CartMenu::trim()
+	{
+		texts.clear();
+		shapes.clear();
+		for (auto it = backs.begin(); it != backs.end();)
+			if (it->second == lastBack[0] || it->second == lastBack[1]) ++it;
+			else it = backs.erase(it);
+		while (walls.size() > 1 && !wallOrder.empty()) { walls.erase(wallOrder.front()); wallOrder.pop_front(); }
+		while (carts.size() > 16 && !cartOrder.empty()) { carts.erase(cartOrder.front()); cartOrder.pop_front(); }
+	}
+
 	void CartMenu::dataChanged()
 	{
 		rebuild();

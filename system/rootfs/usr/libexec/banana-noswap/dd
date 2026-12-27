@@ -1,5 +1,5 @@
 #!/bin/sh
-# On BananaOS kernels without swap (CONFIG_SWAP unset), refuse .banana_swapfile zero-fill
+# No swap on the card (run-store-app): refuse .banana_swapfile zero-fill
 # so BananaBrowser does not write 512 MB to SD on every launch.
 for a in "$@"; do
     case "$a" in

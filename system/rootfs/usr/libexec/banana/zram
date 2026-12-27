@@ -1,0 +1,62 @@
+#!/bin/sh
+# Compressed memory (Settings > System > Compressed memory, zram in settings.conf, off by default): a swap device in
+# memory, lz4, half the memory's size. What no one is using, the waiting menu's memory above all, takes less than half
+# the room there, and the game gets the rest. Nothing is ever written to the card: zram's writeback isn't in the
+# kernel, and no swap file is made.
+#   zram apply    as settings.conf says (rcS at boot, Settings after a change)
+#   zram up       on now: the module, the device, swapon
+#   zram down     off now: swapoff, the device and its module gone. When what is in it doesn't fit back in memory it
+#                 stays on (exit 2) until the next restart, which doesn't start it
+P=${BANANA_PROC:-/proc} SYS=${BANANA_SYS:-/sys} DEV=${BANANA_DEV:-/dev}
+CONF=${BANANA_SETTINGS:-/data/banana/settings.conf} RUN=${BANANA_RUN:-/run/banana}
+Z=$SYS/block/zram0
+KEEP=65536	# kB left free after a down: less, and the kernel would be killing programs to bring the rest back
+
+is_on() { grep -q "^[^ 	]*/zram0[ 	]" "$P/swaps" 2>/dev/null; }
+kb() { sed -n "s/^$1: *\([0-9]*\).*/\1/p" "$P/meminfo"; }
+
+up() {
+    is_on && return 0
+    modprobe zram num_devices=1 2>/dev/null
+    [ -d "$Z" ] || { echo "zram: this kernel has none" >&2; return 1; }
+    # (a device left half set up by an up that was cut short takes no new size until it is reset)
+    echo 1 > "$Z/reset" 2>/dev/null
+    echo lz4 > "$Z/comp_algorithm" 2>/dev/null
+    M=$(kb MemTotal)
+    if echo "$(( ${M:-0} / 2 ))K" > "$Z/disksize" && mkswap "$DEV/zram0" >/dev/null && swapon "$DEV/zram0"; then
+        # one page at a time: reading its neighbours ahead pays on a disk, not here
+        echo 0 > "$P/sys/vm/page-cluster" 2>/dev/null
+        return 0
+    fi
+    echo "zram: could not be switched on" >&2
+    echo 1 > "$Z/reset" 2>/dev/null
+    modprobe -r zram 2>/dev/null
+    return 1
+}
+
+down() {
+    if is_on; then
+        USED=$(( $(kb SwapTotal) - $(kb SwapFree) ))
+        if [ $(( $(kb MemAvailable) - USED )) -lt $KEEP ] || ! swapoff "$DEV/zram0"; then
+            echo "zram: ${USED} kB in it don't fit back in memory: off at the next restart" >&2
+            return 2
+        fi
+    fi
+    [ -d "$Z" ] || return 0
+    echo 1 > "$Z/reset" 2>/dev/null
+    modprobe -r zram 2>/dev/null
+    echo 3 > "$P/sys/vm/page-cluster" 2>/dev/null
+    return 0
+}
+
+# one at a time: the switch pressed twice in a row starts two of these. The setting is read once it is this one's turn,
+# so the last one does what the switch says now
+mkdir -p "$RUN"
+exec 9> "$RUN/zram.lock"
+flock 9
+case "$1" in
+    apply) if grep -q '^ *zram *= *on' "$CONF" 2>/dev/null; then up; else down; fi ;;
+    up) up ;;
+    down) down ;;
+    *) echo "zram apply | up | down" >&2; exit 1 ;;
+esac

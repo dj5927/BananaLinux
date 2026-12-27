@@ -50,6 +50,7 @@
 #include "layout.h"
 #include "nas.h"
 #include "gbarun.h"
+#include "menumem.h"
 
 #include <algorithm>
 #include <atomic>
@@ -66,6 +67,7 @@
 #include <future>
 #include <list>
 #include <sys/stat.h>
+#include <malloc.h>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -149,6 +151,29 @@ static void forgetDecoded()
 	decoded.clear();
 	decodedBytes = 0;
 }
+
+// what the process holds that is only its own (RssAnon), in kB; 0 when it can't be read
+static long ownMemory()
+{
+	std::ifstream st("/proc/self/status");
+	std::string ln;
+	while (std::getline(st, ln)) if (ln.compare(0, 8, "RssAnon:") == 0) return atol(ln.c_str() + 8);
+	return 0;
+}
+
+// a game is starting and the menu waits behind it: the pictures it can make again go, and the memory they were in goes
+// back to the system. Freed alone, it stayed with the C library for the menu's next pictures (a heap shrinks from its
+// end only, and something small is always left near it): the menu held as much with its caches empty as with them full
+static void letMemoryGo(Menu& ui, Settings& settings)
+{
+	forgetDecoded();
+	ui.trim();
+	settings.trimCache();
+#ifdef __GLIBC__
+	malloc_trim(0);
+#endif
+}
+
 
 static rnds::Bitmap stbDecode(const std::string& path)
 {
@@ -1518,6 +1543,12 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			// frame: the screens drawn once, as the device draws them after a press (no picture: many in a row are cheap)
 			if (settings.isOpen()) { settings.update(now); settings.update(now); settings.render(); }
 			else { settle(); ui.render(); }
+		}
+		else if (op == "trim")
+		{
+			const long held = ownMemory();
+			letMemoryGo(ui, settings);
+			logf("trim: %ld kB, %ld kB after", held, ownMemory());
 		}
 		else if (op == "mem")
 		{
@@ -4610,11 +4641,13 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		sound.release();
 		const double soundMs = nowMs() - letGo;
 		boost.release();
-		forgetDecoded();
+		const long held = ownMemory();
+		const double trimAt = nowMs();
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
-			ui->trim();
+			letMemoryGo(*ui, settingsView);
 		}
+		logf("game start: the menu's own memory %ld MB, %ld MB after letting go (%.0f ms)", held / 1024, ownMemory() / 1024, nowMs() - trimAt);
 		if (sd.id == "3ds_native") unlink("/run/banana/3ds-native.error");
         const bool bananaPeel=peelGame || (sd.id=="storeapps" && std::filesystem::path(rom).filename()=="Peel 3DS (BananaOS).sh");
         if(bananaPeel) unlink("/run/banana/peel-3ds.error");
@@ -5010,8 +5043,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			_exit(127);
 		}
 		int status = 0;
+		// the menu's memory: how much it holds, and compressed for the game when that is on (Settings > System)
+		menumem::Squeeze squeeze;
 		if (pid > 0)
 		{
+			squeeze.start();
 			{
 				// bananad: the game to pause before a sleep, and no idle dim or sleep while it runs. Written to a
 				// new file and renamed, and closed here: the stream used to stay open (unflushed) until the game
@@ -5073,6 +5109,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			}
 			else while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
 			unlink("/run/banana/game.pid");
+			const std::string mem = squeeze.stop();
+			if (!mem.empty()) logf("%s", mem.c_str());
 			if (sd.id == "mkxp") unlink(("/run/banana/mkxp-quit-"+std::to_string(pid)).c_str());
 			if (mkxpTextWrite>=0) { ::close(mkxpTextWrite); mkxpTextWrite=-1; }
 			if (nativeEasy) unlink(("/run/banana/mkxp-status-"+std::to_string(pid)).c_str());

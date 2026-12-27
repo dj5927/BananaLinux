@@ -195,8 +195,19 @@ CONFIG_V4L_MEM2MEM_DRIVERS=y
 # CONFIG_CRYPTO_USER_API_HASH is not set
 # CONFIG_CRYPTO_USER_API_SKCIPHER is not set
 # CONFIG_PROFILING is not set
-# CONFIG_ZRAM is not set
-# CONFIG_SWAP is not set
+
+# Compressed memory (Settings > System, off by default; usr/libexec/banana/zram): swap can only be built in, zram and
+# its allocator are modules, loaded only while it is on. lz4 alone, and no writeback: nothing in it ever goes to the card
+CONFIG_SWAP=y
+CONFIG_ZSMALLOC=m
+CONFIG_ZRAM=m
+CONFIG_ZRAM_BACKEND_LZ4=y
+# CONFIG_ZRAM_BACKEND_LZ4HC is not set
+# CONFIG_ZRAM_BACKEND_ZSTD is not set
+# CONFIG_ZRAM_BACKEND_LZO is not set
+CONFIG_ZRAM_DEF_COMP_LZ4=y
+# CONFIG_ZRAM_WRITEBACK is not set
+# CONFIG_ZRAM_MULTI_COMP is not set
 
 # Less kernel overhead under a game (BananaDS's docs/BANANALINUX.md, B4): ROCKNIX's base config carries spinlock
 # debugging (checks on every lock the scheduler, futexes, DRM and ALSA take, the most likely to cost a

@@ -16,6 +16,7 @@
 /ui/tests/boxart-pick-test
 /ui/tests/gbarun-test
 /ui/tests/lang-raw-test
+/ui/tests/menumem-test
 /ui/tests/settings-test
 /ui/tests/playtime-test
 /ui/tests/away-test

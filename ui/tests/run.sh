@@ -99,6 +99,8 @@ make -s -C "$HERE" tests/textfile-test >/dev/null && "$HERE/tests/textfile-test"
 make -s -C "$HERE" tests/gbarun-test >/dev/null && "$HERE/tests/gbarun-test" 2> "$OUT/gbarun-test.log" || { echo "FAIL the Game Boy Advance line beside GBA DS: $(grep FAIL "$OUT/gbarun-test.log" | head -3)"; fail=1; }
 # the translations: a line's %d takes a number only, not a game's or a file's name
 make -s -C "$HERE" tests/lang-raw-test >/dev/null && "$HERE/tests/lang-raw-test" "$OUT" 2> "$OUT/lang-raw-test.log" || { echo "FAIL the translations: $(grep FAIL "$OUT/lang-raw-test.log" | head -3)"; fail=1; }
+# the menu's memory (Settings > System > Compressed memory): its figures, and that compressing it loses nothing
+make -s -C "$HERE" tests/menumem-test >/dev/null && "$HERE/tests/menumem-test" "$OUT/menumem" > "$OUT/menumem-test.log" || { echo "FAIL menumem: $(head -3 "$OUT/menumem-test.log")"; fail=1; }
 # the speaker EQ: profiles parsed as Equalizer APO's, the curves against reference values, headroom, no clipping, stability
 make -s -C "$HERE" tests/eq-test >/dev/null && "$HERE/tests/eq-test" > "$OUT/eq-test.log" || { echo "FAIL the speaker EQ: $(grep FAIL "$OUT/eq-test.log" | head -3)"; fail=1; }
 # the menu's WAV reader: a theme's broken sample rate is refused, not divided by
@@ -286,6 +288,16 @@ for size in 640x480 1024x768; do
         || { echo "FAIL $size: the bluetooth script's calls: $(tr '\n' '|' < "$BT/log" 2>/dev/null)"; fail=1; }
     [ "$(cat "$BT/paired" 2>/dev/null)" = AA:BB:CC:DD:EE:01 ] || { echo "FAIL $size: paired at the end: $(cat "$BT/paired" 2>/dev/null)"; fail=1; }
     grep -q '^bluetooth = off$' "$FX/data/settings.conf" && grep -q '^bt_audio = quality$' "$FX/data/settings.conf" || { echo "FAIL $size: settings.conf: $(grep -E 'bluetooth|bt_audio' "$FX/data/settings.conf" | tr '\n' ' ')"; fail=1; }
+    # Compressed memory: System's row on and off (the zram script's stand-in), with a last game's figures under it
+    ZT=$OUT/$size-zram; rm -rf "$ZT"; mkdir -p "$ZT/run" "$ZT/proc" "$ZT/sys/block/zram0"
+    printf '#!/bin/sh\necho "$1 $(sed -n "s/^zram = //p" "%s")" >> "%s"\n' "$FX/data/settings.conf" "$ZT/log" > "$ZT/tool"; chmod +x "$ZT/tool"
+    echo "384000 215040" > "$ZT/run/menu-memory"; printf 'Filename\n/dev/zram0 partition 502000 0 -2\n' > "$ZT/proc/swaps"
+    echo "346030080 130023424 136314880 0 136314880 0 0 0 0" > "$ZT/sys/block/zram0/mm_stat"
+    BANANA_ZRAM="$ZT/tool" BANANA_RUN="$ZT/run" BANANA_PROC="$ZT/proc" BANANA_SYS="$ZT/sys" "$HERE/banana-ui" --headless "$OUT/$size-" --size $size \
+        --assets "$HERE/assets/rnds" --systems "$HERE/../system/rootfs/etc/banana/systems.conf" --roms "$FX/roms" --data "$FX/data" \
+        --script "home nds; press start; settingssection System; settingskey zram; shot zram-off; press right; wait 300; shot zram-on; press left; wait 300" 2> "$ZT/ui.log" || { echo "FAIL $size: banana-ui (Compressed memory) exited $?"; fail=1; }
+    [ "$(tr '\n' '|' < "$ZT/log" 2>/dev/null)" = "apply on|apply off|" ] || { echo "FAIL $size: the zram script's calls: $(tr '\n' '|' < "$ZT/log" 2>/dev/null)"; fail=1; }
+    for s in zram-off zram-on; do [ -s "$OUT/$size-$s-top.png" ] || { echo "FAIL $size: no $s shot"; fail=1; }; done
     sed -i '/^bt_audio = /d' "$FX/data/settings.conf"	# (the next size starts at the default again)
     for s in bt-row bt-devices-row bt-list bt-paired bt-forgot bt-refused bt-off bt-audio; do
         [ -s "$OUT/$size-$s-top.png" ] && [ -s "$OUT/$size-$s-bot.png" ] || { echo "FAIL $size: no $s shot"; fail=1; }
