@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.42",
+    "draft": false,
+    "prerelease": true,
+    "body": "## RG DS / RG DS Plus 0.8.0.42 시험판\n- Peel 3DS 0.3.3 OpenGL 버전 오프라인 기본 탑재, 기존 세이브 유지.\n- 한글 바나나플레이어 0.9.12.2 앱 기본 제공. 원본 스토어 앱과 분리.\n- 본가 PR #655/#656: 메뉴 메모리 사용량 개선 및 선택형 압축 메모리(zram/LZ4, 기본 꺼짐, SD 스왑 없음).\n- 메뉴 사운드 개선 #639, PokeDaisy 및 Store 호환 변경 반영.\n- 양 기종 기존 512MiB A/B 시스템 파티션, 업데이트 방식 및 롤백 유지.\n- RG DS와 RG DS Plus 전용. Duo는 해당하지 않습니다.\n- 실기 플레이·성능은 아직 검증되지 않았습니다.\n\n업데이트 설정에서 시험판 표시를 켜고 확인하세요. 데이터 파티션의 신규 다운로드 여유 공간:\n- rgds: OTA 636,006,400 bytes; rootfs 486.45 MiB; 데이터 파티션 여유 1,246 MiB 이상 권장.\n- rgds-plus: OTA 636,037,120 bytes; rootfs 486.49 MiB; 데이터 파티션 여유 1,246 MiB 이상 권장.\n\n[소스 및 검증 기록](https://github.com/dj5927/BananaLinux/tree/feature/rgds-042-memory-peel-player/docs/review/rgds-042-local)\n[Peel 소스](https://github.com/ievy3/Peel/releases/tag/v0.3.3) · [바나나플레이어 소스](https://github.com/dj5927/banana-player/releases/tag/v0.9.12.2)\n\n검증: 양 기종 A/B 양방향 설치·롤백, 손상 파일 거부, 전체 시스템 파일 재검증, 가상 ARM64 부팅 및 실제 zram/LZ4 활성화·해제, ARM64 앱 의존성 확인 통과.\n",
+    "assets": [
+      {
+        "size": 636006400,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.42/banana-rgds-0.8.0.42.update.tar"
+      },
+      {
+        "size": 636037120,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.42/banana-rgds-plus-0.8.0.42.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.42/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.42/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.41",
     "draft": false,
     "prerelease": true,
