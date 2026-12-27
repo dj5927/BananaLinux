@@ -431,7 +431,7 @@ down cleanly. Settings: `/etc/banana/bananad.conf`, overridden by `/data/banana/
 
 ## Compressed memory
 
-Settings > System > Compressed memory (`zram` in settings.conf, off by default, #561). A game on these handhelds shares
+Settings > System > Compressed memory (`zram` in settings.conf; RG DS Plus defaults on, RG DS defaults off; explicit settings win, #561). A game on these handhelds shares
 1 GB with the menu waiting behind it. `usr/libexec/banana/zram apply` (rcS at boot, Settings after a change) loads the
 `zram` module, makes an lz4 swap device of half the memory and turns it on; off, it takes it away again, or leaves it
 until the next restart when what is in it wouldn't fit back in memory. The kernel is built without zram's writeback and

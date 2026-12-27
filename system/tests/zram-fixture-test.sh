@@ -33,9 +33,10 @@ chmod +x "$ZR"/bin/*
 echo Filename > "$ZR/proc/swaps"
 zmem() { printf 'MemTotal:        1000000 kB\nMemAvailable:    %s kB\nSwapTotal:       500000 kB\nSwapFree:        %s kB\n' "$1" "$2" > "$ZR/proc/meminfo"; }
 # zr <command> [<setting>]: the status and what was run
+BOARD=rgds
 zr() { : > "$ZR/log"; [ -n "$2" ] && echo "zram = $2" > "$ZR/conf"
     rc=0
-    PATH="$ZR/bin:$PATH" BANANA_PROC="$ZR/proc" BANANA_SYS="$ZR/sys" BANANA_DEV=/made-up BANANA_SETTINGS="$ZR/conf" BANANA_RUN="$ZR/run" \
+    PATH="$ZR/bin:$PATH" BANANA_BOARD="$BOARD" BANANA_PROC="$ZR/proc" BANANA_SYS="$ZR/sys" BANANA_DEV=/made-up BANANA_SETTINGS="$ZR/conf" BANANA_RUN="$ZR/run" \
         sh "$L/zram" $1 2>/dev/null || rc=$?; echo "$rc:$(tr '\n' '|' < "$ZR/log")"; }
 zmem 400000 500000
 check "$(zr apply off)" "0:" "off, and never on: nothing loaded"
@@ -55,4 +56,21 @@ check "$(zr apply on)" "1:modprobe zram num_devices=1|mkswap zram0 lz4 500000K |
 rm -f "$ZR/noswapon"; touch "$ZR/nozram"
 check "$(zr apply on)" "1:modprobe zram num_devices=1|" "a kernel without zram: an error, nothing else tried"
 
+# Missing values use the board default. Explicit choices (including an existing .42 off) win.
+rm -f "$ZR/nozram" "$ZR/conf"
+echo Filename > "$ZR/proc/swaps"
+BOARD=rgds
+check "$(zr apply '')" "0:" "RG DS, no config: off"
+BOARD=rgds-plus
+check "$(zr apply '')" "$ZUP" "Plus, no config: on"
+check "$(zr apply off)" "0:swapoff zram0|modprobe -r zram|" "Plus explicit off"
+printf 'theme = dark\n' > "$ZR/conf"
+check "$(zr apply '')" "$ZUP" "Plus existing config without zram: on"
+printf 'zram = on\nzram = "off"\r\n' > "$ZR/conf"
+check "$(zr apply '')" "0:swapoff zram0|modprobe -r zram|" "Plus last quoted off wins"
+check "$(zr apply bogus)" "$ZUP" "Plus invalid setting falls back on"
+check "$(zr apply off)" "0:swapoff zram0|modprobe -r zram|" "Plus can switch off"
+BOARD=rgds
+check "$(zr apply on)" "$ZUP" "RG DS can opt in"
+check "$(zr apply off)" "0:swapoff zram0|modprobe -r zram|" "RG DS can switch off"
 exit "$FAIL"

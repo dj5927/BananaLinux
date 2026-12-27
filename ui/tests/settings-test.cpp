@@ -144,6 +144,32 @@ int main()
 	expect(value(d, "retroarch_panel"), "off", "system reset keeps retroarch_panel");
 	expect(value(d, "boxart_top.psp"), "(none)", "system reset clears per-system box art back to auto");
 
+	// Compressed memory defaults to on only for the 1 GiB Plus; persisted choices always win.
+	setenv("BANANA_BOARD", "rgds-plus", 1);
+	card(d, "# old card with no zram\ntheme = dark\n");
+	const std::string missingZram = bytes(d);
+	expect(settingDefault("zram"), "on", "Plus default zram on");
+	expect(value(d, "zram"), "on", "existing Plus card missing zram");
+	expect(bytes(d), missingZram, "missing zram does not rewrite card");
+	card(d, "zram = off\n");
+	expect(value(d, "zram"), "off", "Plus explicit off preserved");
+	resetSettings(d, ResetScope::System);
+	expect(value(d, "zram"), "on", "Plus system reset restores on");
+	card(d, "zram = bogus\n");
+	expect(value(d, "zram"), "on", "Plus invalid zram uses default");
+	unlink((d + "/settings.conf").c_str());
+	normalizeSettings(d);
+	expect(value(d, "zram"), "on", "new Plus card zram on");
+	setenv("BANANA_BOARD", "rgds", 1);
+	card(d, "# no zram\n");
+	expect(settingDefault("zram"), "off", "RG DS default zram off");
+	expect(value(d, "zram"), "off", "RG DS missing zram off");
+	card(d, "zram = on\n");
+	expect(value(d, "zram"), "on", "RG DS explicit on preserved");
+	resetSettings(d, ResetScope::System);
+	expect(value(d, "zram"), "off", "RG DS reset restores off");
+	unsetenv("BANANA_BOARD");
+
 	// a new card: both off
 	unlink((d + "/settings.conf").c_str());
 	normalizeSettings(d);
