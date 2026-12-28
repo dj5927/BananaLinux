@@ -1,0 +1,17 @@
+{
+  "board": "rgds",
+  "version": "0.8.0.42.1",
+  "archive": "banana-rgds-0.8.0.42.1.update.tar",
+  "sha256": "0213608b21bdb57bc28be0cdc508285ac54380f8a83c62165fd86ba3704a041c",
+  "size": 636026880,
+  "rootfs_size": 510107648,
+  "rootfs_sha256": "d7d93ad6d6c761e1f355de9216978659dc9224e1ee7b4d29027c898607b17536",
+  "modified_root_paths": [
+    "etc/banana/version",
+    "usr/bin/bananafront",
+    "usr/libexec/banana/run-bananafront"
+  ],
+  "untouched_paths": 13980,
+  "binary_sha256": "6330309b3c4b61130badc86379cc13e0bc71dbc74bb1f0edd8b6e9387335ec3e",
+  "original_sha256": "b81259f510c8aaa863b78cb3172956de256c8c81453942ca2d042481ea1efa70"
+}

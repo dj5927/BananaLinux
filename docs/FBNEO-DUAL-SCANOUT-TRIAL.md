@@ -38,3 +38,12 @@ The log is /data/banana/logs/bananafront.log. Check native acceptance,
 dual flip gap, fps/vblank/commit time, handoff, menu, audio, and image seam.
 No hardware acceptance is claimed until observed on each device. If CPU mode
 is desired, set the file to cpu; if native is rejected, automatic CPU fallback.
+
+Local trial version is 0.8.0.42.1, using the standard .42 A/B updater
+format, with three changed rootfs paths only: the frontend, launcher
+and /etc/banana/version. Original kernel, DTBs, boot confirmation,
+runtime archives, 512 MiB slots, and every other rootfs entry matched
+the existing per-board .42 package. Both reconstructed root filesystems
+were independently extracted, hashed and checked against the expected
+inventory. The two per-board receipts and reproduction helper are in
+docs/review/rgds-fbneo-dual-trial/. No public OTA feed was changed.
