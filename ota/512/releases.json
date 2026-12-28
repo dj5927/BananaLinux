@@ -1,5 +1,29 @@
 [
 {
+    "tag_name":  "v0.8.0.48",
+    "draft":  false,
+    "prerelease":  true,
+    "body":  "## RG DS / RG DS Plus 0.8.0.48 시험판\n\n- Tube AIO 오디오 연결 실패(-15) 수정: 재생 요청 종료 시 오디오 디코더가 함께 강제 종료되는 문제를 고쳤습니다.\n- 0.8.0.47의 나머지 기능, 에뮬레이터, 커널 및 저장 경로는 변경하지 않았습니다.\n- 로컬 HTTP 재생 요청 및 후속 오디오 제어, 43개 자동 검사 통과. 실제 기기 스피커는 추가 확인이 필요합니다.\n\n기존 512MiB A/B OTA 방식입니다. 시험판 표시를 켜고 시스템 업데이트를 확인하세요. SD 여유 2GB 이상 권장. Tube 첫 실행이 정상 확인되기 전까지 OTA 파일을 삭제하지 마십시오.\n\n[펌웨어 소스](https://github.com/dj5927/BananaLinux/tree/rgds-048-audio-lifetime) · [Tube AIO 소스](https://github.com/dj5927/Tube-AIO/tree/rgds-048-audio-lifetime)",
+    "assets":  [
+                   {
+                       "size":  758384640,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.48/banana-rgds-0.8.0.48.update.tar"
+                   },
+                   {
+                       "size":  758425600,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.48/banana-rgds-plus-0.8.0.48.update.tar"
+                   },
+                   {
+                       "size":  103,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.48/SHA256SUMS-512-rgds-plus.txt"
+                   },
+                   {
+                       "size":  98,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.48/SHA256SUMS-512-rgds.txt"
+                   }
+               ]
+},
+{
     "tag_name":  "v0.8.0.47",
     "draft":  false,
     "prerelease":  true,
