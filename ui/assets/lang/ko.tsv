@@ -4051,3 +4051,5 @@ settings		Menu at the last game's start	직전 게임 시작 시 메뉴
 settings		Given to that game	게임에 반환된 메모리
 settings		Compressed now	현재 압축 메모리
 settings		No game yet	아직 실행 기록 없음
+settings		Simplified Chinese (GBK)	중국어 간체 (GBK)
+settings		Valid UTF-8 names are preserved. Select the original encoding for old Korean, Japanese or Chinese filenames. Changes apply after restart.	UTF-8 파일명은 그대로 사용합니다. 구형 한글·일본어·중국어 파일명은 원래 인코딩을 선택하세요. 재시작 후 적용됩니다.

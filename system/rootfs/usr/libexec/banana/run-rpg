@@ -108,12 +108,23 @@ export HOME="$cfg" XDG_DATA_HOME="$cfg" XDG_CONFIG_HOME="$cfg"
 export LD_LIBRARY_PATH="$R/$sys/lib:$R/common/lib"
 export BANANA_RPG_ENCODING="$(get encoding)"
 export BANANA_RPG_FILENAME_ENCODING="$(get_raw filename_encoding)"
-case "$BANANA_RPG_ENCODING" in 949|932|1252|65001|'') ;; *) BANANA_RPG_ENCODING= ;; esac
+# EasyRPG handles numeric CP936 text via liblcf's windows-936 mapping.
+# Its native filename helper uses ICU aliases, which accept GBK but not 936.
+# Keep the existing MKXP encoding scope and all automatic-detection defaults.
+case "$BANANA_RPG_ENCODING" in
+    936) [ "$sys" = easyrpg ] || BANANA_RPG_ENCODING= ;;
+    949|932|1252|65001|'') ;;
+    *) BANANA_RPG_ENCODING= ;;
+esac
 case "$BANANA_RPG_FILENAME_ENCODING" in
+    936) [ "$sys" = easyrpg ] || BANANA_RPG_FILENAME_ENCODING="$BANANA_RPG_ENCODING" ;;
     949|932|1252|65001) ;;
     auto) BANANA_RPG_FILENAME_ENCODING= ;;
     *) BANANA_RPG_FILENAME_ENCODING="$BANANA_RPG_ENCODING" ;;
 esac
+if [ "$sys" = easyrpg ] && [ "$BANANA_RPG_FILENAME_ENCODING" = 936 ]; then
+    BANANA_RPG_FILENAME_ENCODING=GBK
+fi
 cd "$game"
 if [ "$sys" = easyrpg ]; then
     [ -x "$B" ] || { echo "Standalone RPG runtime not installed: $B" >&2; exit 3; }
@@ -136,7 +147,7 @@ if [ "$sys" = easyrpg ]; then
     v=$(asset soundfont "$midi")
     [ -n "$v" ] || { [ ! -f "$R/assets/TimGM6mb.sf2" ] || v="$R/assets/TimGM6mb.sf2"; }
     [ -z "$v" ] || set -- "$@" --soundfont "$v"
-    v=$(get encoding); case "$v" in 932|949|1252|65001) set -- "$@" --encoding "$v" ;; esac
+    v=$BANANA_RPG_ENCODING; case "$v" in 932|936|949|1252|65001) set -- "$@" --encoding "$v" ;; esac
     export RPG2K_RTP_PATH="$D/bios/rtp/2000" RPG2K3_RTP_PATH="$D/bios/rtp/2003"
     exec "$B" "$@"
 fi

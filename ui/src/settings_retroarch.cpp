@@ -814,6 +814,53 @@ bool Settings::forkCompactMenusCheck(const std::function<void(const std::string&
         gameClose();
         log(std::string("PASS library X and running F+X settings roundtrip ") + system);
     }
+    // The same global/per-game definitions must support CP936 for EasyRPG only.
+    const std::string gbk="936", cn="Simplified Chinese (GBK)";
+    if(lang::current().code=="ko" && lang::tr(cn)!=u8"중국어 간체 (GBK)")return false;
+    open();
+    openSection("EasyRPG defaults");
+    for(const std::string key:{"encoding","filename_encoding"}) {
+        const auto full="easyrpg."+key;
+        auto it=std::find_if(items.begin(),items.end(),[&](const Item& row){return row.key==full;});
+        if(it==items.end())return false;
+        sel=int(it-items.begin());load(items[sel]);
+        const auto at=std::find(items[sel].values.begin(),items[sel].values.end(),gbk);
+        if(at==items[sel].values.end() || items[sel].names[at-items[sel].values.begin()]!=cn)return false;
+        for(size_t step=0;step<items[sel].values.size() && items[sel].values[items[sel].at]!=gbk;++step)
+            if(press(Key::RIGHT)!=CHANGED)return false;
+        if(getConfValue(data+"/emulator-defaults.conf",full,"")!=gbk)return false;
+    }
+    openSection("MKXP defaults");
+    for(const auto& row:items) if(row.key=="mkxp.filename_encoding" || row.key=="mkxp.encoding")
+        if(std::find(row.values.begin(),row.values.end(),gbk)!=row.values.end())return false;
+    close();
+    const std::string project="easyrpg/GBK QA", path=rom+"/RPG_RT.ldb";
+    openGame("GBK QA","RPG_RT.ldb",false,project,"","",path,"","easyrpg",false,"",true);
+    if(page!=RASETTINGS || !pgLibraryDirect)return false;
+    for(const std::string key:{"encoding","filename_encoding"}) {
+        const auto opt=std::find_if(raOptions.begin(),raOptions.end(),[&](const RaOption& o){return o.key==key;});
+        if(opt==raOptions.end() || opt->current!=gbk || opt->own)return false;
+        const auto row=std::find_if(raRows.begin(),raRows.end(),[&](const RaRow& r){return r.option==int(opt-raOptions.begin());});
+        if(row==raRows.end())return false;
+        raSel=int(row-raRows.begin());
+        // Inherit 936 first, then explicitly select 936 through the actual option handler.
+        for(size_t step=0;step<opt->values.size() && (!opt->own || opt->current!=gbk);++step)
+            if(pressRaSettings(Key::RIGHT)!=MOVED)return false;
+        if(!opt->own || opt->current!=gbk)return false;
+    }
+    if(pressRaSettings(Key::B)!=CHANGED || isOpen())return false;
+    for(const std::string key:{"encoding","filename_encoding"})
+        if(perGame("rpg-per-game.conf",rpg::key(project)+"."+key)!=gbk)return false;
+    gameSystem("easyrpg");gameRom(path);gameProjectKey(project);gameOpen("GBK QA","EasyRPG",1,true);
+    rpgMenuToggle();
+    if(!runningGameSettingsOpen() || !rpgPauseRequested())return false;
+    for(const std::string key:{"encoding","filename_encoding"}) {
+        const auto opt=std::find_if(raOptions.begin(),raOptions.end(),[&](const RaOption& o){return o.key==key;});
+        if(opt==raOptions.end() || opt->current!=gbk || !opt->own)return false;
+    }
+    if(pressRaSettings(Key::B)!=MOVED || runningGameSettingsOpen() || rpgPauseRequested())return false;
+    gameClose();
+    log("PASS EasyRPG-only GBK/CP936 defaults and per-game X save, F reload and Korean label");
     return true;
 }
 
