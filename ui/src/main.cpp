@@ -2032,17 +2032,19 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
                 return 2;
             }
         }
-        else if (op == "mkxp-direct-entry-check")
+        else if (op == "mkxp-direct-entry-check" || op == "easyrpg-direct-entry-check")
         {
-            const std::string path="/data/roms/mkxp/QA/Game.ini", key="mkxp/QA/Game.ini";
-            settings.gameClose();settings.gameSystem("mkxp");settings.gameRom(path);settings.gameProjectKey(key);
-            settings.gameOpen("MKXP QA","MKXP",1,true);settings.rpgSetTopMenu(true);
+            const bool mkxp=op=="mkxp-direct-entry-check";
+            const std::string system=mkxp?"mkxp":"easyrpg", entry=mkxp?"Game.ini":"RPG_RT.ldb", key=system+"/QA/"+entry;
+            const std::string path="/data/roms/"+key, name=mkxp?"MKXP":"EasyRPG", title=name+" QA";
+            settings.gameClose();settings.gameSystem(system);settings.gameRom(path);settings.gameProjectKey(key);
+            settings.gameOpen(title,name,1,true);settings.rpgSetTopMenu(true);
             Settings::GameAction a=Settings::G_NONE;
             InputEvent ev{};ev.key=Key::MENU;ev.code=BTN_MODE;ev.type=InputEvent::PRESS;settings.rpgKeyEvent(ev,a);
             if(settings.runningGameSettingsOpen())return 2;
             ev.type=InputEvent::RELEASE;settings.rpgKeyEvent(ev,a);
             if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested() || settings.rpgTopMenu())return 2;
-            settings.render();if(!save(1,o.headless+"mkxp-direct-f.png"))return 2;
+            settings.render();if(!save(1,o.headless+system+"-direct-f.png"))return 2;
             settings.press(Key::B);if(settings.runningGameSettingsOpen() || settings.rpgPauseRequested())return 2;
             const float k=o.h/480.f;
             settings.gameTouch(200*k,350*k,true);settings.gameTouch(200*k,350*k,false);
@@ -2050,10 +2052,14 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             ev.type=InputEvent::PRESS;settings.rpgKeyEvent(ev,a);
             ev.type=InputEvent::RELEASE;settings.rpgKeyEvent(ev,a);
             if(settings.runningGameSettingsOpen() || settings.rpgPauseRequested())return 2;
-            settings.openGame("MKXP QA","Game.ini",false,key,"","",path,"","mkxp",false,"",true);
-            settings.render();if(!save(1,o.headless+"mkxp-direct-x.png"))return 2;
+            settings.openGame(title,entry,false,key,"","",path,"",system,false,"",true);
+            settings.render();if(!save(1,o.headless+system+"-direct-x.png"))return 2;
+            settings.press(Key::L);settings.press(Key::DOWN);settings.press(Key::DOWN);
+            settings.render();
+            if(!save(0,o.headless+system+"-management-help.png") ||
+               !save(1,o.headless+system+"-management-row.png"))return 2;
             settings.press(Key::B);if(settings.isOpen())return 2;
-            settings.gameClose();logf("PASS MKXP F, menu touch, F/B close and library X direct entry");
+            settings.gameClose();logf("PASS %s F, menu touch, F/B close and library X direct entry",name.c_str());
         }
         else if (op == "running-game-settings-check")
         {
@@ -4107,7 +4113,7 @@ int main(int argc, char** argv)
                 settingsView.gameComputerPanel(view);
             }
 			if(nativeKyuhachi) settingsView.rpgSetTopMenu(false);
-			if (nativeControl) settingsView.rpgSetTopMenu(((nativeRpg && gameSysId!="mkxp") || nativeEasy) && paint && disp.rpgMenuAvailable());
+			if (nativeControl) settingsView.rpgSetTopMenu(nativeEasy && paint && disp.rpgMenuAvailable());
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
 		}
@@ -4423,7 +4429,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                             if(nativeKyuhachi && ev.key==Key::MENU) {kyuhachiF.down();return;}
                             if(settingsView.runningGameSettingsOpen()) {
                                 // F remains reserved and cannot become a remappable game input.
-                                if(gameSysId=="mkxp" && ev.key==Key::MENU) {
+                                if(nativeRpg && ev.key==Key::MENU) {
                                     Settings::GameAction a=Settings::G_NONE;
                                     settingsView.rpgKeyEvent(ev,a);
                                     syncRpgPause();

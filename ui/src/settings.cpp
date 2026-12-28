@@ -1982,8 +1982,8 @@ namespace banana
         homeDefaultsRa = false;
 		fileHub = fileHubLocal = false;
 		if (pgRunning && raBusy) { raDiscardResult=true; raReopenAfterDiscard=false; }
-		// The MKXP direct editor itself is the paused menu, not a child of a second menu.
-		if (pgRunning && pgRunningDirect && pgSystem=="mkxp") {gRpgMenu=false;gRpgConfirm=0;gDown=gFlash=-1;}
+		// The RPG direct editor itself is the paused menu, not a child of a second menu.
+		if (pgRunning && pgRunningDirect && rpg::isSystem(pgSystem)) {gRpgMenu=false;gRpgConfirm=0;gDown=gFlash=-1;}
 		pgRunning = pgRunningDirect = false;
 		pgLibraryDirect=pgLibraryReturn=false;
 		pgActiveEngine.clear();
@@ -8487,7 +8487,7 @@ namespace banana
 		pgRow = pgTop = 0;
 		message.clear();
 		page = GAME;
-        if(libraryDirect && !running && system=="mkxp" && !path.empty() && !key.empty() && !pgRpgChoices.empty()) {
+        if(libraryDirect && !running && rpg::isSystem(system) && !path.empty() && !key.empty() && !pgRpgChoices.empty()) {
             pgLibraryDirect=true;
             // Editing values and the visual controls has one implementation. The library management page
             // retains guide/title/sort/reset and a link back to these categorized performance settings.
