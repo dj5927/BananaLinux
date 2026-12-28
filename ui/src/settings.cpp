@@ -2606,6 +2606,225 @@ namespace banana
 		return themeChanged ? THEME : CHANGED;
 	}
 
+    // The legacy Item/PgRow stores remain authoritative. Tabs are just views
+    // of their existing indices; no option is duplicated, synthesized or moved.
+    bool Settings::compactNativeList() const {
+        if(inGroups || sel<0 || sel>=int(items.size()))return false;
+        const auto& section=items[sel].section;
+        const auto ends=[&](const std::string& suffix) {
+            return section.size()>=suffix.size() &&
+                section.compare(section.size()-suffix.size(),suffix.size(),suffix)==0;
+        };
+        if(section=="Emulators" || ends(" defaults") || ends(" buttons") ||
+           section=="Nintendo DS emulators" || section=="SuperDrastic" ||
+           section=="BananaDS" || section=="GBA DS settings" || section=="SwanStation performance" ||
+           section=="SuperDrastic hotkeys" || section=="BananaDS hotkeys" ||
+           section=="DSCore" || section.rfind("DSCore ",0)==0)return true;
+        return false;
+    }
+
+    Settings::NativeTabs Settings::nativeTabs(bool game) const {
+        // 0 screen, 1 audio, 2 input, 3 run, 4 management.
+        std::map<int,std::vector<int>> buckets;
+        if(game) {
+            for(int i=0;i<int(pgRows.size());++i) {
+                const auto r=pgRows[i];
+                int cat=3;
+                switch(r) {
+                case PG_SHADER: case PG_3D: case PG_RES: case PG_RPG_SCALE:
+                case PG_RPG_FONT1: case PG_RPG_FONT2: case PG_RPG_FONT1_SIZE:
+                case PG_RPG_FONT2_SIZE: case PG_RPG_MKXP_FONT: case PG_RPG_FONT_HINT:
+                case PG_RPG_FONT_SCALE: case PG_RPG_RENDER: case PG_RPG_FONT_EFFECTS:
+                case PG_RPG_ENCODING: case PG_RPG_FILENAME_ENCODING:
+                case PG_DSCORE_RENDER: case PG_DSCORE_RES: case PG_DSCORE_RGA:
+                case PG_DSCORE_FILTER: case PG_DSCORE_EFFECT: case PG_DSCORE_INTEGER:
+                case PG_DSCORE_BEZEL: case PG_DSCORE_ADAPTIVE: case PG_DSCORE_AA:
+                case PG_DSCORE_SHADER: case PG_3DS_FONT: cat=0;break;
+                case PG_RPG_MIDI:case PG_DSCORE_VOLUME: cat=1;break;
+                case PG_MIC:case PG_DSCORE_MIC:case PG_MKXP_PAD:
+                case PG_RPG_KEY_A:case PG_RPG_KEY_B:case PG_RPG_KEY_C:case PG_RPG_KEY_X:
+                case PG_RPG_KEY_Y:case PG_RPG_KEY_Z:case PG_RPG_KEY_L:case PG_RPG_KEY_R:cat=2;break;
+                case PG_NAME:case PG_SORT:case PG_ART:case PG_DELETE:case PG_ACH:
+                case PG_GUIDE:case PG_ART_TOP:case PG_ART_BOTTOM:case PG_3DS_CIA:cat=4;break;
+                default:break;
+                }
+                if(const auto* option=rpgChoice(r)) {
+                    const std::string key=option->key;
+                    if(key=="fps" || key=="frameskip" || key=="fast_loading" || key=="gpu_driver")cat=3;
+                }
+                if(r==PG_BANANADS_SOUND)cat=1;
+                if(r==PG_RESET)cat=4;
+                buckets[cat].push_back(i);
+            }
+        } else {
+            if(sel<0 || sel>=int(items.size()))return {};
+            const int g=groupOf(sel), b=groupStart(g), e=groupEnd(g);
+            for(int i=b;i<e;++i) {
+                const auto& it=items[i];
+                const auto& k=it.key;
+                const bool controls=it.section.find("buttons")!=std::string::npos ||
+                    it.section.find("hotkeys")!=std::string::npos || it.section=="Nintendo DS emulators" ||
+                    it.section=="DSCore controls";
+                const auto has=[&](const char* token){return k.find(token)!=std::string::npos;};
+                int cat=3;
+                if(it.kind==Item::ACTION)cat=4;
+                else if(controls || has("buttons") || has("button_engine.") || has("hotkey") ||
+                    has("key_") || has("_btn_") || has("swap_ab") || has("swap_xy") ||
+                    (has("layout") && has("face")) || has("controls") || has("microphone") || has("_mic"))cat=2;
+                else if(has("audio") || has("sound") || has("midi") || has("volume") || has("latency"))cat=1;
+                else if(has("screen") || has("display") || has("render") || has("resolution") ||
+                    has("scale") || has("shader") || has("border") || has("filter") ||
+                    has("aspect") || has("font") || has("encoding") || has("vsync") ||
+                    has("artwork") || has("swap_screen") || has("bezel") || has("rga"))cat=0;
+                buckets[cat].push_back(i);
+            }
+        }
+        return NativeTabs(buckets.begin(),buckets.end());
+    }
+    int Settings::nativeTabOf(const NativeTabs& tabs,int selected) const {
+        for(int i=0;i<int(tabs.size());++i)
+            if(std::find(tabs[i].second.begin(),tabs[i].second.end(),selected)!=tabs[i].second.end())return i;
+        return 0;
+    }
+    void Settings::nativeSelect(bool game,int row) {
+        if(game) {
+            pgRow=row;pgTop=row;pgResetArmed=pgDelArmed=false;pgSaveError.clear();
+        } else {
+            sel=top=row;armed=-1;
+            if(items[sel].kind==Item::INFO && items[sel].key.find(".engine_info")==std::string::npos)refreshInfo();
+        }
+    }
+    Settings::Result Settings::nativeNavigate(bool game,Key key) {
+        const auto tabs=nativeTabs(game);if(tabs.empty())return NONE;
+        const int selected=game?pgRow:sel, tab=nativeTabOf(tabs,selected);
+        if(key==Key::L || key==Key::R) {
+            const int count=int(tabs.size());
+            const int next=(tab+(key==Key::L?count-1:1))%count;
+            if(next==tab) {
+                // One long category: shoulder buttons still page within it.
+                const auto& rows=tabs[tab].second;
+                const auto i=std::find(rows.begin(),rows.end(),selected);
+                const int at=i==rows.end()?0:int(i-rows.begin());
+                const int target=std::clamp(at+(key==Key::L?-COMPACT_ROWS:COMPACT_ROWS),0,int(rows.size())-1);
+                if(target==at)return NONE;
+                nativeSelect(game,rows[target]);return MOVED;
+            }
+            nativeSelect(game,tabs[next].second.front());return MOVED;
+        }
+        if(key==Key::UP || key==Key::DOWN) {
+            const auto& rows=tabs[tab].second;const int n=int(rows.size());
+            const auto i=std::find(rows.begin(),rows.end(),selected);
+            const int at=i==rows.end()?0:int(i-rows.begin());
+            const int next=(at+(key==Key::UP?n-1:1))%n;
+            nativeSelect(game,rows[next]);return MOVED;
+        }
+        return NONE;
+    }
+    bool Settings::nativeGameAction(int r) const {
+        return r==PG_RESET || r==PG_MKXP_PAD || r==PG_POCKET_GLOBAL || r==PG_RA_SETTINGS ||
+               r==PG_PCE_CARD || r==PG_3DS_CIA || r==PG_NAME || r==PG_SORT || r==PG_ART ||
+               r==PG_DELETE || r==PG_ACH || r==PG_GUIDE;
+    }
+    Settings::Result Settings::nativeTouch(bool game,float cx,float cy) {
+        (void)cx;
+        if(game && (pgResetBusy || (pgCiaBusy && pgCiaInstall)))return NONE;
+        auto pressKey=[&](Key k){return game?pressGame(k):press(k);};
+        if(downY>=COMPACT_FOOTER_Y && downY<=466) {
+            if(downX<205)return pressKey(Key::B);
+            if(downX<415)return pressKey(Key::A);
+            return pressKey(Key::START);
+        }
+        const auto tabs=nativeTabs(game);if(tabs.empty())return NONE;
+        const int selected=game?pgRow:sel, tab=nativeTabOf(tabs,selected);
+        const auto& rows=tabs[tab].second;
+        const auto i=std::find(rows.begin(),rows.end(),selected);
+        const int at=i==rows.end()?0:int(i-rows.begin());
+        const int first=at/COMPACT_ROWS*COMPACT_ROWS;
+        if(downY>=COMPACT_TAB_Y && downY<COMPACT_TAB_Y+COMPACT_TAB_H &&
+           downX>=16 && downX<624) {
+            const int which=std::min(int(tabs.size())-1,int((downX-16)/(608.f/tabs.size())));
+            nativeSelect(game,tabs[which].second.front());return MOVED;
+        }
+        const int pages=(int(rows.size())+COMPACT_ROWS-1)/COMPACT_ROWS;
+        const bool swipe=downY>=COMPACT_LIST_Y && downY<COMPACT_LIST_END && std::fabs(cy-downY)>40;
+        if(swipe && pages<=1)return NONE;
+        if(pages>1 && ((downY>=COMPACT_HELP_Y && downY<COMPACT_FOOTER_Y && downX>=540) || swipe)) {
+            const bool back=downY>=COMPACT_HELP_Y?downX<581:cy>downY;
+            const int next=(first/COMPACT_ROWS+(back?pages-1:1))%pages;
+            nativeSelect(game,rows[next*COMPACT_ROWS]);return MOVED;
+        }
+        if(downY<COMPACT_LIST_Y || downY>=COMPACT_LIST_END || downX<16 || downX>=624)return NONE;
+        const int offset=int(downY-COMPACT_LIST_Y), pos=first+offset/COMPACT_ROW_H;
+        if(offset%COMPACT_ROW_H>=31 || pos>=int(rows.size()))return NONE;
+        const int actual=rows[pos];
+        if(actual!=selected) {nativeSelect(game,actual);return MOVED;}
+        const bool action=game?nativeGameAction(pgRows[actual]):
+            items[actual].kind==Item::ACTION || items[actual].kind==Item::PAGE || items[actual].kind==Item::INFO;
+        // Delete keeps the original storage-scope selector visible before
+        // confirmation. Only the explicit arrows adjust it, never delete.
+        if(game && pgRows[actual]==PG_DELETE && !pgDelArmed) {
+            if(downX>=324 && downX<=360)return pressKey(Key::LEFT);
+            if(downX>=570 && downX<=610)return pressKey(Key::RIGHT);
+        }
+        if(action)return pressKey(Key::A);
+        return pressKey(downX<460?Key::LEFT:Key::RIGHT);
+    }
+
+    void Settings::renderNativeCompact(bool game,const std::string& title,const std::string& detail,
+        const std::function<NativeRow(int)>& rowOf,const char* action) {
+        const auto p=pal(light);const bool ko=lang::current().code=="ko";
+        const auto tabs=nativeTabs(game);
+        const int selected=game?pgRow:sel, tab=nativeTabOf(tabs,selected);
+        be->beginScreen(1);box("screen",false,0,0,640,480);
+        box("bubble",false,16,10,608,43);
+        textFitCentered(title,true,20,30,31.5f,206,p.ink,false);
+        textCentered(ko?u8"L/R \u00b7 \ud0ed \uc774\ub3d9":"L/R - Switch tab",false,14,260,31.5f,p.muted);
+        textFitCentered(game?(ko?u8"\uac8c\uc784\ubcc4 \uc124\uc815":"Per-game settings"):
+            (ko?u8"\uc804\uc5ed \uc124\uc815":"Global defaults"),false,15,413,31.5f,195,p.muted,false,true);
+        if(!tabs.empty()) {
+            const char* en[]={"Screen","Audio","Controls","Run","Management"};
+            const char* kr[]={u8"\ud654\uba74",u8"\uc18c\ub9ac",u8"\uc870\uc791",u8"\uad6c\ub3d9",u8"\uad00\ub9ac"};
+            const float width=608.f/tabs.size();
+            for(int t=0;t<int(tabs.size());++t) {
+                const float x=16+t*width;
+                const auto label=std::string(ko?kr[tabs[t].first]:en[tabs[t].first]);
+                const bool on=t==tab;
+                box("pc98-tab",on,x,COMPACT_TAB_Y,width-4,COMPACT_TAB_H);
+                const float w=text(label,false,15,0,0,p.ink,false,0,true);
+                textFitCentered(label,false,15,x+std::max(4.f,(width-4-w)/2),
+                    COMPACT_TAB_Y+COMPACT_TAB_H*.5f,width-12,on?p.onPick:p.muted,on);
+            }
+            const auto& rows=tabs[tab].second;
+            const auto it=std::find(rows.begin(),rows.end(),selected);
+            const int at=it==rows.end()?0:int(it-rows.begin()), first=at/COMPACT_ROWS*COMPACT_ROWS;
+            for(int j=first;j<int(rows.size()) && j<first+COMPACT_ROWS;++j) {
+                const auto r=rowOf(rows[j]);const bool on=rows[j]==selected;
+                const auto color=on?p.onPick:p.ink;const float y=COMPACT_LIST_Y+(j-first)*COMPACT_ROW_H;
+                box("pc98-row",on,16,y,608,31);
+                const bool value=!r.value.empty();
+                textFitCentered(r.label,true,18,34,y+15.5f,value||r.choice?286:530,color,on);
+                if(value) {
+                    AsNamed named(*this,r.named);
+                    textFitCentered(r.value,true,16,374,y+15.5f,186,color,on,true);
+                }
+                if(r.choice) {arrow(false,340,y+8,color);arrow(true,586,y+8,color);}
+                else if(r.action && on)arrow(true,586,y+8,color);
+            }
+            box("bubble",false,16,COMPACT_HELP_Y,608,37);
+            wrappedImpl(lang::tr(detail),14,29,COMPACT_HELP_Y+18.5f,rows.size()>COMPACT_ROWS?496:580,2,p.muted,true);
+            if(rows.size()>COMPACT_ROWS) {
+                arrow(false,547,COMPACT_HELP_Y+12,p.muted);arrow(true,603,COMPACT_HELP_Y+12,p.muted);
+                const auto pages=std::to_string(first/COMPACT_ROWS+1)+"/"+std::to_string((rows.size()+COMPACT_ROWS-1)/COMPACT_ROWS);
+                const float w=text(pages,false,14,0,0,p.ink,false,0,true);
+                textCentered(pages,false,14,580-w/2,COMPACT_HELP_Y+18.5f,p.muted);
+            }
+        }
+        faceImpl("B","Back",16,faceWidth("B","Back"),true);
+        const float xw=faceWidth("A",action);faceImpl("A",action,320-xw/2,xw,true);
+        const float aw=faceWidth("START","Done");faceImpl("START","Done",624-aw,aw,true);
+        be->endScreen();
+    }
+
 	Settings::Result Settings::press(Key k)
 	{
 		if (hotAsk) return pressHotAsk(k);
@@ -2636,6 +2855,7 @@ namespace banana
 		if (page == SERVERS) return pressServers(k);
 		if (inGroups) return pressGroups(k);
 		int g = groupOf(sel), b = groupStart(g), e = groupEnd(g);
+        if(compactNativeList() && (k==Key::UP || k==Key::DOWN || k==Key::L || k==Key::R))return nativeNavigate(false,k);
 		switch (k)
 		{
 		case Key::UP: case Key::DOWN:
@@ -3170,6 +3390,7 @@ namespace banana
 			}
 			return NONE;
 		}
+        if(compactNativeList())return nativeTouch(false,cx,cy);
 		int gEnd = groupEnd(groupOf(sel));
 		// the chips: B on the left (back to the groups), A on the right
 		if (downY >= 418 && downY <= 466)
@@ -4097,7 +4318,7 @@ namespace banana
 	{
 		const Item& cur = items[i];
 		std::string help = cur.help;
-		if (cur.kind == Item::INFO && cur.key != "hk" && cur.key != "sd2_roms") help = about;	// (Hotkeys and game SD rows have their own)
+		if (cur.kind == Item::INFO && cur.key != "hk" && cur.key != "sd2_roms" && cur.key.find(".engine_info")==std::string::npos) help = about;	// (Hotkeys and game SD rows have their own)
 		if (cur.key == "wifi") help = "Wi-Fi: " + wifiInfo + ". Network, below, joins one; networks can also be written in banana/wifi.conf on a computer (see banana/README.txt).";
 		if (cur.key == "ssh")
 			help = "In WinSCP or FileZilla select SFTP, user root, port 22. Set an SSH password below. Only enable SSH on a trusted network.";
@@ -4481,6 +4702,24 @@ namespace banana
 		}
 		else helpText(help, HELP_TOP, HELP_BOTTOM, p.muted);
 		be->endScreen();
+
+        if(compactNativeList()) {
+            auto rowOf=[&](int i) {
+                const auto& it=items[i];
+                NativeRow r;r.label=it.label;
+                r.choice=it.kind==Item::CHOICE || it.kind==Item::BRIGHTNESS || it.kind==Item::VOLUME;
+                r.action=it.kind==Item::PAGE || it.kind==Item::ACTION;
+                if((r.choice || it.kind==Item::INFO) && it.at>=0 && it.at<int(it.names.size()))r.value=it.names[it.at];
+                if(it.kind==Item::ACTION && armed==i)r.value="Press A again";
+                if(it.kind==Item::PAGE) {
+                    if(const auto* sub=subpageFrom(it.key);sub && !sub->summary.empty())
+                        if(const auto* value=itemByKey(sub->summary);value && value->at>=0 && value->at<int(value->names.size()))r.value=value->names[value->at];
+                }
+                return r;
+            };
+            const char* action=cur.kind==Item::CHOICE?"Change":cur.kind==Item::PAGE?"Open":cur.kind==Item::ACTION?"Select":"OK";
+            renderNativeCompact(false,cur.section,helpOf(sel),rowOf,action);return;
+        }
 
 		// ---- bottom: the list ----
 		beginScreen(1);
@@ -8494,6 +8733,9 @@ namespace banana
             // retains guide/title/sort/reset and a link back to these categorized performance settings.
             pgRows.erase(std::remove_if(pgRows.begin(),pgRows.end(),[&](PgRow row){return row==PG_MKXP_PAD || rpgChoice(row)!=nullptr;}),pgRows.end());
             openRaSettings(system,path,true,"rpg-profile");
+        } else if(libraryDirect && !running) {
+            const auto tabs=nativeTabs(true);
+            if(!tabs.empty())nativeSelect(true,tabs.front().second.front());
         }
 	}
 
@@ -8519,6 +8761,7 @@ namespace banana
 		if (!n) { if (k == Key::B || k == Key::A) { close(); return CLOSED; } return NONE; }
 		PgRow row = pgRows[std::min(pgRow, n - 1)];
 		if (pgCiaBusy && (pgCiaInstall || k == Key::B || k == Key::START)) return NONE;
+        if(k==Key::UP || k==Key::DOWN || k==Key::L || k==Key::R)return nativeNavigate(true,k);
 		switch (k)
 		{
 		case Key::UP: case Key::DOWN:
@@ -8751,18 +8994,7 @@ namespace banana
 
 	Settings::Result Settings::touchGame(float cx, float cy)
 	{
-		(void)cx; (void)cy;
-		if (downY >= 418 && downY <= 466) return pressGame(downX < 320 ? Key::B : Key::A);
-		for (int r = pgTop; r < (int)pgRows.size() && r < pgTop + ROWS; r++)
-		{
-			float ry = 82 + (r - pgTop) * 64;
-			if (downY < ry || downY > ry + 56) continue;
-			if (r != pgRow) { pgResetArmed=false;pgRow = r; return MOVED; }
-			if (pgRows[r] == PG_RESET || pgRows[r] == PG_MKXP_PAD) return pressGame(Key::A);
-			if (pgRows[r] == PG_POCKET_GLOBAL || pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_PCE_CARD || pgRows[r] == PG_3DS_CIA || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_DELETE || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE) return pressGame(Key::A);	// a tap again: the keyboard (Delete: its two steps; Achievements: its page)
-			return pressGame(downX < 320 ? Key::LEFT : Key::RIGHT);	// the value's left or right half steps it
-		}
-		return NONE;
+        return nativeTouch(true,cx,cy);
 	}
 
 	static const char* GAME_SHADER_HELP = "The picture's shader for this game only, in either emulator; the others follow the Shader on the emulator's page in Settings > Nintendo DS. None scales smoothly and costs no GPU work.";
@@ -8987,35 +9219,29 @@ namespace banana
 		helpText(help, HELP_TOP, HELP_BOTTOM, p.muted);
 		be->endScreen();
 
-		beginScreen(1);
-		box("screen", false, 0, 0, 640, 480);
-		box("bubble", false, 18, 14, 604, 54);
-		text("This game", true, 22, 38, 28, p.ink);
-		for (int r = pgTop; r < n && r < pgTop + ROWS; r++)
-		{
-			bool on = r == pgRow;
-			float y = 82 + (r - pgTop) * 64;
-			box(on ? "pick" : "slot", on, 18, y, 604, 56);
-			Color c = on ? p.onPick : p.muted;
-			float lw;
-			if (dsChoice(pgRows[r])) lw = textFit(label(pgRows[r]), true, 20, 38, y + 16, 240, c, on, false);
-			else lw = text(label(pgRows[r]), true, 20, 38, y + 16, c);
-			bool typed = pgRows[r] == PG_MKXP_PAD || pgRows[r] == PG_RESET || pgRows[r] == PG_POCKET_GLOBAL || pgRows[r] == PG_RA_SETTINGS || pgRows[r] == PG_PCE_CARD || pgRows[r] == PG_3DS_CIA || (pgRows[r] == PG_EMU && pgDsiOnly) || pgRows[r] == PG_NAME || pgRows[r] == PG_SORT || pgRows[r] == PG_ART || pgRows[r] == PG_ACH || pgRows[r] == PG_GUIDE || (pgRows[r] == PG_DELETE && pgDelArmed);
-			// (the value no wider than the room the label leaves: a long one, "System: TwilightBoxart", ran into a long label)
-			const float room = (typed ? 586.0f : 556.0f - std::round(13 / 2.0f + 1) - 2) - (38 + lw + 16);
-			std::string v = fit(value(pgRows[r]), true, 19, std::max(60.0f, std::min(dsChoice(pgRows[r]) ? 270.0f : typed ? 400.0f : 380.0f, room)));
-			float vw = text(v, true, 19, 0, 0, p.ink, false, 0, true);
-			if (typed) { text(v, true, 19, 586 - vw, y + 17, c); continue; }
-			arrow(true, 576, y + 21, c);
-			text(v, true, 19, 566 - vw, y + 17, c);
-			arrow(false, 556 - vw - 2 - std::round(13 / 2.0f + 1), y + 21, c);
-		}
-		float bw = faceWidth("B", "Back");
-		face("B", "Back", 18, bw);
-		const char* act = row == PG_3DS_FONT ? "Change" : row == PG_MKXP_PAD ? "Open" : row == PG_RESET ? (pgResetArmed?"Reset":"Reset...") : (row == PG_POCKET_GLOBAL || row == PG_RA_SETTINGS || row == PG_PCE_CARD) ? "Open" : row == PG_3DS_CIA ? (pgCiaAvailable ? "Install content" : "Check content") : row == PG_NAME || row == PG_SORT ? "Type" : row == PG_ART ? "Find" : row == PG_ACH ? "Show" : row == PG_GUIDE ? "Read" : row == PG_DELETE ? (pgDelArmed ? "Delete" : "Delete...") : "Done";
-		float aw = faceWidth("A", act);
-		face("A", act, 622 - aw, aw);
-		be->endScreen();
+        auto rowOf=[&](int index) {
+            const auto r=pgRows[index];
+            NativeRow v;v.label=label(r);v.value=value(r);
+            v.action=nativeGameAction(r);
+            v.choice=(!v.action && !(r==PG_EMU && pgDsiOnly)) || (r==PG_DELETE && !pgDelArmed);
+            v.named=(r==PG_NAME && !gameName.empty()) || (r==PG_SORT && !gameSort.empty()) || r==PG_GUIDE;
+            return v;
+        };
+        const char* act=row==PG_DELETE?"Select":nativeGameAction(row)?"Open":"Done";
+        std::string heading=pgSystem.empty()?"This game":pgSystem;
+        for(const auto& platform:RA_SYSTEMS)if(pgSystem==platform.id)heading=platform.label;
+        if(pgSystem=="nds")heading="Nintendo DS";
+        else if(pgSystem=="n3ds")heading="Nintendo 3DS";
+        else if(pgSystem=="3ds_native")heading="Pocket Native";
+        else if(pgSystem=="psp")heading="PlayStation Portable";
+        else if(pgSystem=="dreamcast")heading="Dreamcast";
+        else if(pgSystem=="saturn")heading="Sega Saturn";
+        else if(pgSystem=="gameandwatch")heading="Game & Watch";
+        else if(pgSystem=="ports")heading="Ports";
+        else if(pgSystem=="easyrpg")heading="EasyRPG";
+        else if(pgSystem=="mkxp")heading="MKXP";
+        else if(pgSystem=="scummvm")heading="ScummVM";
+        renderNativeCompact(true,heading,help,rowOf,act);
 	}
 
     namespace {

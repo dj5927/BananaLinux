@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 
 namespace banana {
 namespace {
@@ -474,13 +475,14 @@ Settings::Result Settings::touchRaSettings(float x,float y) {
         const bool actions=pause && raTab==0;
         if(y>=COMPACT_FOOTER_Y && y<=466) {
             if(x>=205 && x<415 && (actions || raResetAsk || kyuhachiConfirm)) return NONE;
-            return pressRaSettings(x<205?Key::B:x<415?Key::X:Key::START);
+            return pressRaSettings(x<205?Key::B:x<415?(pceCardPicker(raGroup)?Key::A:Key::X):Key::START);
         }
         if(raSaving) return NONE;
         if((pause && kyuhachiConfirm) || raResetAsk)
             return y>=265&&y<=319?pressRaSettings(x<320?Key::B:Key::A):NONE;
         if(y>=COMPACT_TAB_Y && y<COMPACT_TAB_Y+COMPACT_TAB_H && x>=16 && x<624 && !raBusy) {
-            const int count=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,false,pause).size());
+            if(raGroup==pceCardDirect)return NONE;
+            const int count=raStandalone.empty()?raCount:int(visibleSaTabs(raOptions,raStandalone=="3ds",pause).size());
             raTab=std::min(count-1,int((x-16)/(608.f/count)));
             raGroup.clear();raChanges=false;raSel=raTop=0;rebuildRaRows();return MOVED;
         }
@@ -577,7 +579,7 @@ void Settings::renderRaSettings() {
         const bool pocket=raStandalone=="pocket-native";
         const std::string heading=pause?(ko?"PC-98 설정":"PC-98 Settings"):
             dsCore?"DSCore":raStandalone=="nanods"?"NanoDS":pocket?"Pocket Native":
-            !raCoreName.empty()?raCoreName:raStandalone.empty()?"Kairo98":raStandalone;
+            !raCoreName.empty()?raCoreName:raStandalone.empty()?raSystem:raStandalone;
         textFitCentered(heading,false,21,30,31.5f,206,p.ink,false);
         const std::string tabsHint=ko?"L/R · 탭 이동":"L/R · Switch tab";
         textCentered(tabsHint,false,14,250,31.5f,p.muted);
@@ -586,20 +588,30 @@ void Settings::renderRaSettings() {
         textFitCentered(dirty?scope+(ko?" · 변경됨":" · Edited"):scope,
             false,15,413,31.5f,195,dirty?p.accent:p.muted,false,true);
 
-        const auto visible=visibleSaTabs(raOptions,false,pause);
+        const auto visible=visibleSaTabs(raOptions,raStandalone=="3ds",pause);
         const int count=raStandalone.empty()?raCount:int(visible.size());
         const float width=608.f/count;
         const char* koRaTabs[]={"화면","소리","조작","구동","코어","관리"};
         const char* koTabs[]={"화면","소리","조작","구동","시스템","고급","게임 패치","빠른 설정","키 설정","관리"};
-        for(int i=0;i<count;++i) {
+        if(direct) {
+            box("pc98-tab",true,16,COMPACT_TAB_Y,604,COMPACT_TAB_H);
+            textFitCentered(cardLabel,false,17,30,COMPACT_TAB_Y+COMPACT_TAB_H*.5f,576,p.onPick,true);
+        }
+        for(int i=0;!direct && i<count;++i) {
             const bool on=i==raTab;
             const float x=16+width*i;
             box("pc98-tab",on,x,COMPACT_TAB_Y,width-4,COMPACT_TAB_H);
             const int tab=raStandalone.empty()?i:visible[i];
-            const std::string title=raStandalone.empty()?(ko?koRaTabs[tab]:raTabs[tab]):
+            std::string title=raStandalone.empty()?(ko?koRaTabs[tab]:raTabs[tab]):
                 tab<0?(ko?"일시정지":"Pause"):ko?koTabs[tab]:tab==8?"Keys":saTabs[tab];
-            const auto w=text(title,false,15,0,0,p.ink,false,0,true);
-            textFitCentered(title,false,15,x+std::max(4.f,(width-4-w)/2),COMPACT_TAB_Y+COMPACT_TAB_H*.5f,width-12,on?p.onPick:p.muted,on);
+            // Busy standalone editors can have up to nine category tabs.
+            const float font=count>7?12.f:15.f;
+            if(!ko && count>7 && !raStandalone.empty()) {
+                if(tab==6)title="Patches";else if(tab==7)title="Quick";
+                else if(tab==5)title="Advanced";else if(tab==2)title="Input";
+            }
+            const auto w=text(title,false,font,0,0,p.ink,false,0,true);
+            textFitCentered(title,false,font,x+std::max(4.f,(width-4-w)/2),COMPACT_TAB_Y+COMPACT_TAB_H*.5f,width-12,on?p.onPick:p.muted,on);
         }
         if((pause && kyuhachiConfirm) || raResetAsk) {
             const bool reset=kyuhachiConfirm==1;
@@ -669,7 +681,8 @@ void Settings::renderRaSettings() {
         faceImpl("B","Back",16,faceWidth("B","Back"),true);
         const float aw=faceWidth("START","Save and close");faceImpl("START","Save and close",624-aw,aw,true);
         if(!actions && !raResetAsk && !(pause&&kyuhachiConfirm)) {
-            const float xw=faceWidth("X","Default");faceImpl("X","Default",320-xw/2,xw,true);
+            const char* mid=cards?"A":"X";const char* midLabel=cards?"Select":"Default";
+            const float xw=faceWidth(mid,midLabel);faceImpl(mid,midLabel,320-xw/2,xw,true);
         }
         be->endScreen();return;
     }
@@ -742,9 +755,9 @@ bool Settings::forkCompactMenusCheck(const std::function<void(const std::string&
         {"psx","duck","",true}, {"scummvm","scummvm","",true},
         {"saturn","saturn","",true}, {"saturn","yabadabadoo","",true},
         {"nds","dscore","",true}, {"pc98","","kairo98",true},
-        {"pc98","","np2kai",false}, {"n3ds","peel","",false},
-        {"nds","bananads","",false}, {"nds","nanods","",true},
-        {"gba","","mgba",false}, {"psx","","swanstation",false}
+        {"pc98","","np2kai",true}, {"n3ds","peel","",true}, {"n3ds","3ds","",true},
+        {"nds","bananads","",true}, {"nds","nanods","",true},
+        {"gba","","mgba",true}, {"psx","","swanstation",true}
     };
     const std::string rom=data+"/roms/test";
     for(const auto& r:routes) {
@@ -759,9 +772,23 @@ bool Settings::forkCompactMenusCheck(const std::function<void(const std::string&
         pressRaSettings(Key::R);
         if(raTop || raSel) return false;
         if(r.compact && (touchRaSettings(24,COMPACT_TAB_Y+3)!=MOVED || raTab!=0)) return false;
+        if(std::string(r.standalone)=="3ds") {
+            const auto tabs=visibleSaTabs(raOptions,true,false);
+            const auto patch=std::find(tabs.begin(),tabs.end(),6);
+            if(patch==tabs.end())return false;
+            const int index=int(patch-tabs.begin());
+            if(touchRaSettings(16+608.f*(index+.5f)/tabs.size(),COMPACT_TAB_Y+8)!=MOVED ||
+               raTab!=index || raRows.empty() || raRows.front().id!="core/patches.0")return false;
+            log("PASS Lizahar compact game patches tab touch");
+        }
         renderRaSettings();
         log(std::string("PASS standalone style ") + r.platform + "/" + r.standalone + "/" + r.core);
         close();
+        open();
+        openRaSettings(r.platform,"",false,r.standalone,r.core);
+        if(!pollRaJob() || !raError.empty() || !compactRaPage() || raFromGame || raRows.size()!=10)return false;
+        renderRaSettings();
+        close();log(std::string("PASS global helper style ")+r.platform+"/"+r.standalone+"/"+r.core);
     }
     for(const auto system:{"easyrpg","mkxp"}) {
         const std::string project=std::string(system)+"/Test";
@@ -861,6 +888,131 @@ bool Settings::forkCompactMenusCheck(const std::function<void(const std::string&
     if(pressRaSettings(Key::B)!=MOVED || runningGameSettingsOpen() || rpgPauseRequested())return false;
     gameClose();
     log("PASS EasyRPG-only GBK/CP936 defaults and per-game X save, F reload and Korean label");
+    // Exercise the actual global entry and game X call sites for all platforms.
+    const std::vector<std::string> platformIds={"gba","gbc","gb","arduboy","nes","snes",
+        "megadrive","dos","c64","pcengine","pcenginecd","pc98","wonderswan","wonderswancolor",
+        "msx","ngp","ngpc","zxspectrum","psx","n64","fbneo","pico-8","scummvm","easyrpg",
+        "mkxp","ports","psp","dreamcast","saturn","n3ds","gameandwatch","nds"};
+    bool overflow=false;
+    const auto nativeCheck=[&](bool game) {
+        if(game?page!=GAME:page!=LIST || !compactNativeList())return false;
+        const auto tabs=nativeTabs(game);if(tabs.empty())return false;
+        std::set<int> seen;
+        const int start=game?0:groupStart(groupOf(sel)), end=game?int(pgRows.size()):groupEnd(groupOf(sel));
+        for(const auto& tab:tabs)for(int row:tab.second)if(row<start || row>=end || !seen.insert(row).second)return false;
+        if(seen.size()!=size_t(end-start))return false;
+        for(int tab=0;tab<int(tabs.size());++tab) {
+            const auto& rows=tabs[tab].second;
+            const float tx=(16+608.f*(tab+.5f)/tabs.size())*s, ty=(COMPACT_TAB_Y+10)*s;
+            touch(tx,ty,true);
+            if(touch(tx,ty,false)!=MOVED || (game?pgRow:sel)!=rows.front())return false;
+            for(size_t i=1;i<rows.size();++i)
+                if(press(Key::DOWN)!=MOVED || (game?pgRow:sel)!=rows[i])return false;
+            if(press(Key::DOWN)!=MOVED || (game?pgRow:sel)!=rows.front())return false;
+            if(rows.size()>COMPACT_ROWS) {
+                const float x=603*s, y=(COMPACT_HELP_Y+15)*s;
+                touch(x,y,true);
+                if(touch(x,y,false)!=MOVED || (game?pgRow:sel)!=rows[COMPACT_ROWS])return false;
+                overflow=true;
+            }
+        }
+        render();
+        return true;
+    };
+    for(const auto& id:platformIds) {
+        open();
+        if(!itemByKey("emu_defaults."+id)) {
+            if(id=="saturn") {close();log("SKIP not installed Sega Saturn global page");}
+            else return false;
+        } else {
+            if(!openPlatformDefaults(id) || !nativeCheck(false)) {log("FAIL global native tabs "+id);return false;}
+            if(press(Key::B)!=CLOSED || isOpen())return false;
+            log("PASS global compact route "+id);
+        }
+        if(rpg::isSystem(id))continue; // verified above via their direct X/F route.
+        const std::string key=id+"/overview.fixture", path=data+"/roms/"+key;
+        openGame("Overview fixture","overview.fixture",id=="nds",key,"","",path,"",id,false,"",true);
+        if(!nativeCheck(true)) {log("FAIL game native tabs "+id);return false;}
+        if(std::find(pgRows.begin(),pgRows.end(),PG_NAME)==pgRows.end() ||
+           std::find(pgRows.begin(),pgRows.end(),PG_SORT)==pgRows.end() ||
+           std::find(pgRows.begin(),pgRows.end(),PG_RESET)==pgRows.end())return false;
+        close();log("PASS per-game X compact route "+id);
+    }
+    // Dedicated native pages and input pages keep their original entries.
+    for(const auto section:{"SuperDrastic","BananaDS","GBA DS settings","SwanStation performance",
+                            "MKXP buttons","Nintendo DS emulators","Other systems buttons"}) {
+        open();
+        const bool exists=std::any_of(items.begin(),items.end(),[&](const Item& x){return x.section==section;});
+        if(exists) {
+            openSection(section);
+            if(!nativeCheck(false)) {log(std::string("FAIL native nested ")+section);return false;}
+            log(std::string("PASS nested compact route ")+section);
+        }
+        close();
+    }
+    if(!overflow)return false;
+    // Touch an actual global choice and a game-only choice. All other config
+    // lines (including the opposite scope) must remain byte-equivalent.
+    const auto lines=[&](const std::string& file,const std::string& except="") {
+        std::ifstream f(data+"/"+file);std::vector<std::string> result;
+        std::string line;while(std::getline(f,line))if(except.empty() || line.rfind(except+" =",0)!=0)result.push_back(line);
+        std::sort(result.begin(),result.end());return result;
+    };
+    const auto tapRight=[&](bool game) {
+        const auto tabs=nativeTabs(game);const int selected=game?pgRow:sel;
+        const auto& rows=tabs[nativeTabOf(tabs,selected)].second;
+        const auto it=std::find(rows.begin(),rows.end(),selected);
+        if(it==rows.end())return false;
+        const float x=586*s, y=(COMPACT_LIST_Y+COMPACT_ROW_H*((it-rows.begin())%COMPACT_ROWS)+15)*s;
+        touch(x,y,true);
+        return touch(x,y,false)==(game?MOVED:CHANGED);
+    };
+    if(!openPlatformDefaults("mkxp") || !selectHeadlessSetting("mkxp.scale"))return false;
+    const std::string globalKey="mkxp.scale";
+    const auto globalOther=lines("emulator-defaults.conf",globalKey);
+    const auto gameBefore=lines("rpg-per-game.conf");
+    const auto target=items[sel].values[(items[sel].at+1)%items[sel].values.size()];
+    if(!tapRight(false) || getConfValue(data+"/emulator-defaults.conf",globalKey,"")!=target ||
+       lines("emulator-defaults.conf",globalKey)!=globalOther || lines("rpg-per-game.conf")!=gameBefore)return false;
+    close();
+    const std::string portKey="ports/scope.fixture", portPath=data+"/roms/"+portKey;
+    const std::string savedKey=rpg::key(portKey)+".gpu_driver";
+    const auto globalBefore=lines("emulator-defaults.conf"), gameOther=lines("rpg-per-game.conf",savedKey);
+    openGame("Scope fixture","scope.fixture",false,portKey,"","",portPath,"","ports",false,"",true);
+    const auto row=std::find(pgRows.begin(),pgRows.end(),PG_RPG_RENDER);
+    if(row==pgRows.end())return false;
+    pgRow=int(row-pgRows.begin());
+    if(!tapRight(true) || perGame("rpg-per-game.conf",savedKey)!="panfrost" ||
+       lines("rpg-per-game.conf",savedKey)!=gameOther || lines("emulator-defaults.conf")!=globalBefore)return false;
+    close();log("PASS native compact touch changes only the intended global or per-game config key");
+    // Actual nested RA global entry and game helper must also render compact.
+    if(!openPlatformDefaults("snes") || !selectHeadlessSetting("ra_settings.snes") ||
+       press(Key::A)!=MOVED || page!=RASETTINGS || raFromGame || !pollRaJob() || !compactRaPage())return false;
+    render();
+    close();log("PASS actual global RetroArch helper compact entry");
+    const std::string ek="snes/helper.fixture", ep=data+"/roms/"+ek;
+    openGame("Helper fixture","helper.fixture",false,ek,"","",ep,"","snes",false,"",true);
+    auto entry=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
+    if(entry==pgRows.end())return false;
+    pgRow=int(entry-pgRows.begin());
+    if(pressGame(Key::A)!=MOVED || page!=RASETTINGS || !raFromGame || !pollRaJob() || !compactRaPage())return false;
+    render();close();log("PASS actual per-game RetroArch helper compact entry");
+    // Direct system-card picker: no tab action may escape the dedicated selector.
+    const std::string ck="pcenginecd/card.fixture", cp=data+"/roms/"+ck;
+    openGame("Card fixture","card.fixture",false,ck,"","",cp,"","pcenginecd",false,"",true);
+    entry=std::find(pgRows.begin(),pgRows.end(),PG_PCE_CARD);
+    if(entry==pgRows.end())return false;
+    pgRow=int(entry-pgRows.begin());
+    if(pressGame(Key::A)!=MOVED || !pollRaJob() || raGroup!=pceCardDirect || !compactRaPage())return false;
+    const int cardTab=raTab;
+    if(touchRaSettings(600,COMPACT_TAB_Y+5)!=NONE || raTab!=cardTab || raGroup!=pceCardDirect)return false;
+    if(pressRaSettings(Key::L)!=NONE || raGroup!=pceCardDirect)return false;
+    if(raRows.size()!=2 || raRows[1].id!="syscard3.pce")return false;
+    if(touchRaSettings(120,COMPACT_LIST_Y+COMPACT_ROW_H+15)!=MOVED || raSel!=1)return false;
+    if(touchRaSettings(320,COMPACT_FOOTER_Y+10)!=MOVED || !raSaving ||
+       raEdits[pceCardKey]!="syscard3.pce")return false;
+    if(!pollRaJob() || page!=GAME || raFromGame==false)return false;
+    render();close();log("PASS direct PCE-CD card picker compact tab isolation and select/save");
     return true;
 }
 

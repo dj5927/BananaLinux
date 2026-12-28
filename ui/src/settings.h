@@ -407,17 +407,19 @@ namespace banana
 		GameAction kyuhachiAction=G_NONE, kyuhachiAfterSave=G_NONE;
 		int kyuhachiConfirm=0;
 		bool kyuhachiPausePage() const { return pgRunning && raStandalone=="kyuhachi"; }
-        bool compactRaPage() const {
-            if (kyuhachiPausePage() || raStandalone=="pocket-native") return true;
-            if (!raFromGame) return raStandalone=="dscore";
-            if (raStandalone=="dscore" || raStandalone=="nanods" || raStandalone=="rpg-profile" ||
-                raStandalone=="duck" || raStandalone=="psp" || raStandalone=="dreamcast" ||
-                raStandalone=="saturn" || raStandalone=="yabadabadoo" || raStandalone=="scummvm") return true;
-            // PC-98's Kairo98 uses the libretro editor; don't restyle the stock NP2kai route.
-            return raSystem=="pc98" && raStandalone.empty() &&
-                (raCoreOverride=="kairo98" || raResolvedCore=="kairo98") &&
-                raGroup!="pcecd.system_card.direct";
-        }
+        // Every emulator helper editor shares the same compact geometry.
+        bool compactRaPage() const { return true; }
+        using NativeTabs = std::vector<std::pair<int,std::vector<int>>>;
+        struct NativeRow { std::string label,value; bool choice=false,action=false,named=false; };
+        bool compactNativeList() const;
+        NativeTabs nativeTabs(bool game) const;
+        int nativeTabOf(const NativeTabs& tabs,int selected) const;
+        void nativeSelect(bool game,int row);
+        Result nativeNavigate(bool game,Key key);
+        Result nativeTouch(bool game,float cx,float cy);
+        bool nativeGameAction(int row) const;
+        void renderNativeCompact(bool game,const std::string& title,const std::string& detail,
+            const std::function<NativeRow(int)>& rowOf,const char* action);
         bool pocketNativeGamePage() const { return !pgRunning && pgSystem=="3ds_native" && !pgPath.empty(); }
         static constexpr int COMPACT_TAB_Y=62, COMPACT_TAB_H=34, COMPACT_LIST_Y=106;
         static constexpr int COMPACT_ROW_H=34, COMPACT_ROWS=8, COMPACT_HELP_Y=382, COMPACT_FOOTER_Y=422;

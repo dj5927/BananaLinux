@@ -2032,6 +2032,19 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
                 return 2;
             }
         }
+        else if(op=="native-overview-capture") {
+            std::string system;cs>>system;
+            if(system.empty() || !settings.openPlatformDefaults(system))return 2;
+            settings.render();
+            if(!save(1,o.headless+system+"-global.png"))return 2;
+            settings.close();
+            const auto path="/data/roms/"+system+"/fixture.rom";
+            const auto key=system+"/fixture.rom";
+            settings.openGame("Overview fixture","fixture.rom",system=="nds",key,"","",path,"",system,false,"",true);
+            settings.render();
+            if(!save(1,o.headless+system+"-x.png"))return 2;
+            settings.close();
+        }
         else if (op == "mkxp-direct-entry-check" || op == "easyrpg-direct-entry-check")
         {
             const bool mkxp=op=="mkxp-direct-entry-check";
