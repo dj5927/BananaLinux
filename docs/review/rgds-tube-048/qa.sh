@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e -o pipefail
 p=/root/tube48-audio-20261229
-q=/home/rgdsqa/tube47-ota
+q=/home/rgdsqa/tube48-ota
 out=/mnt/g/RGDS-Tube-AIO-0.8.0.48
 for b in rgds rgds-plus; do
  python3 -B "$p/seed-qa.py" "$b" | tee "$p/seed-$b.log"
