@@ -1,5 +1,29 @@
 [
 {
+    "tag_name":  "v0.8.0.47",
+    "draft":  false,
+    "prerelease":  true,
+    "body":  "## RG DS / RG DS Plus 0.8.0.47 시험판\n\n0.8.0.46 기반 Tube AIO 후속 수정입니다. 다른 에뮬레이터, 기존 설정과 저장 경로는 변경하지 않았습니다.\n\n- 게임 중 Tube 활성화 시 하단 자동 밝기 감소 방지, 메뉴/종료 후 기존 동작 복원.\n- 하단 재생바 46px 한 줄, SVG 아이콘 적용.\n- 네이티브 오디오 출력 보완. 재생·일시정지·탐색과 기존 3가지 오디오 모드 확인.\n- 게임 중 및 단독 앱에서 지원하는 재생 포맷 중 최대 480p(30fps 제한) 선택.\n\nRG DS / Plus 512MiB A/B 슬롯 전용. 시험판 표시를 켜고 시스템 업데이트에서 확인하세요. SD 여유 공간 2GB 이상 권장. 첫 부팅 때 보관된 OTA에서 Tube 런타임을 검증해 준비합니다. Tube 실행 확인 전까지 업데이트 파일을 삭제하지 마세요.\n\n[펌웨어 소스](https://github.com/dj5927/BananaLinux/tree/rgds-047-tube-finish/docs/review/rgds-tube-047) · [Tube AIO 소스](https://github.com/dj5927/Tube-AIO/tree/rgds-047-native-finish)\n\n합성 로컬 영상으로 ARM64 PCM, 오디오 모드, 두 해상도 UI와 런타임 인증 검증 완료. 실제 기기 스피커 및 게임 성능은 확인 필요.",
+    "assets":  [
+                   {
+                       "size":  758384640,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.47/banana-rgds-0.8.0.47.update.tar"
+                   },
+                   {
+                       "size":  758425600,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.47/banana-rgds-plus-0.8.0.47.update.tar"
+                   },
+                   {
+                       "size":  98,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.47/SHA256SUMS-512-rgds.txt"
+                   },
+                   {
+                       "size":  103,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.47/SHA256SUMS-512-rgds-plus.txt"
+                   }
+               ]
+},
+{
     "tag_name": "v0.8.0.46",
     "draft": false,
     "prerelease": true,
