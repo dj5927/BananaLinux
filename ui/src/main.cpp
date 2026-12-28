@@ -4174,7 +4174,11 @@ int main(int argc, char** argv)
 				if((volumeShown||volumeBottom) && !volume->active(t)) want=true;
 				if(volume->animating(t) && t>=nextVolumeFrame) { want=true; nextVolumeFrame=t+33; }
 			}
-			bottomIdle.tick(t);	// the bottom game panel dims on its own idle timer too (the game is on the other)
+			// The active Tube lower view owns the panel; an offscreen/suspended
+			// or closed view does not. Refresh the existing bottom timer without
+			// touching the user's dim settings, top brightness, or daemon sleep.
+			if (tubePanel && tubePanel->capturing()) bottomIdle.activity(t);
+			else bottomIdle.tick(t);
 			if(tubePanel && t>=tubeMenuNext) {
 				tubeMenuNext=t+100;
 				// The original exact BF wrapper rotates its stderr log at startup;
