@@ -51,6 +51,12 @@
 #include "nas.h"
 #include "gbarun.h"
 #include "menumem.h"
+#include "tube/rgds_game_binding.hpp"
+#include "tube/rgds_game_launch_owner.hpp"
+#include "tube/rgds_launch_policy.hpp"
+#include "tube/rgds_menu_observer.hpp"
+#include "tube/rgds_runtime_profile.hpp"
+#include "tube/alsa_sink.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -3979,7 +3985,7 @@ int main(int argc, char** argv)
 	bool mouseOn = false;
 	bool keysOn = false;
 	int mkxpTextWrite = -1;
-	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi)
+	auto gamePanel = [&](pid_t pid, int& status, int gameScreen, int cmdFd, int outFd, const std::string& title, const std::string& sysName, const std::string& projectKey, bool paint, const std::string& cover, bool swanNative, bool settingsBridge, bool easyVmu, bool nativeKyuhachi, tube::RgdsGameBinding* tubeBinding = nullptr, tube::FrontendMenuLog* tubeMenuLog = nullptr)
 	{
 		auto markMkxpQuit = [&]() {
 			if (gameSysId != "mkxp") return;
@@ -4130,6 +4136,26 @@ int main(int argc, char** argv)
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
 		}
+		// Disabled unless the trusted pre-game supervisor supplied a qualified binding.
+		auto* tubePanel = tubeBinding ? tubeBinding->controller : nullptr;
+		bool tubeRestoring=false, tubeRestoreSubmitted=false;
+		bool frontendMenuOpen=false, raPausedForTube=false;double tubeMenuNext=0;
+		const bool tubeParental=tubePanel && parental::on(o.data);
+		auto tubeFacts = [&]() {
+			tube::LowerPolicy p{};
+			if (!tubePanel || !tubeBinding->ready || !tubeBinding->awake) return p;
+			p.runtimeQualified = tubeBinding->ready();
+			p.gameAlive = true;
+			p.topLease = paint && gameScreen == 0 && !pspDuoLease && disp.leasedScreen() == 0;
+			p.singleScreen = p.topLease && !nativeKyuhachi && !scummPanel && !easyVmu; // trusted pre-fork route and actual upper lease
+			p.lowerTouch = input.hasTouch(panelScreen);
+			p.awake = tubeBinding->awake();
+			p.menuOpen = frontendMenuOpen || raPausedForTube || settingsView.runningGameSettingsOpen() || settingsView.rpgMenuActive() || settingsView.swanMenuActive();
+			p.modalOpen = settingsView.gameQuitPending() || tubeParental || !noticeTitle(nowMs()).empty() || (volume && volume->active(nowMs()));
+			const auto view = settingsView.gamePanelView();
+			p.companionOpen = settingsView.gameKeysOpen() || (!view.empty() && view != "game");
+			return p;
+		};
 		gameNoticeScreen = panelScreen;	// (the notifications on the panel meanwhile)
 		be.invalidate();
 		bool want = true;
@@ -4149,6 +4175,18 @@ int main(int argc, char** argv)
 				if(volume->animating(t) && t>=nextVolumeFrame) { want=true; nextVolumeFrame=t+33; }
 			}
 			bottomIdle.tick(t);	// the bottom game panel dims on its own idle timer too (the game is on the other)
+			if(tubePanel && t>=tubeMenuNext) {
+				tubeMenuNext=t+100;
+				// The original exact BF wrapper rotates its stderr log at startup;
+				// observe only this game's new inode and authoritative open/closed messages.
+				if(tubeMenuLog) frontendMenuOpen=tubeMenuLog->menuOpen();
+				// RetroArch's status response follows its normal menu-pause setting.
+				// Don't send unsupported GET_STATUS to BananaFront.
+				if(!nativeControl && !nativeKyuhachi && !scummPanel && cmdFd>=0 && outFd>=0 &&
+				   access("/run/banana/retroarch.log",F_OK)==0 &&
+				   (!tubeMenuLog || !tubeMenuLog->bananafront()) && (tubePanel->capturing()||raPausedForTube))
+					(void)swanSend("GET_STATUS\n");
+			}
 			// Read the live libretro frontend flag: physical hotkeys and touch share the same state.
 			if (paint && !nativeControl && !scummPanel && cmdFd>=0 && outFd>=0 && t>=nextFastForwardCheck) {
 				nextFastForwardCheck=t+(fastForwardSupported ? 150 : 1000);
@@ -4230,7 +4268,18 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				const bool pspMenuVisible=editing || settingsView.rpgMenuActive();
 				const bool canPaint=paint && (!pspDuoLease ||
 					(!pspMenuFallback && (pspMenuVisible || (volume && volume->active(t)))));
-				if (canPaint && want && !disp.flipPending())
+				bool tubeOwnsPanel = false;
+				if (tubePanel)
+				{
+					auto facts = tubeFacts();
+					tubePanel->menuSuspend(facts.menuOpen);
+					if (settingsView.gameTubeOffer(tubePanel->offer(facts, disp, panelScreen))) want = true;
+					auto state = tubePanel->tick<Damage>(facts, disp, be, panelScreen);
+					tubeOwnsPanel = state == tube::LowerPresent::waiting || state == tube::LowerPresent::presented;
+					if (state == tube::LowerPresent::restore) { tubeRestoring=true; tubeRestoreSubmitted=false; want=true; }
+					if (tubeRestoring && tubeRestoreSubmitted && !disp.flipPending()) { tubeRestoring=false; tubeRestoreSubmitted=false; }
+				}
+				if (canPaint && !tubeOwnsPanel && want && !disp.flipPending())
 				{
                     if (editing) {
                         // The emulator owns gameScreen through its existing DRM lease.
@@ -4265,7 +4314,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                         const uint32_t* pixels[2]={be.pixels(0),be.pixels(1)};
                         Damage submission[2]={be.takeDamage(0),be.takeDamage(1)};
                         submission[gameScreen]=Damage{};
-                        disp.present(pixels,submission);
+                        if (disp.present(pixels,submission) && tubeRestoring && disp.frameSubmitted()) tubeRestoreSubmitted=true;
                         // Discard queued activation events until Banana's editor
                         // is visible on its own panel; do not press A here again.
                         bfSettingsAcceptInput=true;
@@ -4318,14 +4367,14 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 					if(!volumeActive || volumeShown) volumeBottom=false;
 					const uint32_t* scr[2] = { be.pixels(0), be.pixels(1) };
 					Damage dmg[2] = { be.takeDamage(0), be.takeDamage(1) };
-					disp.present(scr, dmg);
+					if (disp.present(scr, dmg) && tubeRestoring && disp.frameSubmitted()) tubeRestoreSubmitted=true;
                         want = false;
                     }
 				}
 			}
 			// for testing over SSH (as /run/banana/launch): "x y" in /run/banana/panel-tap, a tap on the game panel at
 			// that place of a 640x480 panel (the companion's tabs and pages, with no hands on the handheld)
-			if (paint && !pspDuoLease && access("/run/banana/panel-tap", F_OK) == 0)
+			if (paint && !pspDuoLease && (!tubePanel || (!tubePanel->capturing() && !tubeRestoring)) && access("/run/banana/panel-tap", F_OK) == 0)
 			{
 				// ("tab N": the game companion's page N, 0-6, 7 the Game tab)
 				float tx = -1, ty = -1;
@@ -4370,7 +4419,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			for (int i = 0; i < ni; i++) fds[nf++] = { in[i], POLLIN, 0 };
 			if (outFd >= 0) { outAt = nf; fds[nf++] = { outFd, POLLIN, 0 }; }
 			if (pidFd >= 0) { pidAt = nf; fds[nf++] = { pidFd, POLLIN, 0 }; }
-			if (poll(fds, nf, compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100)) <= 0) continue;	// (an export's answer is looked for, not signalled)
+			const int panelWait = compLink.waiting() ? 10 : (volume && volume->active(t) ? 33 : 100);
+			if (poll(fds, nf, tubePanel ? tubePanel->pollTimeout(panelWait) : panelWait) <= 0) continue;	// (an export's answer is looked for, not signalled)
 			if (pidAt >= 0 && (fds[pidAt].revents & POLLIN)) continue;	// it ended: waitpid above
 			if (fds[0].revents & POLLIN) disp.handleEvents();
 			if (outAt >= 0 && (fds[outAt].revents & POLLIN))
@@ -4417,8 +4467,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                                 std::lock_guard<std::mutex> l(worker.uiLock);
                                 if (settingsView.gameLibretroFastForward(line.back()=='1')) want=true;
                             }
-                            else if(line.rfind("GET_STATUS PAUSED ",0)==0) swanPause.status(true,nowMs(),swanSend);
-							else if(line.rfind("GET_STATUS PLAYING ",0)==0) swanPause.status(false,nowMs(),swanSend);
+                            else if(line.rfind("GET_STATUS PAUSED ",0)==0) {if(tubePanel) raPausedForTube=true; swanPause.status(true,nowMs(),swanSend);}
+							else if(line.rfind("GET_STATUS PLAYING ",0)==0) {if(tubePanel) raPausedForTube=false; swanPause.status(false,nowMs(),swanSend);}
 						}
 						// Ignore a contentless response (no newline in some RA versions).
 						if(swanReply=="GET_STATUS CONTENTLESS" || swanReply.size()>8192) swanReply.clear();
@@ -4505,6 +4555,16 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 							}
 							return;
 						}
+                        if(tubePanel && (tubePanel->capturing() || tubeRestoring) && ev.screen==panelScreen) {
+                            if(ev.touchCancelled) { tubeRestoring=true;tubeRestoreSubmitted=false;tubePanel->close(); want=true; return; }
+                            if(!ev.touchPrimary) return;
+                            if(ev.type==InputEvent::TOUCH_DOWN || ev.type==InputEvent::TOUCH_MOVE || ev.type==InputEvent::TOUCH_UP) {
+                                bottomIdle.activity(nowMs());
+                                auto kind=ev.type==InputEvent::TOUCH_DOWN?tube::TouchKind::down:ev.type==InputEvent::TOUCH_UP?tube::TouchKind::up:tube::TouchKind::move;
+                                tubePanel->touch(kind,static_cast<int>(ev.x),static_cast<int>(ev.y),ev.screen);
+                                return; // never feed a covered tile
+                            }
+                        }
                         if(paint && settingsView.runningGameSettingsOpen()) {
                             if(!ev.touchPrimary || ev.touchCancelled) return;
                             const int editorScreen=nativeEasy && settingsView.rpgTopMenu()?gameScreen:panelScreen;
@@ -4547,6 +4607,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 							syncRpgPause();
 						}
 						want = true;
+						if (a == Settings::G_TUBE) {
+							std::lock_guard<std::mutex> l(worker.uiLock);
+							if(tubePanel) tubePanel->tapLaunch(tubeFacts(), disp, panelScreen);
+							return; // only the native touch route, never an emulator command
+						}
 						char slotCmd[32];
 						snprintf(slotCmd, sizeof slotCmd, "LOAD_STATE_SLOT %d\n", settingsView.gameSlot());
 						if(nativeEasy && (a==Settings::G_SAVE || a==Settings::G_LOAD))
@@ -4565,6 +4630,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		}
         {
             std::lock_guard<std::mutex> l(worker.uiLock);
+            if(tubePanel) tubePanel->close();
+            settingsView.gameTubeOffer(false);
             settingsView.closeRunningGameSettings();
         }
 		if (pidFd >= 0) ::close(pidFd);
@@ -4581,6 +4648,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		}
 	};
 
+	// Firmware-owned provisioner only; absent until an authenticated runtime is installed.
+	std::function<std::optional<tube::RgdsGameLaunchProfile>()> tubeProvisioner = []{ return tube::verifiedTrialProfile(); };
 	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
 	{
 		if (parental::on(o.data) && (pspTool || !parental::games(o.data).count(lib.gameKey(game))))
@@ -4987,7 +5056,24 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			gameLogFd = ::open(gameLog.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
 		}
 		if (gameLogFd < 0) logf("game log: %s: the launcher's words stay in the menu's log only", strerror(errno));
+		std::unique_ptr<tube::RgdsGameLaunchOwner<tube::AlsaSink>> tubeOwner;
+		// All trusted RA/BF routes may offer the lower panel, not a system-name list.
+		// Single-panel native routes must separately be compatible with scoped AArch64 ALSA PCM.
+		const bool tubeRa = ra && tube::trustedRetroarchWrapper(run) && !nativeRpg && !nativePort && !nativeEasy;
+		// DuckStation/EasyPSP/Flycast change the live GPU from Panfrost to mali_kbase.
+		// Keep the verified Mesa render-only worker unavailable until shared GPU qualification.
+		const bool tubeSaturn = sd.id=="saturn" && (!gameCore.empty()?gameCore:getConfValue(o.data+"/settings.conf","saturn_engine","pirry"))!="yabadabadoo"; // ARM32 Yaba uses its own ALSA config
+		const bool tubeEligible = tube::eligibleGameLaunch({panel && gameScreen==0 && leaseFd>=0 && !disp.easyPspDuoLeased(),
+			input.hasTouch(1), parental::on(o.data), pspDuoPack || fbneoDual || nativeDcDuo || !!ndsPage,
+			nativeScumm || nativeKyuhachi, tubeRa || tubeSaturn});
+		if (tubeProvisioner && tubeEligible) {
+			try { if(auto profile=tubeProvisioner()) { tubeOwner=std::make_unique<tube::RgdsGameLaunchOwner<tube::AlsaSink>>(std::move(*profile)); if(!tubeOwner->beforeFork()) tubeOwner.reset(); } }
+			catch(...) { tubeOwner.reset(); }
+		}
+		std::unique_ptr<tube::FrontendMenuLog> tubeMenuLog;
+		if(tubeOwner && tubeRa) tubeMenuLog=std::make_unique<tube::FrontendMenuLog>("/data/banana/logs/bananafront.log");
 		pid_t pid = fork();
+		if (pid<0 && tubeOwner) tubeOwner->forkFailed();
 		if (pid != 0 && mkxpText[1]>=0) ::close(mkxpText[1]);
 		if (pid<0 && mkxpTextWrite>=0) { ::close(mkxpTextWrite); mkxpTextWrite=-1; }
 		// The parent lets go of its copy of the lease right away, whether the fork worked or not: the child has its own
@@ -5007,6 +5093,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		if (pid == 0)
 		{
 			setsid();
+			if (tubeOwner && tubeOwner->childAfterFork(4000)==tube::GameLaunch::abort) _exit(125);
 			signal(SIGPIPE, SIG_DFL);
 			sigset_t none;
 			sigemptyset(&none);
@@ -5087,6 +5174,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			execl("/bin/sh", "sh", "-c", cmd.c_str(), (char*)nullptr);
 			_exit(127);
 		}
+		// The audio/control workers are created only in the parent, after fork.
+		if (pid>0 && tubeOwner) { auto mode=tubeOwner->parentAfterFork(); if(mode!=tube::GameLaunch::scoped) tubeOwner.reset(); }
 		int status = 0;
 		// the menu's memory: how much it holds, and compressed for the game when that is on (Settings > System)
 		menumem::Squeeze squeeze;
@@ -5107,7 +5196,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			}
 			if (panel || nativePort || nativeEasy)
 			{
-				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi);
+				gamePanel(pid, status, gameScreen, cmdFd, outFd, gameTitle, sd.name, gameKey, panel, gameBox, swanNative, settingsBridge && outFd>=0, dcBananaVmu && panel, nativeKyuhachi, tubeOwner ? tubeOwner->binding() : nullptr, tubeMenuLog.get());
 			}
 			else if (ndsPage)
 			{
@@ -5153,6 +5242,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				logf("nds companion: %llu pictures sent (%.0f KB)", (unsigned long long)ndsOverlay.framesSent, ndsOverlay.bytesSent / 1024.0);
 			}
 			else while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
+			if (tubeOwner) tubeOwner->finish(); // lower/controller before audio, after game reap
 			unlink("/run/banana/game.pid");
 			const std::string mem = squeeze.stop();
 			if (!mem.empty()) logf("%s", mem.c_str());

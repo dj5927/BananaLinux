@@ -404,7 +404,7 @@ namespace banana
 	void Settings::gameOpen(const std::string& title, const std::string& system, int screen, bool touch)
 	{
 		gQuitConfirm=gQuitF=false; gQuitDown=-1; gQuitHeld.clear();
-		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch;
+		gTitle = title; gSystem = system; gScreen = screen; gTouch = touch; gTubeOffer = false;
         gEasyVmu.clear(); gEasyVmuFrame.fill(0); gEasyVmuPoll=0;
         gSaYab=false;
 		// Settings > Other systems > Second screen > Game panel theme > Dark (#75): the panel in the dark palette under a
@@ -672,6 +672,7 @@ namespace banana
 
 	void Settings::gameClose()
 	{
+		gTubeOffer = false;
 		clearPc98Touch();
 		gSwanNative=gSwanMenu=gSwanOptions=false;
 		kyuhachiAction=kyuhachiAfterSave=G_NONE; kyuhachiConfirm=0;
@@ -1092,11 +1093,15 @@ namespace banana
 				return G_NONE;
 			}
 		}
+		// .42 already uses hit 6 for mouse. Use a separate launch-only hit.
+		if (gTubeOffer && gTouch && gScreen == 1 && !gStates &&
+		    lx >= 18 && lx < 180 && ly >= 430 && ly < 468) hit = 7;
 		if (down) { gDown = gFlash = hit; gFlashUntil = now + 10000; return G_NONE; }
 		int was = gDown;
 		gDown = -1;
 		gFlashUntil = now + 220;
 		if (hit < 0 || hit != was) { gFlash = -1; return G_NONE; }
+		if (hit == 7) return G_TUBE;
 		static const GameAction acts[6] = { G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_NONE };
 		if (hit == 5 && combinedTile()) { gCombinedOpen = true; return G_NONE; }
 		if (hit == 6) { gMouseOpen = true; return G_NONE; }
@@ -1843,6 +1848,10 @@ namespace banana
 	}
 	Settings::GameAction Settings::saTouch(float x,float y,bool down,bool top)
 	{
+		if(!top && !gRpgMenu && !gRpgConfirm && !gQuitConfirm && gTubeOffer && gTouch && gScreen==1 && x>=18 && x<180 && y>=430 && y<468) {
+			if(down) {gSaDown=gFlash=7;return G_NONE;}
+			const int was=gSaDown;gSaDown=gFlash=-1;return was==7?G_TUBE:G_NONE;
+		}
 		int hit=-1;
 		if(gRpgConfirm) {
 			if(x>=20 && x<620 && y>=365 && y<425) hit=x<320?-2:-3;
@@ -2283,7 +2292,11 @@ namespace banana
 				float sw=text(keys,false,14,0,0,fg,false,0,true);
 				text(keys,false,14,x+(w-sw)/2,y+90,fg);
 			}
-			wrapped("Touch a tile or use F shortcuts.",16,22,438,596,2,p.muted);
+			if(gTubeOffer && gTouch && gScreen==1 && !gRpgMenu && !gRpgConfirm && !gQuitConfirm) {
+				const bool on=gFlash==7;box(on?"pick":"slot",on,18,430,162,38);const auto fg=on?p.onPick:p.accent;
+				const float lw=text("YouTube",true,17,0,0,fg,false,0,true);text("YouTube",true,17,99-lw/2,439,fg);
+				wrapped("Touch a tile or use F shortcuts.",14,198,438,420,2,p.muted);
+			} else wrapped("Touch a tile or use F shortcuts.",16,22,438,596,2,p.muted);
 			gamePanelEnd();
             if(keepDashboard) saMenuFrame(1-gScreen);
 			return;
@@ -2524,8 +2537,23 @@ namespace banana
 			text(kk, false, 14, x + (tw - kw) / 2, top + lh + gap, on ? p.onPickAccent : p.muted);
 		}
 		std::string hint = gTouch ? "Tap a tile, or hold F with the button under it" : "Hold F with the button under each tile";
-		float hw = text(hint, false, 15, 0, 0, p.muted, false, 0, true);
-		text(hint, false, 15, 320 - hw / 2, 438, p.muted);
+		if (gTubeOffer && gTouch && gScreen == 1 && !gStates)
+		{
+			const bool on = gFlash == 7;
+			box(on ? "pick" : "slot", on, 18, 430, 162, 38);
+			const auto fg = on ? p.onPick : p.accent;
+			const std::string label = "YouTube";
+			const float lw = text(label, true, 17, 0, 0, fg, false, 0, true);
+			text(label, true, 17, 99 - lw / 2, 439, fg);
+			const std::string shortHint = fit(hint, false, 14, 424);
+			float hw = text(shortHint, false, 14, 0, 0, p.muted, false, 0, true);
+			text(shortHint, false, 14, 402 - hw / 2, 442, p.muted);
+		}
+		else
+		{
+			float hw = text(hint, false, 15, 0, 0, p.muted, false, 0, true);
+			text(hint, false, 15, 320 - hw / 2, 438, p.muted);
+		}
 		if (compOn()) compIcon();
 		gamePanelEnd();
 	}

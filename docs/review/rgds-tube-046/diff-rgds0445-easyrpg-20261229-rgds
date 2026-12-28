@@ -1,0 +1,6 @@
+>fc.t...... etc/banana/version
+>fcst...... usr/bin/banana-ui
+>fcst...... usr/libexec/banana/run-rpg
+>fcst...... usr/share/banana/lang/ko.tsv
+>fcst...... usr/share/banana/mkxp-compat/banana-script-compat.rb
+>fcst...... usr/share/banana/mkxp-compat/banana-win32.rb

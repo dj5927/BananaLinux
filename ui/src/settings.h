@@ -127,7 +127,7 @@ namespace banana
 		// The game panel (settings.cpp, end): while a RetroArch game runs on one panel through a DRM lease, the other
 		// shows the game's RetroAchievements (progress and the latest unlocks with their badges) and touch tiles for
 		// RetroArch (save, load, its menu, fast forward, quit), in the in-game menu's look.
-		enum GameAction { G_NONE, G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_LOADSLOT, G_RESET, G_FPS, G_TOUCHMODE };
+		enum GameAction { G_NONE, G_SAVE, G_LOAD, G_MENU, G_FFWD, G_QUIT, G_LOADSLOT, G_RESET, G_FPS, G_TOUCHMODE, G_TUBE };
 		void gameOpen(const std::string& title, const std::string& system, int screen, bool touch);
 		// the panel's on-screen keyboard (a computer's game: C64, ZX Spectrum): the virtual keyboard the emulator
 		// reads as a USB one (vkbd.h), made before the game starts. null: no Keys tile on the panel
@@ -165,6 +165,13 @@ namespace banana
 		// dimmed bottom panel, as a touch does (gameplay buttons don't)
 		bool gameWake() { bool w = wake; wake = false; return w; }
 		void gameRender();
+		// Only the actual game owner may enable this after runtime, lease and audio qualification.
+		bool gameTubeOffer(bool available) {
+			if (gTubeOffer == available) return false;
+			gTubeOffer = available;
+			if (!available && gDown == 7) gDown = gFlash = -1;
+			return true;
+		}
 		bool gameLibretroFastForward(bool on) {
 			if (gLibretroFast == on) return false;
 			gLibretroFast = on;
@@ -1079,7 +1086,7 @@ namespace banana
 		double gStatesScan = 0;
 		void gameStatesScan();
 		void gameStatesFrame(const SPal& p);
-		bool gTouch = true;
+		bool gTouch = true, gTubeOffer = false;
 		bool gPanelDark = false;	// the game panel is dark under a light theme (retroarch_panel_theme): gameClose puts the theme back
 		// the panel's on-screen keyboard (a computer's game: the C64's LOAD"*",8,1 with a finger on the bottom screen).
 		// vkbd is the emulator's own keyboard (vkbd.h), made before the game started and gone after it; the Keys tile

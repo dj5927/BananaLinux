@@ -1087,6 +1087,16 @@ namespace banana
                 peel.title=peel.scraped="Peel 3DS (BananaOS)";
                 peel.fav=favGames.count(def.id+"/"+peel.rel)>0;
                 sh.games.push_back(std::move(peel));
+                if (access("/etc/banana/tube-runtime-pin.json", R_OK)==0 &&
+                    access("/usr/share/banana/apps/Tube-AIO (BananaOS).sh", X_OK)==0 &&
+                    access("/usr/libexec/banana/tube/standalone-owner", X_OK)==0) {
+                    Game tube;
+                    tube.rel="Tube-AIO (BananaOS).sh";
+                    tube.path="/usr/share/banana/apps/"+tube.rel;
+                    tube.title=tube.scraped="Tube-AIO";
+                    tube.fav=favGames.count(def.id+"/"+tube.rel)>0;
+                    sh.games.push_back(std::move(tube));
+                }
             }
 			std::sort(sh.games.begin(), sh.games.end(), [](const Game& a, const Game& b) { return sortKey(a) < sortKey(b); });
 			if (def.id == "psp" && access("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL", X_OK) == 0 &&
