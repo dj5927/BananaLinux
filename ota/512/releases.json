@@ -1,4 +1,28 @@
 [
+{
+    "tag_name":  "v0.8.0.44",
+    "draft":  false,
+    "prerelease":  true,
+    "body":  "## RG DS / RG DS Plus 0.8.0.44 시험판\n\n- MKXP 게임 중 F(메뉴) 누르면 하단 설정 메뉴로 바로 진입합니다.\n- 게임 목록 X에서도 같은 디자인의 게임별 설정을 사용합니다. 기존 라이브러리 설정 기능을 유지합니다.\n- MKXP INI 기본값 처리 및 일부 구형 Ruby 게임 스크립트 호환성을 개선했습니다. 기존 MKXP 엔진 및 세이브 경로는 유지합니다.\n- 공개 0.8.0.43 기준입니다. Tube-AIO 실험 기능은 포함하지 않습니다. 기타 기존 기능과 512MiB A/B 업데이트 및 복구 방식을 유지합니다.\n- RG DS / RG DS Plus 전용. 시험판 표시를 켜고 시스템 업데이트에서 확인하세요. 다운로드 및 검증용 SD 여유 공간 약 1.3GiB 이상 권장합니다.\n\n[소스](https://github.com/dj5927/BananaLinux/tree/mkxp-pocket-compat-menu-20261229)\n\nARM64 메뉴 및 Ruby 호환성 자동 검사 완료. 실기 게임 호환성은 추가 확인이 필요합니다.",
+    "assets":  [
+                   {
+                       "size":  636047360,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.44/banana-rgds-0.8.0.44.update.tar"
+                   },
+                   {
+                       "size":  636078080,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.44/banana-rgds-plus-0.8.0.44.update.tar"
+                   },
+                   {
+                       "size":  98,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.44/SHA256SUMS-512-rgds.txt"
+                   },
+                   {
+                       "size":  103,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.44/SHA256SUMS-512-rgds-plus.txt"
+                   }
+               ]
+},
   {
     "tag_name": "v0.8.0.43",
     "draft": false,
