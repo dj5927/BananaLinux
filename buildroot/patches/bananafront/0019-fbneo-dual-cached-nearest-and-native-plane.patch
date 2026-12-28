@@ -1,0 +1,341 @@
+diff --git a/src/arcade_picture.h b/src/arcade_picture.h
+index 7664a55..8b6d759 100644
+--- a/src/arcade_picture.h
++++ b/src/arcade_picture.h
+@@ -85,31 +85,44 @@ static inline unsigned arcade_picture_sample(unsigned i, unsigned to, unsigned f
+     return (unsigned)(((uint64_t)(2*i+1)*from)/(2*(uint64_t)to));
+ }
+ 
+-// Nearest-neighbor scaling for the screen's slice of the single tall image.
+-// Reuse a row when nearest repeats it; panel strides can differ.
++// Keep the expanded row in normal cached memory. DRM dumb scanout mappings
++// are write-combined; reading the previous destination row is very slow.
+ static inline void arcade_picture_slice(uint8_t* dst, size_t dp, unsigned dw, unsigned dh,
+     unsigned first, unsigned total, const uint8_t* src, size_t sp, unsigned sw, unsigned sh, unsigned bpp)
+ {
+-    if (!dw || !total || !sw || !sh || first > total || dh > total-first) return;
++    if (!dw || !total || !sw || !sh || first > total || dh > total-first ||
++        (bpp != 2 && bpp != 4)) return;
+     const size_t len = (size_t)dw * bpp;
+     unsigned prev = ~0u;
+     unsigned xmap[4096];
++    union { uint16_t p16[4096]; uint32_t p32[4096]; } cached;
+     if (dw > sizeof xmap / sizeof xmap[0]) return;
+     if (dw != sw) for (unsigned x=0; x<dw; x++) xmap[x] = arcade_picture_sample(x,dw,sw);
+     for (unsigned y = 0; y < dh; y++, dst += dp) {
+         const unsigned ly = arcade_picture_sample(first+y,total,sh);
+-        if (ly == prev) { memcpy(dst,dst-dp,len); continue; }
+         const uint8_t* row = src+(size_t)ly*sp;
+-        if (dw == sw) memcpy(dst,row,len);
+-        else if (bpp == 2) {
+-            uint16_t* d = (uint16_t*)dst;
+-            const uint16_t* s = (const uint16_t*)row;
+-            for (unsigned x=0; x<dw; x++) d[x] = s[xmap[x]];
+-        } else {
+-            uint32_t* d = (uint32_t*)dst;
+-            const uint32_t* s = (const uint32_t*)row;
+-            for (unsigned x=0; x<dw; x++) d[x] = s[xmap[x]];
++        if (dw == sw) { memcpy(dst,row,len); continue; }
++        if (ly != prev) {
++            if (bpp == 2) {
++                const uint16_t* s = (const uint16_t*)row;
++                for (unsigned x=0; x<dw; x++) cached.p16[x] = s[xmap[x]];
++            } else {
++                const uint32_t* s = (const uint32_t*)row;
++                for (unsigned x=0; x<dw; x++) cached.p32[x] = s[xmap[x]];
++            }
++            prev = ly;
+         }
+-        prev = ly;
++        memcpy(dst,&cached,len);
+     }
+ }
++
++// Integer source slices only: preserve the seam precisely and let the DRM
++// driver's atomic TEST_ONLY reject unsupported configurations.
++static inline unsigned arcade_picture_split(unsigned sh, unsigned top, unsigned bottom)
++{
++    const uint64_t total = (uint64_t)top + bottom;
++    const uint64_t n = (uint64_t)sh * top;
++    if (!top || !bottom || sh < 2 || n % total) return 0;
++    const unsigned split = (unsigned)(n / total);
++    return split > 0 && split < sh ? split : 0;
++}
+diff --git a/src/kms.c b/src/kms.c
+index 45f2c84..009bd99 100644
+--- a/src/kms.c
++++ b/src/kms.c
+@@ -96,7 +96,16 @@ static struct {
+     uint32_t fb, crtc_id, sx, sy, sw, sh, cx, cy, cw, ch;
+     unsigned w, h;
+     buf_t scan[NBUF];
+-} D;
++    // Experimental native shared scanout. Independent slot lifetime lets a
++    // geometry change or fallback keep the previously scanned buffer alive.
++    buf_t raw[NBUF];
++    int raw_shown, raw_pending;
++    bool native_enabled, native_failed, native_active;
++    unsigned probe_w, probe_h;
++    uint32_t probe_fmt;
++    double first_event_ms, sum_gap_ms, max_gap_ms;
++    unsigned flip_pairs;
++} D = { .raw_shown = -1, .raw_pending = -1 };
+ 
+ bool bf_video_is_dual(void) { return D.on; }
+ void bf_video_arcade_fit(bool on) { K.arcade_fit = on; }
+@@ -330,6 +339,11 @@ static void open_dual(const bf_video_opts* o)
+             drmModeCreatePropertyBlob(K.fd,&K.mode,sizeof K.mode,&D.blob)==0;
+     }
+     K = top;
++    const char* native = getenv("BANANA_FBNEO_DUAL_HW");
++    // VOP2 uses bilinear filtering. The exact sharp CPU path is the default;
++    // this override enables a real hardware A/B without changing saves/UI.
++    D.native_enabled = D.on && native && !strcmp(native,"1");
++    if (D.on) bf_log("kms: FBNeo dual path: %s", D.native_enabled ? "native plane candidate" : "cached nearest");
+     if (D.on) bf_log("kms: FBNeo dual scanout %ux%u + %ux%u",K.mode.hdisplay,K.mode.vdisplay,D.w,D.h);
+     else bf_log("kms: FBNeo dual unavailable, keeping the top panel");
+ }
+@@ -590,6 +604,102 @@ static void add_dual(drmModeAtomicReq* r, int k)
+     }
+ }
+ 
++// Submit one native framebuffer twice with disjoint source crops. Keep
++// original panel-sized buffers available for a bit-exact CPU fallback.
++static void add_native_top(drmModeAtomicReq* r, const buf_t* b, unsigned split)
++{
++    drmModeAtomicAddProperty(r,K.plane,K.p_fb,b->fb);
++    drmModeAtomicAddProperty(r,K.plane,K.p_crtc,K.crtc);
++    drmModeAtomicAddProperty(r,K.plane,K.p_sx,0);
++    drmModeAtomicAddProperty(r,K.plane,K.p_sy,0);
++    drmModeAtomicAddProperty(r,K.plane,K.p_sw,(uint64_t)b->w<<16);
++    drmModeAtomicAddProperty(r,K.plane,K.p_sh,(uint64_t)split<<16);
++    drmModeAtomicAddProperty(r,K.plane,K.p_cx,0);
++    drmModeAtomicAddProperty(r,K.plane,K.p_cy,0);
++    drmModeAtomicAddProperty(r,K.plane,K.p_cw,K.mode.hdisplay);
++    drmModeAtomicAddProperty(r,K.plane,K.p_ch,K.mode.vdisplay);
++    if (K.need_modeset) {
++        drmModeAtomicAddProperty(r,K.conn,K.p_conn_crtc,K.crtc);
++        drmModeAtomicAddProperty(r,K.crtc,K.p_mode,K.mode_blob);
++        drmModeAtomicAddProperty(r,K.crtc,K.p_active,1);
++    }
++}
++
++static void add_native_bottom(drmModeAtomicReq* r, const buf_t* b, unsigned split)
++{
++    drmModeAtomicAddProperty(r,D.plane,D.fb,b->fb);
++    drmModeAtomicAddProperty(r,D.plane,D.crtc_id,D.crtc);
++    drmModeAtomicAddProperty(r,D.plane,D.sx,0);
++    drmModeAtomicAddProperty(r,D.plane,D.sy,(uint64_t)split<<16);
++    drmModeAtomicAddProperty(r,D.plane,D.sw,(uint64_t)b->w<<16);
++    drmModeAtomicAddProperty(r,D.plane,D.sh,(uint64_t)(b->h-split)<<16);
++    drmModeAtomicAddProperty(r,D.plane,D.cx,0);
++    drmModeAtomicAddProperty(r,D.plane,D.cy,0);
++    drmModeAtomicAddProperty(r,D.plane,D.cw,D.w);
++    drmModeAtomicAddProperty(r,D.plane,D.ch,D.h);
++    if (D.need_modeset) {
++        drmModeAtomicAddProperty(r,D.conn,D.conn_crtc,D.crtc);
++        drmModeAtomicAddProperty(r,D.crtc,D.mode_id,D.blob);
++        drmModeAtomicAddProperty(r,D.crtc,D.active,1);
++    }
++}
++
++// Returns true only after the real commit has been accepted. Failed probes
++// leave the original CPU buffers and displayed image untouched.
++static bool commit_native(int k, bool dupe)
++{
++    if (!D.native_enabled || D.native_failed || !D.on || K.shader) return false;
++    if (dupe && !D.native_active) return false;
++    unsigned w = K.src_w, h = K.src_h;
++    uint32_t fmt = K.b[k].fmt;
++    int slot = D.raw_shown;
++    if (dupe) {
++        if (slot < 0) return false;
++        w = D.raw[slot].w; h = D.raw[slot].h; fmt = D.raw[slot].fmt;
++    }
++    unsigned split = arcade_picture_split(h,K.mode.vdisplay,D.h);
++    if (!split || K.mode.hdisplay != D.w || !w || w > 2048 || h > 2048) return false;
++    if (!dupe) {
++        slot = 0;
++        while (slot == D.raw_shown || slot == D.raw_pending) slot++;
++        buf_t* b = &D.raw[slot];
++        if (b->fb && (b->w != w || b->h != h || b->fmt != fmt)) freebuf(b);
++        if (!b->fb && !mkbuf(b,w,h,fmt)) goto fail;
++    }
++    const buf_t* b = &D.raw[slot];
++    drmModeAtomicReq* r = drmModeAtomicAlloc();
++    if (!r) goto fail;
++    add_native_top(r,b,split);
++    add_native_bottom(r,b,split);
++    const bool probe = D.probe_w != w || D.probe_h != h || D.probe_fmt != fmt ||
++                       K.need_modeset || D.need_modeset;
++    if (probe && drmModeAtomicCommit(K.fd,r,DRM_MODE_ATOMIC_TEST_ONLY|DRM_MODE_ATOMIC_ALLOW_MODESET,NULL)) {
++        drmModeAtomicFree(r);
++        goto fail;
++    }
++    if (!dupe) {
++        const size_t bytes = (size_t)w*(fmt==DRM_FORMAT_RGB565 ? 2 : 4);
++        for (unsigned y=0;y<h;y++)
++            memcpy((uint8_t*)b->map+(size_t)y*b->pitch,K.cpu_src+(size_t)y*K.cpu_pitch,bytes);
++    }
++    add_overlay(r);
++    uint32_t flags = DRM_MODE_ATOMIC_NONBLOCK|DRM_MODE_PAGE_FLIP_EVENT;
++    if (K.need_modeset || D.need_modeset) flags = DRM_MODE_PAGE_FLIP_EVENT|DRM_MODE_ATOMIC_ALLOW_MODESET;
++    const int ret = drmModeAtomicCommit(K.fd,r,flags,NULL);
++    drmModeAtomicFree(r);
++    if (ret) goto fail;
++    if (probe) bf_log("kms: FBNeo dual native plane accepted %ux%u split=%u (bilinear hardware)",w,h,split);
++    D.probe_w=w; D.probe_h=h; D.probe_fmt=fmt;
++    K.need_modeset=false; D.need_modeset=false; D.events=3;
++    D.raw_pending=slot;
++    K.pending=k; K.drawing=-1;
++    return true;
++fail:
++    D.native_failed=true;
++    bf_log("kms: FBNeo dual native plane rejected; cached nearest fallback");
++    return false;
++}
++
+ static bool draw_dual(int k, bool dupe)
+ {
+     const uint32_t fmt = K.b[k].fmt;
+@@ -631,6 +741,10 @@ bool bf_video_commit(bool dupe)
+     if (K.fd < 0 || K.pending >= 0) return false;
+     int k = dupe ? K.shown : K.drawing;
+     if (k < 0) return false;
++    if (D.on && commit_native(k,dupe)) return true;
++    // A repeated hardware frame must not read an uninitialised CPU scanout.
++    // Leave the last image in place and wait for the next non-duplicate.
++    if (D.on && dupe && D.native_active) return false;
+     if (D.on && !draw_dual(k,dupe)) {
+         D.on = false;
+         bf_log("kms: FBNeo dual buffer allocation failed; keeping the top panel");
+@@ -691,7 +805,7 @@ bool bf_video_commit(bool dupe)
+         return false;
+     }
+     K.need_modeset = false;
+-    if (D.on) { D.need_modeset = false; D.events = 3; }
++    if (D.on) { D.need_modeset = false; D.events = 3; D.raw_pending=-1; }
+     K.pending = k;
+     K.drawing = -1;
+     return true;
+@@ -702,9 +816,22 @@ static void on_flip(int fd, unsigned seq, unsigned sec, unsigned usec, unsigned
+     (void)fd; (void)seq; (void)sec; (void)usec; (void)data;
+     if (K.pending < 0) return;
+     if (D.events) {
+-        if (crtc == K.crtc) D.events &= ~1u;
+-        if (crtc == D.crtc) D.events &= ~2u;
++        const unsigned bit = crtc == K.crtc ? 1u : crtc == D.crtc ? 2u : 0;
++        if (!(D.events & bit)) return;
++        const double stamp = sec*1000.0 + usec/1000.0;
++        if (D.events == 3) D.first_event_ms = stamp;
++        D.events &= ~bit;
+         if (D.events) return;
++        const double gap = stamp > D.first_event_ms ? stamp-D.first_event_ms : D.first_event_ms-stamp;
++        D.sum_gap_ms += gap;
++        if (gap > D.max_gap_ms) D.max_gap_ms = gap;
++        if (++D.flip_pairs == 600) {
++            bf_log("kms: FBNeo dual flip gap avg=%.3f max=%.3f ms (600 pairs)",D.sum_gap_ms/600,D.max_gap_ms);
++            D.flip_pairs=0; D.sum_gap_ms=D.max_gap_ms=0;
++        }
++        D.raw_shown = D.raw_pending;
++        D.native_active = D.raw_shown >= 0;
++        D.raw_pending=-1;
+     }
+     K.shown = K.pending;
+     K.pending = -1;
+@@ -740,6 +867,27 @@ int bf_video_size(int* w, int* h)
+ // the game's buffer (core-sized: the plane scales it). For checking a shader on the panel (GRAB_PANEL); never per frame.
+ uint32_t* bf_video_grab(int* w, int* h)
+ {
++    if (D.on && D.native_active && D.raw_shown >= 0) {
++        const buf_t* raw=&D.raw[D.raw_shown];
++        const unsigned dw=K.mode.hdisplay, dh=K.mode.vdisplay;
++        uint32_t* px=malloc((size_t)dw*dh*4);
++        if (!px) return NULL;
++        for (unsigned y=0;y<dh;y++) {
++            const unsigned sy=arcade_picture_sample(y,dh+D.h,raw->h);
++            const uint8_t* row=(const uint8_t*)raw->map+(size_t)sy*raw->pitch;
++            for (unsigned x=0;x<dw;x++) {
++                const unsigned sx=arcade_picture_sample(x,dw,raw->w);
++                uint32_t q;
++                if (raw->fmt==DRM_FORMAT_RGB565) {
++                    const unsigned v=((const uint16_t*)row)[sx], r=v>>11, g=(v>>5)&63, bl=v&31;
++                    q=(r<<3|r>>2)<<16 | (g<<2|g>>4)<<8 | (bl<<3|bl>>2);
++                } else q=((const uint32_t*)row)[sx];
++                px[(size_t)y*dw+x]=0xff000000u|q;
++            }
++        }
++        *w=(int)dw; *h=(int)dh;
++        return px;
++    }
+     const buf_t* b = NULL;
+     if (K.shader && K.out_shown >= 0) b = &K.out[K.out_shown];
+     else if (K.shown >= 0) b = &K.b[K.shown];  // (core-sized when the plane scales it, else panel-sized: as shown)
+@@ -870,7 +1018,10 @@ void bf_video_canvas_done(void)
+     if (K.fd < 0) return;
+     if (K.shown >= 0) {
+         drmModeAtomicReq* r = drmModeAtomicAlloc();
+-        if (K.shader && K.out_shown >= 0) add_plane_out(r, &K.out[K.out_shown]);
++        if (D.on && D.native_active && D.raw_shown >= 0) {
++            const buf_t* b=&D.raw[D.raw_shown];
++            add_native_top(r,b,arcade_picture_split(b->h,K.mode.vdisplay,D.h));
++        } else if (K.shader && K.out_shown >= 0) add_plane_out(r, &K.out[K.out_shown]);
+         else add_plane(r, &K.b[K.shown], K.src_w, K.src_h);
+         drmModeAtomicCommit(K.fd, r, 0, NULL);
+         drmModeAtomicFree(r);
+@@ -943,6 +1094,7 @@ void bf_video_close(void)
+     for (int i = 0; i < 2; i++) freebuf(&K.canvas[i]);
+     for (int i = 0; i < NBUF; i++) freebuf(&K.out[i]);
+     for (int i = 0; i < NBUF; i++) freebuf(&D.scan[i]);
++    for (int i = 0; i < NBUF; i++) freebuf(&D.raw[i]);
+     if (D.blob) drmModeDestroyPropertyBlob(K.fd,D.blob);
+     for (int i = 0; i < 4; i++) freebuf(&K.ovb[i]);
+     free(K.cpu_src);
+diff --git a/src/main.c b/src/main.c
+index 2c51104..25f9555 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -889,6 +889,9 @@ int main(int argc, char** argv)
+             if (vfd >= 0 && (pf[0].revents & POLLIN)) {
+                 bf_video_events();
+                 const double t = bf_video_last_flip_ms();
++                // Dual atomic commits emit two events; only the completed pair
++                // updates last_flip. Do not count the first event as a vblank.
++                if (t > S.flip_prev) {
+                 if (S.flip_prev > 0 && t - S.flip_prev < 100) { S.flip_sum += t - S.flip_prev; S.flip_n++; }
+                 // a refresh (or two) went by with no new frame (a slow frame): those frames are owed and run in the
+                 // next refresh, only the last shown, so the game keeps its speed and the sound its flow (with one
+@@ -922,6 +925,7 @@ int main(int argc, char** argv)
+                 S.flip_prev = t;
+                 S.vblanks++;
+                 want_frame = true;
++                }
+             }
+             for (int i = (vfd >= 0); i < cpos; i++)
+                 if (pf[i].revents & (POLLIN | POLLERR | POLLHUP)) bf_input_read(pf[i].fd);  // (an unplugged pad: read, found gone)
+@@ -1007,7 +1011,8 @@ int main(int argc, char** argv)
+             const double cap = 1000.0 / refresh - 1.0;
+             if (ll_budget > cap) ll_budget = cap;
+         }
+-        if (!ff) bf_cpugov_frame(t1 - t0, late);
++        const bool dual_work = bf_video_is_dual();
++        if (!ff && !dual_work) bf_cpugov_frame(t1 - t0, late);
+         if (frames_run % 6 == 0) sample_clock();
+         bf_cpugov_tick();
+         {
+@@ -1029,8 +1034,13 @@ int main(int argc, char** argv)
+         // the flip event asks for the next frame; a commit that failed (a lease taken back?) waits a refresh instead
+         const double tc = bf_now_ms();
+         want_frame = !bf_video_commit(!frame_new);
+-        S.commit_ms += bf_now_ms() - tc;
+-        S.fe_ms += bf_now_ms() - tf;
++        const double td = bf_now_ms();
++        S.commit_ms += td - tc;
++        S.fe_ms += td - tf;
++        if (!ff && dual_work) {
++            const double elapsed = td - bf_video_last_flip_ms();
++            bf_cpugov_frame(t1-t0 + td-tc, late || (elapsed > 1000.0/refresh && elapsed < 100));
++        }
+         if (want_frame) usleep((useconds_t)(1e6 / refresh));
+ 
+         if (t1 >= next_sram) { sram_save(false); next_sram = t1 + 10000; }

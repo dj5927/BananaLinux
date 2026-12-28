@@ -258,6 +258,13 @@ fi
 MON=$(ra_cfg video_monitor_index)
 . /usr/libexec/banana/one-panel
 if [ "$BANANA_SYSTEM" = fbneo ] && [ "${BANANA_FBNEO_DUAL:-}" = 1 ]; then
+    # Trial A/B: the native plane can be bilinear. The cached-nearest
+    # fallback retains the exact former nearest-neighbour image.
+    case "$(cat /data/banana/fbneo-dual-scaler 2>/dev/null)" in
+        cpu) export BANANA_FBNEO_DUAL_HW=0 ;;
+        plane) export BANANA_FBNEO_DUAL_HW=1 ;;
+        *) export BANANA_FBNEO_DUAL_HW="${BANANA_FBNEO_DUAL_HW:-1}" ;;
+    esac
     S=top  # BananaFront scans out a single tall canvas across both panels.
 else case ${MON:-2} in 2) one_panel_dark top; S=top ;; *) one_panel_dark bottom; S=bottom ;; esac; fi
 # commands on stdin here too (bananad's AUDIO_REINIT when the headphone jack changes), as run-retroarch has them
