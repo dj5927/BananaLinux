@@ -275,6 +275,8 @@ void Settings::rebuildRaRows() {
     } else if(raTab==(sa?int(visible.size()):raCount)-1&&!raChanges) {
         raRows={{-1,"changes","Changed settings","Show only values assigned to this scope."},
             {-1,"reset","Reset these settings","Only settings in this scope are reset. Game files and saves are kept."}};
+        if(pgLibraryDirect && raStandalone=="rpg-profile") raRows.push_back({-1,"rpg.library",lang::current().code=="ko"?"????? ??":"Library settings",
+            lang::current().code=="ko"?"?? ??, ?? ??, ???, ?? ?? ?? ???.":"Game name, sort title, guide and reset all per-game settings."});
     } else if(input&&!flatInput&&raGroup.empty()&&!raChanges) {
         const bool hasGamepad=std::any_of(raOptions.begin(),raOptions.end(),[](const RaOption& o) {
             return o.category=="input" && !frontendHotkey(o.key);
@@ -351,8 +353,9 @@ Settings::Result Settings::pressRaSettings(Key k) {
                 }
                 if(!ok) {raError="Could not save game settings.";return MOVED;}
                 pgChanged=true;
+                const bool closingLibrary=pgLibraryDirect && !pgLibraryReturn;
                 finishRaSettings();
-                return MOVED;
+                return closingLibrary?CHANGED:MOVED;
             }
             std::string edits="{\"reset\":"+std::string(raResetPending?"true":"false")+",\"values\":{";
             bool first=true;
@@ -361,8 +364,9 @@ Settings::Result Settings::pressRaSettings(Key k) {
             edits+="}}";raCloseAfterSave=true;startRaJob("batch","",edits);return MOVED;
         }
         const bool closingHomeDefaults = homeDefaultsRa && !raFromGame;
+        const bool closingLibrary=pgLibraryDirect && !pgLibraryReturn;
         finishRaSettings();
-        return closingHomeDefaults ? CLOSED : MOVED;
+        return closingLibrary?(pgChanged?CHANGED:CLOSED):closingHomeDefaults?CLOSED:MOVED;
     }
     if(k==Key::L||k==Key::R) {
         if(raGroup==pceCardDirect) return NONE;
@@ -399,6 +403,7 @@ Settings::Result Settings::pressRaSettings(Key k) {
         if(controlsGroup(row.id)||(raStandalone.empty()&&raTab==4)) {raGroup=row.id;raSel=raTop=0;rebuildRaRows();}
         else if(row.id=="changes") {raChanges=true;raSel=raTop=0;rebuildRaRows();}
         else if(row.id=="reset") raResetAsk=true;
+        else if(row.id=="rpg.library" && pgLibraryDirect) {pgLibraryReturn=true;return pressRaSettings(Key::START);}
         return MOVED;
     }
     auto& o=raOptions[row.option];
@@ -762,14 +767,35 @@ bool Settings::forkCompactMenusCheck(const std::function<void(const std::string&
         const std::string project=std::string(system)+"/Test";
         const std::string entry=std::string(system)=="mkxp"?"Game.ini":"RPG_RT.ldb";
         const auto path=rom+"/"+entry;
-        openGame("Game fixture",entry,false,project,"","",path,"",system);
+        const bool mkxp=std::string(system)=="mkxp";
+        openGame("Game fixture",entry,false,project,"","",path,"",system,false,"",mkxp);
         const auto option=std::find(pgRows.begin(),pgRows.end(),PG_RA_SETTINGS);
         if(option==pgRows.end()) return false;
-        pgRow=int(option-pgRows.begin());
-        if(pressGame(Key::A)!=MOVED || page!=RASETTINGS || raStandalone!="rpg-profile" ||
-           !compactRaPage() || raOptions.empty()) return false;
-        renderRaSettings();
-        close();
+        if(!mkxp) {pgRow=int(option-pgRows.begin());if(pressGame(Key::A)!=MOVED)return false;}
+        if(page!=RASETTINGS || raStandalone!="rpg-profile" || !compactRaPage() || raOptions.empty())return false;
+        if(mkxp) {
+            // X must arrive at exactly this lower-pane compact layout, with the existing library-only entries preserved.
+            if(!pgLibraryDirect || std::find(pgRows.begin(),pgRows.end(),PG_NAME)==pgRows.end() ||
+               std::find(pgRows.begin(),pgRows.end(),PG_SORT)==pgRows.end() || std::find(pgRows.begin(),pgRows.end(),PG_RESET)==pgRows.end()) return false;
+            const auto global=getConfValue(data+"/emulator-defaults.conf","mkxp.pad_profile","");
+            openMkxpPad(RASETTINGS);mkxpPadDirty=true;mkxpPadInherit=false;
+            mkxpPadMap[0]=0;pressMkxpPad(Key::START);
+            if(page!=RASETTINGS || perGame("rpg-per-game.conf",rpg::key(project)+".pad_profile").empty() ||
+               getConfValue(data+"/emulator-defaults.conf","mkxp.pad_profile","")!=global) return false;
+            pressRaSettings(Key::RIGHT); // a real pending per-game value
+            const auto edited=raEdits;
+            pressRaSettings(Key::L); // wrap to management
+            const auto library=std::find_if(raRows.begin(),raRows.end(),[](const RaRow& r){return r.id=="rpg.library";});
+            if(library==raRows.end() || edited.empty())return false;
+            raSel=int(library-raRows.begin());
+            if(pressRaSettings(Key::A)!=MOVED || page!=GAME || !pgLibraryDirect) return false;
+            for(const auto& e:edited) if(perGame("rpg-per-game.conf",rpg::key(project)+"."+e.first)!=e.second)return false;
+            pgRow=int(option-pgRows.begin()); // re-open the same editor from management
+            if(pressGame(Key::A)!=MOVED || page!=RASETTINGS || !compactRaPage())return false;
+            renderRaSettings();
+            pressRaSettings(Key::B);if(isOpen())return false;
+            log("PASS MKXP direct library X, per-game visual bindings, edited values and management return");
+        } else {renderRaSettings();close();}
         gameSystem(system);gameRom(path);gameProjectKey(project);
         gameOpen("Game fixture",system,1,true);
         GameAction action=G_NONE;
@@ -778,12 +804,14 @@ bool Settings::forkCompactMenusCheck(const std::function<void(const std::string&
         if(action!=G_NONE || !rpgMenuActive() || !rpgPauseRequested()) return false;
         ev.type=InputEvent::RELEASE; rpgKeyEvent(ev,action);
         ev.key=Key::MENU;ev.code=BTN_MODE;rpgKeyEvent(ev,action);
-        gameRender();
-        gameTouch(38*s,(COMPACT_LIST_Y+16)*s,true);
-        gameTouch(38*s,(COMPACT_LIST_Y+16)*s,false);
+        if(std::string(system)!="mkxp") {
+            gameRender();
+            gameTouch(38*s,(COMPACT_LIST_Y+16)*s,true);
+            gameTouch(38*s,(COMPACT_LIST_Y+16)*s,false);
+        }
         if(!runningGameSettingsOpen() || !compactRaPage() || !rpgPauseRequested()) return false;
-        if(pressRaSettings(Key::B)!=MOVED || runningGameSettingsOpen() || !rpgMenuActive()) return false;
-        rpgMenuKey(Key::B);
+        if(pressRaSettings(Key::B)!=MOVED || runningGameSettingsOpen() || rpgMenuActive()==mkxp)return false;
+        if(!mkxp)rpgMenuKey(Key::B);
         if(rpgPauseRequested()) return false;
         gameClose();
         log(std::string("PASS library X and running F+X settings roundtrip ") + system);

@@ -1982,7 +1982,10 @@ namespace banana
         homeDefaultsRa = false;
 		fileHub = fileHubLocal = false;
 		if (pgRunning && raBusy) { raDiscardResult=true; raReopenAfterDiscard=false; }
+		// The MKXP direct editor itself is the paused menu, not a child of a second menu.
+		if (pgRunning && pgRunningDirect && pgSystem=="mkxp") {gRpgMenu=false;gRpgConfirm=0;gDown=gFlash=-1;}
 		pgRunning = pgRunningDirect = false;
+		pgLibraryDirect=pgLibraryReturn=false;
 		pgActiveEngine.clear();
 		mOpen = false;
 		page = LIST;
@@ -8317,6 +8320,11 @@ namespace banana
 
 	void Settings::finishRaSettings()
 	{
+        if (pgLibraryDirect && raStandalone=="rpg-profile") {
+            // Management retains access to the original library-only actions, but X starts in the shared editor.
+            if(pgLibraryReturn) {pgLibraryReturn=false;page=GAME;pgRow=pgTop=0;return;}
+            close();return;
+        }
 		if (pgRunningDirect) {
 			if(kyuhachiPausePage()) {kyuhachiAction=kyuhachiAfterSave;kyuhachiAfterSave=G_NONE;}
 			close(); return;
@@ -8333,11 +8341,12 @@ namespace banana
 
 	void Settings::openGame(const std::string& title, const std::string& romName, bool nds, const std::string& key,
 		const std::string& name, const std::string& sort, const std::string& path, const std::string& scraped,
-		const std::string& system, bool running, const std::string& activeEngine)
+		const std::string& system, bool running, const std::string& activeEngine, bool libraryDirect)
 	{
 		open();
 		pgRunning=running;
 		pgRunningDirect=false;
+		pgLibraryDirect=pgLibraryReturn=false;
 		pgActiveEngine=running?activeEngine:"";
 		pgScraped = scraped.empty() ? (name.empty() ? title : "") : scraped;
 		pgTitle = title; pgRom = romName; pgNds = nds; pgPath = path; pgArtDone = false; artWords.clear();
@@ -8478,6 +8487,13 @@ namespace banana
 		pgRow = pgTop = 0;
 		message.clear();
 		page = GAME;
+        if(libraryDirect && !running && system=="mkxp" && !path.empty() && !key.empty() && !pgRpgChoices.empty()) {
+            pgLibraryDirect=true;
+            // Editing values and the visual controls has one implementation. The library management page
+            // retains guide/title/sort/reset and a link back to these categorized performance settings.
+            pgRows.erase(std::remove_if(pgRows.begin(),pgRows.end(),[&](PgRow row){return row==PG_MKXP_PAD || rpgChoice(row)!=nullptr;}),pgRows.end());
+            openRaSettings(system,path,true,"rpg-profile");
+        }
 	}
 
 	// the DS rows' values into their per-game files (only a row that changed is written: setPerGame keeps the rest)
@@ -9081,7 +9097,7 @@ namespace banana
     {
         mkxpPadBack=back;
         const auto path=data+"/emulator-defaults.conf";
-        auto val=(back==GAME || (back==RASETTINGS && pgRunning))?perGame("rpg-per-game.conf",rpg::key(gameKey)+".pad_profile"):"";
+        auto val=(back==GAME || (back==RASETTINGS && raFromGame))?perGame("rpg-per-game.conf",rpg::key(gameKey)+".pad_profile"):"";
         if(val.empty() || val=="inherit") val=getConfValue(path,"mkxp.pad_profile","");
         const auto sep=val.find(':');
         mkxpPadMap=mkxpDecode(val.substr(0,sep));
@@ -9096,7 +9112,7 @@ namespace banana
             const bool forced=getConfValue(data+"/settings.conf","face_layout","nintendo")!="individual";
             for(int i:indices) mkxpPadMap[i]=0;
             for(int i=0;i<8;++i) {
-                std::string legacy=(back==GAME || (back==RASETTINGS && pgRunning))?perGame("rpg-per-game.conf",rpg::key(gameKey)+"."+keys[i]):"";
+                std::string legacy=(back==GAME || (back==RASETTINGS && raFromGame))?perGame("rpg-per-game.conf",rpg::key(gameKey)+"."+keys[i]):"";
                 if(legacy.empty() || legacy=="inherit") legacy=getConfValue(path,std::string("mkxp.")+keys[i],"");
                 int to=i;
                 for(int j=0;j<8;++j) if(legacy==names[j]) to=j;
@@ -9126,7 +9142,7 @@ namespace banana
                 auto profile=mkxpPadInherit?std::string():mkxpEncode(mkxpPadMap);
                 if(!profile.empty() && std::any_of(mkxpHoldMap.begin(),mkxpHoldMap.end(),[](unsigned x){return x!=0;}))
                     profile+=":"+mkxpEncode(mkxpHoldMap);
-                if((mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))) {
+                if((mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && raFromGame))) {
                     const auto key=rpg::key(gameKey)+".pad_profile";
                     setPerGame("rpg-per-game.conf",key,profile);
                     if(perGame("rpg-per-game.conf",key)!=profile) { mkxpPadError="Could not save"; return MOVED; }
@@ -9140,7 +9156,7 @@ namespace banana
             page=mkxpPadBack;
             return MOVED;
         }
-        if(k==Key::X && !mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))) {
+        if(k==Key::X && !mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && raFromGame))) {
             auto imported=mkxpImport(std::filesystem::path(pgPath).parent_path());
             if(imported.empty()) { mkxpPadError="No single valid keybindings.mkxp file beside this game."; return MOVED; }
             mkxpPadMap=std::move(imported);
@@ -9194,7 +9210,7 @@ namespace banana
         if(mkxpPadPicking && y>=53 && y<=91) {
             mkxpPadLong=x>=320; return MOVED;
         }
-        if(!mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning)) && x>=468 && y>=8 && y<=50)
+        if(!mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && raFromGame)) && x>=468 && y>=8 && y<=50)
             return pressMkxpPad(Key::X);
         if(y>=420) return pressMkxpPad(x<220?Key::B:x<410?Key::Y:Key::START);
         if(mkxpPadPicking) {
@@ -9227,14 +9243,14 @@ namespace banana
         box("screen",false,0,0,640,480); box("hero",false,18,20,604,436);
         icon("gamepad",50,HEAD_ICON_Y,3);
         text("Visual key bindings",true,17,170,HEAD_SECTION_Y,p.muted);
-        textFit((mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))?pgTitle:std::string("MKXP"),true,30,170,HEAD_LABEL_Y,420,p.ink,true);
+        textFit((mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && raFromGame))?pgTitle:std::string("MKXP"),true,30,170,HEAD_LABEL_Y,420,p.ink,true);
         textFit(std::string(b.label)+"  ·  "+(summary.empty()?lang::tr("Unassigned"):summary),true,22,170,HEAD_VALUE_Y,420,p.accent,true);
         helpText(mkxpPadError.empty()?"Select a button, then toggle one or more RGSS inputs. Applies next launch.":mkxpPadError,HELP_TOP,HELP_BOTTOM,p.muted);
         be->endScreen();
         be->beginScreen(1);
         box("screen",false,0,0,640,480);
         text(mkxpPadPicking?"RGSS inputs":"Visual key bindings",true,22,24,16,p.ink);
-        if(!mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && pgRunning))) {
+        if(!mkxpPadPicking && (mkxpPadBack==GAME || (mkxpPadBack==RASETTINGS && raFromGame))) {
             box("bubble",false,468,8,150,42);
             text("X  "+lang::tr("Import"),true,17,484,20,p.ink);
         }

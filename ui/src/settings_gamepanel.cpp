@@ -2014,9 +2014,27 @@ namespace banana
 		gamePanelEnd();
 	}
 
+	// MKXP has one performance editor. A direct F/menu action owns the lower pane while paused.
+    void Settings::rpgMenuToggle()
+    {
+        gRpgConfirm=0;gRpgRow=0;gDown=gFlash=-1;
+        if(gSysId=="mkxp") {
+            if(runningGameSettingsOpen()) {press(Key::B);return;}
+            gRpgMenu=false;
+            gRpgTopMenu=false;
+            if(openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"",true))gRpgMenu=true;
+            return;
+        }
+        gRpgMenu=!gRpgMenu;
+    }
 	// Independent SA panel. No RetroAchievements or Libretro state slots.
 	bool Settings::rpgKeyEvent(const InputEvent& ev, GameAction& action)
 	{
+        // The real gameplay loop routes editor input here for F, and this also
+        // keeps the headless entry-point fixture faithful to the direct editor.
+        if(gSysId=="mkxp" && runningGameSettingsOpen() && ev.type==InputEvent::PRESS) {
+            action=G_NONE;press(ev.key==Key::MENU?Key::B:ev.key);return true;
+        }
 		const bool easy = saQuickPanel();
 		const bool isRpg = rpg::isSystem(gSysId);
 		const bool f = ev.key == Key::MENU;
@@ -2083,6 +2101,7 @@ namespace banana
 	void Settings::rpgMenuKey(Key key)
 	{
 		if (!gRpgMenu) return;
+        if(gSysId=="mkxp" && runningGameSettingsOpen()) {press(key);return;}
 		if (gRpgConfirm) { if (key==Key::B) gRpgConfirm=0; return; }
 		if (key==Key::B) { gRpgMenu=false; return; }
 		if (key==Key::A) openRunningGameSettings(gTitle,gRomPath,gProjectKey,gSysId,"",true);

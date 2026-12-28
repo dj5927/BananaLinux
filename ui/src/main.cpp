@@ -1360,7 +1360,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 				std::string key = lib.gameKey(ui.gameIndex());
 				auto t = lib.gameTitles(key);
 				settings.openGame(lib.gameAt(ui.gameIndex()).title, path.substr(path.rfind('/') + 1), lib.systemOf(ui.gameIndex()).id == "nds", key, t.name, t.sort, path, lib.gameAt(ui.gameIndex()).scraped,
-					lib.systemOf(ui.gameIndex()).id);
+					lib.systemOf(ui.gameIndex()).id,false,"",true);
 				logf("press x: game page for %s", path.c_str());
 				logf("game page title: %s", lib.gameAt(ui.gameIndex()).title.c_str());
 				continue;
@@ -1679,6 +1679,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			settings.gameClose();
 			settings.companion = nullptr; settings.gameComp = nullptr; settings.link = nullptr;
 			settings.gameSystem(sys);
+			settings.gameRom("/data/roms/"+sys+"/Fixture.ini");
 			settings.gameProjectKey(key);
 			settings.gameOpen("RPG test", sys, 1, true);
 			logf("rpgpanel %s: %s", sys.c_str(), key.c_str());
@@ -2031,6 +2032,29 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
                 return 2;
             }
         }
+        else if (op == "mkxp-direct-entry-check")
+        {
+            const std::string path="/data/roms/mkxp/QA/Game.ini", key="mkxp/QA/Game.ini";
+            settings.gameClose();settings.gameSystem("mkxp");settings.gameRom(path);settings.gameProjectKey(key);
+            settings.gameOpen("MKXP QA","MKXP",1,true);settings.rpgSetTopMenu(true);
+            Settings::GameAction a=Settings::G_NONE;
+            InputEvent ev{};ev.key=Key::MENU;ev.code=BTN_MODE;ev.type=InputEvent::PRESS;settings.rpgKeyEvent(ev,a);
+            if(settings.runningGameSettingsOpen())return 2;
+            ev.type=InputEvent::RELEASE;settings.rpgKeyEvent(ev,a);
+            if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested() || settings.rpgTopMenu())return 2;
+            settings.render();if(!save(1,o.headless+"mkxp-direct-f.png"))return 2;
+            settings.press(Key::B);if(settings.runningGameSettingsOpen() || settings.rpgPauseRequested())return 2;
+            const float k=o.h/480.f;
+            settings.gameTouch(200*k,350*k,true);settings.gameTouch(200*k,350*k,false);
+            if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested())return 2;
+            ev.type=InputEvent::PRESS;settings.rpgKeyEvent(ev,a);
+            ev.type=InputEvent::RELEASE;settings.rpgKeyEvent(ev,a);
+            if(settings.runningGameSettingsOpen() || settings.rpgPauseRequested())return 2;
+            settings.openGame("MKXP QA","Game.ini",false,key,"","",path,"","mkxp",false,"",true);
+            settings.render();if(!save(1,o.headless+"mkxp-direct-x.png"))return 2;
+            settings.press(Key::B);if(settings.isOpen())return 2;
+            settings.gameClose();logf("PASS MKXP F, menu touch, F/B close and library X direct entry");
+        }
         else if (op == "running-game-settings-check")
         {
             const std::string rom="/data/roms/mkxp/SharedGame/Game.exe";
@@ -2039,8 +2063,7 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.gameProjectKey("mkxp/SharedGame/Game.exe");
             settings.gameOpen("Shared Game","mkxp",1,true);
             settings.rpgMenuToggle();
-            // The only settings entry opens the categorized per-game editor directly.
-            settings.rpgMenuKey(Key::A);
+            // MKXP opens the categorized editor directly, without the performance row.
             if(!settings.runningGameSettingsOpen() || !settings.rpgPauseRequested()) {
                 logf("FAIL running Game settings did not open above paused quick menu");
                 return 2;
@@ -2048,11 +2071,10 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
             settings.render();
             settings.press(Key::RIGHT); // First Screen option: RPG screen scale.
             settings.press(Key::B);
-            if(settings.runningGameSettingsOpen() || !settings.rpgMenuActive() || !settings.rpgPauseRequested()) {
-                logf("FAIL running Game settings did not return to paused quick menu");
+            if(settings.runningGameSettingsOpen() || settings.rpgMenuActive() || settings.rpgPauseRequested()) {
+                logf("FAIL running Game settings did not resume directly");
                 return 2;
             }
-            settings.rpgMenuKey(Key::B);
             if(settings.rpgPauseRequested()) {
                 logf("FAIL running Game settings resume left game paused");
                 return 2;
@@ -3792,7 +3814,7 @@ int main(int argc, char** argv)
 				ui->touchCancel();
 				settingsView.setVariant(settings["theme"]);
 				settingsView.openGame(lib.gameAt(g).title, path.substr(path.rfind('/') + 1), lib.systemOf(g).id == "nds", key, t.name, t.sort, path, lib.gameAt(g).scraped,
-					lib.systemOf(g).id);
+					lib.systemOf(g).id,false,"",true);
 				rep.key = Key::NONE;
 				sound.play("select");
 				dirty = true;
@@ -4085,7 +4107,7 @@ int main(int argc, char** argv)
                 settingsView.gameComputerPanel(view);
             }
 			if(nativeKyuhachi) settingsView.rpgSetTopMenu(false);
-			if (nativeControl) settingsView.rpgSetTopMenu((nativeRpg || nativeEasy) && paint && disp.rpgMenuAvailable());
+			if (nativeControl) settingsView.rpgSetTopMenu(((nativeRpg && gameSysId!="mkxp") || nativeEasy) && paint && disp.rpgMenuAvailable());
 			if (nativePort || nativeEasy) { settingsView.portHotkeyOnly(!paint); if(paint) settingsView.portCover(cover); }
 			settingsView.gbaAttach(gbaHost.get());
 		}
@@ -4401,7 +4423,11 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
                             if(nativeKyuhachi && ev.key==Key::MENU) {kyuhachiF.down();return;}
                             if(settingsView.runningGameSettingsOpen()) {
                                 // F remains reserved and cannot become a remappable game input.
-                                if(ev.key!=Key::MENU && (!bfSettingsOpen || bfSettingsAcceptInput))
+                                if(gameSysId=="mkxp" && ev.key==Key::MENU) {
+                                    Settings::GameAction a=Settings::G_NONE;
+                                    settingsView.rpgKeyEvent(ev,a);
+                                    syncRpgPause();
+                                } else if(ev.key!=Key::MENU && (!bfSettingsOpen || bfSettingsAcceptInput))
                                     settingsView.press(ev.key);
                                 bottomIdle.activity(nowMs());want=true;
                                 return;

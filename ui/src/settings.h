@@ -198,7 +198,7 @@ namespace banana
 		void portCover(const std::string& path);
 		bool rpgTopMenu() const { return gRpgTopMenu; }
 		void rpgSetTopMenu(bool on) { gRpgTopMenu=on; }
-		void rpgMenuToggle() { gRpgConfirm=0; gRpgMenu=!gRpgMenu; gRpgRow=0; gDown=-1; }
+		void rpgMenuToggle();
 		void rpgMenuKey(Key key);
 		bool rpgKeyEvent(const InputEvent& ev, GameAction& action);
 		int rpgConfirmation() const { return gRpgConfirm; }
@@ -261,7 +261,7 @@ namespace banana
 		void openGame(const std::string& title, const std::string& romName, bool nds = true,
 			const std::string& key = "", const std::string& name = "", const std::string& sort = "", const std::string& path = "",
 			const std::string& scraped = "", const std::string& system = "", bool running = false,
-			const std::string& activeEngine = "");
+			const std::string& activeEngine = "", bool libraryDirect = false);
 		// Same per-game settings/storage as the library X menu, without file/library actions during gameplay.
 		bool openRunningGameSettings(const std::string& title,const std::string& romPath,
 			const std::string& libraryKey,const std::string& system,const std::string& activeEngine = "",bool direct = false);
@@ -550,6 +550,7 @@ namespace banana
 		std::string pgPath;	// the game's file (Box art: banana-scrape --match)
 		std::string pgScraped;	// the game's title without its own name (the page's name compares with it)
 		bool pgRunning = false, pgRunningDirect = false;
+		bool pgLibraryDirect = false, pgLibraryReturn = false;
 		std::string pgActiveEngine;
 		std::vector<std::string> pgCoreNames, pgCoreValues;
 		int pgCore=0;

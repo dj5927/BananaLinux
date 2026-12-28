@@ -645,6 +645,61 @@ WEAKREF
     patched.sub(call, '\1@state\2').sub(test, '\1(@state.respond_to?(:getbyte) ? @state.getbyte(key) : @state[key])\2')
   end
 
+  # PocketRM v0.3.1 documents old Game_Temp declarations such as
+  # attr_accessor :$book1 that raise NameError on modern Ruby. Native legacy
+  # runtimes remain unchanged. Match only direct, literal declarations in the
+  # Game_Temp section; use the parser so comments/strings are never rewritten.
+  def self.legacy_game_temp_attrs(name, src)
+    return src unless RUBY_VERSION.to_i >= 3 && name == 'Game_Temp'
+    return src unless src.include?(':$book')
+    require 'ripper'
+    ast = Ripper.sexp(src)
+    return src unless ast && ast[0] == :program
+    replacements = {}
+    ast[1].each do |klass|
+      next unless klass.is_a?(Array) && klass[0] == :class
+      ref = klass[1]
+      next unless ref.is_a?(Array) && ref[0] == :const_ref &&
+                  ref[1].is_a?(Array) && ref[1][0] == :@const && ref[1][1] == 'Game_Temp'
+      body = klass[3]
+      next unless body.is_a?(Array) && body[0] == :bodystmt && body[1].is_a?(Array)
+      body[1].each do |statement|
+        next unless statement.is_a?(Array) && statement[0] == :command
+        ident, args = statement[1], statement[2]
+        next unless ident.is_a?(Array) && ident[0] == :@ident &&
+                    %w[attr_accessor attr_reader attr_writer].include?(ident[1])
+        next unless args.is_a?(Array) && args[0] == :args_add_block && args[2] == false
+        values = args[1]
+        next unless values.is_a?(Array) && !values.empty?
+        names = values.map do |v|
+          sym = v.is_a?(Array) && v[0] == :symbol_literal && v[1]
+          token = sym.is_a?(Array) && sym[0] == :symbol && sym[1]
+          token[1] if token.is_a?(Array) && [:@ident, :@gvar].include?(token[0])
+        end
+        next if names.any? { |n| !n || n !~ /\A(?:[A-Za-z_]\w*|\$book[0-9]+)\z/ }
+        next unless names.any? { |n| n =~ /\A\$book[0-9]+\z/ }
+        replacements[ident[2][0]] = [ident[1], names]
+      end
+    end
+    return src if replacements.empty?
+    # Keep every valid attribute and each original line ending. Verify exact
+    # single-line syntax before changing it; dynamic or nested calls stay put.
+    src.each_line.with_index(1).map do |line, number|
+      rule = replacements[number]
+      next line unless rule
+      match = /\A([ \t]*)(attr_accessor|attr_reader|attr_writer)[ \t]+(:[^#\r\n]+?)([ \t]*(?:\#[^\r\n]*)?)(\r?\n)?\z/.match(line)
+      next line unless match && match[2] == rule[0]
+      literals = match[3].split(',').map { |n| n.strip }
+      next line unless literals == rule[1].map { |n| ':' + n }
+      valid = literals.reject { |n| n =~ /\A:\$book[0-9]+\z/ }
+      code = valid.empty? ? 'nil' : rule[0] + ' ' + valid.join(', ')
+      match[1] + code + match[4].to_s + match[5].to_s
+    end.join
+  rescue LoadError, StandardError
+    # A missing parser or an unrecognized legacy source must not block launch.
+    src
+  end
+
   def self.patch_scripts
     return unless defined?($RGSS_SCRIPTS) && $RGSS_SCRIPTS.is_a?(Array)
     cable_club_native=cable_club_native_index($RGSS_SCRIPTS)
@@ -717,6 +772,9 @@ WEAKREF
         src=section[3]
         patched=src.dup
         rules=[]
+        attrs = legacy_game_temp_attrs(section[1], patched)
+        rules << 'legacy Game_Temp literal attributes on modern Ruby' if attrs != patched
+        patched = attrs
         keys = kawariki_event_keys(patched)
         rules << 'Kawariki Event Trigger Labels native keyboard buffer' if keys != patched
         patched = keys

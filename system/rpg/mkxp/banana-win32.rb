@@ -224,7 +224,13 @@ module BananaWin32
     match = ini_location(ini_rows(path),section,key)[1]
     return default.to_i unless match
     value = match[2].strip
-    return value.to_i(16) if value =~ /\A[+-]?0x[0-9a-f]/i
+    # Preserve valid zero and integer prefixes; missing/malformed numbers
+    # use the caller's configured fallback instead of silently becoming 0.
+    if value =~ /\A[+-]?0x/i
+      return default.to_i unless value =~ /\A[+-]?0x[0-9a-f]/i
+      return value.to_i(16)
+    end
+    return default.to_i unless value =~ /\A[+-]?[0-9]/
     value.to_i
   rescue IOError, SystemCallError, ArgumentError
     default.to_i
