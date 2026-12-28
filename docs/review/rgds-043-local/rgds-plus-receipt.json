@@ -1,0 +1,21 @@
+{
+  "board": "rgds-plus",
+  "version": "0.8.0.43",
+  "archive": "banana-rgds-plus-0.8.0.43.update.tar",
+  "sha256": "6957d1afca4c1ae965dcd7d56b5ea3f1323a8b54469ed60817641d9d74a3433d",
+  "size": 636067840,
+  "rootfs_size": 510144512,
+  "rootfs_sha256": "d52dcac3e15dfc66366327279be12bee131d866169b5f7fef61d92f414d9334e",
+  "modified_root_paths": [
+    "etc/banana/settings.conf",
+    "etc/banana/version",
+    "etc/init.d/rcS",
+    "usr/bin/banana-ui",
+    "usr/bin/bananafront",
+    "usr/libexec/banana/run-bananafront",
+    "usr/libexec/banana/zram"
+  ],
+  "untouched_paths": 13965,
+  "binary_sha256": "6330309b3c4b61130badc86379cc13e0bc71dbc74bb1f0edd8b6e9387335ec3e",
+  "original_sha256": "20f0516d8b07fa4ea0a417c0cbbab4965675ccb2c72ed3e31319d023c3049bbf"
+}

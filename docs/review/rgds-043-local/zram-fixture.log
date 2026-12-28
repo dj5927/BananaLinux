@@ -1,0 +1,21 @@
+zram: compressed memory on and off as the setting says (#561)
+PASS off, and never on: nothing loaded
+PASS on: the module, lz4, half the memory, swapon
+PASS on: no read-ahead
+PASS on twice: nothing more
+PASS off with more in it than fits back in memory: it stays on
+PASS ... and in use
+PASS off: swapoff, unload with dependencies
+PASS off: the unused zsmalloc dependency goes too
+PASS off: the kernel's own read-ahead again
+PASS swapon refused: the module doesn't stay
+PASS a kernel without zram: an error, nothing else tried
+PASS RG DS, no config: off
+PASS Plus, no config: on
+PASS Plus explicit off
+PASS Plus existing config without zram: on
+PASS Plus last quoted off wins
+PASS Plus invalid setting falls back on
+PASS Plus can switch off
+PASS RG DS can opt in
+PASS RG DS can switch off

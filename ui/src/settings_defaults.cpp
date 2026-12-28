@@ -1,4 +1,5 @@
 #include "settings_defaults.h"
+#include "board.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -263,6 +264,7 @@ namespace banana
 
 		std::string defaultFor(const std::string& key)
 		{
+			if (key == "zram") return detectBoard() == "rgds-plus" ? "on" : "off";
 			if (const KeyDef* k = find(key)) return k->def;
 			return "";
 		}
@@ -274,16 +276,20 @@ namespace banana
 			std::ifstream f("/etc/banana/settings.conf");
 			std::string ln, key, value;
 			while (std::getline(f, ln))
-				if (split(ln, key, value)) out.emplace_back(key, value);
+				if (split(ln, key, value)) out.emplace_back(key, key == "zram" ? defaultFor(key) : value);
 			if (!f && out.empty())
 			{
-				for (const auto& k : KEYS) if (k.general) out.emplace_back(k.key, k.def);
+				for (const auto& k : KEYS) if (k.general) out.emplace_back(k.key, defaultFor(k.key));
 				// (the template's per-system button defaults too: R2 fast-forwards in the 2D systems, Back is the Companion
 				// switch on the Game Boy Advance; keep in step with system/rootfs/etc/banana/settings.conf)
 				out.emplace_back("ra_btn_back.gba", "companion");
 				for (const char* sys : { "gba", "gbc", "gb", "nes", "snes", "megadrive", "pcengine", "pcenginecd", "ngp", "ngpc", "c64", "fbneo", "zxspectrum" })
 					out.emplace_back(std::string("ra_btn_r2.") + sys, "ff");
 			}
+			// The shared template intentionally leaves this board-specific setting unset.
+			bool hasZram = false;
+			for (const auto& d : out) if (d.first == "zram") hasZram = true;
+			if (!hasZram) out.emplace_back("zram", defaultFor("zram"));
 			return out;
 		}
 
@@ -302,6 +308,7 @@ namespace banana
 
 	std::string settingDefault(const std::string& key)
 	{
+		if (key == "zram") return defaultFor(key);
 		std::map<std::string, std::string> t;
 		readConf("/etc/banana/settings.conf", t);
 		auto it = t.find(key);
@@ -327,6 +334,7 @@ namespace banana
 		std::map<std::string, std::string> r, card;
 		for (const auto& k : KEYS) r[k.key] = k.def;
 		readConf("/etc/banana/settings.conf", r);
+		r["zram"] = defaultFor("zram");
 		readConf(dataDir + "/settings.conf", card);
 		for (const auto& kv : card)
 			if (validKey(kv.first, kv.second) || (kv.first.rfind("core.", 0) == 0 && kv.second.empty()))

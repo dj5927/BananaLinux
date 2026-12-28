@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compressed memory (Settings > System > Compressed memory, zram in settings.conf, off by default): a swap device in
+# Compressed memory (Settings > System > Compressed memory, zram in settings.conf, on by default for RG DS Plus, off for RG DS): a swap device in
 # memory, lz4, half the memory's size. What no one is using, the waiting menu's memory above all, takes less than half
 # the room there, and the game gets the rest. Nothing is ever written to the card: zram's writeback isn't in the
 # kernel, and no swap file is made.
@@ -49,13 +49,26 @@ down() {
     return 0
 }
 
+# The last zram value (including quotes or CRLF) wins when valid. Missing/invalid
+# values inherit the hardware default, matching the menu's settings reader.
+enabled() {
+    v=$(sed -n 's/^[[:space:]]*zram[[:space:]]*=[[:space:]]*//p' "$CONF" 2>/dev/null | tail -n 1 | sed 's/[[:space:]]*$//')
+    case "$v" in
+        on|'"on"'|"'on'") return 0 ;;
+        off|'"off"'|"'off'") return 1 ;;
+    esac
+    b=${BANANA_BOARD-}
+    [ "${BANANA_BOARD+x}" = x ] || b=$(/usr/libexec/banana/board 2>/dev/null)
+    [ "$b" = rgds-plus ]
+}
+
 # one at a time: the switch pressed twice in a row starts two of these. The setting is read once it is this one's turn,
 # so the last one does what the switch says now
 mkdir -p "$RUN"
 exec 9> "$RUN/zram.lock"
 flock 9
 case "$1" in
-    apply) if grep -q '^ *zram *= *on' "$CONF" 2>/dev/null; then up; else down; fi ;;
+    apply) if enabled; then up; else down; fi ;;
     up) up ;;
     down) down ;;
     *) echo "zram apply | up | down" >&2; exit 1 ;;
