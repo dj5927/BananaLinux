@@ -1,0 +1,36 @@
+{
+  "app/web/app.js": {
+    "before": "20f0bb277d96f3963f9f30d1aab5c0caca65bb2978578d01b0c29fa713f26433",
+    "after": "388fec9ff05c27dcc35b911dcd975e5d108e47b43a62a04039aec462b6a467a8"
+  },
+  "app/web/style.css": {
+    "before": "fc559c505c3dabfd0b1529c57756abb7a439d83ce5840a3c8dbb01fb4ea8ff80",
+    "after": "70fb6a11ee505c014ce3c6e41cbd2c26f4870d21778f25426b987291d9cabe3d"
+  },
+  "app/preview.py": {
+    "before": "1cb9366a953550c63b015d1421c233144d60d6ae6c6f99ddb1e671f56da30c24",
+    "after": "217bcf2e565a3a8d21e6c967bf74c5de0bfb516314a618a4229e3d33b255895f"
+  },
+  "app/host_control.py": {
+    "before": "d3a6e485265e6a5c9c0ef44cf67d7ff3b7d28ef42816926cc3c4c474ba6229e2",
+    "after": "f89b906f532243ea7a820fd5453a447806c607731d79c1f94261f127ebf634e8"
+  },
+  "app/bin/tube-direct-audio": {
+    "before": null,
+    "after": "16dd897511dbea321f54660a2585bd1de48d3d2553d7cbffc753c20750ac5241",
+    "mode": 493
+  },
+  "metadata/jars/tube-playback.jar": {
+    "before": "67e17c0d93a8462cb74c72df9f64c85376f619be478d475aaa8ed698bbdb89e7",
+    "after": "f8ec07a1efd3262bf655235608cf579cafd56cf6842d428628a52570cc2d67df"
+  },
+  "metadata/notice/PlaybackSource.java": {
+    "before": "cb9ea19046fe2cce48a405f6af3a5c4a2b0e0d789490cfa2555c08f7ab032459",
+    "after": "a6b7ef46b491e95c31c288d5fc68ebc877608e20ea5b4f9965858b3886b81ef6"
+  },
+  "metadata/notice/PlaybackQuality.java": {
+    "before": null,
+    "after": "c7bb85f1e5ef6619993ccd57423a2b4c2d4ea10f5e178f5677b5c1373937fd24",
+    "mode": 420
+  }
+}

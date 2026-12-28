@@ -1,0 +1,35 @@
+{
+  "version": "0.8.0.47",
+  "base_image_sha256": "c12ddc0d1011d1c2dbb1b4b05b6376b5eec08786dd1c8bc5bae79b9ce56e6d3e",
+  "modified_paths": [
+    "app/bin/tube-direct-audio",
+    "app/host_control.py",
+    "app/preview.py",
+    "app/web/app.js",
+    "app/web/style.css",
+    "metadata/jars/tube-playback.jar",
+    "metadata/notice/PlaybackQuality.java",
+    "metadata/notice/PlaybackSource.java",
+    "runtime-manifest.json"
+  ],
+  "pin": {
+    "algorithm": "sha256",
+    "format": 1,
+    "superblock": false,
+    "data_block_size": 4096,
+    "hash_block_size": 4096,
+    "data_blocks": 29493,
+    "root_hash": "bbc1f87c334784d178a8ac884c5a856e53527da0ce61da02ad2fcd6f6e95b27b",
+    "salt": "355664daf17ef042a81741b2c2c258800f4a2fd44007994881adb239c1e51e9d",
+    "image": {
+      "bytes": 120803328,
+      "sha256": "355664daf17ef042a81741b2c2c258800f4a2fd44007994881adb239c1e51e9d"
+    },
+    "tree": {
+      "bytes": 958464,
+      "sha256": "e61d9497de3065631643a80fae27d3077f7b097c23b5c6ef84d46b12430b5819"
+    },
+    "scope": "RG DS and Plus 0.8.0.47",
+    "trial_enabled": true
+  }
+}
