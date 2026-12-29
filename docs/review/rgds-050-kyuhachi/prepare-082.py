@@ -83,6 +83,8 @@ def prepare(old_zip,new_zip,work):
     script+="\nraise SystemExit(result.returncode)\n"
     (work/"link.py").write_text(script)
     (work/"generated/gensei_build_id.h").write_text('#define GENSEI_BUILD_ID "banana-linux-v0.8.2-160bdd6"\n')
+    # v0.8.2 introduces a CMake-generated header; our Linux host uses its exact version.
+    (work/"generated/kh_version.h").write_text("#ifndef KH_VERSION_H\n#define KH_VERSION_H\n#define KH_VER_MAJOR 0\n#define KH_VER_MINOR 8\n#define KH_VER_PATCH 2\n#define KH_VER_BUILD 0\n#define KH_BUILD \"banana-linux\"\n#define KH_VER_BASE \"0.8.2\"\n#define KH_VERSION \"0.8.2\"\n#endif\n")
     print("Prepared 0.8.2 port candidate; 3 source overlaps resolved; core mirrors merged; build and runtime QA pending.")
 
 if __name__=="__main__":
