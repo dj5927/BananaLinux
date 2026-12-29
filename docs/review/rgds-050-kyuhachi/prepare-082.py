@@ -67,6 +67,8 @@ def prepare(old_zip,new_zip,work):
         '    if (const char* home = getenv("BANANA_KYUHACHI_HOME"); home && home[0]==\'/\')\n'
         '        ds.push_back(aw::join(home, "db"));\n'
         '#endif\n    std::set<std::string> seen;\n    for (auto & d : ds)'))
+    p=d/"src/app/res_prof.h"
+    p.write_text(replace_once(p.read_text(),"    std::vector<std::string> ds, out; { const std::string bi = gApp.exedir + \"\\\\gamedb_ko.ini\"; if (plat::exists(bi)) out.push_back(bi); }","    std::vector<std::string> ds, out;\n    {\n        std::string bi = aw::join(gApp.exedir, \"gamedb_ko.ini\");\n#if defined(__linux__) && !defined(__ANDROID__)\n        // Native Banana launcher passes the exact read-only bundled database.\n        if (const char* file = getenv(\"BANANA_KYUHACHI_DB\"); file && file[0]=='/') bi = file;\n#endif\n        if (plat::exists(bi)) out.push_back(bi);\n    }"))
     # Same pinned DOSBox-X base. Preserve Linux compatibility and earlier PCM86 correction.
     extract(old/"dosbox-x-pinned.tar.gz",work)
     extract(old/"dosbox-and-build-overlay.tgz",work)

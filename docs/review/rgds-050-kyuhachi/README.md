@@ -20,5 +20,5 @@ The resulting source also contains the new upstream Korean game description data
 When packaging, include its notices and keep the bundled database separate from user-provided
 `db/*.ini`; do not include game images, BIOS, proprietary samples or SoundFonts.
 The Linux native runtime must be rebuilt and tested with original game/save paths, touch/dual panel,
-MIDI/CD-DA, custom DB, and Korean title discovery. The preparation check succeeded; native ARM64
-build and real-device validation are pending. Do not advertise this candidate as an OTA.
+MIDI/CD-DA, custom DB, and Korean title discovery. ARM64 build completed (325 objects; strict link 320 included objects, no undefined references).
+The stripped candidate SHA-256 is `b9134d92ca9d12bbba84e647d1b46dea210692eac3b01c3bbdc89ca5ac573f78`. Both exact RG DS / Plus 0.8.0.49 roots booted a synthetic PC98 disk, loaded 275 Korean game descriptions and exited normally (560 / 547 frames with dummy SDL). Hardware MIDI/CD and physical display/touch performance remain unverified; no OTA has been published.

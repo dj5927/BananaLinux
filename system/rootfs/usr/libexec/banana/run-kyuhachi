@@ -3,7 +3,7 @@
 set -eu
 umask 077
 data=${BANANA_KYUHACHI_DATA:-/data}
-runtime="${BANANA_KYUHACHI_RUNTIME:-/usr/lib/banana/kyuhachix/runtime-0.8.1-rgds}"
+runtime="${BANANA_KYUHACHI_RUNTIME:-/usr/lib/banana/kyuhachix/runtime-0.8.2-rgds}"
 rom=${1:-}
 case "$rom" in /*) ;; *) echo 'Kyuhachi X needs an absolute disk path.' >&2; exit 2;; esac
 [ "$#" -eq 1 ] && [ -f "$rom" ] || exit 2
@@ -20,6 +20,7 @@ exec >"$log" 2>&1
 [ -x "$runtime/kyuhachi-x" ] && [ -r "$runtime/lib/libfluidsynth.so.3" ] || { echo 'Kyuhachi X runtime is missing.'; exit 127; }
 savedir=$(/usr/bin/python3 "$(dirname "$0")/standalone_storage.py" kyuhachi "$data" "$uid")
 export BANANA_KYUHACHI_DIRECT=1
+export BANANA_KYUHACHI_DB="$runtime/gamedb_ko.ini"
 export BANANA_KYUHACHI_HOME="$work/config"
 export BANANA_KYUHACHI_SOUNDFONTS="$work/soundfonts"
 export LANG=C.UTF-8 LC_CTYPE=C.UTF-8 HOME="$work/config"
