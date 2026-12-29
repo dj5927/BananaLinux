@@ -1,0 +1,9 @@
+MD Companion 0.71 Korean edition for RG DS / RG DS Plus
+Upstream c1d8febddb533263c611ef526bc58881ff707be0, GPL-3.0-only.
+Rust 1.100.1; Cargo.lock in native/; aarch64-linux-gnu-gcc.
+Use original native/BUILD.txt and cargo build --locked --release -p mdlinux --target aarch64-unknown-linux-gnu.
+Link EGL, GLESv2, GBM, DRM, ALSA from BananaOS target userspace, or ABI-compatible development libraries.
+Set CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc.
+For release reproduction use flags -Lnative=<sysroot-library-directory> -Clink-arg=-Wl,--allow-shlib-undefined --remap-path-prefix=<source>=native --remap-path-prefix=<cargo>=cargo -Ctarget-feature=-outline-atomics, then aarch64-linux-gnu-strip.
+Pretendard font is included under OFL in native/ui/fonts/.
+No ROMs, BIOS, saves, keys, credentials, or owner content included.

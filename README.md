@@ -280,7 +280,7 @@ Press F for the in-game menu; the Anbernic button also opens it. In DS games, bo
 | Game Boy, Game Boy Color | Gambatte |
 | NES | BananaNES (a FCEUmm fork) or FCEUmm |
 | SNES | Snes9x or BananaSNES |
-| Mega Drive | PicoDrive |
+| Mega Drive | PicoDrive (default), MD Companion 0.71 (SA, experimental dual-screen) |
 | PICO-8 | fake-08 |
 | Commodore 64 | VICE |
 | ZX Spectrum | Fuse |

@@ -447,7 +447,7 @@ namespace banana
 		{ "nes", "NES", { { "fceumm", "FCEUmm" }, { "banananes", "BananaNES" }, { "nestopia", "Nestopia UE" }, { "mesen", "Mesen" }, { "quicknes", "QuickNES" } } },
 		{ "snes", "Super Nintendo", { { "snes9x", "Snes9x" }, { "bananasnes", "BananaSNES" }, { "snes9x2010", "Snes9x 2010" }, { "snes9x2005_plus", "Snes9x 2005 Plus" },
 			{ "snes9x2005", "Snes9x 2005" }, { "snes9x2002", "Snes9x 2002" }, { "bsnes", "bsnes" }, { "bsnes_mercury_performance", "bsnes-mercury" }, { "mesen-s", "Mesen-S" } } },
-		{ "megadrive", "Mega Drive", { { "picodrive", "PicoDrive" }, { "genesis_plus_gx", "Genesis Plus GX" }, { "clownmdemu", "clownmdemu" }, { "blastem", "BlastEm" } } },
+		{ "megadrive", "Mega Drive", { { "picodrive", "PicoDrive" }, { "genesis_plus_gx", "Genesis Plus GX" }, { "clownmdemu", "clownmdemu" }, { "blastem", "BlastEm" }, { "mdcompanion_sa", "MD Companion (SA)" } } },
 		{ "dos", "DOSBox Pure", { { "dosbox_pure", "DOSBox Pure" } } },
 		{ "c64", "Commodore 64", { { "vice_x64sc", "VICE x64sc" }, { "vice_x64", "VICE x64" } } },
 		{ "pcengine", "PC Engine", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
@@ -466,6 +466,7 @@ namespace banana
 	};
 	static bool coreInstalled(const std::string& core)
 	{
+		if (core=="mdcompanion_sa") return access("/usr/libexec/banana/run-mdcompanion", X_OK)==0 || std::getenv("BANANA_TEST_MDCOMPANION");
 		if (core=="kyuhachi_sa") return kyuhachi::installed();
 		if(core=="duckstation_sa") return access("/usr/lib/banana/duckstation/duckstation-nogui", X_OK)==0 || std::getenv("BANANA_TEST_DUCKSTATION");
 		if(const char* dirs=std::getenv("BANANA_RA_CORE_DIRS")) {
@@ -2250,7 +2251,8 @@ namespace banana
 				const auto split=it.key.find('.',14);
 				if(split==std::string::npos) return NONE;
 				const auto system=it.key.substr(14,split-14), engine=it.key.substr(split+1);
-				if(engine=="duckstation_sa" && system=="psx") openRaSettings(system,"",false,"duck","",true);
+				if(engine=="mdcompanion_sa" && system=="megadrive") { popup("MD Companion", lang::current().code=="ko"?"\uc778\uac8c\uc784 F \uba54\ub274\uc5d0\uc11c \uc124\uc815\ud558\uc138\uc694.":"Use the in-game F menu."); return MOVED; }
+                else if(engine=="duckstation_sa" && system=="psx") openRaSettings(system,"",false,"duck","",true);
 				else if(engine=="azahar_sa" && system=="n3ds") openRaSettings(system,"",false,"3ds","",true);
 				else if(engine=="nanods" && system=="nds") openRaSettings(system,"",false,"nanods","",true);
 				else if(engine=="bananads" && system=="nds") openRaSettings(system,"",false,"bananads","",true);
@@ -2287,7 +2289,9 @@ namespace banana
 			if (it.key == "duckstation_settings") { openRaSettings("psx","",false,"duck"); return MOVED; }
 			if (it.key.compare(0,12,"ra_settings.")==0) {
 				const auto id=it.key.substr(12);
-				if(raSettingsAvailable(id)) openRaSettings(id,"",false);
+				if(id=="megadrive" && getConfValue(data+"/settings.conf","core.megadrive","picodrive")=="mdcompanion_sa") {
+                    popup("MD Companion", lang::current().code=="ko"?"\uc778\uac8c\uc784 F \uba54\ub274\uc5d0\uc11c \uc124\uc815\ud558\uc138\uc694.":"Use the in-game F menu.");
+                } else if(raSettingsAvailable(id)) openRaSettings(id,"",false);
 				else message="This emulator has its own standalone settings";
 				return MOVED;
 			}
@@ -8897,6 +8901,14 @@ namespace banana
                 openRaSettings(pgSystem,pgPath,true,"pocket-native","kit-global");return MOVED;
             }
             if(k==Key::A && row==PG_RA_SETTINGS) {
+                if(pgSystem=="megadrive") {
+                    const auto chosen=gameCoreOverride(pgSystem,pgPath);
+                    const auto effective=chosen.empty()?getConfValue(data+"/settings.conf","core.megadrive","picodrive"):chosen;
+                    if(effective=="mdcompanion_sa" || (pgRunning && pgActiveEngine=="mdcompanion_sa")) {
+                        popup("MD Companion", lang::current().code=="ko"?"\uc778\uac8c\uc784 F \uba54\ub274\uc5d0\uc11c \uc124\uc815\ud558\uc138\uc694.":"Use the in-game F menu.");
+                        return MOVED;
+                    }
+                }
                 if(rpg::isSystem(pgSystem)) {openRaSettings(pgSystem,pgPath,true,"rpg-profile");return MOVED;}
                 if(pgSystem=="3ds_native") {openRaSettings(pgSystem,pgPath,true,"pocket-native");return MOVED;}
                 if(pgSystem=="pc98" && ((pgRunning && pgActiveEngine=="kyuhachi_sa") || (!pgRunning && kyuhachi::selected(pgSystem,gameCoreOverride(pgSystem,pgPath),

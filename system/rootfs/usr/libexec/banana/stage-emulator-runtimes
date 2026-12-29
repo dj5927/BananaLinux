@@ -22,11 +22,14 @@ def stage(data, share, board, version, versions=()):
         raise ValueError("invalid OTA version")
     cache = data / "banana/updates"
     entries = []
-    for key, manifest, parent, name in [
+    specs = [
         ("azahar", "nintendo-3ds/runtime.json", cache, "banana-nintendo-3ds-r19.tar.gz"),
         ("pocketnative075", "pocketnative075/runtime.json", cache, "banana-pocket-native-0.7.5-bananaos-aarch64.tar.gz"),
         ("easyemu", "easyemu/bundle.json", data / "updates", None),
-    ]:
+    ]
+    if (share / "mdcompanion071/runtime.json").is_file():
+        specs.append(("mdcompanion071", "mdcompanion071/runtime.json", cache, "banana-mdcompanion-0.71-kr-aarch64.tar.gz"))
+    for key, manifest, parent, name in specs:
         meta = json.loads((share / manifest).read_text())
         if name is None:
             if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){4}", meta["version"]):
@@ -101,12 +104,18 @@ if __name__ == "__main__":
         version = (Path("/etc/banana/version").read_text().strip())
         board = sys.argv[1]
         staged = stage(data, share, board, version, ("0.5.3.6.73", "0.5.3.6.72", "0.5.3.6.71", "0.5.3.6.70", "0.5.3.6.69"))
-        if version == "0.8.0.51":
+        if version in ("0.8.0.51", "0.8.0.52"):
             try:
                 from pocket_native075_runtime import provision
                 print(f"pocketnative075: ready at {provision(data, Path('/run/banana'), board=board, version=version)}",flush=True)
             except (OSError, ValueError, KeyError, tarfile.TarError) as exc:
                 print(f"pocketnative075: {exc}",file=sys.stderr)
+        if (share / "mdcompanion071/runtime.json").is_file():
+            try:
+                from mdcompanion071_runtime import provision
+                print(f"mdcompanion071: ready at {provision(data, Path('/run/banana'), board=board, version=version)}",flush=True)
+            except (OSError, ValueError, KeyError, tarfile.TarError) as exc:
+                print(f"mdcompanion071: {exc}",file=sys.stderr)
         raise SystemExit(0 if staged else 1)
     except (OSError, ValueError, KeyError, IndexError) as exc:
         print(exc, file=sys.stderr)

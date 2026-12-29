@@ -4714,7 +4714,12 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
             dirty=true;
             return false;
         }
-        const std::string run = nativeKyuhachi ? "/usr/libexec/banana/run-kyuhachi %ROM%" :
+        const bool nativeMdCompanion = sd.id=="megadrive" &&
+            (!gameCore.empty()?gameCore:getConfValue(o.data+"/settings.conf","core.megadrive",
+                getConfValue("/etc/banana/settings.conf","core.megadrive","picodrive")))=="mdcompanion_sa" &&
+            access("/usr/libexec/banana/run-mdcompanion",X_OK)==0;
+        const std::string run = nativeMdCompanion ? "/usr/libexec/banana/run-mdcompanion %ROM%" :
+            nativeKyuhachi ? "/usr/libexec/banana/run-kyuhachi %ROM%" :
             peelGame ? "/usr/libexec/banana/peel-3ds direct %ROM%" :
             sd.id == "gba" ? gbaRunFor(settingsView, settings, o.data, "/etc/banana/systems.conf", rom, sd.run) : sd.run;
 		std::string cmd = replaceAll(replaceAll(run, "%ROM%", shellQuote(rom)), "%SYSTEM%", shellQuote(sd.id));

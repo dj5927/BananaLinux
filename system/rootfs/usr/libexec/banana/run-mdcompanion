@@ -1,0 +1,27 @@
+#!/bin/sh
+# Full two-panel native app; no RetroArch, SDL lease, or data migration.
+set -eu
+export HOME=/data/home
+export XDG_CACHE_HOME=/data/home/.cache
+export XDG_CONFIG_HOME=/data/home/.config
+mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+runtime=$(/usr/bin/python3 -B -c 'import sys; sys.path.insert(0,"/usr/libexec/banana"); from mdcompanion071_runtime import provision; print(provision())')
+base=/data/saves/megadrive/mdcompanion
+mkdir -p "$base" /data/roms/megadrive
+unset BANANA_MD_ROM
+case "${1:---library}" in
+    --library) ;;
+    *) [ -f "$1" ] && [ -r "$1" ] || exit 2; export BANANA_MD_ROM="$1" ;;
+esac
+set -- "$base" /data/roms/megadrive
+if [ -r /run/banana/sd2/roms ]; then
+    IFS= read -r second < /run/banana/sd2/roms || true
+    case "$second" in /*) [ -d "$second/megadrive" ] && set -- "$@" "$second/megadrive";; esac
+fi
+# Restore the lower backlight only when BananaOS recorded it as a one-panel blank.
+if [ -r /run/banana/panel-off ]; then
+    IFS= read -r light < /run/banana/panel-off || true
+    case "$light" in *..*) ;; /sys/class/backlight/*) [ ! -w "$light/bl_power" ] || echo 0 > "$light/bl_power" ;; esac
+fi
+cd "$base"
+exec "$runtime/mdcompanion" "$@"
