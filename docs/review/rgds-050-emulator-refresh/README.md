@@ -3,9 +3,9 @@
 Based on firmware v0.8.0.49. This branch is work in progress, not an OTA release.
 Retain existing launchers, two-panel display, menu, save directories and kernel.
 
-Initial cross-build: 12 updated libretro packages plus Snes9x compiled for AArch64 / Cortex-A55.
+Initial cross-build: 12 updated libretro packages plus Snes9x and mGBA compiled for AArch64 / Cortex-A55.
 The candidate objects were loaded via QEMU against both v0.8.0.49 board root filesystems;
-25 mandatory libretro symbols, API version, name and extensions available for all 13.
+25 mandatory libretro symbols, API version, name and extensions available for all 14.
 That is an ABI check, not an assurance of game compatibility or frame rate.
 The version pins and archive hash changes are in this branch; the three pre-existing
 license-file hashes for Genesis Plus GX, Nestopia and SwanStation are unchanged.
@@ -19,7 +19,16 @@ BananaDS and SuperDrastic's upstream firmware pins match our own; repository def
 branch is older, not a valid update. RetroArch 1.22.2 and ScummVM 2026.4.0 are current
 official releases. NP2kai, Beetle PCE Fast, Beetle NeoPop, blueMSX, DOSBox Pure,
 BananaGBA and Mesen currently match their selected branch.
-Other candidates including mGBA and N64 are still in build/validation.
+N64 Mupen64Plus-Next and ParaLLEl candidates are still in build/validation.
+
+mGBA: 0756cfb071bf1031b60777cfa02efa360a015c32; fixed audio DMA offset.
+The source archive SHA-256 is c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8.
+
+ARM64 ROM test on the exact .49 RG DS root: BananaNES, FCEUmm, Nestopia, gpSP, and mGBA
+all loaded the repository stress ROMs and ran 180 frames with video/audio. Each candidate loaded
+its own core's .49 state and completed a new state round-trip. FCEUmm's state grew from 13,837 to
+25,351 bytes; backwards loading by the former binary was not claimed. In-game save paths are unchanged.
+These are synthetic homebrew tests, not a broad commercial game compatibility or performance guarantee.
 
 Never infer release readiness from a version or symbol check. Test existing
 in-game save paths, old states (when the engine supports them), input, rendering and
