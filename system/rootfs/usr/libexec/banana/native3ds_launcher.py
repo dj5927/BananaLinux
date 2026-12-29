@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import tarfile
 import time
 import zipfile
 
@@ -188,7 +189,7 @@ def inspect(path):
 V070_ARCHIVE = 'pocket-native-handheld-0.7.0-aarch64.zip'
 V070_DIGEST = 'd187062a5a536b3c2ded5dbed35c4de49d198a45d24d575f2899e872b3842009'
 V070_SIZE = 3670742
-V070_LINE = re.compile(r'(?m)^[ \t]*exec[ \t]+"\$d/engine/run"[ \t]+([0-9A-Fa-f]{16})[ \t\r]*$')
+V070_LINE = re.compile(r'(?m)^[ \t]*exec[ \t]+(?:bash[ \t]+)?"\$d/engine/run"[ \t]+([0-9A-Fa-f]{16})[ \t\r]*$')
 
 def inspect070(path):
     """Return v0.7 metadata without executing the card launcher or migrating."""
@@ -278,6 +279,7 @@ def game_font_for_launch(launcher, env, *, data_root=BASE_DATA, helper_dir=None)
     return 'uxbx (installed fallback unavailable)' if FONT_OPT_IN in env else 'default'
 
 POCKET_RUNTIMES = (
+    ('0.7.5', 'BANANA_NATIVE_RUNTIME_075', Path('/usr/lib/banana/3ds-native-075')),
     ('0.7.1', 'BANANA_NATIVE_RUNTIME_071', Path('/usr/lib/banana/3ds-native-071')),
     ('0.7.0', 'BANANA_NATIVE_RUNTIME_070', Path('/usr/lib/banana/3ds-native-070')),
 )
@@ -289,6 +291,13 @@ def pocket_runtime():
         override = os.environ.get(key)
         if override:
             return version, Path(override)
+    # 0.7.5 is larger than the original 512MiB rootfs. Provision the
+    # exact pinned archive from the retained OTA without touching the user's games.
+    try:
+        from pocket_native075_runtime import provision
+        return '0.7.5', provision()
+    except (OSError, ValueError, KeyError, ImportError, RuntimeError, tarfile.TarError) as error:
+        print(f'Pocket Native 0.7.5 runtime: {error}', file=sys.stderr)
     for version, _, runtime in POCKET_RUNTIMES:
         binary = runtime/'pocket-native'
         if binary.is_file() and os.access(binary, os.X_OK):
@@ -338,6 +347,9 @@ def run070(item, launcher, runtime, forward_child, interrupted, *, version='0.7.
                ZAKURO_SHADER_MANIFEST=str(data/'shaders.txt'), ZAKURO_VERTEX_LIST=str(game/'vertex'/'vertex.txt'),
                POCKET_NATIVE_CONFIG=str(config), POCKET_NATIVE_TITLES=str(runtime/'titles'),
                POCKET_NATIVE_POWER=str(runtime/'power'), BANANA_POCKET_PAUSE=pause_language())
+    env.pop('BANANA_POCKET_ENGINE_DIR',None)
+    if version == '0.7.5':
+        env['BANANA_POCKET_ENGINE_DIR']=str(runtime)
     env.setdefault('XDG_RUNTIME_DIR','/run')
     env.setdefault('HOME','/data/home')
     env.setdefault('MESA_SHADER_CACHE_DIR','/data/cache/pocket-native/mesa')
@@ -435,6 +447,82 @@ def protect_low_memory_precache(folder, env):
     return f'precache set aside ({total} KiB RAM): {dest.name}'
 
 
+def manager075(forward_child, interrupted):
+    version, runtime = pocket_runtime() or (None, None)
+    if version != '0.7.5':
+        raise LaunchError('Pocket Native 0.7.5 runtime is not installed. Keep the 0.8.0.51 OTA file and retry.')
+    # The manager is opt-in. It does not run a migration on launch or replace
+    # the engine in an existing game shelf.
+    primary = Path('/data/roms/3ds/Pocket Native')
+    second = Path('/run/banana/sd2/roms')
+    try:
+        alt = Path(second.read_text().strip())/'3ds'/'Pocket Native'
+    except OSError:
+        alt = None
+    shelf = Path(os.environ.get('BANANA_NATIVE_MANAGER_SHELF') or
+                 (alt if alt is not None and alt.is_dir() and not primary.is_dir() else primary))
+    for p in [shelf, shelf/'games', shelf/'roms', shelf/'saves', shelf/'config', shelf/'config'/'manage']:
+        if p.is_symlink() or (p.exists() and not p.is_dir()):
+            raise LaunchError('Pocket Native manager folder is not a regular directory.')
+        p.mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    for key in ('ZAKURO_KMS_SINGLE','ZAKURO_PROBE_NO_WATCH','ZAKURO_RECOMPILED','ZAKURO_DROP_DRAWS'):
+        env.pop(key,None)
+    env.update(ZAKURO_FAST='1', ZAKURO_KMS='1', ZAKURO_ROOT=str(shelf),
+               ZAKURO_DATA=str(shelf/'config'/'manage'),
+               ZAKURO_KMS_TOP=env.get('BANANA_TOP','DSI-2'),
+               POCKET_NATIVE_CONFIG=str(shelf/'config'), POCKET_NATIVE_TITLES=str(runtime/'titles'),
+               POCKET_NATIVE_POWER=str(runtime/'power'), BANANA_POCKET_PAUSE=pause_language(),
+               BANANA_POCKET_ENGINE_DIR=str(runtime))
+    env.setdefault('HOME','/data/home')
+    env.setdefault('XDG_RUNTIME_DIR','/run')
+    env.setdefault('TERM','linux')
+    env.setdefault('MESA_SHADER_CACHE_DIR','/data/cache/pocket-native/mesa')
+    next_file=runtime/'next'
+    try:
+        while not interrupted:
+            if next_file.is_symlink():
+                raise LaunchError('Invalid Pocket Native launch marker.')
+            next_file.unlink(missing_ok=True)
+            proc=subprocess.Popen([str(runtime/'pocket-native'),'--manage'],
+                                  cwd=runtime, env=env)
+            forward_child(proc)
+            if interrupted and proc.poll() is None:
+                proc.send_signal(interrupted[-1])
+            status=proc.wait()
+            if status != 4 or interrupted:
+                return 128+interrupted[-1] if interrupted else status
+            if not next_file.is_file() or next_file.is_symlink() or next_file.stat().st_size>64:
+                raise LaunchError('Invalid Pocket Native game selection.')
+            title=next_file.read_text().strip().casefold()
+            next_file.unlink()
+            if not re.fullmatch(r'[0-9a-f]{16}',title):
+                raise LaunchError('This manager launch type is not supported by BananaOS.')
+            selected=None
+            for entry in shelf.iterdir():
+                if not entry.is_file() or entry.is_symlink() or entry.suffix.casefold()!='.sh':
+                    continue
+                try:
+                    item=inspect070(entry)
+                except (OSError,ValueError,LaunchError):
+                    continue
+                if item is not None and item[1].casefold()==title:
+                    if selected is not None:
+                        raise LaunchError('Duplicate Pocket Native game launchers.')
+                    selected=(entry,item)
+            if selected is None:
+                raise LaunchError('The selected game has no valid ARM64 game launcher.')
+            game_entry,item=selected
+            run070(item, str(game_entry), runtime, forward_child, interrupted, version=version)
+        return 128+interrupted[-1]
+    finally:
+        if (runtime/'power').is_file():
+            try:
+                subprocess.run([str(runtime/'power'),'normal'], cwd=runtime, env=env,
+                               timeout=5, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError,subprocess.TimeoutExpired):
+                pass
+
 def main(argv):
     if len(argv)!=1:
         report_error('컴파일된 게임 폴더를 선택하세요.');return 64
@@ -448,6 +536,8 @@ def main(argv):
         nonlocal child
         child = proc
     try:
+        if argv[0]=="--manage":
+            return manager075(register_child, interrupted)
         v070 = inspect070(argv[0])
         if v070 is not None:
             return launch070(v070, argv[0], register_child, interrupted)

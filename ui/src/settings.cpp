@@ -8696,7 +8696,9 @@ namespace banana
             std::transform(name.begin(),name.end(),name.begin(),[](unsigned char c){return char(std::tolower(c));});
             if(name!="pocket native")return false;
             std::ifstream in(path); char buf[8193]={};in.read(buf,8192);
-            return std::string(buf,size_t(in.gcount())).find("exec \"$d/engine/run\"")!=std::string::npos;
+            const std::string script(buf,size_t(in.gcount()));
+            return script.find("exec \"$d/engine/run\"")!=std::string::npos ||
+                   script.find("exec bash \"$d/engine/run\"")!=std::string::npos;
         }();
         if(pocket070) {
             pgRows.insert(pgRows.begin(), {PG_3DS_FONT, PG_RA_SETTINGS, PG_POCKET_GLOBAL});

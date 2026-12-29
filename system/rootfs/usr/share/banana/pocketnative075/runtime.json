@@ -1,0 +1,968 @@
+{
+  "name": "banana-pocket-native-0.7.5-bananaos-aarch64.tar.gz",
+  "version": "0.7.5",
+  "size": 41491706,
+  "sha256": "24a7ffd750e13b9ff10b7552011f87adab61e3b6499fe59d352845c40e1d68fa",
+  "files": {
+    "CREDITS.md": {
+      "size": 7584,
+      "sha256": "52bcb47964d3878555ba028ab50991a74297ab3296a967604bedf92364150248",
+      "executable": false
+    },
+    "LICENSE": {
+      "size": 38559,
+      "sha256": "9301472ebe71c8c07e73ba1f5e4cf191c27c606f29be92767cfd3da8d2547199",
+      "executable": false
+    },
+    "LICENSE-BANANA": {
+      "size": 1093,
+      "sha256": "6f713c0f530bc82d54f033abdc67d6963ccd4dcefe6737b236053013f1068e4e",
+      "executable": false
+    },
+    "NanumGothic-OFL.txt": {
+      "size": 4534,
+      "sha256": "eeacf16032901d0ed0456876ec77b8f0fda6b3fecec7d972f8543eb602e6c30f",
+      "executable": false
+    },
+    "OFL.txt": {
+      "size": 4397,
+      "sha256": "67f64c5509e5151796599e3ad47c3131cbe0c80c4f9430b90236a1249c2eacc9",
+      "executable": false
+    },
+    "SOURCE.txt": {
+      "size": 651,
+      "sha256": "52960d48ada520e90563ea767efa1781e32f4f818f387ff646feb7603e77985c",
+      "executable": false
+    },
+    "THIRD_PARTY_LICENSES.txt": {
+      "size": 1136549,
+      "sha256": "87c99df96afc0a5296c77d3ba0551f534633202fdea5cb27177d62760482aed2",
+      "executable": false
+    },
+    "VERSION": {
+      "size": 6,
+      "sha256": "966f2f8695b5c07de3f37c682b1409da1ac84b5c7ce04a27068bb4c017ac0cb8",
+      "executable": false
+    },
+    "drivers/panfrost/gbm/dri_gbm.so": {
+      "size": 436304,
+      "sha256": "c57bdb1be8e8e3948c6a3a53f7fb7565d069bed8b05b8daa7b528055af585b92",
+      "executable": true
+    },
+    "drivers/panfrost/libEGL.so.1": {
+      "size": 455920,
+      "sha256": "65836e78fcf149279313b1570b69cea49678727ae8d34c781e23aa4ba4a73be5",
+      "executable": true
+    },
+    "drivers/panfrost/libGLESv2.so.2": {
+      "size": 45552,
+      "sha256": "2beb2a58cddfcf02d205c21d95f59a3955f1d60083e89fa9484848c1af5b1dbf",
+      "executable": true
+    },
+    "drivers/panfrost/libgallium-25.0.7.so": {
+      "size": 17563808,
+      "sha256": "4299c1cdb1e5fa7519cd67c6a8b8ec8e2d6f9b4698be7214246389d18cb4e285",
+      "executable": true
+    },
+    "drivers/panfrost/libgbm.so.1": {
+      "size": 404784,
+      "sha256": "76eb613893004cccd4bd6cde478ed633746bdb17fd7f0fa910771820643266b8",
+      "executable": true
+    },
+    "drivers/panvk/LICENSE-mesa.txt": {
+      "size": 1816,
+      "sha256": "0d1a0472ecc81830e75c20d59b0ea02841e3db21255e0ebad97ab682c54d6615",
+      "executable": false
+    },
+    "drivers/panvk/libvulkan_panfrost.so": {
+      "size": 20345928,
+      "sha256": "0e337154ccf8fe99eaa74754c719c8bedf36d4e2ea4cd8a63caa3f94b27e9815",
+      "executable": true
+    },
+    "drivers/panvk/meta.json": {
+      "size": 249,
+      "sha256": "a1efcce897fdcc562f3fd0b7e4511c9b4c25e7a21efacb814249cf559f5938b0",
+      "executable": false
+    },
+    "pocket-native": {
+      "size": 10036776,
+      "sha256": "d37b84c02a4b78b4774c15f6d25d876401efc2b290f7e6fe09d12699697a13f9",
+      "executable": true
+    },
+    "power": {
+      "size": 2520,
+      "sha256": "41d5fa1c9b2368b748779e5580caf61ca8d02c357a597cf57b5c6fdc0e68975b",
+      "executable": true
+    },
+    "titles/0004000000030100/shaders.txt": {
+      "size": 147521,
+      "sha256": "6f8f0a4fad30f3e1271721e28ae8d348efde1e23990d8d3ab7e5423008743002",
+      "executable": false
+    },
+    "titles/0004000000030700/profile.toml": {
+      "size": 22,
+      "sha256": "be3c67bed3931b0e59a12e3eb19c757e914194431bcc0d5db3376182e3c779ac",
+      "executable": false
+    },
+    "titles/0004000000030800/profile.toml": {
+      "size": 22,
+      "sha256": "be3c67bed3931b0e59a12e3eb19c757e914194431bcc0d5db3376182e3c779ac",
+      "executable": false
+    },
+    "titles/0004000000030800/shaders.txt": {
+      "size": 88975,
+      "sha256": "6cfa21cd968605c72ce4fa94af59f02a8add7f0a1ebfacae97e857db97d8b151",
+      "executable": false
+    },
+    "titles/0004000000033400/profile.toml": {
+      "size": 49,
+      "sha256": "f01ea1ed20270b7af2598823ef5a3fb6bbae5bdec0747d73cfa5be49f8622946",
+      "executable": false
+    },
+    "titles/0004000000033500/profile.toml": {
+      "size": 49,
+      "sha256": "f01ea1ed20270b7af2598823ef5a3fb6bbae5bdec0747d73cfa5be49f8622946",
+      "executable": false
+    },
+    "titles/0004000000033500/shaders.txt": {
+      "size": 24832,
+      "sha256": "196ec98cf671081843f443bcecf19ec8b2b3aa5af89a9ed1611955e7f533e725",
+      "executable": false
+    },
+    "titles/0004000000033600/profile.toml": {
+      "size": 49,
+      "sha256": "f01ea1ed20270b7af2598823ef5a3fb6bbae5bdec0747d73cfa5be49f8622946",
+      "executable": false
+    },
+    "titles/0004000000034F00/profile.toml": {
+      "size": 35,
+      "sha256": "f137b91c571334c26293f79f36c2b4ea19cf39ea8425f742f1dda9487a728488",
+      "executable": false
+    },
+    "titles/0004000000034F00/shaders.txt": {
+      "size": 84523,
+      "sha256": "5249e294936947fe89bb4d1b2f5c78b25a77b246f15888a7661163cadaef3c21",
+      "executable": false
+    },
+    "titles/0004000000037100/profile.toml": {
+      "size": 17,
+      "sha256": "a221014ea90835846060d76b28ee3e4101b60be184e5b2f2e0809c1d6e1a2a93",
+      "executable": false
+    },
+    "titles/0004000000049000/shaders.txt": {
+      "size": 60537,
+      "sha256": "8ae05476a71eedc6ef3aea41245ae3c4a18c1ca84e5a7a9fb4dd79a0db7a2646",
+      "executable": false
+    },
+    "titles/0004000000049200/profile.toml": {
+      "size": 36,
+      "sha256": "9b47b1b2106f4c196e72b1c6ed0e15c7eb7b86d2222c67590f4d0b2c9e7fee3c",
+      "executable": false
+    },
+    "titles/000400000004A100/profile.toml": {
+      "size": 213,
+      "sha256": "c5fff704395fa84b317e27b952caf3fad01a8b70ab13d4d632efc216490cf28c",
+      "executable": false
+    },
+    "titles/000400000004AF00/profile.toml": {
+      "size": 27,
+      "sha256": "ac71a16bdd00f92768c04eefae79839cb2a2a83450e7885bbcbf064259b41751",
+      "executable": false
+    },
+    "titles/0004000000053700/profile.toml": {
+      "size": 22,
+      "sha256": "1e8b6c8cba6d2aeb459bd6e38a30ea58fe4e878aff9dc8868f2b7602f8c1267f",
+      "executable": false
+    },
+    "titles/0004000000054000/profile.toml": {
+      "size": 29,
+      "sha256": "ae45d06fc739d5468dbcdb8ab75c6e76dbc62797d089cf5c24aa4db1686f8a21",
+      "executable": false
+    },
+    "titles/0004000000054000/shaders.txt": {
+      "size": 98620,
+      "sha256": "52aa22e279e542720ab7e5dba39f09d2d2cc31ddd13b565a0152e80b26b1de91",
+      "executable": false
+    },
+    "titles/0004000000055D00/profile.toml": {
+      "size": 20,
+      "sha256": "9d37ed07b7b7e53031c3b9c41805bfc53a908b632fef6cf76bff2180e5d58f21",
+      "executable": false
+    },
+    "titles/0004000000055D00/shaders.txt": {
+      "size": 70764,
+      "sha256": "a6b107d8877bc5e810c44d40b58a7f81770f3e1e693159da759a07b68a833b65",
+      "executable": false
+    },
+    "titles/0004000000055E00/profile.toml": {
+      "size": 20,
+      "sha256": "f4260178d561a6bb23781c1724fecdff7ad86aea5478d07b6482605f654a4be9",
+      "executable": false
+    },
+    "titles/0004000000055E00/shaders.txt": {
+      "size": 70256,
+      "sha256": "61b98147ea5411051b0126fdc09c175176527942964848fe57921a2e19fa98cb",
+      "executable": false
+    },
+    "titles/0004000000055F00/profile.toml": {
+      "size": 27,
+      "sha256": "740e8d90972b4301d9dd825de0e4915b5403c94cc2d20b0cb5741a5fd0cb4c48",
+      "executable": false
+    },
+    "titles/0004000000057600/profile.toml": {
+      "size": 24,
+      "sha256": "87172c67081d138cd5941d220718d494cb97411e2bfb56f052198b6f3f4c33bf",
+      "executable": false
+    },
+    "titles/000400000005A500/profile.toml": {
+      "size": 24,
+      "sha256": "87172c67081d138cd5941d220718d494cb97411e2bfb56f052198b6f3f4c33bf",
+      "executable": false
+    },
+    "titles/000400000005C300/profile.toml": {
+      "size": 45,
+      "sha256": "8947bf7070a94e727ace465297d98b90002c2362fc112072215442364555d447",
+      "executable": false
+    },
+    "titles/000400000005DC00/profile.toml": {
+      "size": 16,
+      "sha256": "d7045b4c0e5fad5355607accfce6c4cd18469f8a7c681af2e21461f1a8f91e51",
+      "executable": false
+    },
+    "titles/0004000000060200/profile.toml": {
+      "size": 35,
+      "sha256": "7839710a5c89026711a90a0d7e029f0f115940a6b1bf4f5063f9fde3f6ec3871",
+      "executable": false
+    },
+    "titles/0004000000060200/shaders.txt": {
+      "size": 71879,
+      "sha256": "30bbdab265358e0e5a9a5a341b3ad3d022e9c8d4a31cd44048bee0acedb970ac",
+      "executable": false
+    },
+    "titles/0004000000065C00/profile.toml": {
+      "size": 29,
+      "sha256": "59994480bd2b76c17cfaa0925949f652c05fd3665130c011aaf08491e5f9d95d",
+      "executable": false
+    },
+    "titles/0004000000071D00/profile.toml": {
+      "size": 17,
+      "sha256": "af175fc5797a520cbd665b1461376173b8291a980bf729894b316beb14549e17",
+      "executable": false
+    },
+    "titles/0004000000071D00/shaders.txt": {
+      "size": 314,
+      "sha256": "fe4cd095b54a76a5becd778fb0803c925b33d897d56022ccf5c990bbf2e921f0",
+      "executable": false
+    },
+    "titles/0004000000074600/profile.toml": {
+      "size": 55,
+      "sha256": "3303c2df1c1c7691e63fb201aa85a83fa97ec4767aec85653836e66dff3bf262",
+      "executable": false
+    },
+    "titles/0004000000074600/shaders.txt": {
+      "size": 13940,
+      "sha256": "fe449555519b12dc94af83811357e27e1972bd58f8559d237ff0ca0319c4cca3",
+      "executable": false
+    },
+    "titles/0004000000076400/profile.toml": {
+      "size": 27,
+      "sha256": "740e8d90972b4301d9dd825de0e4915b5403c94cc2d20b0cb5741a5fd0cb4c48",
+      "executable": false
+    },
+    "titles/0004000000076500/profile.toml": {
+      "size": 27,
+      "sha256": "740e8d90972b4301d9dd825de0e4915b5403c94cc2d20b0cb5741a5fd0cb4c48",
+      "executable": false
+    },
+    "titles/000400000007AE00/profile.toml": {
+      "size": 33,
+      "sha256": "354e6a5fb419058ae63e879e393d21c3d371009a588e1de18540e4da1c952d4e",
+      "executable": false
+    },
+    "titles/000400000007AE00/shaders.txt": {
+      "size": 50920,
+      "sha256": "217a5f59a55e4671cc05ac9276e2ff00faa5c9f10a6925d0234432f87f99955c",
+      "executable": false
+    },
+    "titles/0004000000084400/profile.toml": {
+      "size": 24,
+      "sha256": "87172c67081d138cd5941d220718d494cb97411e2bfb56f052198b6f3f4c33bf",
+      "executable": false
+    },
+    "titles/0004000000086300/profile.toml": {
+      "size": 35,
+      "sha256": "059b6b1e37fb7114a46fe7fcbad5c98b23e06f6856f0d74fc17d7514336b2b15",
+      "executable": false
+    },
+    "titles/0004000000086300/shaders.txt": {
+      "size": 133542,
+      "sha256": "8b188eb8831a83050c6f27b825b8e6ad51506594facbfbe375d88299917ff530",
+      "executable": false
+    },
+    "titles/0004000000086C00/shaders.txt": {
+      "size": 4518,
+      "sha256": "ca16e075891348fea638a82405ca6e8bcbae0830c14e592d403dea20ae8fc7b8",
+      "executable": false
+    },
+    "titles/000400000008D300/shaders.txt": {
+      "size": 15543,
+      "sha256": "c631cb5edbdb2065c9ff9ec124bd886c505ba5436693105d03ca401cdce0531e",
+      "executable": false
+    },
+    "titles/000400000008F800/profile.toml": {
+      "size": 49,
+      "sha256": "f01ea1ed20270b7af2598823ef5a3fb6bbae5bdec0747d73cfa5be49f8622946",
+      "executable": false
+    },
+    "titles/000400000008F900/profile.toml": {
+      "size": 49,
+      "sha256": "f01ea1ed20270b7af2598823ef5a3fb6bbae5bdec0747d73cfa5be49f8622946",
+      "executable": false
+    },
+    "titles/000400000008FE00/profile.toml": {
+      "size": 21,
+      "sha256": "de3a4406ef2a9e7575f799d820e40a8a697bdda6858a92078e6b78ceca4620af",
+      "executable": false
+    },
+    "titles/0004000000096600/profile.toml": {
+      "size": 55,
+      "sha256": "23bd904404208620367a37ed31880d84335a51fafec78cdb4c95c8777b3d2eb1",
+      "executable": false
+    },
+    "titles/0004000000096600/shaders.txt": {
+      "size": 246485,
+      "sha256": "9e1cbd75fbdb7de44f8a343815938046a58320397740efbd7756afc991b90937",
+      "executable": false
+    },
+    "titles/000400000009B200/profile.toml": {
+      "size": 20,
+      "sha256": "c926b365d117c82b156a1781a76e50805a0184cd5107eaacc20e05b5218f18a3",
+      "executable": false
+    },
+    "titles/000400000009B300/profile.toml": {
+      "size": 19,
+      "sha256": "6200cc8dffdef11784f8f07c242213d941e351dfb94f648dcc7875fb3d0f3482",
+      "executable": false
+    },
+    "titles/00040000000A0500/shaders.txt": {
+      "size": 28617,
+      "sha256": "15200a64e29b15696660250d3e15d6ce1bb53a31849d85aaa1aae911b8fcec57",
+      "executable": false
+    },
+    "titles/00040000000A5E00/shaders.txt": {
+      "size": 27438,
+      "sha256": "07b4a91926297277d14658dd702397c536fd58651cfb774c23edc5f93950fcc4",
+      "executable": false
+    },
+    "titles/00040000000A8600/profile.toml": {
+      "size": 46,
+      "sha256": "549cb2155f6bf7659ff2ebb77dde081d06e007916a5af14ba0e6265502ad9533",
+      "executable": false
+    },
+    "titles/00040000000AE400/profile.toml": {
+      "size": 34,
+      "sha256": "79b8f4fd0f182591763861b52f599122017a57af20707c299dfafecba8ad3798",
+      "executable": false
+    },
+    "titles/00040000000AFC00/profile.toml": {
+      "size": 40,
+      "sha256": "8107aebaa4a1ef2ec5c2b5759915d2d50ba70dcd1d563fef10cfbd6cca230852",
+      "executable": false
+    },
+    "titles/00040000000BB500/profile.toml": {
+      "size": 30,
+      "sha256": "630e327dee48a52f0ea2b04c4eaa380b1f2a96f076f09bfa7011969f5a1e3fc5",
+      "executable": false
+    },
+    "titles/00040000000BC000/profile.toml": {
+      "size": 21,
+      "sha256": "98a263f8eb1bd6ffb5b74f8e83dc70d127745877f9c32111aeb87e327be661c1",
+      "executable": false
+    },
+    "titles/00040000000CCE00/profile.toml": {
+      "size": 40,
+      "sha256": "64469348525287639b38567c03ab1e2c3464e80be0861b4cb4e92e52800a35ba",
+      "executable": false
+    },
+    "titles/00040000000CCE00/shaders.txt": {
+      "size": 35486,
+      "sha256": "0e53bb372a3af68751ede1b145c19e7a7a67ec761c8abf53fd3578b37901f4ec",
+      "executable": false
+    },
+    "titles/00040000000CEE00/profile.toml": {
+      "size": 27,
+      "sha256": "63e92041d4c7373c7d486c4ae25939505c6f37581f2faba1dd496d8721e1260c",
+      "executable": false
+    },
+    "titles/00040000000D0000/profile.toml": {
+      "size": 27,
+      "sha256": "740e8d90972b4301d9dd825de0e4915b5403c94cc2d20b0cb5741a5fd0cb4c48",
+      "executable": false
+    },
+    "titles/00040000000DCC00/profile.toml": {
+      "size": 22,
+      "sha256": "446b561db122e967c743e6f9ea96dabf9ef00c2dceefc59f2619e3c583296a66",
+      "executable": false
+    },
+    "titles/00040000000E5C00/profile.toml": {
+      "size": 31,
+      "sha256": "3c3176d6deb5878ea40b6ce495057efc60848c855939b998ac5b477c63f9fb48",
+      "executable": false
+    },
+    "titles/00040000000EA900/profile.toml": {
+      "size": 29,
+      "sha256": "88087afe4a26069893e007fdad7a514331be1968eb2b4ed7e2d7891d40763662",
+      "executable": false
+    },
+    "titles/00040000000EA900/shaders.txt": {
+      "size": 6231,
+      "sha256": "8f83857ced84f15ff8e3191d4b67c969a008176382421e62f0c71f93d9ff33ac",
+      "executable": false
+    },
+    "titles/00040000000EC300/profile.toml": {
+      "size": 52,
+      "sha256": "7b8d327fcc410e304cad47954497e0d5f7faab59af3141e89f0791ff8793002c",
+      "executable": false
+    },
+    "titles/00040000000EC300/shaders.txt": {
+      "size": 83107,
+      "sha256": "1b2b0b911307ef82a2fa7b210f48db89bf81d796b13390f34de467a67b200d90",
+      "executable": false
+    },
+    "titles/00040000000EDF00/profile.toml": {
+      "size": 44,
+      "sha256": "f93bce9dd31f1e60b63385c3d8c1299a68d51a788f66d0c283889469e632ba9a",
+      "executable": false
+    },
+    "titles/00040000000EDF00/shaders.txt": {
+      "size": 464502,
+      "sha256": "409a63d2354a27010ac2d42619adb40c0106daebe822dd9dc02244ce01e2dd71",
+      "executable": false
+    },
+    "titles/00040000000FC500/profile.toml": {
+      "size": 25,
+      "sha256": "fd40a13c87cfa7b5793c7e975071d40c4476bfb7aa1edc22c6a87cde5dfbddb4",
+      "executable": false
+    },
+    "titles/00040000000FC500/shaders.txt": {
+      "size": 14956,
+      "sha256": "7e091f877e8affb61150c8e95dccca8d8c850aca0256a9bc13446a794c683ccc",
+      "executable": false
+    },
+    "titles/000400000010BF00/shaders.txt": {
+      "size": 347395,
+      "sha256": "886218c45f7183fddede9c7f3f9faba7edc91cedd243f4b970cddc3d88be77c2",
+      "executable": false
+    },
+    "titles/0004000000116D00/profile.toml": {
+      "size": 18,
+      "sha256": "bbc7b24309cf5a399b8f7538710394d23babac864760e7aa40037797b6ed9e6b",
+      "executable": false
+    },
+    "titles/000400000011C400/profile.toml": {
+      "size": 791,
+      "sha256": "ad3cf1332198a88433aefd8d365429d3c767a9acdc52f08792154f4ec5845c96",
+      "executable": false
+    },
+    "titles/000400000011C400/shaders.txt": {
+      "size": 71294,
+      "sha256": "d19736c059d83c959a20c33d59e7f8a42cde700071df1ea51bc0b66e5ad2cbcc",
+      "executable": false
+    },
+    "titles/000400000011C500/profile.toml": {
+      "size": 795,
+      "sha256": "d9a2968dfc916d26a5489482392d7a84cd3af3decba2258eb9dcd1ab105c0e9d",
+      "executable": false
+    },
+    "titles/000400000011C500/shaders.txt": {
+      "size": 26287,
+      "sha256": "1be7f94151e5aad857636238babf7eac0d79b44c87dbb99d336fff95459a8c82",
+      "executable": false
+    },
+    "titles/0004000000126300/profile.toml": {
+      "size": 35,
+      "sha256": "6ae0daea4753323bea336921db6022bee6a476644d8d5d55446036741c10ff94",
+      "executable": false
+    },
+    "titles/0004000000126300/shaders.txt": {
+      "size": 12898,
+      "sha256": "6f7c676c11cb9e677d82c816a8efa06d305ede50427c9178cdd71edf63a5c754",
+      "executable": false
+    },
+    "titles/0004000000132600/profile.toml": {
+      "size": 34,
+      "sha256": "49d5f78482bf92dc32daa41e772c9f1dd6797419bbf2314024f2c59d79efaa27",
+      "executable": false
+    },
+    "titles/0004000000132700/profile.toml": {
+      "size": 34,
+      "sha256": "49d5f78482bf92dc32daa41e772c9f1dd6797419bbf2314024f2c59d79efaa27",
+      "executable": false
+    },
+    "titles/0004000000132800/profile.toml": {
+      "size": 34,
+      "sha256": "49d5f78482bf92dc32daa41e772c9f1dd6797419bbf2314024f2c59d79efaa27",
+      "executable": false
+    },
+    "titles/0004000000161700/profile.toml": {
+      "size": 28,
+      "sha256": "a3cc331e54f0a80f9c0181eee9dc99345e2df117880343ce51bb64d9be11b29f",
+      "executable": false
+    },
+    "titles/0004000000163E00/profile.toml": {
+      "size": 48,
+      "sha256": "6285b4d8e5df4e8797f2fcb15bb75ef0843f0d7e96b59bb5d73c77b8026a5425",
+      "executable": false
+    },
+    "titles/0004000000164800/profile.toml": {
+      "size": 230,
+      "sha256": "521c0369255ee8898fd0d96949f9829f1a17e50a6ee8d8d40034bca49dc376d4",
+      "executable": false
+    },
+    "titles/0004000000164800/shaders.txt": {
+      "size": 52931,
+      "sha256": "eaa97b303594c7205fce14f14d4e9656ce088023726db60b51684e07ad96b205",
+      "executable": false
+    },
+    "titles/0004000000166100/profile.toml": {
+      "size": 14,
+      "sha256": "3c304e32cbdaecad70380b760824425faf953c545a7eda19d1fa7251f6af0d12",
+      "executable": false
+    },
+    "titles/0004000000166100/shaders.txt": {
+      "size": 837,
+      "sha256": "1e6ba09d23d19cf55986cd98c033fe5aea1d6f1ef4ab1744e07f23b56b292a15",
+      "executable": false
+    },
+    "titles/000400000016AD00/profile.toml": {
+      "size": 38,
+      "sha256": "89b171a53cc171b6953e9558a07ebb0c9c8d6041722409b4239b414a48eea028",
+      "executable": false
+    },
+    "titles/000400000016AD00/shaders.txt": {
+      "size": 4470,
+      "sha256": "50f9ec2cf0d8b24e7f06b4a08b70d9c4199fb5e7813132c02f250012e1e037ea",
+      "executable": false
+    },
+    "titles/000400000016E300/profile.toml": {
+      "size": 41,
+      "sha256": "a982e28302b9fcce331c1879889e24d6de8a2215797a59672d317928125a4dc1",
+      "executable": false
+    },
+    "titles/000400000016E300/shaders.txt": {
+      "size": 72447,
+      "sha256": "2ee61e77ffc2d17dd1e015e88846358ee7b48c8d2ed14a70b7071eb1340f4fbb",
+      "executable": false
+    },
+    "titles/0004000000175E00/profile.toml": {
+      "size": 231,
+      "sha256": "efc35604452da5a977db94f2ef3ad7170ee7132caba09dbf6ae6a475a7a58b96",
+      "executable": false
+    },
+    "titles/0004000000175E00/shaders.txt": {
+      "size": 94348,
+      "sha256": "e8f928fadd9a15fa166aee2ed3d43eb43281bcdfc972eac95a1bd8b57c524ab9",
+      "executable": false
+    },
+    "titles/0004000000179800/shaders.txt": {
+      "size": 4277,
+      "sha256": "97ec884ce8b44c14ba76770c889413e5482da1649629bbebb7f89cc0fd8fcb40",
+      "executable": false
+    },
+    "titles/000400000017BA00/profile.toml": {
+      "size": 36,
+      "sha256": "1d3e0d296c96f394cb47c4580f0a64de09e7c8b737eaa8a0bb24ea1fec54a289",
+      "executable": false
+    },
+    "titles/000400000017BA00/shaders.txt": {
+      "size": 33177,
+      "sha256": "f2a66223fcfdf950c325bd7f7ae0c6bf4f4d2e26f73bc1f4c3a76e5f9910f392",
+      "executable": false
+    },
+    "titles/000400000017CA00/profile.toml": {
+      "size": 45,
+      "sha256": "7acee917fcd330ba657f87a0574404ee2d5e3c34b7484c512d197ced438d1c1d",
+      "executable": false
+    },
+    "titles/000400000017CA00/shaders.txt": {
+      "size": 9595,
+      "sha256": "398b54da0ceb4ce508cc6aa4a2738cca871db43ce2aaa224816d506258468f06",
+      "executable": false
+    },
+    "titles/000400000017EA00/shaders.txt": {
+      "size": 27036,
+      "sha256": "7582d0b19f349024b44f7ec5331ae10cacef9384f39cee622bddf1c3df67aec7",
+      "executable": false
+    },
+    "titles/000400000017FD00/profile.toml": {
+      "size": 45,
+      "sha256": "7acee917fcd330ba657f87a0574404ee2d5e3c34b7484c512d197ced438d1c1d",
+      "executable": false
+    },
+    "titles/0004000000183600/shaders.txt": {
+      "size": 254538,
+      "sha256": "e9776e5aa9a918ebc42c89d167aa9802d725950a28dcfc84f677bfc426273beb",
+      "executable": false
+    },
+    "titles/000400000018A100/profile.toml": {
+      "size": 34,
+      "sha256": "49d5f78482bf92dc32daa41e772c9f1dd6797419bbf2314024f2c59d79efaa27",
+      "executable": false
+    },
+    "titles/000400000018E900/shaders.txt": {
+      "size": 21222,
+      "sha256": "8a9920caf86a7a82cc73bcef1483cccc6abb3f10c9cce1876753d740130f5572",
+      "executable": false
+    },
+    "titles/000400000018EE00/profile.toml": {
+      "size": 20,
+      "sha256": "0f66605e9e17fec9006a0bafff41adfd462e000df35827b498805ae0a2c9dc98",
+      "executable": false
+    },
+    "titles/000400000018EF00/profile.toml": {
+      "size": 59,
+      "sha256": "1a4a4ba103da7e24391d0618f30cc2a8f10049357a53333367cf8c4b84d37681",
+      "executable": false
+    },
+    "titles/000400000018F100/profile.toml": {
+      "size": 56,
+      "sha256": "8e7ed57bcf4168a2e3a053b06f326a38e6ad1faadd2d7f4a1c2f3e64bbbc8006",
+      "executable": false
+    },
+    "titles/0004000000194B00/profile.toml": {
+      "size": 58,
+      "sha256": "a2157257de54be5d5cb1f6e1117b63c86d38e1e4478e65668855771a954260ff",
+      "executable": false
+    },
+    "titles/00040000001A4800/profile.toml": {
+      "size": 20,
+      "sha256": "9726da42425869fdf59eeee1111e1d866a7f251df8d14d91a359be17d96405bb",
+      "executable": false
+    },
+    "titles/00040000001A5600/profile.toml": {
+      "size": 46,
+      "sha256": "45502ec2c09beb14a642c640b379595b26865967ef3ccc625b10923cb26bb5ad",
+      "executable": false
+    },
+    "titles/00040000001A7F00/shaders.txt": {
+      "size": 2099,
+      "sha256": "036dad887d7b3fa2aee4a6c2a07fd76f51e745e3fa4c7c3aba607f0b03dfb1e5",
+      "executable": false
+    },
+    "titles/00040000001AA900/profile.toml": {
+      "size": 53,
+      "sha256": "e7f0369ed4b0393bb71e6f2179f5063a4e0f2688eac5bfd4995a1bb715b61a12",
+      "executable": false
+    },
+    "titles/00040000001B2700/shaders.txt": {
+      "size": 20029,
+      "sha256": "c9ca01e00fd03427d88a3677c09925fbd6209ea9280ca928da02610852ab2efa",
+      "executable": false
+    },
+    "titles/00040000001B3300/shaders.txt": {
+      "size": 18280,
+      "sha256": "4b513cb7922163e5332128e4a63e543fb9a16b24aaf6e7098e25a7f7d596c8fe",
+      "executable": false
+    },
+    "titles/00040000001B4000/shaders.txt": {
+      "size": 2862,
+      "sha256": "3ee6e673ad21ef15528c430575dfe85469b3b65cf41f9206f9d52699e19c23d7",
+      "executable": false
+    },
+    "titles/00040000001B5000/profile.toml": {
+      "size": 236,
+      "sha256": "3e4c45c5b4eb4a9c552d72963a2da38754fd5bc926f66f870c2e5ac95007a465",
+      "executable": false
+    },
+    "titles/00040000001B5000/shaders.txt": {
+      "size": 70648,
+      "sha256": "7e2539818e626d50213db341bfabe9a8fa3a2309094cceea5169beac1e2d90c0",
+      "executable": false
+    },
+    "titles/00040000001B5100/profile.toml": {
+      "size": 237,
+      "sha256": "4ca41ec3510e61297feaa9a8a82d2e04a4d90faddef4af8e29be13bf69d66ea7",
+      "executable": false
+    },
+    "titles/00040000001B5100/shaders.txt": {
+      "size": 69434,
+      "sha256": "a5c3060d2e5bdf48ca47e22e5401f6e14b5bf5f3f991b0cc97449abd8254231f",
+      "executable": false
+    },
+    "titles/00040000001B5300/profile.toml": {
+      "size": 25,
+      "sha256": "ccdf686f2fedbe5321667fd803364a286750ed45c0aba5cd75498da6e742612e",
+      "executable": false
+    },
+    "titles/00040000001B8700/profile.toml": {
+      "size": 45,
+      "sha256": "7acee917fcd330ba657f87a0574404ee2d5e3c34b7484c512d197ced438d1c1d",
+      "executable": false
+    },
+    "titles/00040000001B8F00/profile.toml": {
+      "size": 58,
+      "sha256": "a2157257de54be5d5cb1f6e1117b63c86d38e1e4478e65668855771a954260ff",
+      "executable": false
+    },
+    "titles/00040000001B9000/profile.toml": {
+      "size": 58,
+      "sha256": "a2157257de54be5d5cb1f6e1117b63c86d38e1e4478e65668855771a954260ff",
+      "executable": false
+    },
+    "titles/00040000001BB200/profile.toml": {
+      "size": 31,
+      "sha256": "53c2618107d7b350c4826b8c2b96ae8b6ac6b479aef2601956a23f445dc4c94a",
+      "executable": false
+    },
+    "titles/00040000001BB200/shaders.txt": {
+      "size": 31554,
+      "sha256": "59c70bdbb48ba0d9c12a0d097c17888f3d56a0da3e84b68cb5e7d31795e56a5a",
+      "executable": false
+    },
+    "titles/00040000001BD000/profile.toml": {
+      "size": 28,
+      "sha256": "6dc42abf173a9ab7162eed87de19b52f316ab92dd1e92b46433b9e712d93be63",
+      "executable": false
+    },
+    "titles/00040000001BD200/profile.toml": {
+      "size": 38,
+      "sha256": "1785590e3afb81f6ebd3928947f0043613fc7b05af30f2e1931505d0d5ed3515",
+      "executable": false
+    },
+    "titles/00040000001BEC00/profile.toml": {
+      "size": 24,
+      "sha256": "b2f77c44ae12be89cce43a1b312447768fcfcb291e6e82b5f1e73cde40cf88a3",
+      "executable": false
+    },
+    "titles/00040000001BEC00/shaders.txt": {
+      "size": 2074,
+      "sha256": "dc46f6eac95f8b5b327045e43be1463bd10357817f39f0566950749c418c7776",
+      "executable": false
+    },
+    "titles/00040000001BF000/profile.toml": {
+      "size": 24,
+      "sha256": "bc078928f3c5f74bd8cf8228639478a897a68c3cfe7d8cd8d556205d6763567a",
+      "executable": false
+    },
+    "titles/00040000001C0100/profile.toml": {
+      "size": 22,
+      "sha256": "c9d503f4a8b0259ebb9a13fdc69e2daf5298ed2d68c5c8983e5ffad16a67714f",
+      "executable": false
+    },
+    "titles/00040000001C1E00/profile.toml": {
+      "size": 26,
+      "sha256": "7a06f924dcec2d91685f4c17cdf3f8492199479597fea3ecc11486ff5168c6fe",
+      "executable": false
+    },
+    "titles/00040000001C2000/shaders.txt": {
+      "size": 61575,
+      "sha256": "e513a851a4b9dc8899e5060eea53e358a2fff4b40b7c6ddff5e7687746bfa054",
+      "executable": false
+    },
+    "titles/00040000001CA900/profile.toml": {
+      "size": 69,
+      "sha256": "aebbae8470d642f814259273424734483ff2042f7163ac4990e62a07c6ceb491",
+      "executable": false
+    },
+    "titles/00040000001CB100/profile.toml": {
+      "size": 40,
+      "sha256": "1077d0413aee3748e9b4946efb06e19612cfd2b9d068f2d5eba0b9e587eb8016",
+      "executable": false
+    },
+    "titles/00040000001CB100/shaders.txt": {
+      "size": 39921,
+      "sha256": "1531cae22893beb51f3360f6665d377c69fd82d88f4e3aded735546c1b8fd37e",
+      "executable": false
+    },
+    "titles/00040000001CD200/profile.toml": {
+      "size": 50,
+      "sha256": "b30e49c30a523f0e647155ed0127810aba393c387933c880f4023d902a84c19b",
+      "executable": false
+    },
+    "titles/00040000001D1400/profile.toml": {
+      "size": 69,
+      "sha256": "aebbae8470d642f814259273424734483ff2042f7163ac4990e62a07c6ceb491",
+      "executable": false
+    },
+    "titles/00040000001D1500/profile.toml": {
+      "size": 69,
+      "sha256": "aebbae8470d642f814259273424734483ff2042f7163ac4990e62a07c6ceb491",
+      "executable": false
+    },
+    "titles/00040000001D1900/profile.toml": {
+      "size": 25,
+      "sha256": "e5e2bdbebb35529915a22dd2c1f4eae8c561ba844d29bee6aff9702058f9fedd",
+      "executable": false
+    },
+    "titles/00040000001D1900/shaders.txt": {
+      "size": 74514,
+      "sha256": "1012cd4e2cc649ffa8fa495117f8300321895e6609bf9b31e07bacc7063574b8",
+      "executable": false
+    },
+    "titles/00040000001D1A00/profile.toml": {
+      "size": 25,
+      "sha256": "e5e2bdbebb35529915a22dd2c1f4eae8c561ba844d29bee6aff9702058f9fedd",
+      "executable": false
+    },
+    "titles/00040000001D1C00/profile.toml": {
+      "size": 24,
+      "sha256": "5c388155220245f2b8c43ffff9e98427c36d02a3c802e5199b8e35c283f4689e",
+      "executable": false
+    },
+    "titles/00040000001E2A00/shaders.txt": {
+      "size": 3356,
+      "sha256": "1b35f4b5b0fffa36c66e6c87be2b127f25c7dfcd8948d60fcf442c50755efa3b",
+      "executable": false
+    },
+    "titles/000400000F700100/profile.toml": {
+      "size": 32,
+      "sha256": "a417c706b8763a59a9daf4f51a09a1c342ce79e6299e77c6c042e8c300fa29db",
+      "executable": false
+    },
+    "titles/000400000F700100/shaders.txt": {
+      "size": 91200,
+      "sha256": "a62df97cbe79db2d66fb9799155554a675d17bc976c26de215190ea949b93bdc",
+      "executable": false
+    },
+    "titles/000400000F70A500/profile.toml": {
+      "size": 22,
+      "sha256": "4aee0e5ac950bd1c6a49611e358d47325e74958173eb69ba524b2880e0524307",
+      "executable": false
+    },
+    "titles/patches.txt": {
+      "size": 916,
+      "sha256": "2e9f274f17637e7cd54ae1a17bfb9771f6f9bbf6bd3a8f70934c7be45c316df1",
+      "executable": false
+    },
+    "tools/3dsrecomp": {
+      "size": 2954600,
+      "sha256": "e821bde78d4157ccd1a6180e9c8ff95e46d0a2e8049f2ff6ce9c33d6e50108e3",
+      "executable": true
+    },
+    "tools/LICENSES.txt": {
+      "size": 332109,
+      "sha256": "9c6300f27f1caddab725f075cc8fc4ecd0d62a6dd5b61e40a974c4907a47de0f",
+      "executable": false
+    },
+    "tools/include/__stdarg___gnuc_va_list.h": {
+      "size": 467,
+      "sha256": "feca975bfdfb254d17458a8e3d51f8ad6d9bdc9fd6287727f0f8b2fb81fcb0b0",
+      "executable": false
+    },
+    "tools/include/__stdarg___va_copy.h": {
+      "size": 445,
+      "sha256": "f0a8d3c963338173f2d57b2cbc209dde38c90536107b15eb0cf78166d4caee1f",
+      "executable": false
+    },
+    "tools/include/__stdarg_va_arg.h": {
+      "size": 793,
+      "sha256": "db0cca3b7768cf07807553fb88ea74e00cba4503e08a5f5504989fb3cc3e4cf1",
+      "executable": false
+    },
+    "tools/include/__stdarg_va_copy.h": {
+      "size": 451,
+      "sha256": "bb195f56cb08d4cee6a60bd9f62f34466e8ac4f89f6fed043b044cb2f7ead010",
+      "executable": false
+    },
+    "tools/include/__stdarg_va_list.h": {
+      "size": 448,
+      "sha256": "81c3055f7033e26e7f53705653bc9d69b5202f25c2692e03b3a4f77ff44a7d76",
+      "executable": false
+    },
+    "tools/include/__stddef_max_align_t.h": {
+      "size": 857,
+      "sha256": "3c1e4de47f4f06b35e2c5890d670052e84f716760505ff51b022fc8b21a9400f",
+      "executable": false
+    },
+    "tools/include/__stddef_null.h": {
+      "size": 875,
+      "sha256": "b1d71b08563ab3d2c22a1e4f8ddf4d9a1111c89e9404b859a45c307e8ebc6c69",
+      "executable": false
+    },
+    "tools/include/__stddef_nullptr_t.h": {
+      "size": 958,
+      "sha256": "898b4465c5d3040d27e760e82983a751b1b0cae23ba280b18a1b81451841f9eb",
+      "executable": false
+    },
+    "tools/include/__stddef_offsetof.h": {
+      "size": 708,
+      "sha256": "e5f0f4ff8ff5fc6a1cc8b535f5065f1728eadd2bf1e1401f021f803ec7b4222f",
+      "executable": false
+    },
+    "tools/include/__stddef_ptrdiff_t.h": {
+      "size": 717,
+      "sha256": "b4178a57f3711b7013cba747a72a2f178c29fa9364e77d75b2159754072ced43",
+      "executable": false
+    },
+    "tools/include/__stddef_rsize_t.h": {
+      "size": 710,
+      "sha256": "132339d4f07e852bf2d879bc91c4ccdfcf08c581c7c97f6f3794510e0bdda7bd",
+      "executable": false
+    },
+    "tools/include/__stddef_size_t.h": {
+      "size": 708,
+      "sha256": "d86ddc0238da09b385846ebef814ffc50a44e40cf85d4e3793f485952b7e73ad",
+      "executable": false
+    },
+    "tools/include/__stddef_unreachable.h": {
+      "size": 735,
+      "sha256": "bba07c327f8168f37b266a19aed625e0fa633a25cabef4f54f21faf3df5522b8",
+      "executable": false
+    },
+    "tools/include/__stddef_wchar_t.h": {
+      "size": 853,
+      "sha256": "1900d4998aef3698b06399ed686db0c21e26509b08638a25734fb97ae89b1001",
+      "executable": false
+    },
+    "tools/include/__stddef_wint_t.h": {
+      "size": 443,
+      "sha256": "f2ededa38c5454397242aceaefa65b42b292a1b3cc258e7ca6e216f146e51f0d",
+      "executable": false
+    },
+    "tools/include/float.h": {
+      "size": 5767,
+      "sha256": "7503eae108f6828e729e91044ff231ce3a8198d0bbc7b67f0a8d9b4ec69e1fe8",
+      "executable": false
+    },
+    "tools/include/limits.h": {
+      "size": 3540,
+      "sha256": "de837ee8c890eb2f23b2e7b8753a62648dbeaa3d93c1c936a0fe93177a1943fa",
+      "executable": false
+    },
+    "tools/include/stdalign.h": {
+      "size": 756,
+      "sha256": "0375392ce44c0bce9d2dda696b0b2e7129e2e58233e002f532d010c9ac02d27b",
+      "executable": false
+    },
+    "tools/include/stdarg.h": {
+      "size": 3058,
+      "sha256": "b47104b4497b3906f3a2784d547fbe4f01f47f8df80d2288cbba3e8153bbd2f8",
+      "executable": false
+    },
+    "tools/include/stdbool.h": {
+      "size": 1062,
+      "sha256": "a50ba3d832c0bb4faa973612a8c9114a7aa128a2e0a7753b32488860cfa1753d",
+      "executable": false
+    },
+    "tools/include/stddef.h": {
+      "size": 4727,
+      "sha256": "23b9e2c5d397e05164b24bb46466bf14d951b8caec2d8e1a67a95b14f9a38625",
+      "executable": false
+    },
+    "tools/include/stdint.h": {
+      "size": 30946,
+      "sha256": "7ce5540d5fb6e8da9760928e76cbdd5ebef329d701ad598d30d8e6f9d5d78b34",
+      "executable": false
+    },
+    "tools/llvm": {
+      "size": 56631192,
+      "sha256": "9a9e91bf6c580c13aa0ddbc560051ca42fad97cbe53b4ee84b578e4c2a0ab991",
+      "executable": true
+    },
+    "tools/shared_font.bin": {
+      "size": 3134822,
+      "sha256": "cf8d18f3ce039383ee627d1167609c5710cadde8db4bd95caebcaefafade82cf",
+      "executable": false
+    }
+  }
+}

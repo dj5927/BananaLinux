@@ -116,6 +116,8 @@ int main(int argc, char** argv) {
     expect("0.7.0 with missing sibling ROM", false, false);
     write(kit/"roms/0004000000123400.3ds",std::string(512,'x'));
     expect("0.7.0 game on native shelf only", false, true);
+    write(kit/"test070.sh", "#!/bin/bash\nexec bash \"$d/engine/run\" 0004000000123400\n");
+    expect("0.7.5 bash launcher on native shelf only", false, true);
     write(kit/"legacy.sh", "#!/bin/sh\nexec \"$(dirname \"$0\")/pocket-native/run.sh\" \"0004000000123300\"\n");
     write(kit/"pocket-native/games/0004000000123300/game.3ds",std::string(512,'x'));
     write(kit/"pocket-native/games/0004000000123300/title.so",std::string(64,'x'));

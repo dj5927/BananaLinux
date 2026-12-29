@@ -663,12 +663,14 @@ namespace banana
                     if(e.file_size(err)>8192 || err) continue;
                     std::ifstream f(p);
                     std::string line,id;
-                    const std::string prefix="exec \"$d/engine/run\" ";
+                    const std::string oldPrefix="exec \"$d/engine/run\" ", newPrefix="exec bash \"$d/engine/run\" ";
                     bool malformed=false;
                     while (std::getline(f,line)) {
                         if(line.find("pocket-native/run.sh")!=std::string::npos) malformed=true;
                         const auto start=line.find_first_not_of(" \t");
-                        if(start==std::string::npos || line.compare(start,prefix.size(),prefix)!=0) continue;
+                        if(start==std::string::npos) continue;
+                        const auto& prefix=line.compare(start,newPrefix.size(),newPrefix)==0 ? newPrefix : oldPrefix;
+                        if(line.compare(start,prefix.size(),prefix)!=0) continue;
                         if(!id.empty()) { malformed=true; break; }
                         id=lower(line.substr(start+prefix.size()));
                         while(!id.empty() && (id.back()=='\r' || id.back()==' ' || id.back()=='\t')) id.pop_back();

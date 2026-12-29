@@ -309,6 +309,14 @@ def main():
     target=default if common else local_child(local_child(kit,'saves'),title)/'settings.toml'
     rr=choices(kit,title,GLOBAL if common else GAME)
     version,runtime=pocket_runtime() or ('0.7',None)
+    if version=='0.7.5':
+        if 'resolution' in rr:
+            t,k,e,b,vals=rr['resolution']; rr['resolution']=(t,k,e,b,[0.5,0.75,*vals])
+        if 'frame_cap' in rr:
+            t,k,e,_,vals=rr['frame_cap']; rr['frame_cap']=(t,k,e,60,vals)
+        if common:
+            on(rr,'carried_gl','system','동봉 OpenGL ES 드라이버','Bundled OpenGL ES driver',False)
+
     # Upstream Graphics API applies to the whole device/kit, not a title.
     # TOML uses lowercase renderer names; Auto leaves the key unset.
     if common and version=='0.7.1':
