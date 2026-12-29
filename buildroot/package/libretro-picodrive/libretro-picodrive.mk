@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-LIBRETRO_PICODRIVE_VERSION = 1890c2932234c9d30f4cd3851d02228baae8f09e
+LIBRETRO_PICODRIVE_VERSION = dbdec263599e9aed2a845899ee7e2c32ee74ef0c
 LIBRETRO_PICODRIVE_SITE = https://github.com/libretro/picodrive.git
 LIBRETRO_PICODRIVE_SITE_METHOD = git
 LIBRETRO_PICODRIVE_GIT_SUBMODULES = YES

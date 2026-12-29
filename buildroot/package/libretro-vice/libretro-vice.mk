@@ -8,7 +8,7 @@
 # emulator and BananaOS's default for the Commodore 64 (systems.conf's [c64]); it is the one built here.
 # The Commodore 64 is a PAL machine (50 Hz): BananaFront paces it by time on the 60 Hz panel and RetroArch
 # has its vsync switch, as both do for the other 50 Hz systems.
-LIBRETRO_VICE_VERSION = 9dba3735d988a857a596cabcc0281ad20bcc90e4
+LIBRETRO_VICE_VERSION = 824cf3bf41f6c56c2e98a61d2a0f9c5d31e17a07
 LIBRETRO_VICE_SITE = $(call github,libretro,vice-libretro,$(LIBRETRO_VICE_VERSION))
 LIBRETRO_VICE_LICENSE = GPL-2.0+
 LIBRETRO_VICE_LICENSE_FILES = COPYING

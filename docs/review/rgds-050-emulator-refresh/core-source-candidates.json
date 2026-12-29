@@ -1,0 +1,345 @@
+[
+  {
+    "repo": "libretro/pcsx_rearmed",
+    "old": "739260736b4d6ab22921ffd2391762476199c434",
+    "head": "e18c57469424764a191275868fa292da5899cb42",
+    "status": "ahead",
+    "ahead": 1,
+    "behind": 0,
+    "commits": [
+      [
+        "e18c5746",
+        "cheats: DuckStation 90/A7 code types, code patches reach the dynarec"
+      ]
+    ],
+    "files": 1,
+    "path": "buildroot/package/libretro-pcsx-rearmed/libretro-pcsx-rearmed.mk"
+  },
+  {
+    "repo": "libretro/Genesis-Plus-GX",
+    "old": "51348f65738b0c75f4b8b4488fbc67645e3769af",
+    "head": "5d0164bc3f6795c84bc1f0035554743d14604acc",
+    "status": "ahead",
+    "ahead": 1,
+    "behind": 0,
+    "commits": [
+      [
+        "5d0164bc",
+        "Fetch translations & Recreate libretro_core_options_intl.h"
+      ]
+    ],
+    "files": 1,
+    "archiveHash": "d8999bce1aee68488f95e02e21b2000406cc91611768c93c84a4aa9925e78b90",
+    "path": "buildroot/package/libretro-genesis-plus-gx/libretro-genesis-plus-gx.mk"
+  },
+  {
+    "repo": "libretro/gambatte-libretro",
+    "old": "b14881d382d251c75dcf465ccc9e0f1e1bb39ca9",
+    "head": "5ab5012179b54dd2f8c142f324d3e714c98cecac",
+    "status": "ahead",
+    "ahead": 25,
+    "behind": 0,
+    "commits": [
+      [
+        "8219b3ff",
+        "libretro: declare the state's variable size while linked"
+      ],
+      [
+        "5f2187cc",
+        "libretro: answer a link cable clock with the peer's byte"
+      ],
+      [
+        "c29be25d",
+        "test: run the link cable and infrared proofs in CI"
+      ],
+      [
+        "c0d68b55",
+        "Fetch translations & Recreate libretro_core_options_intl.h"
+      ],
+      [
+        "5ab50121",
+        "Fetch translations & Recreate libretro_core_options_intl.h"
+      ]
+    ],
+    "files": 44,
+    "archiveHash": "a3191daedd1f7f27b5f6ccd5a298ef1829083a0599f340eeee968907836102c3",
+    "path": "buildroot/package/libretro-gambatte/libretro-gambatte.mk"
+  },
+  {
+    "repo": "libretro/fuse-libretro",
+    "old": "e997e2bc32c888348f862f69f2c53babfedf7791",
+    "head": "17dc5532aa29448a764a922a1b99f57d5e308dde",
+    "status": "ahead",
+    "ahead": 2,
+    "behind": 0,
+    "commits": [
+      [
+        "39559bf2",
+        "Add Switch 2 (libounce) (#186)"
+      ],
+      [
+        "17dc5532",
+        "libretro: fix typo in gitlab-ci (#187)"
+      ]
+    ],
+    "files": 3,
+    "archiveHash": "c6216c9f31d40001d132b031ccfebab509c89a53293fcfcd4c2fb26da05d03d3",
+    "path": "buildroot/package/libretro-fuse/libretro-fuse.mk"
+  },
+  {
+    "repo": "Bananalinux/BananaNES",
+    "old": "314422eb4d52f054d4ffce39f3bfac87e8502bcc",
+    "head": "9e8639b117f8e6f98e6eb78ed5e26bb5b1509446",
+    "status": "ahead",
+    "ahead": 2,
+    "behind": 0,
+    "commits": [
+      [
+        "83f135cd",
+        "ATTEMPTS 24-25"
+      ],
+      [
+        "9e8639b1",
+        "nesrun: -l loads the whole state file (a state from another build can be longer than this core's own size)"
+      ]
+    ],
+    "files": 3,
+    "archiveHash": "2f96b597736fe899c5a2f32ce9e7af5fc784a1c4048eda9cc3f013bb2e2acd2e",
+    "path": "buildroot/package/libretro-banananes/libretro-banananes.mk"
+  },
+  {
+    "repo": "libretro/vice-libretro",
+    "old": "9dba3735d988a857a596cabcc0281ad20bcc90e4",
+    "head": "824cf3bf41f6c56c2e98a61d2a0f9c5d31e17a07",
+    "status": "ahead",
+    "ahead": 5,
+    "behind": 0,
+    "commits": [
+      [
+        "4414c75e",
+        "Virtual keyboard rework"
+      ],
+      [
+        "cb354e75",
+        "Contentless save disk path correction"
+      ],
+      [
+        "cd72607d",
+        "Fix NULL strcmp in dc_replace_file dupecheck (#578)"
+      ],
+      [
+        "0460c2f0",
+        "Libretro: stub screenshot.c"
+      ],
+      [
+        "824cf3bf",
+        "Libretro: compat_strcasestr cleanup"
+      ]
+    ],
+    "files": 27,
+    "archiveHash": "9255710dcd6890021c2e8b9395f208ebe87e1fbcd520948d8907f9b96a785393",
+    "path": "buildroot/package/libretro-vice/libretro-vice.mk"
+  },
+  {
+    "repo": "libretro/picodrive",
+    "old": "1890c2932234c9d30f4cd3851d02228baae8f09e",
+    "head": "dbdec263599e9aed2a845899ee7e2c32ee74ef0c",
+    "status": "ahead",
+    "ahead": 1,
+    "behind": 0,
+    "commits": [
+      [
+        "dbdec263",
+        "libretro: memory map for Master System and Game Gear"
+      ]
+    ],
+    "files": 1,
+    "path": "buildroot/package/libretro-picodrive/libretro-picodrive.mk"
+  },
+  {
+    "repo": "libretro/libretro-fceumm",
+    "old": "fb919fb6fa881aaa6279b765d480220579e5c606",
+    "head": "61d40c753596cea0895701c3a8d27c50714b21b3",
+    "status": "ahead",
+    "ahead": 78,
+    "behind": 0,
+    "commits": [
+      [
+        "a71a6ed6",
+        "Sprite 0 hit and overflow by the dot"
+      ],
+      [
+        "59a80a86",
+        "Length counters and writes in the same cycle"
+      ],
+      [
+        "353ca4be",
+        "The frame counter of PAL consoles"
+      ],
+      [
+        "633944db",
+        "Where in a line $2004 is read"
+      ],
+      [
+        "61d40c75",
+        "Kid Dracula (World)"
+      ]
+    ],
+    "files": 299,
+    "archiveHash": "a17509ecb953f3131503dda36bf142cf827ff3c74b5041de8cee2df1cca88675",
+    "path": "buildroot/package/libretro-fceumm/libretro-fceumm.mk"
+  },
+  {
+    "repo": "libretro/gpsp",
+    "old": "5819380c2ffb0900219d700a382ee68c464ebb99",
+    "head": "e887ade1761fbd7622ad0f41e7966741b8e7e8ba",
+    "status": "ahead",
+    "ahead": 106,
+    "behind": 0,
+    "commits": [
+      [
+        "ab9fac91",
+        "arm64: store blocks of registers inline"
+      ],
+      [
+        "80f473cc",
+        "dynarec: remove two variables that nothing uses"
+      ],
+      [
+        "caffe41c",
+        "mips: transfer blocks of registers inline"
+      ],
+      [
+        "a9e1acec",
+        "video: draw sprites in one go from front to back"
+      ],
+      [
+        "e887ade1",
+        "sound: do not hang if a timer overflows in each cycle"
+      ]
+    ],
+    "files": 55,
+    "archiveHash": "9e8f3c7f3161dfeb4af08ed4236990a1fdbf07551970df84aadcb8349c908482",
+    "path": "buildroot/package/libretro-gpsp/libretro-gpsp.mk"
+  },
+  {
+    "repo": "libretro/swanstation",
+    "old": "631f0fb31b809e0f889d7c551fe695788e39c1d3",
+    "head": "b3ba8349cb284da25ee05404818bfc533711fa47",
+    "status": "ahead",
+    "ahead": 111,
+    "behind": 0,
+    "commits": [
+      [
+        "cbdda192",
+        "GPU: the dot clock counts whole dots in every line"
+      ],
+      [
+        "23910d47",
+        "Metal: a Mac knows the samplers of the shaders for samplers"
+      ],
+      [
+        "9e3e317f",
+        "SPU: voices, envelopes and sweeps as on a console"
+      ],
+      [
+        "8bccb016",
+        "tests: cpu, ram and gamecode with what they run now"
+      ],
+      [
+        "b3ba8349",
+        "Timers: interrupts at a target that is moved, and what modes do"
+      ]
+    ],
+    "files": 300,
+    "archiveHash": "27721d2b5581c292affd7eee1e6ab1efedc779e6ce9d1898d818d663f536f2a6",
+    "path": "buildroot/package/libretro-swanstation/libretro-swanstation.mk"
+  },
+  {
+    "repo": "libretro/beetle-wswan-libretro",
+    "old": "4b01295838ea89e3f1355bbe4cb5cf98aa6108cd",
+    "head": "77d26500ac23f7d30ecfd4014a9ce2bdcbe67963",
+    "status": "ahead",
+    "ahead": 42,
+    "behind": 0,
+    "commits": [
+      [
+        "6ed2b07b",
+        "eeprom, rtc: take time for transfers"
+      ],
+      [
+        "0bead790",
+        "gfx: correct windows, sprite copy and display off"
+      ],
+      [
+        "51164101",
+        "sound: be silent with the speaker and headphones off"
+      ],
+      [
+        "7f9b127e",
+        "rtc: keep the clock while the console is off"
+      ],
+      [
+        "77d26500",
+        "wswan: complete the Bandai 2003 mapper and WonderWitch flash"
+      ]
+    ],
+    "files": 59,
+    "archiveHash": "7f20c166817acabcec5ad682ced4a567fa9de536027f18c3da520a79c19a4149",
+    "path": "buildroot/package/libretro-beetle-wswan/libretro-beetle-wswan.mk"
+  },
+  {
+    "repo": "libretro/nestopia",
+    "old": "d613c2c38f6d30aea69394f62d26a45a8a0932dc",
+    "head": "f7f5868259ded630f4d6a6cb5837d11425b37864",
+    "status": "ahead",
+    "ahead": 3,
+    "behind": 0,
+    "commits": [
+      [
+        "42058b8d",
+        "libretro: fix undefined sysmbols in libounce nro (#122)"
+      ],
+      [
+        "d071ee07",
+        "ppu: Initialize the background colour passed to the video filters"
+      ],
+      [
+        "f7f58682",
+        "NstPpu: Improve OAM corruption accuracy"
+      ]
+    ],
+    "files": 3,
+    "archiveHash": "564da39bdc4883ed003fda312db3e98fa7064b01cb98a703f8b57f31696f5cf1",
+    "path": "buildroot/package/libretro-nestopia/libretro-nestopia.mk"
+  },
+  {
+    "repo": "libretro/snes9x",
+    "old": "f79edacc82d318420d463403b02bd7f4c2582566",
+    "head": "af870e0e46e02c64818d02db221040cc06d4aafc",
+    "status": "ahead",
+    "ahead": 4,
+    "behind": 0,
+    "commits": [
+      [
+        "690f65d2",
+        "DSP-1: remove undefined behaviour from the maths"
+      ],
+      [
+        "961ed399",
+        "tests: check that a DSP-1 read past the result returns $80"
+      ],
+      [
+        "06e199a7",
+        "DSP-4: keep the output buffer in bounds, remove undefined behaviour"
+      ],
+      [
+        "af870e0e",
+        "DSP-1: speed up the byte handlers and the projection"
+      ]
+    ],
+    "files": 6,
+    "path": "buildroot/package/libretro-snes9x/libretro-snes9x.mk",
+    "archiveHash": "fb00fd185361db48c699550730ec6cd0523e068fdd017632b9d5c951719b4448"
+  }
+]
