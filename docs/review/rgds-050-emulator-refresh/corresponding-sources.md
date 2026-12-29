@@ -1,0 +1,16 @@
+# Corresponding source assets prepared for RG DS / Plus 0.8.0.50
+
+This is a candidate branch, not a published OTA. All listed archives were prepared from pinned source and checksummed before packaging. No Retroid Duo firmware changes.
+
+| Asset | SHA-256 |
+| --- | --- |
+| banana-rgds-050-libretro-corresponding-sources.tar | ca1c620640dd3474ea757c85121243d76cfe5d3aecb3cab0809c831b4cde77b6 |
+| Kyuhachi-X-0.8.2-BananaOS-rgds-corresponding-source.tar.gz | 08702683bb55c59b782f7b7946905f99ea2f3fd880ef31e1fab60c37b5cf4868 |
+| Peel-3DS-v0.3.4-source.tar.gz | bfcb61fe0f257174a094a63b86297ed5fa4718ee68c18a17105890f633343302 |
+| banana-nanods-5.tar.gz | fd08968dfb1fc11015dedb04428d86923f683661fde32cbe1d64d74320665680 |
+| gba-ds-1.9.6-banana-corresponding-source.tar.gz | 91601c470d43d3afd873231ac2c17c92e41254bf754d43d39142491afe586ee5 |
+| easypsp-0.0.5-ppsspp-2.0.2-banana-corresponding-source.tar.gz | 31b7668e7c0ba4548435a4be9b1985bb578b83657b8b819225174eb8ac986dc6 |
+
+The 16-core bundle contains the pinned upstream archives and two Git snapshots (including exact submodules) and the build recipes. Each project retains its own license and notices, including non-GPL notices for the freely redistributable Spectrum ROMs in Fuse. The GBA DS patched binary applies the same F-key controls and its two launch routes are tested for both exact 1.9.1 and 1.9.6 stock pairs. The 149 entries represent companion displays, not a limit on runnable GBA games. NanoDS keeps the existing raw-save sharing gate. Test games or user save files are not part of the firmware update.
+
+PPSSPP's source merge incorporates official v2.0.2 (facf1f401c5fe1cf56c66463352c80ec1f2f7419) into our previous EasyPSP 0.0.5 / PPSSPP v2.0.1 corresponding source. Preserves the BananaOS integration and leaves firmware auto-upgrade disabled. Its build and validation are in progress; source archive hash may be revised if further compilation fixes are required.
