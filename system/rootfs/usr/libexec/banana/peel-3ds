@@ -160,6 +160,19 @@ def patch_launcher(text):
                 '    add_override citra_use_virtual_sd enabled\n'+option, 1)
 
 
+def patch_play(text):
+    # Do not turn the one-shot alternative-renderer action into a misleading
+    # second OpenGL launch. The RG DS seed intentionally has no Vulkan core.
+    needle = '        case "${PEEL_RETRY_RENDERER:-}" in opengl|vulkan) ;; *) return 76 ;; esac'
+    if text.count(needle) != 1:
+        raise ValueError("Unexpected Peel v0.3.4 recovery launcher")
+    return text.replace(needle,
+        '        case "${PEEL_RETRY_RENDERER:-}" in\n'
+        '            opengl) ;;\n'
+        '            *) echo "Peel: alternative renderer not included in this RG DS build" >&2; return 76 ;;\n'
+        '        esac', 1)
+
+
 def extract(zip_path, dest):
     with zipfile.ZipFile(zip_path) as z:
         if sum(m.file_size for m in z.infolist()) > UNPACKED_LIMIT:
@@ -189,6 +202,8 @@ def extract(zip_path, dest):
     upstream = dest / "run-peel.banana-pinned"
     upstream.write_text(patch_launcher((dest/"run-peel").read_text(encoding="utf-8")),encoding="utf-8")
     (dest/"run-peel").write_text(WRAPPER)
+    play = dest / "play.sh"
+    play.write_text(patch_play(play.read_text(encoding="utf-8")), encoding="utf-8")
     (dest/"update.py").write_text(UPDATER)
     (dest/".banana-ready").write_text(OFFLINE_SHA+"\n"+RG_OPENGL_RECEIPT+"\n")
 
@@ -389,7 +404,7 @@ def launch_game(rom, app, data, env):
     for key in ("PEEL_BANANA_FONT", "PEEL_BANANA_SHARED_FONT",
                 "PEEL_BANANA_FIXED_CORE", "PEEL_BANANA_DYNAMIC_CORE"):
         env.pop(key, None)
-    if app.name in {f"runtime-{TAG}", "runtime-v0.2.10", "runtime-v0.2.9", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
+    if app.name in {f"runtime-{TAG}", "runtime-v0.3.3", "runtime-v0.2.10", "runtime-v0.2.9", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
         try:
             if options["peel_font_choice"](data/"banana", rom) == "uxbx":
                 font = installed_uxbx(data)

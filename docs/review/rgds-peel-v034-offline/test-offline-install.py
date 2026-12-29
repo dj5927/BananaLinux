@@ -53,6 +53,17 @@ for board in ("rgds","rgds-plus"):
    assert (out/"VERSION").read_text().strip()=="0.3.4"
    assert not (out/"runtime/vulkan").exists() and "requested_renderer=opengl # integrated RG DS OpenGL-only" in (out/"run-peel.banana-pinned").read_text()
    assert "managed-by-bananaos-ota" in (out/"update.py").read_text()
+   # The integrated seed is OpenGL-only, so the alternative renderer action
+   # must stop before running the game or modifying its temporary profile.
+   script=(out/"play.sh").read_text()
+   guard=script.split('        case "${PEEL_RETRY_RENDERER:-}" in',1)[1].split('        esac',1)[0]
+   guard='case "${PEEL_RETRY_RENDERER:-}" in'+guard+'esac'
+   # Run a shell-only fixture without launching Peel or touching its data.
+   assert 'alternative renderer not included' in guard and 'return 76' in guard
+
+  for api,code in (("vulkan",76),("opengl",0)):
+   result=subprocess.run(["sh","-c","attempt() { "+guard+"; }; attempt"],env={"PEEL_RETRY_RENDERER":api},capture_output=True)
+   assert result.returncode==code
   data=t/"older";save=data/"saves/3ds/azahar/nand/save.bin";save.parent.mkdir(parents=True);save.write_bytes(b"untouched prior use")
   prior=data/app["BIN_DIR"]/"runtime-v0.3.3";prior.mkdir(parents=True)
   (prior/".banana-ready").write_text(app["V033_OFFLINE_SHA"]+"\n"+app["RG_OPENGL_RECEIPT"]+"\n")
