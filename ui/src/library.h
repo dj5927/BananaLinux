@@ -4,6 +4,7 @@
 // folders, names and art from an EmulationStation gamelist.xml when there is one (a card scraped on ROCKNIX keeps
 // its art) or from media/<kind>/<rom name>.png, and play counts, play time and favourites from Banana's own files.
 #include "parental.h"
+#include "mddual.h"
 #include "boxart_pick.h"
 #include "../rnds/RndsUI.h"
 #include <ctime>
@@ -75,6 +76,10 @@ namespace banana
 		// romRoot: where the system folders are; dataDir: Banana's own files (stats, favourites); assets: the theme's rnds/
 		Library(const std::string& confPath, const std::string& romRoot, const std::string& dataDir, const std::string& assets);
 		void scan();	// (re)read everything from disk
+        bool mdDualChanged() { return mdDual.takeChanged(); }
+        bool mdDualBusy() const { return mdDual.busy(); }
+        MdDualCache::Paused pauseMdDual() { return MdDualCache::Paused(mdDual); }
+        void mdDualTestExecutable(const std::string& p) { mdDual.testExecutable(p); }
 		std::map<std::string, std::string> shelfModes() const;	// settings.conf's shelf.<id>: auto, hide, show
 		const std::vector<SystemDef>& systemDefs() const { return defs; }
 		// the folders whose changes change the library: the ROM root, each system's folder and its media folders
@@ -207,6 +212,7 @@ namespace banana
 		std::string confPath, romRoot, dataDir, assets;
 		std::vector<SystemDef> defs;
 		std::vector<Shelf> shelves;
+        MdDualCache mdDual;
 		std::map<std::string, Look> looks;
 		std::set<std::string> favGames, favSystems;	// "<system>/<rel>", system ids
 		std::set<std::string> hidden;				// system ids the Store took off the menu (its built-in apps removed)

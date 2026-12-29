@@ -880,6 +880,7 @@ namespace banana
 
 	void Library::scan()
 	{
+        mdDual.reset();
 		forgetIconNames();
         scope.clear();visible.clear();folderNames.clear();
 		loadState();
@@ -1635,7 +1636,8 @@ namespace banana
         }
 		r.title = g.title;
 		const auto& system = systemOf(i);
-		if (system.id == "gba" && gbarun::dual(gbarun::installed(dataDir), g.path))
+		if ((system.id == "gba" && gbarun::dual(gbarun::installed(dataDir), g.path)) ||
+            (system.id == "megadrive" && mdDual.dual(g.path)))
 			r.dualBadge = lang::current().code == "ko" ? "\ub4c0\uc5bc" : "DUAL";
 		r.sub = r.dualBadge.empty() ? (!g.genre.empty() && !g.year.empty() ? g.genre + " · " + g.year : (!g.genre.empty() ? g.genre : (!g.year.empty() ? g.year : system.name))) : system.name;
 		if (native3ds::isSystem(system.id)) r.sub = platformLabel(system);

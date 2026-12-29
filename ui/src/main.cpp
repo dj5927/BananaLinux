@@ -1247,7 +1247,15 @@ static int runHeadless(const Options& o, Host& lib, const std::string& variant, 
 			if (s < 0 || s >= lib.systemCount()) { logf("lib %s: not on the shelf", sys.c_str()); return 2; }
 			lib.openLibrary(s); ui.setLibrary(s, g);
 		}
-		else if (op == "games")
+		else if(op=="mddual-test-helper") {std::string path; std::getline(cs>>std::ws,path);lib.mdDualTestExecutable(path);}
+        else if(op=="mddual-wait") {
+            for(int i=0;i<lib.gameCount();i++) (void)lib.game(i);
+            for(int n=0;n<400&&lib.mdDualBusy();n++) usleep(10000);
+            if(lib.mdDualBusy()) {logf("MD dual QA timed out");return 2;}
+            ui.dataChanged();
+            for(int i=0;i<lib.gameCount();i++) { auto g=lib.game(i); logf("MD dual QA row %d badge=%s",i,g.dualBadge.c_str()); }
+        }
+        else if (op == "games")
 		{
 			// games <system id>: that system's entries as the card has them ("@sd2/" before the second card's)
 			std::string id, all; cs >> id;
@@ -4660,6 +4668,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 	std::function<std::optional<tube::RgdsGameLaunchProfile>()> tubeProvisioner = []{ return tube::verifiedTrialProfile(); };
 	auto runGameOnce = [&](int game,bool forcePortSingle, const char* pspTool = nullptr)
 	{
+        auto mdInspectionPaused=lib.pauseMdDual();
 		if (parental::on(o.data) && (pspTool || !parental::games(o.data).count(lib.gameKey(game))))
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
@@ -5526,6 +5535,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		{
 			std::lock_guard<std::mutex> l(worker.uiLock);
 			if (rearrange(lib, *ui)) dirty = true;
+            if(lib.mdDualChanged()) { ui->dataChanged(); dirty=true; }
 		}
 		if (input.rescanDue()) input.open(o.touch, disp.width(), disp.height());	// a pad came or went
 		{
@@ -5801,7 +5811,8 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			int b = boost.wake(nowMs());
 			if (b >= 0 && (timeout < 0 || b < timeout)) timeout = b;
 		}
-		int toMinute = (int)((60 - wall % 60) * 1000);
+		if(lib.mdDualBusy() && (timeout<0 || timeout>125)) timeout=125;
+        int toMinute = (int)((60 - wall % 60) * 1000);
 		if (timeout < 0 || timeout > toMinute) timeout = want || drawn ? timeout : toMinute;
 		for (int r : {rep.wait(now), calibrationRep.wait(now)})
 			if (r >= 0 && (timeout < 0 || r < timeout)) timeout = r;
