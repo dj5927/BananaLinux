@@ -1,0 +1,78 @@
+#include "tube/game_panel_controller.hpp"
+#include <fstream>
+#include <algorithm>
+#include <string>
+#include <atomic>
+#include <memory>
+#include <cassert>
+#include <cstdio>
+using namespace tube;
+struct Damage{int x0=0,y0=0,x1=0,y1=0;};
+struct Backend{uint32_t top=0;unsigned restored=0;const uint32_t* pixels(int i){assert(i==0);return &top;}void invalidate(){++restored;}};
+struct Display{int flips=0;bool isOpen()const{return true;}int leasedScreen()const{return 0;}int width()const{return WIDTH;}int height()const{return HEIGHT;}bool flipPending()const{return false;}
+ bool present(const uint32_t* const s[2],const Damage d[2]){assert(d[0].x1==0&&d[1].x1==WIDTH&&s[1][0]==0xff4157);++flips;return true;}};
+struct Owner{bool permitted=false,on=false,newFrame=false;void updatePolicy(LowerPolicy p){permitted=p.allowed();if(!p.owned())close();}bool visible()const{return on&&permitted;}bool busy()const{return on;}
+ bool start(const WorkerProfile&){if(!permitted)return false;on=true;newFrame=true;return true;}void close(){on=false;}
+ bool read(uint32_t* p,size_t n){if(!visible()||!newFrame)return false;std::fill(p,p+n,0xff4157);newFrame=false;return true;}bool touch(TouchKind,int,int){return visible();}};
+struct State {std::atomic<bool> remote{false},fail{false},hold{false},suspended{false};std::atomic<int> begin{0},closes{0};std::atomic<unsigned> revision{1};};
+struct Control{std::shared_ptr<State> s;
+ std::optional<NativeReceipt> exchange(NativeOp op){
+    if(op==NativeOp::begin){++s->begin;while(s->hold)std::this_thread::sleep_for(std::chrono::milliseconds(1));s->remote=true;}
+    if(op==NativeOp::close){++s->closes;s->remote=false;s->suspended=false;}
+    if(op==NativeOp::suspend)s->suspended=true;
+    if(op==NativeOp::resume)s->suspended=false;
+    if(s->fail&&op!=NativeOp::close)return {};
+    return NativeReceipt{s->revision++,s->remote.load(),s->remote?25:100,s->remote&&!s->suspended?75:0};
+ }};
+
+struct Settings {
+ bool quit=false,editing=false,rpg=false,swan=false;
+ bool gameQuitPending()const{return quit;}
+ bool runningGameSettingsOpen()const{return editing;}
+ bool rpgMenuActive()const{return rpg;}
+ bool swanMenuActive()const{return swan;}
+};
+struct Volume {bool showing=false;bool active(double)const{return showing;}};
+int main(){
+ auto s=std::make_shared<State>();int prepared=0,revoked=0;GainPair observed{100,0};
+ GameAudioHooks hooks{[&](WorkerProfile&){++prepared;return true;},[&]{++revoked;observed={100,0};},[&](GainPair g){observed=g;}};
+ GamePanelController<Owner,Control> c(WorkerProfile{},Control{s},std::move(hooks));
+ Display d;Backend be;
+ Settings settingsView;Volume vol;Volume* volume=&vol;
+ std::string banner;bool tubeParental=false,frontendMenuOpen=false,raPausedForTube=false,singleScreen=true;
+ auto nowMs=[](){return 0.;};
+ auto noticeTitle=[&](double){return banner;};
+ auto tubeFacts=[&](){
+   LowerPolicy p{true,true,true,singleScreen,true,true,false,false,false};
+#include "policy.hpp"
+   return p;
+ };
+ auto tick=[&](){auto facts=tubeFacts();c.menuSuspend(facts.menuOpen);return c.tick<Damage>(facts,d,be,1);};
+ auto wait=[&](auto check){for(int i=0;i<300;++i){tick();if(check())return true;std::this_thread::sleep_for(std::chrono::milliseconds(5));}return false;};
+ banner="Charging";auto p=tubeFacts();assert(p.menuOpen&&!p.modalOpen&&p.owned()&&!p.allowed());assert(!c.offer(p,d,1));banner.clear();
+ assert(c.tapLaunch(tubeFacts(),d,1));assert(wait([&]{return d.flips==1;}));
+ auto transient=[&](const std::string& title,bool volumeEvent,bool overlapMenu){
+   auto flips=d.flips;auto restored=be.restored;auto closes=s->closes.load();
+   banner=title;vol.showing=volumeEvent;
+   auto f=tubeFacts();assert(f.menuOpen&&!f.modalOpen&&f.owned());
+   assert(tick()==LowerPresent::restore);assert(be.restored==restored+1&&!c.capturing()&&!c.touch(TouchKind::up,320,240,1));
+   assert(wait([&]{return s->suspended.load();}));
+   assert(s->remote&&s->begin==1&&s->closes==closes&&prepared==1&&revoked==0&&observed.video==0);
+   if(overlapMenu)frontendMenuOpen=true;
+   banner.clear();vol.showing=false;
+   if(overlapMenu){tick();assert(!c.capturing()&&s->suspended);frontendMenuOpen=false;}
+   assert(wait([&]{return d.flips==flips+1&&!s->suspended&&c.gains().video==75;}));
+   assert(s->remote&&s->begin==1&&s->closes==closes&&prepared==1&&revoked==0&&c.capturing());
+ };
+ transient("Charging",false,false);
+ transient("Low battery",false,true);
+ transient("Charging",false,false);
+ transient("",true,false);
+ transient("Wi-Fi",true,true);
+ settingsView.quit=true;assert(tubeFacts().modalOpen&&!tubeFacts().owned());tick();assert(wait([&]{return !s->remote.load();}));assert(revoked==1&&!c.capturing());settingsView.quit=false;
+ assert(c.tapLaunch(tubeFacts(),d,1));assert(wait([&]{return c.capturing()&&c.gains().video==75;}));
+ tubeParental=true;tick();assert(wait([&]{return !s->remote.load();}));assert(revoked==2&&!c.capturing());tubeParental=false;
+ assert(c.tapLaunch(tubeFacts(),d,1));assert(wait([&]{return c.capturing()&&c.gains().video==75;}));
+ singleScreen=false;tick();assert(wait([&]{return !s->remote.load();}));assert(revoked==3&&!c.capturing());
+ std::puts("TUBE_NOTICE_PASS charging/low battery/volume/other + overlapping F menu retain same worker; quit/parental/lease loss revoke");
+}

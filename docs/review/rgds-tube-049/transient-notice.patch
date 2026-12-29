@@ -1,0 +1,17 @@
+--- a/ui/src/main.cpp
++++ b/ui/src/main.cpp
+@@ -4150,8 +4150,12 @@
+ 			p.singleScreen = p.topLease && !nativeKyuhachi && !scummPanel && !easyVmu; // trusted pre-fork route and actual upper lease
+ 			p.lowerTouch = input.hasTouch(panelScreen);
+ 			p.awake = tubeBinding->awake();
+-			p.menuOpen = frontendMenuOpen || raPausedForTube || settingsView.runningGameSettingsOpen() || settingsView.rpgMenuActive() || settingsView.swanMenuActive();
+-			p.modalOpen = settingsView.gameQuitPending() || tubeParental || !noticeTitle(nowMs()).empty() || (volume && volume->active(nowMs()));
++			// Passive banners (including charging and low battery) and volume OSD
++			// temporarily return the lower panel to BananaUI, just like F/menu.
++			// They must not revoke the live Tube worker or its playback position.
++			p.menuOpen = frontendMenuOpen || raPausedForTube || settingsView.runningGameSettingsOpen() || settingsView.rpgMenuActive() || settingsView.swanMenuActive()
++				|| !noticeTitle(nowMs()).empty() || (volume && volume->active(nowMs()));
++			p.modalOpen = settingsView.gameQuitPending() || tubeParental;
+ 			const auto view = settingsView.gamePanelView();
+ 			p.companionOpen = settingsView.gameKeysOpen() || (!view.empty() && view != "game");
+ 			return p;

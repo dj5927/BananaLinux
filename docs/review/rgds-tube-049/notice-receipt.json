@@ -1,0 +1,48 @@
+{
+  "firmware_base": "93679a7ae96cfa06fa1ba40d67ea03bade5ec751",
+  "tube_release": "f94311008c5d2598c3cb7bec9df7ea6d21e64133",
+  "changed_source_paths": [
+    "ui/src/main.cpp"
+  ],
+  "baseline_main_sha256": "fdd88b70667e245166af3c0a94bebeb24a6b6040b65cea615b2c02c975d13f83",
+  "patched_main_sha256": "ee885df963813c1f702dbad86b331e811f77d6b123300175aec5882d3106bb5b",
+  "patch_sha256": "0c6a59061b76b1d10efbf817dcfd7a8e2ba1a19cf1bdccc8ba1bd400ba7b5f97",
+  "binary_sha256": "759202771ae6f926485b75ecc7262ad3f7c0993c60cfd37609443dee33f7545c",
+  "baseline_active_reproduced": [
+    "640x480",
+    "1024x768"
+  ],
+  "fixed_controller_pass": [
+    "640x480",
+    "1024x768"
+  ],
+  "actual_arm64_ui_headless_pass": [
+    "640x480",
+    "1024x768"
+  ],
+  "exact_tube_host_tests_pass": 3,
+  "physical_device_tested": false,
+  "behavior": "Passive notifications temporarily own the lower panel and pause Tube without closing; automatic resume preserves selected item/queue/position, respects explicit user pause. Quit, parental or ownership loss still revokes.",
+  "file_sha256": {
+    "banana-ui": "759202771ae6f926485b75ecc7262ad3f7c0993c60cfd37609443dee33f7545c",
+    "baseline-active-test.cpp": "86bf76c99b801232ac88c9feec86bf05893eb05c5f0cf6e829e121f816e2fed2",
+    "build.log": "b7f63a7ed4960c4b2edab5b52c1f333b980429c0640cb881421167e75bac19ff",
+    "host-control.log": "8dcf52dce77330dcc43ec7b4d7df242a791f2921851cf304b03936ec8f83816b",
+    "notice-test.cpp": "4a1cda9a6787bddd73cf099a80164fc5d4ca6a9397664838100c650c1d151a15",
+    "transient-notice.patch": "0c6a59061b76b1d10efbf817dcfd7a8e2ba1a19cf1bdccc8ba1bd400ba7b5f97",
+    "baseline/1024x768.log": "71e8152d2c2af56d70c36f9b6329fee6afb9262591f88160d2f0704f73629bb9",
+    "baseline/640x480.log": "799900425eabf317172421057f6c00133b9e496cf4ea130289e27549421e89fc",
+    "baseline/active-1024x768.log": "27aef277accaa02517b1c0738e39081bdfe8c581a9dbb4e338fb531829144e05",
+    "baseline/active-640x480.log": "27aef277accaa02517b1c0738e39081bdfe8c581a9dbb4e338fb531829144e05",
+    "baseline/policy.hpp": "55b182138bf2ffad2ae5a069c875642a173d59183c27cb3b8f16aa83c3012674",
+    "fixed/1024x768.log": "79b0e1011aee7a3368544e33d573c16a98b46c19b00b1c68dd06fe511e803528",
+    "fixed/640x480.log": "79b0e1011aee7a3368544e33d573c16a98b46c19b00b1c68dd06fe511e803528",
+    "fixed/policy.hpp": "f4047fd87a4b382e1cb0257a446f5a56516f9496a3d292c9b9e3a5c1d5bd54f2",
+    "headless-1024x768/home-bot.png": "fa89da694183dc003a36dd25dc421f0ab6f98d9e8fcf01a70c18e024ec344572",
+    "headless-1024x768/home-top.png": "5994a196fd767ebc02588a68a0b9a3813bb0f57e0dba1e73bfe402d71206656f",
+    "headless-1024x768/log": "a7f13a8ffa9364fdb7da086c09668500a9f113100195e83c8108e662aa5b4559",
+    "headless-640x480/home-bot.png": "bf2e0607fb31d4483b30fc783bbc0403c807875840ca43c9f760e32ef56f110f",
+    "headless-640x480/home-top.png": "c2234084be3778c7bcd8ed87f79fe3ad82b1a9c9889bea53e95b33076c742c50",
+    "headless-640x480/log": "4a93f07d60fb9cb75606bb7fde16ba385afdf156a19ce3bb9af9d9acc44e391e"
+  }
+}
