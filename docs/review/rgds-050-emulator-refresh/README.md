@@ -1,6 +1,6 @@
-# RG DS / RG DS Plus emulator refresh candidates
+# RG DS / RG DS Plus emulator refresh 0.8.0.50
 
-Based on firmware v0.8.0.49. This branch is work in progress, not an OTA release.
+Based on firmware v0.8.0.49. The assembled OTA candidates passed both board A/B update and rollback validation. The source and assets are prepared for v0.8.0.50.
 Retain existing launchers, two-panel display, menu, save directories and kernel.
 
 Initial cross-build: 12 updated libretro packages plus Snes9x, mGBA and both N64 cores compiled for AArch64 / Cortex-A55.
@@ -33,3 +33,6 @@ These are synthetic homebrew tests, not a broad commercial game compatibility or
 Never infer release readiness from a version or symbol check. Test existing
 in-game save paths, old states (when the engine supports them), input, rendering and
 audio; keep proven previous binaries available for rollback.
+
+The additional QA-only AArch64 PPSSPPHeadless executable (SHA-256 343715f8965aefec7948061dd18f055659d4886f33654b991c22d2da34bf1333) passed cpu_alu, branch_link_ra and allegrex_encodings expected-output tests on both board root filesystems under QEMU (six passes, zero failed or missing). A QA-only ARM64 FriBidi link dependency was isolated from production, not packaged. These CPU checks are not a physical GPU or game-performance test.
+Firmware rollback switches the OS slot, not shared save data. Prefer normal in-game saves before updates and rollback; reverse save-state compatibility is not guaranteed.

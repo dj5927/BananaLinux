@@ -1,6 +1,6 @@
 # Corresponding source assets prepared for RG DS / Plus 0.8.0.50
 
-This is a candidate branch, not a published OTA. All listed archives were prepared from pinned source and checksummed before packaging. No Retroid Duo firmware changes.
+These are the verified corresponding source assets for v0.8.0.50. All listed archives were prepared from pinned source and checksummed before packaging. No Retroid Duo firmware changes.
 
 | Asset | SHA-256 |
 | --- | --- |
@@ -13,4 +13,4 @@ This is a candidate branch, not a published OTA. All listed archives were prepar
 
 The 16-core bundle contains the pinned upstream archives and two Git snapshots (including exact submodules) and the build recipes. Each project retains its own license and notices, including non-GPL notices for the freely redistributable Spectrum ROMs in Fuse. The GBA DS patched binary applies the same F-key controls and its two launch routes are tested for both exact 1.9.1 and 1.9.6 stock pairs. The 149 entries represent companion displays, not a limit on runnable GBA games. NanoDS keeps the existing raw-save sharing gate. Test games or user save files are not part of the firmware update.
 
-PPSSPP's source merge incorporates official v2.0.2 (facf1f401c5fe1cf56c66463352c80ec1f2f7419) into our previous EasyPSP 0.0.5 / PPSSPP v2.0.1 corresponding source. Preserves the BananaOS integration and leaves firmware auto-upgrade disabled. Native ARM64 binary and both board versions passed. The source archive contains the headless-only debug scale type corrections; packaged SDL executable is unchanged. Both boards' regular-file A/B updater tests passed. Headless CPU verification is still running.
+PPSSPP's source merge incorporates official v2.0.2 (facf1f401c5fe1cf56c66463352c80ec1f2f7419) into our previous EasyPSP 0.0.5 / PPSSPP v2.0.1 corresponding source. Preserves the BananaOS integration and leaves firmware auto-upgrade disabled. Native ARM64 binary and both board versions passed. The source archive contains the headless-only debug scale type corrections; packaged SDL executable is unchanged. Both boards' regular-file A/B updater tests passed. The additional QA-only AArch64 PPSSPPHeadless executable (SHA-256 343715f8965aefec7948061dd18f055659d4886f33654b991c22d2da34bf1333) passed cpu_alu, branch_link_ra and allegrex_encodings expected-output tests on both board root filesystems under QEMU (six passes, zero failed or missing). A QA-only ARM64 FriBidi link dependency was isolated from production, not packaged. These CPU checks are not a physical GPU or game-performance test.
