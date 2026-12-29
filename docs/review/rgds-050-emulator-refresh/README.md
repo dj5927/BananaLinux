@@ -3,9 +3,9 @@
 Based on firmware v0.8.0.49. This branch is work in progress, not an OTA release.
 Retain existing launchers, two-panel display, menu, save directories and kernel.
 
-Initial cross-build: 12 updated libretro packages plus Snes9x and mGBA compiled for AArch64 / Cortex-A55.
+Initial cross-build: 12 updated libretro packages plus Snes9x, mGBA and both N64 cores compiled for AArch64 / Cortex-A55.
 The candidate objects were loaded via QEMU against both v0.8.0.49 board root filesystems;
-25 mandatory libretro symbols, API version, name and extensions available for all 14.
+25 mandatory libretro symbols, API version, name and extensions available for all 16.
 That is an ABI check, not an assurance of game compatibility or frame rate.
 The version pins and archive hash changes are in this branch; the three pre-existing
 license-file hashes for Genesis Plus GX, Nestopia and SwanStation are unchanged.
@@ -19,7 +19,7 @@ BananaDS and SuperDrastic's upstream firmware pins match our own; repository def
 branch is older, not a valid update. RetroArch 1.22.2 and ScummVM 2026.4.0 are current
 official releases. NP2kai, Beetle PCE Fast, Beetle NeoPop, blueMSX, DOSBox Pure,
 BananaGBA and Mesen currently match their selected branch.
-N64 Mupen64Plus-Next and ParaLLEl candidates are still in build/validation.
+N64 Mupen64Plus-Next (8623e490a8773fcb6c10f424cebbdb0ac44e88ea) and ParaLLEl (0df2a09102b143a6863ae433ef0d1229426ae255) built and passed both board ABI checks with the existing GLES runtime. The Mupen64Plus-Next archive SHA-256 is 8a1221f45668effab37a0d1cf70585e8eb5b0402637c1dafbed9b6893f0c3533; ParaLLEl is 82abb35d6413c6218c2a8d4560fbf49cc3bf927b6c29775f9bb1ffbfe8309cd0. Physical GPU rendering, frame pacing and old N64 state loading remain unverified.
 
 mGBA: 0756cfb071bf1031b60777cfa02efa360a015c32; fixed audio DMA offset.
 The source archive SHA-256 is c4364e8f998c265d6af75362185ffb55cd2903aa2b951d86e2bee8b0d21034f8.

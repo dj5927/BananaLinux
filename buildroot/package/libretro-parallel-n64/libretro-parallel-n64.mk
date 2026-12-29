@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-LIBRETRO_PARALLEL_N64_VERSION = 68d0ee3c8aea5e7ceb4c766afb9a8a8fc96eae6d
+LIBRETRO_PARALLEL_N64_VERSION = 0df2a09102b143a6863ae433ef0d1229426ae255
 LIBRETRO_PARALLEL_N64_SITE = $(call github,libretro,parallel-n64,$(LIBRETRO_PARALLEL_N64_VERSION))
 LIBRETRO_PARALLEL_N64_LICENSE = GPL-2.0
 LIBRETRO_PARALLEL_N64_LICENSE_FILES = mupen64plus-core/LICENSES
