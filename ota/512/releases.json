@@ -1,5 +1,29 @@
 [
 {
+    "tag_name":  "v0.8.0.49",
+    "draft":  false,
+    "prerelease":  true,
+    "body":  "## RG DS / RG DS Plus 0.8.0.49 시험판\n\n- 충전·배터리 및 볼륨 등 일시적 알림이 나타나도 Tube 세션을 종료하지 않도록 수정했습니다. 알림 표시 동안 잠시 일시정지하고, 닫히면 기존 위치에서 재개합니다.\n- 게임 중 오디오 디코더 비정상 종료(-11) 시 게임을 재시작하지 않고 기존 재생 위치에서 오디오를 한 번만 복구하도록 수정했습니다. 반복 충돌의 내부 원인은 실기 로그로 추가 확인이 필요합니다.\n- 0.8.0.48의 다른 기능, 저장 경로, 커널은 그대로 유지했습니다.\n- 48개 자동 테스트, 양 기종 알림 소유권 및 실제 ARM64 로컬 합성 음원 PCM 출력/충돌 후 복구 테스트 통과. 실제 기기 확인은 필요합니다.\n\n기존 512MiB A/B OTA 방식입니다. 시험판 표시를 켜고 시스템 업데이트를 확인하세요. SD 여유 2GB 이상 권장. Tube 첫 실행이 정상 확인되기 전까지 OTA 파일을 삭제하지 마십시오.\n\n[펌웨어 소스](https://github.com/dj5927/BananaLinux/tree/rgds-049-audio-recovery) · [Tube AIO 소스](https://github.com/dj5927/Tube-AIO/tree/rgds-049-audio-recovery)",
+    "assets":  [
+                   {
+                       "size":  758394880,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.49/banana-rgds-0.8.0.49.update.tar"
+                   },
+                   {
+                       "size":  758425600,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.49/banana-rgds-plus-0.8.0.49.update.tar"
+                   },
+                   {
+                       "size":  103,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.49/SHA256SUMS-512-rgds-plus.txt"
+                   },
+                   {
+                       "size":  98,
+                       "browser_download_url":  "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.49/SHA256SUMS-512-rgds.txt"
+                   }
+               ]
+},
+{
     "tag_name":  "v0.8.0.48",
     "draft":  false,
     "prerelease":  true,
