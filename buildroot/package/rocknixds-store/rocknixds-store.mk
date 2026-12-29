@@ -13,8 +13,8 @@ ROCKNIXDS_STORE_LICENSE = MIT
 ROCKNIXDS_STORE_LICENSE_FILES = LICENSE
 ROCKNIXDS_STORE_DEPENDENCIES = libdrm sdl2 freetype
 # Unmodified, pinned Store archive for the offline first-boot install.
-ROCKNIXDS_STORE_GBADS_ARCHIVE = gba-ds-v1.9.1-linux-aarch64.zip
-ROCKNIXDS_STORE_EXTRA_DOWNLOADS = https://github.com/kyannon/gba-ds/releases/download/v1.9.1/$(ROCKNIXDS_STORE_GBADS_ARCHIVE)
+ROCKNIXDS_STORE_GBADS_ARCHIVE = gba-ds-v1.9.6-linux-aarch64.zip
+ROCKNIXDS_STORE_EXTRA_DOWNLOADS = https://github.com/kyannon/gba-ds/releases/download/v1.9.6/$(ROCKNIXDS_STORE_GBADS_ARCHIVE)
 ROCKNIXDS_STORE_PLAYER_KR_ARCHIVE = BananaPlayer_kr-0.9.12.2-Apps-SD.zip
 ROCKNIXDS_STORE_EXTRA_DOWNLOADS += https://github.com/dj5927/banana-player/releases/download/v0.9.12.2/$(ROCKNIXDS_STORE_PLAYER_KR_ARCHIVE)
 

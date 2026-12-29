@@ -1,12 +1,15 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""BananaOS F-shoulder frontend for the exact seeded GBA DS 1.9.1 only."""
+"""BananaOS F-shoulder frontend for the exact seeded GBA DS 1.9.1 and 1.9.6 builds."""
 import hashlib
 import os
 from pathlib import Path
 import sys
 
 BINARY = Path("/usr/lib/banana/gbads/hotkey-191/gba-ds")
+BINARY_196 = Path("/usr/lib/banana/gbads/hotkey-196/gba-ds")
+ORIGINAL_BIN_196 = "ac338ca82b2766e2575199703c6df1aa4db9b12cbc11cb35ed847e12e8e0b948"
+ORIGINAL_SCRIPT_196 = "dbf04418c2aab9d22ff46be594b8dbfcc70fd4c6a53f610f03459111ae4ce694"
 APPLICATION = Path("/data/store/apps/gbads")
 TILE = Path("/data/store/tiles/GBADS.sh")
 ORIGINAL_BIN = "ad225a306a6c01d98884443355413200c282652253e0855587f4deca3ed1538d"
@@ -16,7 +19,7 @@ TILE_BODY = (
     b'exec /data/store/apps/gbads/launch.sh "$@"\n'
 )
 
-def choose(argv, app=APPLICATION, tile=TILE, binary=BINARY):
+def choose(argv, app=APPLICATION, tile=TILE, binary=BINARY, binary196=BINARY_196):
     env = dict(os.environ)
     if argv and argv[0] == "--store-tile":
         if len(argv) != 2 or Path(argv[1]) != tile:
@@ -31,15 +34,17 @@ def choose(argv, app=APPLICATION, tile=TILE, binary=BINARY):
     program = launcher.with_name("gba-ds")
     if launcher != app/"launch.sh" or launcher.is_symlink() or program.is_symlink():
         return stock, env
-    if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
-        return stock, env
     try:
         original = launcher.read_bytes()
-        if hashlib.sha256(original).hexdigest() != ORIGINAL_SCRIPT:
-            return stock, env
+        script_hash = hashlib.sha256(original).hexdigest()
         with program.open("rb") as f:
-            if hashlib.file_digest(f, "sha256").hexdigest() != ORIGINAL_BIN:
-                return stock, env
+            program_hash = hashlib.file_digest(f, "sha256").hexdigest()
+        if (script_hash, program_hash) == (ORIGINAL_SCRIPT_196, ORIGINAL_BIN_196):
+            binary = binary196
+        elif (script_hash, program_hash) != (ORIGINAL_SCRIPT, ORIGINAL_BIN):
+            return stock, env
+        if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
+            return stock, env
     except OSError:
         return stock, env
     needle = 'GBADS=./gba-ds\n'
