@@ -1,0 +1,35 @@
+{
+  "board": "rgds",
+  "version": "0.8.0.51",
+  "sha256": "a7a3e6adadb2109c314fd836b7efd06485d2a27d1bebde6b1e6360001b4eef1e",
+  "size": 807966720,
+  "rootfs_sha256": "f51b4a4edff68199faf4c809f9672211490ce062cca2b76e2bc0638e7206e384",
+  "rootfs_size": 518692864,
+  "base_050_sha256": "1c4e10044cac729affc72a63d4c6b584f2abf4edc6088187ff476c309489ad3b",
+  "changed_paths": [
+    "etc/banana/tube-runtime-pin.json",
+    "etc/banana/version",
+    "usr/bin/banana-ui",
+    "usr/libexec/banana/native3ds_launcher.py",
+    "usr/libexec/banana/pocket_native075_runtime.py",
+    "usr/libexec/banana/sa-settings-pocket-native.py",
+    "usr/libexec/banana/stage-emulator-runtimes",
+    "usr/libexec/banana/tube/runtime_seed.py",
+    "usr/share/banana/apps/Pocket Native (BananaOS).sh",
+    "usr/share/banana/pocketnative075",
+    "usr/share/banana/pocketnative075/runtime.json"
+  ],
+  "runtime": "24a7ffd750e13b9ff10b7552011f87adab61e3b6499fe59d352845c40e1d68fa",
+  "sums": {
+    "Image": "9277af51be1156eaaf01fd2a71860a32e8c498738b3257f900577cbb9a376ad1",
+    "banana-easycast-0.3.3-bananaos-aarch64.tar.gz": "ac587b90ab92d553258f411127b017aee26f0effc7246aae06133b01e92a6335",
+    "banana-easycast-duo-0.3.2-banana-r3.tar.gz": "b0e6ecea4bba583a0e2400ce89060aa76c7dc0d7f9aef6bce4631482521ff498",
+    "banana-rpg-runtime.squashfs": "c3e8f2479190754c2aeb2215aa147e744fc98f4533bafba7f7b8200e8dd5e7cd",
+    "boot-confirm": "51606c7572f8d3fa902e5daa34497bf3bae49a213af661378783c73ace142223",
+    "rk3568-anbernic-rg-ds.dtb": "e66fe502e1f70f5d18935cbfd7cefe8179d943632be2e5610f775763b02146cc",
+    "rootfs.squashfs": "f51b4a4edff68199faf4c809f9672211490ce062cca2b76e2bc0638e7206e384",
+    "tube-rgds-runtime-candidate.squashfs": "d93fdb1eff1b0c36e4009bd6f016efef3b75d2c4e3f9b520d205cbd6da634781",
+    "tube-rgds-runtime-candidate.verity": "383736f75a75e56431db384859d3935a141ff82d9c4440ef117977c227c43e6b",
+    "banana-pocket-native-0.7.5-bananaos-aarch64.tar.gz": "24a7ffd750e13b9ff10b7552011f87adab61e3b6499fe59d352845c40e1d68fa"
+  }
+}

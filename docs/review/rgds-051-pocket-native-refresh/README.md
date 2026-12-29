@@ -39,3 +39,10 @@ are changed. No Retroid Duo firmware changes.
 Use an ordinary in-game save before updating; rolling back the OS does not
 roll back the common data partition. Existing game-code libraries need not
 all be rebuilt merely to update; new shaders may be prepared once.
+
+## Final package QA
+
+- RG DS: 807966720-byte OTA SHA256 `a7a3e6adadb2109c314fd836b7efd06485d2a27d1bebde6b1e6360001b4eef1e`; root 518692864 bytes.
+- RG DS Plus: 807997440-byte OTA SHA256 `bfec8d5334a971cfea6a6c480fc317b1d58d96ee0595827c0a4827cbfd53b9dc`; root 518729728 bytes.
+- Both boards' regular-file update, corrupted hash rejection, boot trial and rollback tests passed in both slot directions. All pre-existing non-rootfs payloads retained byte-for-byte; only the verified Pocket Native runtime extra was added.
+- Real release OTA runtime provision and hash verification passed for both boards in isolated fixtures (14.12s and 13.39s, respectively, on the build computer; not measured handheld performance). Reuse after OTA deletion passed via a boot-local metadata receipt (0.044s and 0.031s). Actual 3DS shelf scan test: 17 cases passed including the new script form. Normal save preservation and manager play/return in synthetic tests passed; actual hardware game performance and manager input remain unverified.
