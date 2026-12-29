@@ -21,11 +21,15 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.3.3"
-UPSTREAM_RECEIPT_SHA = "a8a769d5da9d6b7f1b6fda8bc6d72023fd487d15e1037d78df24ed0f51b45c9c"
+TAG = "v0.3.4"
+UPSTREAM_RECEIPT_SHA = "dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87"
+V033_OFFLINE_SHA = "7407410a129a90b7f06e086786e32094a72a422697201ada84d03a34e215fab1"
+V033_UPSTREAM_SHA = "a8a769d5da9d6b7f1b6fda8bc6d72023fd487d15e1037d78df24ed0f51b45c9c"
 V030_OFFLINE_SHA = "e939d57d941f164796292bbd3a03dfeb4d5c4167787f70469127b34d49fcae52"
 V030_UPSTREAM_SHA = "d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389"
 FALLBACKS = (
+    ("v0.3.3", V033_OFFLINE_SHA),
+    ("v0.3.3", V033_UPSTREAM_SHA),
     ("v0.3.0", V030_OFFLINE_SHA),
     ("v0.3.0", V030_UPSTREAM_SHA),
     ("v0.2.10", "49c760d5dab6e52c8c15b4b6f804cd3a63ee3e098a78ae17b5646832efaaadc5"),
@@ -44,9 +48,9 @@ FALLBACKS = (
 UNPACKED_LIMIT = 172 * 1024 * 1024
 RG_OPENGL_RECEIPT = "rgds-opengl-only-v1"
 PREFIX = ("store", "apps", "peel3ds")
-OFFLINE_FILE = "Peel-3DS-v0.3.3-rgds-opengl-offline-only.zip"
-OFFLINE_SIZE = 64948641
-OFFLINE_SHA = "7407410a129a90b7f06e086786e32094a72a422697201ada84d03a34e215fab1"
+OFFLINE_FILE = "Peel-3DS-v0.3.4-rgds-opengl-offline-only.zip"
+OFFLINE_SIZE = 64953943
+OFFLINE_SHA = "9df806ee31782846d50404c2cced61b0da0dff56182d263521244b0d9007358a"
 BUNDLED = Path("/usr/share/banana/peel3ds") / OFFLINE_FILE
 FONT_SIZE = 1416704
 FONT_SHA = "e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e"
@@ -118,7 +122,7 @@ def patch_launcher(text):
     # kernel-specific Arm Vulkan blobs are not installed or invoked.
     renderer = "requested_renderer=$(peel_setting peel_renderer '^(opengl|vulkan)$')"
     if text.count(renderer) != 1:
-        raise ValueError("Unexpected Peel v0.3.3 renderer selection")
+        raise ValueError("Unexpected Peel v0.3.4 renderer selection")
     text = text.replace(renderer, "requested_renderer=opengl # integrated RG DS OpenGL-only", 1)
     # Pin the launcher shape. If upstream changes, fail instead of falling back
     # to an unrelated save directory or passing the old folder to the core.
@@ -195,7 +199,7 @@ def installed(path, sha=None, required=None):
         # package or obtain anything from the network in this version.
         return (installed(path, OFFLINE_SHA, OFFLINE_REQUIRED) or
                 installed(path, UPSTREAM_RECEIPT_SHA, PACKAGE_REQUIRED))
-    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha in {OFFLINE_SHA, UPSTREAM_RECEIPT_SHA, V030_OFFLINE_SHA, V030_UPSTREAM_SHA} else sha
+    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha in {OFFLINE_SHA, UPSTREAM_RECEIPT_SHA, V030_OFFLINE_SHA, V030_UPSTREAM_SHA, V033_OFFLINE_SHA, V033_UPSTREAM_SHA} else sha
     return (path.is_dir() and checked(path/".banana-ready").is_file()
             and (path/".banana-ready").read_text().strip() == expected
             and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
@@ -208,7 +212,7 @@ class OfflineSeedUnavailable(OSError):
 def prior_runtime(base):
     for tag, sha in FALLBACKS:
         previous = checked(base / f"runtime-{tag}")
-        required = OFFLINE_REQUIRED if sha == V030_OFFLINE_SHA else (PACKAGE_REQUIRED if sha == V030_UPSTREAM_SHA else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
+        required = OFFLINE_REQUIRED if sha in {V030_OFFLINE_SHA, V033_OFFLINE_SHA} else (PACKAGE_REQUIRED if sha in {V030_UPSTREAM_SHA, V033_UPSTREAM_SHA} else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
         if installed(previous, sha, required):
             print(f"Peel update unavailable; using installed Peel {tag}", flush=True)
             return previous
@@ -266,7 +270,7 @@ def installed_app(data, path):
     if app == base / f"runtime-{TAG}" and installed(app):
         return app
     for tag, sha in FALLBACKS:
-        required = OFFLINE_REQUIRED if sha == V030_OFFLINE_SHA else (PACKAGE_REQUIRED if sha == V030_UPSTREAM_SHA else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
+        required = OFFLINE_REQUIRED if sha in {V030_OFFLINE_SHA, V033_OFFLINE_SHA} else (PACKAGE_REQUIRED if sha in {V030_UPSTREAM_SHA, V033_UPSTREAM_SHA} else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
         if app == base / f"runtime-{tag}" and installed(app, sha, required):
             return app
     raise OSError("Peel's selected runtime is not installed.")
