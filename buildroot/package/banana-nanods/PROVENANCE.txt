@@ -1,3 +1,5 @@
-Firmware base: dj5927/BananaLinux commit 90f512100674b300e8cf72eba360db2914696b35.
-Engine: BananaOS v99 DSCore test source derived from kleinrein/rgds-core, revision a9691b9e4408518594adfe07211cd716f000f9b6; see included source/license.
-No APK binary, assets, Android loader, Turnip, game ROM or external BIOS are in this archive.
+Firmware base: dj5927/BananaLinux v0.8.0.49 (b76797a48deecd8205637c6da68181ddee8e3bd7).
+Engine: NanoDS 0.9.4.3-BananaOS, rebase of our prior NanoDS source (banana-nanods-4.tar.gz, kleinrein/rgds-core a9691b9e4408518594adfe07211cd716f000f9b6) onto upstream 0039caf2a04252ddbe386f9c8fe5903ea62a28b4.
+Four prior BananaOS patches are integrated into the archive; do not apply them again.
+Preserves BananaOS menu, save paths, native composition, RGA fallback, seven filters, callback audio, hotkeys. No DSCore restoration, game ROM or external BIOS.
+ARM64 candidate d238328b7107754c86452715e1383c16a19da0f8db87a43f87b778dae564c76c. Both board roots loaded old v0.8.0.49 state and continued 180 synthetic frames in single-host-core dummy surface QEMU, then saved state. Prior and new renderer dummy both fail under QEMU; surface plus audio both pass. Real GPU/audio/touch remains to be checked on hardware.
