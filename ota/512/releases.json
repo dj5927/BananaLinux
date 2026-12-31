@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.0.56",
+    "draft": false,
+    "prerelease": true,
+    "body": "# BananaOS 0.8.0.56 · RG DS / RG DS Plus\n\n## 한국어\n- 본가 BananaOS 0.8.3 신규 수정 중 한국판과 겹치지 않는 변경을 선별 반영했습니다.\n- OTA 설치 시 장치 트리와 커널을 SD카드에서 읽어 검증하고, 커널은 마지막에 적용합니다. 비정상 종료된 exFAT 데이터 파티션 검사와 게임 PID 오류 방지 기능을 추가했습니다.\n- 연속 절전 시 Wi-Fi·블루투스 복구, 종료 애니메이션 및 부팅/종료 로그를 개선했습니다.\n- 스토어 네트워크 오류 시 마지막 정상 정보를 유지하고, 파일 전송·다운로드 이어받기·압축 해제·표지 검색의 안정성을 개선했습니다. 3DS 및 드림캐스트 표지 검색을 추가했습니다.\n- 기존 Tube AIO, PPSSPP 2.0.2, 2wist(RG DS 전용), Pocket Native, MD Companion, 한글 UI, 기존 에뮬레이터 구성 및 커널은 유지합니다.\n- **제거 이력 유지 (.55):** Kairo98 → NP2Kai, SwanStation → PCSX ReARMed, Mesen → FCEUmm, Mesen-S → Snes9x, PSP Old 제거.\n- 512MiB A/B 슬롯 여유 약 136MiB. 양 기종 A/B 설치·복귀 4/4, 오프라인 런타임, ARM64 메뉴, 파일 전송 검증 완료. 실기 테스트는 아직 필요합니다.\n\n기종에 맞는 .update.tar를 사용하세요. RG DS Plus와 RG DS를 혼용하지 마세요. 듀오용이 아닙니다.\n\n## English\n- Selective backports from upstream BananaOS 0.8.3: safer boot-file/slot writes, dirty exFAT checks, PID guards, sleep Wi-Fi/Bluetooth recovery, improved Store release caching, transfer/resume integrity, artwork and diagnostics.\n- Keep the Korean edition's existing Tube AIO, emulator selection, PPSSPP 2.0.2, Pocket Native, MD Companion, kernel, and standard RG DS-only 2wist.\n- Approximately 136 MiB free per 512 MiB system slot. Both board packages passed synthetic A/B apply and rollback, offline runtime staging, ARM64 menu and transfer tests. Physical device verification remains pending.\n\n512 MiB A/B OTA pre-release. Choose the correct board package; not for Duo devices.\n\n## Source / License\n- Firmware source: https://github.com/dj5927/BananaLinux/tree/a8d3c6dd41e083e3045ef5737c18570bd4949643\n- Detailed backport and verification history: https://github.com/dj5927/BananaLinux/tree/a8d3c6dd41e083e3045ef5737c18570bd4949643/docs/review/rgds-upstream-083\n- 2wist v0.1.6 by ievy3: https://github.com/ievy3/2wist/releases/tag/v0.1.6 (GPL-3.0 and included component notices). The identical corresponding source archive is attached.\n- No commercial ROMs or BIOS files are distributed.",
+    "assets": [
+      {
+        "size": 900771840,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.56/banana-rgds-0.8.0.56.update.tar"
+      },
+      {
+        "size": 876748800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.56/banana-rgds-plus-0.8.0.56.update.tar"
+      },
+      {
+        "size": 98,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.56/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 103,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.0.56/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.55",
     "draft": false,
     "prerelease": true,
