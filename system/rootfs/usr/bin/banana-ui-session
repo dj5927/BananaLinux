@@ -30,4 +30,9 @@ if [ -f /data/banana/gamepad-calibration.conf ]; then
     /usr/libexec/banana/gamepad-calibration load --boot >> /run/banana/gamepad-restore.log 2>&1 ||
         logger -t banana "Gamepad calibration could not be restored; saved profile retained"
 fi
+# Optional verified Tube SD runtime: never delay the home UI or retry on every respawn.
+if [ -f /etc/banana/tube-runtime-pin.json ] && [ ! -e /run/banana/data-failed ] && [ ! -e /run/banana/powering-off ]; then
+    (umask 077; set -C; : > /run/banana/tube-runtime-attempted) 2>/dev/null &&
+        /usr/bin/python3 -B -E -s /usr/libexec/banana/tube/runtime_mount.py </dev/null >> /run/banana/tube-runtime.log 2>&1 &
+fi
 exec /usr/bin/banana-ui >> $LOG 2>&1

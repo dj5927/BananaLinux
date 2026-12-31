@@ -40,3 +40,10 @@ Duo 저장소/빌드/피드 변경 없음.
 - 기존 Store 스위트의 Poketool/PokeDaisy 13개 실패는 .55 원본에서도 동일. 새 캐시 회귀 11개 및 합성 app.json root 2개 통과. PSP 양 기종 펌웨어 관리 테스트 유지.
 - 스크래퍼 기존 호스트 테스트 통과. 별도 합성 검증 4개 (dirty exFAT, boot file 읽기 검증, PID guard, 여러 자리 버전) 통과.
 - ARM64 UI, bananad, banana-bshare, banana-scrape, banana-fetch 빌드. 실제 보드 물리 테스트 및 공개 OTA는 별도.
+
+## 0.8.0.56 개인 테스트 패키지 준비
+- 실제 공개 .55 squashfs와 Git 소스를 다시 비교해, rcK의 Tube 런타임 해제와 메뉴 시작 시 비동기 마운트 훅을 Git에 복원했다. 이 두 훅은 .55 펌웨어에 이미 실제 탑재되어 있었으므로 변경·삭제하지 않는다.
+- .56에서도 동일한 해시의 Tube/Peel/2wist/Pocket Native/MD Companion 오프라인 런타임을 사용할 수 있도록 버전 허용 범위 및 번들 매니페스트를 조정했다. 기존 Pocket Native/MD의 .54/.55 버전 허용 누락도 함께 수정했다. 런타임과 커널 내용은 교체하지 않는다.
+- RGDS, Plus ARM64 headless 메뉴 1024×768·640×480 통과. 실제 .55 사용자 공간에서 Fetch 62개, Bshare 두 모델 각각 수신 67·송신 23개, 스크래퍼 전부 통과. 7z/RAR 테스트는 7zz 미설치로 생략.
+- Boot guard 합성 13개 전체 통과 (성공, 시간초과, interrupted, 잘못된 UUID/clone, 복구 슬롯 등).
+- repackage: `repack-test.py`; SHA-256 확인된 .55 OTA로부터 512MiB 시험판을 구성하며 물리 디스크, 실제 SD/eMMC 및 공개 피드를 변경하지 않는다.

@@ -12,6 +12,7 @@ mkdir -p "$T/run" "$T/data/banana" "$T/data/roms" "$T/hold"
 cp ../system/rootfs/etc/banana/systems.conf "$T/run/systems.conf"
 printf '[nds]\nperf = balanced\n' > "$T/data/banana/systems.conf"
 echo "bshare_receive = auto" > "$T/data/banana/settings.conf"
+export BANANA_BOARD=${BANANA_BOARD:-rgds-plus}
 export BSHARE_RUN=$T/run BSHARE_DATA=$T/data BSHARE_PORT=53391 BSHARE_TEST_HOLD=$T/hold
 "$B" serve 2>"$T/serve.log" & SP=$!
 for i in $(seq 50); do [ -f "$T/run/bshare.pid" ] && break; sleep 0.1; done
@@ -39,7 +40,7 @@ def files(*named):
 
 print("bshare 1. seen: register and info")
 s, b = post("register", info)
-check(s == 200 and json.loads(b)["alias"] == "RG DS Plus" and json.loads(b)["fingerprint"], "register answers with the handheld's info (%s)" % b[:60])
+check(s == 200 and json.loads(b)["alias"] == ("RG DS" if os.environ.get("BANANA_BOARD") == "rgds" else "RG DS Plus") and json.loads(b)["fingerprint"], "register answers with the handheld's info (%s)" % b[:60])
 peers = open(T + "/run/bshare-peers").read()
 check("phone-fp-1\t127.0.0.1\t53392\thttp\tTest Phone\tPixel\tmobile" in peers, "the app in bshare-peers")
 with urllib.request.urlopen(base + "info", timeout=5) as r: check(json.loads(r.read())["protocol"] == "http", "info: plain HTTP announced")

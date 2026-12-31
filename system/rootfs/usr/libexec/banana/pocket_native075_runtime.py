@@ -80,7 +80,7 @@ def provision(data=Path("/data"), run=Path("/run/banana"), meta=None, board=None
     meta = json.loads(manifest_path().read_text()) if meta is None else meta
     board = board or Path("/etc/banana/board").read_text().strip()
     version = version or Path("/etc/banana/version").read_text().strip()
-    if board not in ("rgds", "rgds-plus") or version not in ("0.8.0.51", "0.8.0.52", "0.8.0.53"):
+    if board not in ("rgds", "rgds-plus") or version not in ("0.8.0.51", "0.8.0.52", "0.8.0.53", "0.8.0.54", "0.8.0.55", "0.8.0.56"):
         raise ValueError("wrong firmware board/version")
     if meta["version"] != VERSION or meta["name"] != NAME:
         raise ValueError("wrong pocket runtime version")

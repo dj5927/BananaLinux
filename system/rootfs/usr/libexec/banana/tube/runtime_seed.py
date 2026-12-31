@@ -3,7 +3,7 @@ import hashlib, os, stat, tarfile, tempfile
 from pathlib import Path
 
 def provision(base, board, version, pin):
-    if board not in ('rgds','rgds-plus') or version not in ('0.8.0.54','0.8.0.55'):
+    if board not in ('rgds','rgds-plus') or version not in ('0.8.0.54','0.8.0.55','0.8.0.56'):
         raise ValueError('unexpected Tube OTA target')
     directory=base/'tube-runtime-0.8.0.54'
     directory.mkdir(exist_ok=True)
