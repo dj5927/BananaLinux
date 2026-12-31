@@ -87,3 +87,7 @@ are available separately. The repository's `system/duckstation` directory
 contains build instructions and the Banana-specific changes.
 
 Randomizer uses Pixelify Sans glyphs (SIL OFL 1.1) and stb_image (public domain / MIT); see store/apps/randomizer/README.md.
+
+### 2wist (RG DS standard only)
+
+The 0.8.0.55 candidate includes the exact upstream [2wist v0.1.6 release](https://github.com/ievy3/2wist/releases/tag/v0.1.6), by ievy3 (GPL-3.0; bundled component notices remain intact). The native menus, assets, core and private graphics stack are not modified. The [complete corresponding source archive](https://github.com/ievy3/2wist/releases/download/v0.1.6/2wist-v0.1.6-source.tar.xz) is provided by upstream; its verified SHA-256 and the binary pin are documented in [the RG DS integration notes](docs/review/rgds-055-2wist/README.md). No PS2 BIOS or game images are included.

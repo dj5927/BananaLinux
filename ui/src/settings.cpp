@@ -444,28 +444,29 @@ namespace banana
 		{ "gbc", "Game Boy Color", { { "gambatte", "Gambatte" }, { "mgba", "mGBA" }, { "gearboy", "Gearboy" }, { "tgbdual", "TGB Dual" } } },
 		{ "gb", "Game Boy", { { "gambatte", "Gambatte" }, { "mgba", "mGBA" }, { "gearboy", "Gearboy" }, { "tgbdual", "TGB Dual" } } },
 		{ "arduboy", "Arduboy", { { "ardens", "Ardens" }, { "arduous", "Arduous" } } },
-		{ "nes", "NES", { { "fceumm", "FCEUmm" }, { "banananes", "BananaNES" }, { "nestopia", "Nestopia UE" }, { "mesen", "Mesen" }, { "quicknes", "QuickNES" } } },
+		{ "nes", "NES", { { "fceumm", "FCEUmm" }, { "banananes", "BananaNES" }, { "nestopia", "Nestopia UE" }, { "quicknes", "QuickNES" } } },
 		{ "snes", "Super Nintendo", { { "snes9x", "Snes9x" }, { "bananasnes", "BananaSNES" }, { "snes9x2010", "Snes9x 2010" }, { "snes9x2005_plus", "Snes9x 2005 Plus" },
-			{ "snes9x2005", "Snes9x 2005" }, { "snes9x2002", "Snes9x 2002" }, { "bsnes", "bsnes" }, { "bsnes_mercury_performance", "bsnes-mercury" }, { "mesen-s", "Mesen-S" } } },
+			{ "snes9x2005", "Snes9x 2005" }, { "snes9x2002", "Snes9x 2002" }, { "bsnes", "bsnes" }, { "bsnes_mercury_performance", "bsnes-mercury" } } },
 		{ "megadrive", "Mega Drive", { { "picodrive", "PicoDrive" }, { "genesis_plus_gx", "Genesis Plus GX" }, { "clownmdemu", "clownmdemu" }, { "blastem", "BlastEm" }, { "mdcompanion_sa", "MD Companion (SA)" } } },
 		{ "dos", "DOSBox Pure", { { "dosbox_pure", "DOSBox Pure" } } },
 		{ "c64", "Commodore 64", { { "vice_x64sc", "VICE x64sc" }, { "vice_x64", "VICE x64" } } },
 		{ "pcengine", "PC Engine", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
 		{ "pcenginecd", "PC Engine CD", { { "mednafen_pce_fast", "Beetle PCE Fast" } } },
-		{ "pc98", "NEC PC-98", { { "np2kai", "Neko Project II kai" }, { "kairo98", "Kairo98" }, { "kyuhachi_sa", "Kyuhachi X (SA)" } } },
+		{ "pc98", "NEC PC-98", { { "np2kai", "Neko Project II kai" }, { "kyuhachi_sa", "Kyuhachi X (SA)" } } },
 		{ "wonderswan", "WonderSwan", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "wonderswancolor", "WonderSwan Color", { { "mednafen_wswan", "Beetle WonderSwan" } } },
 		{ "msx", "MSX", { { "bluemsx", "blueMSX" } } },
 		{ "ngp", "Neo Geo Pocket", { { "mednafen_ngp", "Beetle NeoPop" } } },
 		{ "ngpc", "Neo Geo Pocket Color", { { "mednafen_ngp", "Beetle NeoPop" } } },
 		{ "zxspectrum", "ZX Spectrum", { { "fuse", "Fuse" } } },
-		{ "psx", "PlayStation", { { "pcsx_rearmed", "PCSX ReARMed" }, { "swanstation", "SwanStation" }, { "duckstation_sa", "DuckStation SA" }, { "mednafen_psx", "Beetle PSX" } } },
+		{ "psx", "PlayStation", { { "pcsx_rearmed", "PCSX ReARMed" }, { "duckstation_sa", "DuckStation SA" }, { "mednafen_psx", "Beetle PSX" } } },
 		{ "n64", "Nintendo 64", { { "mupen64plus_next", "Mupen64Plus-Next" }, { "parallel_n64", "ParaLLEl N64" } } },
 		{ "fbneo", "FinalBurn Neo", { { "fbneo", "FBNeo" } } },
 		{ "pico-8", "PICO-8", { { "fake08", "Fake-08" } } },
 	};
 	static bool coreInstalled(const std::string& core)
 	{
+        if(core=="kairo98" || core=="swanstation" || core=="mesen" || core=="mesen-s") return false;
 		if (core=="mdcompanion_sa") return access("/usr/libexec/banana/run-mdcompanion", X_OK)==0 || std::getenv("BANANA_TEST_MDCOMPANION");
 		if (core=="kyuhachi_sa") return kyuhachi::installed();
 		if(core=="duckstation_sa") return access("/usr/lib/banana/duckstation/duckstation-nogui", X_OK)==0 || std::getenv("BANANA_TEST_DUCKSTATION");
@@ -493,7 +494,7 @@ namespace banana
 	}
 	static bool gameCoreSystem(const std::string& id)
 	{
-		return id=="n3ds" || id=="psp" || (id=="saturn" && yabadabadooAvailable()) || std::any_of(std::begin(RA_SYSTEMS),std::end(RA_SYSTEMS),[&](const auto& sys) { return id==sys.id && sys.cores.size()>1; });
+		return id=="n3ds" || (id=="saturn" && yabadabadooAvailable()) || std::any_of(std::begin(RA_SYSTEMS),std::end(RA_SYSTEMS),[&](const auto& sys) { return id==sys.id && sys.cores.size()>1; });
 	}
 	static std::string gameCoreKey(const std::string& system,const std::string& path)
 	{
@@ -504,7 +505,7 @@ namespace banana
 		if(path.empty() || !gameCoreSystem(system)) return {};
 		auto chosen=perGame("ra-game-cores.conf",gameCoreKey(system,path));
         if(system=="n3ds") return chosen=="peel" || chosen=="lizahar" ? chosen : "";
-        if(system=="psp") return chosen=="easypsp_old" || chosen=="easypsp_20" ? chosen : "";
+        if(system=="psp") return "";
         if(system=="saturn") return chosen=="pirry" || chosen=="yabadabadoo" ? chosen : "";
 		for(const auto& entry:RA_SYSTEMS) if(system==entry.id)
 			for(const auto& c:entry.cores) if(chosen==c.first && coreInstalled(chosen)) return chosen;
@@ -521,8 +522,7 @@ namespace banana
     }
 
     bool Settings::psp20ForGame(const std::string& rom) {
-        const auto core=gameCoreOverride("psp",rom);
-        return core.empty()?psp20Settings():core=="easypsp_20";
+        (void)rom; return true;
     }
 
     // The native pause menu uses the same file, above gba-ds.cfg and below per-ROM preferences.
@@ -1042,10 +1042,7 @@ namespace banana
 				const auto sec=emulatorDefaultsSection(p.second);
 				page(p.first,p.second);
 				if (p.first == "psp") {
-					const auto legacy = getConfValue(data + "/easypsp-trial.conf", "mode", "off");
-					add(sec.c_str(),"gamepad","Emulator","Choose the version that opens PSP games directly.",
-						df,"psp.easypsp_trial",{"EasyPSP Old","EasyPSP 2.0.1"},{"off","on"});
-					items.back().def = legacy == "on" || legacy == "firmware" || legacy == "xmb" ? "on" : "off";
+					add(sec.c_str(),"gamepad","Emulator","PPSSPP 2.0.2 is the supported standalone emulator.","","psp.engine_info",{"EasyPSP 2.0.2"},{""},Item::INFO);
 				} else {
 					add(sec.c_str(),"gamepad","Emulator","Standalone emulator using the Mali Vulkan graphics stack.","","dreamcast.engine_info",{"EasyCast (Flycast)"},{""},Item::INFO);
 				}
@@ -1764,12 +1761,8 @@ namespace banana
         if(gameCoreOverride("n3ds",ds)!="lizahar" || !open3ds("3ds")) return false;
         setConfValue(data+"/settings.conf","n3ds_emulator","lizahar");
         openGame("PSP title","Fixture.iso",false,"psp/Fixture.iso","","",psp,"","psp");
-        if(pgRows.empty() || pgRows.front()!=PG_CORE ||
-           pgCoreValues!=std::vector<std::string>{"","easypsp_old","easypsp_20"}) return false;
-        pressGame(Key::LEFT);
-        if(gameCoreOverride("psp",psp)!="easypsp_20" || !psp20ForGame(psp)) return false;
-        pressGame(Key::LEFT);
-        if(gameCoreOverride("psp",psp)!="easypsp_old" || psp20ForGame(psp)) return false;
+        if(std::find(pgRows.begin(),pgRows.end(),PG_CORE)!=pgRows.end() || !psp20ForGame(psp)) return false;
+        if(!gameCoreOverride("psp",psp).empty()) return false;
         if(yabadabadooAvailable()) {
             const auto sat="/data/roms/saturn/Fixture.chd";
             openGame("Saturn title","Fixture.chd",false,"saturn/Fixture.chd","","",sat,"","saturn");
@@ -4441,7 +4434,7 @@ namespace banana
 		if(!load() || rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]!="3") return false;
 		if(perGame("rpg-per-game.conf",rpg::key(key)+".psp20.resolution")!="") return false;
 		setConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial","off");
-		if(!load() || rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]!="") return false;
+		if(!load() || rpgChoice(PG_RPG_SCALE)->values[pgRpg[PG_RPG_SCALE]]!="3") return false;
 		for(const auto& system:{"psp", "dreamcast"}) {
 			gameSystem(system);
 			gameProjectKey(std::string(system)+"/fixture.iso");
@@ -4493,8 +4486,7 @@ namespace banana
 				continue;
 			}
 			if (key == emulatorDefaultsKey("psp")) {
-				if (!selectHeadlessSetting("psp.easypsp_trial") || items[sel].values != std::vector<std::string>{"off", "on"}
-					|| !selectHeadlessSetting("psp_firmware") || press(Key::A) != PSP_FIRMWARE) {
+				if (selectHeadlessSetting("psp.easypsp_trial") || !selectHeadlessSetting("psp_firmware") || press(Key::A) != PSP_FIRMWARE) {
 					log("FAIL PSP firmware menu actions");
 					return false;
 				}
@@ -8336,11 +8328,7 @@ namespace banana
 		files(PG_RPG_MIDI,"soundfont","MIDI SoundFont",mkxp?bios+"/mkxp/soundfonts":bios+"/easyrpg-player/Soundfont",true);
 		return result;
 	}
-	bool Settings::psp20Settings() const {
-		const auto legacy = getConfValue(data+"/easypsp-trial.conf","mode","off");
-		const auto fallback = legacy=="on"||legacy=="firmware"||legacy=="xmb" ? "on":"off";
-		const auto selected=getConfValue(data+"/emulator-defaults.conf","psp.easypsp_trial","");
-		return (selected=="on" || selected=="off" ? selected : fallback)=="on";
+	bool Settings::psp20Settings() const { return true;
 	}
 	static bool pspNativeOption(const std::string& key) {
 		return key=="resolution" || key=="frameskip" || key=="filter" || key=="vsync" || key=="sound";
@@ -8681,7 +8669,7 @@ namespace banana
             if(system=="n3ds") {
                 pgCoreNames={"Lizahar3DSEN","Peel 3DS"}; pgCoreValues={"lizahar","peel"};
             } else if(system=="psp") {
-                pgCoreNames={"EasyPSP Old","EasyPSP 2.0.1"}; pgCoreValues={"easypsp_old","easypsp_20"};
+                pgCoreNames={"EasyPSP 2.0.2"}; pgCoreValues={"easypsp_20"};
             } else if(system=="saturn" && yabadabadooAvailable()) {
                 pgCoreNames={"Yaba Sanshiro (Pirry)","Yabadabadoo"}; pgCoreValues={"pirry","yabadabadoo"};
             }
@@ -8917,7 +8905,7 @@ namespace banana
                 }
 				if (pgSystem=="psp") {
 					const auto engine=pgRunning && !pgActiveEngine.empty()?pgActiveEngine:
-					    (psp20ForGame(pgPath)?"easypsp_20":"easypsp_old");
+					    "easypsp_20";
 					openRaSettings(pgSystem,pgPath,true,"psp",engine);
 					return MOVED;
 				}

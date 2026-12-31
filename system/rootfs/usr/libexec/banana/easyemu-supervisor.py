@@ -69,7 +69,7 @@ def valid_bundle(runtime, manifest):
     if (runtime / ".ready").read_text().strip() != manifest["sha256"]:
         return False
     return all((runtime / p).is_file() for p in (
-        "psp/PPSSPPSDL", "dreamcast/flycast", "lib/libmali.so.1",
+        "psp/controls.ini", "dreamcast/flycast", "lib/libmali.so.1",
         "lib/mali.json", "mali_kbase.ko"))
 
 
@@ -203,9 +203,12 @@ def install_bundle(data, manifest, log, cancelled=lambda: False, progress=lambda
             for i, m in enumerate(members):
                 if cancelled():
                     raise InterruptedError("runtime install cancelled")
-                tf.extract(m, staging, filter="data")
+                # The legacy PSP executable is not installed on fresh 0.8.0.55 profiles.
+                # Keep the shared controls template, GPU module and Dreamcast runtime.
+                if Path(m.name).as_posix() != "psp/PPSSPPSDL":
+                    tf.extract(m, staging, filter="data")
                 progress("installing", str((i + 1) * 100 // max(1, len(members))) + "%")
-        for exe in ("psp/PPSSPPSDL", "dreamcast/flycast"):
+        for exe in ("dreamcast/flycast",):
             (staging / exe).chmod(0o755)
         (staging / ".ready").write_text(digest + "\n")
         if not valid_bundle(staging, manifest):
@@ -464,15 +467,8 @@ def install_psp_firmware(data, root=PSP_TRIAL_ROOT, lock=Path("/run/banana/easye
 
 
 def psp_game_mode(data):
-    """A game override wins; otherwise retain the existing global and legacy order."""
-    chosen = os.environ.get("BANANA_GAME_CORE", "")
-    if chosen in ("easypsp_20", "easypsp_old"):
-        return "on" if chosen == "easypsp_20" else "off"
-    selected = read_conf(data / "banana/emulator-defaults.conf").get("psp.easypsp_trial")
-    if selected in ("on", "off"):
-        return selected
-    legacy = read_conf(data / "banana/easypsp-trial.conf").get("mode", "")
-    return "on" if legacy in ("on", "firmware", "xmb") else "off"
+    """Retired PSP Old overrides are ignored. PPSSPP 2.0.2 only."""
+    return "on"
 
 
 # SDL3 maps A/B/X/Y to its logical face slots through run-easyemu.
@@ -755,7 +751,7 @@ def run(system, rom, data, key, log, logf):
         log("system=" + system + " rom=" + rom)
         psp_tool = PSP_TOOLS.get(rom) if system == "psp" else None
         if psp_tool and not Path("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL").is_file():
-            raise RuntimeError("EasyPSP 2.0.1 is not installed")
+            raise RuntimeError("EasyPSP 2.0.2 is not installed")
         cmd = os.environ.get("BANANA_RA_CMD")
         if cmd:
             fd = os.open(cmd, os.O_RDWR|os.O_NONBLOCK|os.O_CLOEXEC|os.O_NOFOLLOW)
@@ -804,12 +800,12 @@ def run(system, rom, data, key, log, logf):
         opts = settings(data, system, key, psp20=requested_psp20, disc=disc)
         log("settings=" + json.dumps(opts) + " lease=" + str(bool(lease)))
         trial = psp_trial_launch(data, runtime, opts, bool(lease), psp_tool) if system == "psp" else None
-        if psp_tool and not trial:
-            raise RuntimeError("EasyPSP 2.0.1 is not installed")
+        if system == "psp" and not trial:
+            raise RuntimeError("EasyPSP 2.0.2 is not installed; legacy PSP disabled")
         trial_mode = ""
         if trial:
             env, args, cwd, user, trial_mode = trial
-            log("EasyPSP 2.0.1: " + trial_mode)
+            log("EasyPSP 2.0.2: " + trial_mode)
         else:
             env, args, cwd = configure(runtime, user, system, opts, bool(lease), dc_duo=dc_duo)
         env.update(BANANA_SA_MENU_FILE=str(menu), BANANA_SA_QUIT_FILE=str(quitfile))

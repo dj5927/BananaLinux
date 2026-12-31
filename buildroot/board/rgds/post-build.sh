@@ -92,3 +92,11 @@ if [ "${BANANA_SKIP_YABADABADOO:-0}" != 1 ]; then
     python3 "$(dirname "$0")/../../../tools/bundle-yabadabadoo.py" \
         "$T" "${BANANA_YABADABADOO_CACHE:-$BINARIES_DIR/yabadabadoo}"
 fi
+
+# Move the five pinned offline installers outside rootfs; preserve the exact
+# upstream 2wist payload for the standard board. Fresh images seed slot B.
+if [ "$V" = 0.8.0.55 ]; then
+    python3 "$(dirname "$0")/../../../tools/rgds055-package.py" relocate \
+        "$T" "$BINARIES_DIR/rgds-offline-bundles" "$BINARIES_DIR/rgds055-retired" "${2:-rgds}" \
+        "${BANANA_RGDS_OFFLINE_DIR:-$BINARIES_DIR/rgds-offline-input}"
+fi

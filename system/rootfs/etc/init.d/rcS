@@ -134,6 +134,10 @@ mark "rcS: data mounted"
 # Apply validated settings before defaults, SD binds and the frontend can write.
 /usr/libexec/banana/userdata-backup apply-pending || :
 /usr/libexec/banana/data-layout
+# Relocated offline ZIPs are verified and staged before the existing seeders.
+if [ ! -e /run/banana/data-failed ] && [ -r /etc/banana/rgds-offline-bundles.json ]; then
+    python3 /usr/libexec/banana/rgds-offline-seed.py "${DISK}p3" >> /run/banana/rgds-offline-seed.log 2>&1 || logger -t banana "Offline bundle provisioning incomplete; retry on next boot"
+fi
 # Built-in Korean BananaPlayer (independent of original Store app). No download.
 if [ ! -e /run/banana/data-failed ] && [ ! -e /data/store/data/.banana-bananaplayer-kr-seeded-0.9.12.2 ]; then
     python3 /usr/libexec/banana/seed-bananaplayer-kr.py >> /run/banana/bananaplayer-kr-seed.log 2>&1 || :

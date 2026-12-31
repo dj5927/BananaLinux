@@ -7,6 +7,10 @@ SYSTEMS=/etc/banana/systems.conf
 /usr/libexec/banana/systems-merge 2>/dev/null && [ -s /run/banana/systems.conf ] && SYSTEMS=/run/banana/systems.conf
 mkdir -p $D/banana/logs $D/banana/updates $D/banana/downloads $D/bios $D/saves $D/states  # (banana/updates: where the release notes say to put an update; banana/downloads: Files' downloads and unpackings, the jobs)
 # Dedicated paths supported by the launchers; mkdir -p never replaces existing BIOS files.
+# 2wist upstream expects BIOS beneath the PS2 ROM folder. Only the tested RG DS board.
+if [ "$(cat /etc/banana/board 2>/dev/null)" = rgds ]; then
+    mkdir -p "$D/roms/ps2/bios"
+fi
 mkdir -p "$D/bios/psx" "$D/bios/dc" "$D/bios/dreamcast" "$D/bios/fbneo" "$D/bios/pcenginecd" "$D/bios/np2kai"
 mkdir -p $D/bios/rtp/2000 $D/bios/rtp/2003 $D/bios/easyrpg-player/Font $D/bios/easyrpg-player/Soundfont
 mkdir -p "$D/bios/mkxp/rtp/xp" "$D/bios/mkxp/rtp/vx" "$D/bios/mkxp/rtp/vxace" "$D/bios/mkxp/rtp/fonts" "$D/bios/mkxp/fonts" "$D/bios/mkxp/soundfonts"

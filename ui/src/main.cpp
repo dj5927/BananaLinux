@@ -4811,9 +4811,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			access("/usr/lib/banana/duckstation/duckstation-nogui",X_OK)==0;
 		const bool nativeEasy = sd.id == "psp" || sd.id == "dreamcast" || sd.id == "saturn" || nativeDuck;
 		if(nativeDuck) { gameSysId="duckstation"; ra=false; }
-		const bool wantsSwan=sd.id=="psx" &&
-			effectivePSCore=="swanstation" &&
-			(access("/usr/lib/libretro/swanstation_libretro.so",R_OK)==0 || access("/data/retroarch/cores/swanstation_libretro.so",R_OK)==0);
+		const bool wantsSwan=false; // retired RG DS core; legacy preferences never open its private panel
 		// SwanStation's hardware context still comes from RetroArch; Auto/BananaFront
 		// use Banana's own controls and menu on the other panel.
 		const auto psFrontend=emulatorDefault("ra_frontend", getConfValue(o.data+"/settings.conf","ra_frontend",
@@ -5601,7 +5599,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 			case 23: detail = "Close the running emulator and try again."; break;
 			case 24: title = "PSP firmware kept"; detail = "The installed firmware is newer. It was not replaced."; break;
 			case 25: title = "PSP firmware already installed"; detail = "PSP 6.61 is ready. Choose Boot into XMB in the PSP game list."; break;
-			case 26: detail = "EasyPSP 2.0.1 is not installed."; break;
+			case 26: detail = "EasyPSP 2.0.2 is not installed."; break;
 			}
 			logf("PSP firmware installation result: %d", result);
 			std::lock_guard<std::mutex> l(worker.uiLock);
@@ -5620,7 +5618,7 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 				settingsView.pspFirmwareNotice("Installing PSP firmware", "Please wait for installation to finish.");
 			} else if (access("/usr/share/banana/easypsp-2.0/psp/PPSSPPSDL", X_OK) != 0) {
 				std::lock_guard<std::mutex> l(worker.uiLock);
-				settingsView.pspFirmwareNotice("EasyPSP 2.0.1", "EasyPSP 2.0.1 is not installed.");
+				settingsView.pspFirmwareNotice("EasyPSP 2.0.2", "EasyPSP 2.0.2 is not installed.");
 			} else if (xmb) {
 				const std::string vsh = o.data + "/easyemu/userdata/psp-2.0-trial/config/ppsspp/PSP/NAND/flash0/vsh/module/vshmain.prx";
 				if (access(vsh.c_str(), R_OK) == 0) {

@@ -43,6 +43,10 @@ EASYCAST=banana-easycast-duo-0.3.2-banana-r3.tar.gz
 if [ -f "$EASYCAST_MANIFEST" ]; then
     python3 "$HERE/../../../tools/bundle-easycast-duo.py" seed "banana-$BOARD.img" "$EASYCAST" "$EASYCAST_MANIFEST"
 fi
+OFFLINE="$BINARIES_DIR/rgds-offline-bundles"
+if [ -d "$OFFLINE" ] && [ -f "$TARGET_DIR/etc/banana/rgds-offline-bundles.json" ]; then
+    python3 "$HERE/../../../tools/rgds055-package.py" seed-image "banana-$BOARD.img" "$OFFLINE" "$BOARD"
+fi
 gzip -kf9 "banana-$BOARD.img"
 # the same system as an update package (Settings > System > Update reads it from banana/updates/ on the card)
 VERSION=$(cat "$HERE/../../../VERSION")
@@ -56,6 +60,9 @@ printf 'banana-boot-trial-v1\n' > "$U/boot-confirm"
 (cd "$U" && sha256sum Image *.dtb rootfs.squashfs boot-confirm > sha256sums)
 if [ -f "$U/$RPG" ]; then (cd "$U" && sha256sum "$RPG" >> sha256sums); fi
 if [ -f "$U/$EASYCAST" ]; then (cd "$U" && sha256sum "$EASYCAST" >> sha256sums); fi
+if [ -d "$OFFLINE" ] && [ -f "$TARGET_DIR/etc/banana/rgds-offline-bundles.json" ]; then
+    python3 "$HERE/../../../tools/rgds055-package.py" add-payload "$U" "$OFFLINE" "$BOARD"
+fi
 tar -cf "$U.tar" "$U"
 rm -rf "$U"
 sha256sum "$U.tar" "banana-$BOARD.img.gz" > "SHA256SUMS-512-$BOARD.txt"

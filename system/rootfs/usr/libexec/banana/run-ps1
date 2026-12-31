@@ -9,6 +9,10 @@
 selected=${BANANA_GAME_CORE:-$(emu_override core.psx)}
 [ -n "$selected" ] || selected=$(sed -n '/^ *core\.psx *= */{s///;h};${x;p}' /data/banana/settings.conf 2>/dev/null)
 [ -n "$selected" ] || selected=$(sed -n '/^ *core\.psx *= */{s///;h};${x;p}' /etc/banana/settings.conf 2>/dev/null)
+if [ "$selected" = swanstation ]; then
+    selected=pcsx_rearmed
+    export BANANA_GAME_CORE=pcsx_rearmed
+fi
 if [ "$selected" = duckstation_sa ]; then
     if [ ! -x /usr/lib/banana/duckstation/duckstation-nogui ]; then
         echo "run-ps1: DuckStation SA selected, but the bundled runtime is missing or not executable" >&2

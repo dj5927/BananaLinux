@@ -26,3 +26,14 @@ face_sdl_mapping() {
     esac
     export SDL_GAMECONTROLLERCONFIG="190000004b4800000111000000010000,RetroGame Joypad,$face,back:b8,dpdown:b14,dpleft:b15,dpright:b16,dpup:b13,leftshoulder:b4,leftstick:b11,lefttrigger:b6,leftx:a0,lefty:a1,rightshoulder:b5,rightstick:b12,righttrigger:b7,rightx:a2,righty:a3,start:b9,platform:Linux,"
 }
+
+# Compatibility mapping for retired built-in cores (no modification of user configuration).
+rgds_supported_core() {
+    case "$1" in
+        kairo98) printf np2kai ;;
+        swanstation) printf pcsx_rearmed ;;
+        mesen) printf fceumm ;;
+        mesen-s) printf snes9x ;;
+        *) printf '%s' "$1" ;;
+    esac
+}

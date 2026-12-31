@@ -177,11 +177,8 @@ def game_prefix(key):
 
 def scopes(data, system, key, psp_engine=""):
     base = data / "emulator-defaults.conf"
-    _, defaults = read_conf(base)
-    _, legacy = read_conf(data / "easypsp-trial.conf")
-    psp20 = system == "psp" and defaults.get("psp.easypsp_trial", "on" if legacy.get("mode") in ("on", "firmware", "xmb") else "off") == "on"
-    if system == "psp" and psp_engine in ("easypsp_old", "easypsp_20"):
-        psp20 = psp_engine == "easypsp_20"
+    # RG DS .55: always edit the native PPSSPP 2.0.2 profile; preserve old files.
+    psp20 = system == "psp"
     platform = "psp20" if psp20 else system
     if not key:
         return base, platform + ".", base, platform + "."

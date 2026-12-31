@@ -1,0 +1,20 @@
+{
+  "algorithm": "sha256",
+  "format": 1,
+  "superblock": false,
+  "data_block_size": 4096,
+  "hash_block_size": 4096,
+  "data_blocks": 29495,
+  "root_hash": "20c1c33e755072b3b49a3f74b9d3a5290d7c65b094c87c2cc417faf06b30e394",
+  "salt": "0062c658022d0ff965cc591825cf5c60bf5c26f1f065f5db5dab6a5a85a1bbc5",
+  "image": {
+    "bytes": 120811520,
+    "sha256": "0062c658022d0ff965cc591825cf5c60bf5c26f1f065f5db5dab6a5a85a1bbc5"
+  },
+  "tree": {
+    "bytes": 958464,
+    "sha256": "5710947d09c83e981ec643c13ccb5df9b54ce22b88fe810c6d0ad28c4cf0aa91"
+  },
+  "scope": "RG DS and Plus 0.8.0.54 / 0.8.0.55",
+  "trial_enabled": true
+}

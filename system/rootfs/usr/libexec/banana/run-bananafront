@@ -9,6 +9,7 @@ case $1 in /*) CORE=$1 ;; esac          # (tests: a core by its path)
 ROM=$2
 # Per-system defaults are separate from global settings and the core's own overrides.
 . "$(dirname "$0")/emulator-defaults"
+case "$1" in kairo98|swanstation|mesen|mesen-s) CORE=/usr/lib/libretro/$(rgds_supported_core "$1")_libretro.so ;; esac
 [ ! -f "$(dirname "$0")/ra-settings-launch" ] || . "$(dirname "$0")/ra-settings-launch"
 export BANANA_FACE_LAYOUT="$(face_layout)"
 setting() {
@@ -26,6 +27,7 @@ export BANANA_LANGUAGE="${BANANA_LANGUAGE:-$(setting language)}"
 # the core Settings > Other systems picked for the system (as run-retroarch: the image's, then the card's)
 if [ -n "$BANANA_SYSTEM" ] && [ "${1#/}" = "$1" ]; then
     c=${BANANA_GAME_CORE:-$(setting "core.$BANANA_SYSTEM")}
+    c=$(rgds_supported_core "$c")
     case "$c" in *[!a-z0-9_-]*) c= ;; esac
     for d in /usr/lib/libretro /data/retroarch/cores; do
         [ -n "$c" ] && [ -f $d/${c}_libretro.so ] && { CORE=$d/${c}_libretro.so; break; }

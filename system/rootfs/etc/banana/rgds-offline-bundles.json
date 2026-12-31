@@ -1,0 +1,64 @@
+{
+  "version": "0.8.0.55",
+  "bundles": [
+    {
+      "name": "banana-easyemu-0.5.3.6.39.tar.gz",
+      "size": 57835215,
+      "sha256": "694a598d7bee5a551ef7e732c856121e6f0ab52c4d44bdfc05c390aeecaa9a3c",
+      "previous_dir": "offline-runtimes",
+      "boards": [
+        "rgds",
+        "rgds-plus"
+      ]
+    },
+    {
+      "name": "banana-nintendo-3ds-r19.tar.gz",
+      "size": 18562215,
+      "sha256": "1007c00b0eec1486412840acfb7ace9427546130fe978c5cd469d38e6494c5a4",
+      "previous_dir": "offline-runtimes",
+      "boards": [
+        "rgds",
+        "rgds-plus"
+      ]
+    },
+    {
+      "name": "BananaPlayer_kr-0.9.12.2-Apps-SD.zip",
+      "size": 30943207,
+      "sha256": "596c62b9ab2ce448ae4df3197bfe89e67ae59c2658b12b82745e11656285496b",
+      "previous_dir": "offline-apps",
+      "boards": [
+        "rgds",
+        "rgds-plus"
+      ]
+    },
+    {
+      "name": "gba-ds-v1.9.6-linux-aarch64.zip",
+      "size": 7532410,
+      "sha256": "5b13bb7c0f1548773a4deb2188f0ad5c201ce585d750d724aba516dbcea8f75a",
+      "previous_dir": "offline-apps",
+      "boards": [
+        "rgds",
+        "rgds-plus"
+      ]
+    },
+    {
+      "name": "Peel-3DS-v0.3.4-rgds-opengl-offline-only.zip",
+      "size": 64953943,
+      "sha256": "9df806ee31782846d50404c2cced61b0da0dff56182d263521244b0d9007358a",
+      "previous_dir": "peel3ds",
+      "boards": [
+        "rgds",
+        "rgds-plus"
+      ]
+    },
+    {
+      "name": "2wist-v0.1.6-BananaOS-RG-DS.zip",
+      "size": 24057012,
+      "sha256": "caba23c31e2fb705d3b39d3e016443015663dcaf4a12f1ca59899d44ba9492bf",
+      "boards": [
+        "rgds"
+      ],
+      "upstream": "https://github.com/ievy3/2wist/releases/tag/v0.1.6"
+    }
+  ]
+}
