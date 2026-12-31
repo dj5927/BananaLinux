@@ -1,4 +1,4 @@
-import argparse, hashlib, importlib.util, json, os, shutil, subprocess, sys, tarfile, tempfile, zipfile
+import argparse, hashlib, importlib.util, json, os, runpy, shutil, subprocess, sys, tarfile, tempfile, zipfile
 from pathlib import Path
 parser=argparse.ArgumentParser()
 parser.add_argument("--work-parent",type=Path,required=True)
@@ -58,6 +58,14 @@ for board in ("rgds","rgds-plus"):
         g=load("gba_"+board,lib/"seed-gbads.py")
         res=g.seed(root=str(td),package=dest/"gba-ds-v1.9.6-linux-aarch64.zip",store_dir=root/"usr/share/banana/apps/store")
         assert res.startswith("installed") and (data/"store/apps/gbads").is_dir() and (data/"store/data/.banana-gbads-seeded").exists(),res
+        # Peel deliberately rejects symlinks; it must read both relocated
+        # archives through the data directory without weakening storage checks.
+        run=td/"run"; run.mkdir()
+        peel=runpy.run_path(str(lib/"peel-3ds"))
+        app=peel["provision"](data,run,board)
+        assert peel["installed"](app)
+        font=peel["installed_uxbx"](data)
+        assert font and peel["valid_font"](font)
         # Independent blank B-slot first boot simulation.
         slot=td/"slot-b.img"
         with slot.open("wb") as f:

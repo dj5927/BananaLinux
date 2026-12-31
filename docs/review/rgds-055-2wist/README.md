@@ -11,7 +11,7 @@ This RG DS / RG DS Plus feature patch is built from the checksum-verified actual
   extracted on fresh installs; previously installed data remains for rollback.
 - Five exact offline installer archives move to /data/banana/offline-bundles.
   Their previous rootfs paths are symlinks so existing installers work offline.
-  SHA-256 pins, first-install and rollback-safe staging preserve existing data.
+  SHA-256 pins, first-install and rollback-safe staging preserve existing data. Peel uses the direct data paths for its runtime and separate font seed, preserving its strict no-symlink storage checks.
 - Standard RG DS only: original 2wist v0.1.6 is staged, including its native
   dual-screen UI, assets, private graphics libraries, and original Store tile.
   Its upstream release explicitly targets the standard RG DS; Plus installation

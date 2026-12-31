@@ -20,7 +20,7 @@ PATCHES=[
  "usr/libexec/banana/rgds-offline-seed.py","usr/libexec/banana/data-layout",
  "usr/libexec/banana/easyemu-supervisor.py","usr/libexec/banana/emulator-defaults",
  "usr/libexec/banana/run-bananafront","usr/libexec/banana/run-retroarch","usr/libexec/banana/run-ps1",
- "usr/libexec/banana/sa_controller_profiles.py","usr/libexec/banana/stage-emulator-runtimes","usr/libexec/banana/tube/runtime_mount.py",
+ "usr/libexec/banana/peel-3ds","usr/libexec/banana/sa_controller_profiles.py","usr/libexec/banana/stage-emulator-runtimes","usr/libexec/banana/tube/runtime_mount.py",
  "usr/libexec/banana/tube/runtime_seed.py",
 ]
 IMAGE_OFFSET=256*1024**2

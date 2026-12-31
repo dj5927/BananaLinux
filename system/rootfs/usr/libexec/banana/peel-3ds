@@ -250,7 +250,7 @@ def provision(data=DATA, run=RUN, board=None, offline=None):
             if previous:
                 return previous
             raise OSError("An incomplete Peel runtime already exists; it was not overwritten.")
-        bundle = checked(BUNDLED if offline is None else offline)
+        bundle = checked((data / "banana/offline-bundles" / OFFLINE_FILE) if offline is None else offline)
         try:
             verify_offline(bundle)
         except (OSError, ValueError) as error:
@@ -343,7 +343,7 @@ def installed_uxbx(data, archive=None):
             except OSError:
                 continue
     try:
-        with tarfile.open(checked(archive or FONT_ARCHIVE),"r:gz") as bundle:
+        with tarfile.open(checked(archive or (data / "banana/offline-bundles" / FONT_ARCHIVE.name)),"r:gz") as bundle:
             item=bundle.getmember("fonts/bx.bin")
             if not item.isfile() or item.size!=FONT_SIZE:
                 return None
