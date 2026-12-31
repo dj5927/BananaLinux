@@ -47,3 +47,11 @@ Duo 저장소/빌드/피드 변경 없음.
 - RGDS, Plus ARM64 headless 메뉴 1024×768·640×480 통과. 실제 .55 사용자 공간에서 Fetch 62개, Bshare 두 모델 각각 수신 67·송신 23개, 스크래퍼 전부 통과. 7z/RAR 테스트는 7zz 미설치로 생략.
 - Boot guard 합성 13개 전체 통과 (성공, 시간초과, interrupted, 잘못된 UUID/clone, 복구 슬롯 등).
 - repackage: `repack-test.py`; SHA-256 확인된 .55 OTA로부터 512MiB 시험판을 구성하며 물리 디스크, 실제 SD/eMMC 및 공개 피드를 변경하지 않는다.
+
+## 최종 로컬 테스트 결과
+- RG DS 900,771,840 bytes / 135.95 MiB 슬롯 여유, SHA-256 bff538fc3f1fffa656d9963ea5adc8fc030120501d19e81d9ff4bbb9f26bcfbf.
+- RG DS Plus 876,748,800 bytes / 135.91 MiB 슬롯 여유, SHA-256 14851d1a9a7da8497c620aeb5283638451a8155ec71437bb2a0a2b9a1639890f.
+- 최종 tar의 전 구성 파일과 rootfs 변경 파일 재읽기 해시 검증. 기존 kernel, DTB, 오프라인 에뮬레이터, 2wist (RG DS 전용), Tube image/verity, RPG/Pocket Native/MD runtime 해시 동일. .56 패키지의 ARM64 프로그램 5개 동적 로더 및 양 기종 메뉴 실행 검증 완료.
+- 실제 .55 업데이트 스크립트 및 새 .56 스크립트로 두 기종 A→B/B→A 설치와 이전 슬롯 복귀를 각각 시험(4/4), 대상 rootfs 전체 읽기 SHA 및 DTB/Image 비교, 원래 슬롯과 합성 사용자 저장 보존 확인.
+- 두 기종에서 .56으로 새 오프라인 번들, Tube 이미지/verity 해시, Pocket Native 및 MD Companion 첫 준비/재사용 성공.
+- 실제 기기 테스트 전, 공개 OTA 피드 및 기존 .55 릴리스 변경 없음.
