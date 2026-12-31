@@ -277,6 +277,13 @@ head -c 200000 /dev/zero > "$T/Peel.gba.part"
 job 4-part "$id" no no "get|1000|/Games/GBA/Peel.gba|$T/Peel.gba"
 $F run
 check "a stale part dropped" 'cmp -s "$S/Games/GBA/Peel.gba" "$T/Peel.gba"'
+# a smaller part, another file's of the same name: its bytes aren't the file's, started again; and one as big as the file
+for n in 300 $(wc -c < "$S/Games/GBA/Peel.gba"); do
+    rm -f "$T/Peel.gba"; head -c "$n" /dev/urandom > "$T/Peel.gba.part"
+    job "4-other$n" "$id" no no "get|$(wc -c < "$S/Games/GBA/Peel.gba")|/Games/GBA/Peel.gba|$T/Peel.gba"
+    $F run
+    check "another file's part of $n bytes not gone on with" 'cmp -s "$S/Games/GBA/Peel.gba" "$T/Peel.gba" && [ ! -e "$T/Peel.gba.part" ]'
+done
 # stopped in the middle: the part and the job kept, the next run goes on from there
 head -c 3000000 /dev/urandom > "$S/Games/big.bin"
 job 5-stop "$id" no no "get|3000000|/Games/big.bin|$T/big.bin"

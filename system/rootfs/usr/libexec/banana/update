@@ -84,6 +84,14 @@ fail() {
 # what was just written, read back from the card and not from memory (the page cache holds what was written, so a
 # card that dropped the writes would still hash right)
 uncache() { sync; echo 3 > /proc/sys/vm/drop_caches 2>/dev/null; }
+# Read the file back from the card before publishing its final name.
+put_slot_file() {
+    cp "$DIR/$1" "/boot/$TO/$1.new" || fail "can't write /boot/$TO/$1"
+    uncache
+    [ "$(hash_of "/boot/$TO/$1.new")" = "$(hash_of "$DIR/$1")" ] ||
+        { rm -f "/boot/$TO/$1.new"; fail "/boot/$TO/$1 reads back wrong"; }
+    mv -f "/boot/$TO/$1.new" "/boot/$TO/$1" && sync || fail "can't write /boot/$TO/$1"
+}
 boot_rw() { mount -o remount,rw /boot || fail "the boot partition can't be written"; }
 trial_flush() { /usr/libexec/banana/boot-syncfs "$1"; }
 boot_flush() { if [ -n "${BOOT_TRIAL_MODE:-}" ]; then trial_flush /boot/; else sync; fi; }
@@ -349,7 +357,7 @@ apply|reinstall)
         DIR=$(ls -d "$X"/*/ 2>/dev/null | head -n 1); DIR=${DIR%/}
         [ -n "$DIR" ] || DIR=$X
     fi
-    for f in Image rootfs.squashfs VERSION board sha256sums; do [ -f "$DIR/$f" ] || fail "the package has no $f"; done
+    for f in Image rootfs.squashfs VERSION board sha256sums; do [ -n "$f" ] && [ -f "$DIR/$f" ] || fail "the package has no ${f:-checksum filename}"; done
     DTB=$(ls "$DIR"/*.dtb 2>/dev/null | head -n 1); [ -n "$DTB" ] || fail "the package has no device tree"
     PB=$(cat "$DIR/board"); PV=$(cat "$DIR/VERSION")
     # a universal package fits any card (it has this handheld's device tree too; a card made for one handheld names
@@ -359,17 +367,17 @@ apply|reinstall)
     # comes out right the second time); still wrong, the package itself is damaged (#36: a download or a copy to the
     # card cut short or changed), and its own checksum is shown to compare with the release's SHA256SUMS
     bad=
-    while read -r h f; do
-        [ -f "$DIR/$f" ] || fail "the package has no $f"
-        [ "$(hash_of "$DIR/$f")" = "$h" ] || { bad=$f; break; }
+    while read -r h f || [ -n "$h" ]; do
+        [ -n "$f" ] && [ -f "$DIR/$f" ] || fail "the package has no ${f:-checksum filename}"
+        [ "$(hash_of "$DIR/$f")" = "$h" ] || { bad=${f:-sha256sums}; break; }
     done < "$DIR/sha256sums"
     if [ -n "$bad" ] && [ -f "$P" ]; then
         echo "$bad's hash is wrong: unpacking again" >&2
         rm -rf "$X"; mkdir -p "$X"; sync
         tar -xf "$P" -C "$X" || fail "the package can't be unpacked"
         bad=
-        while read -r h f; do
-            [ "$(hash_of "$DIR/$f")" = "$h" ] || { bad=$f; break; }
+        while read -r h f || [ -n "$h" ]; do
+            [ "$(hash_of "$DIR/$f")" = "$h" ] || { bad=${f:-sha256sums}; break; }
         done < "$DIR/sha256sums"
     fi
     if [ -n "$bad" ]; then
@@ -421,7 +429,7 @@ apply|reinstall)
     # boot ran half a system, with no menu to pick another) and no kernel (Previous version, update switch, only goes to
     # a slot with one: after a cut-off write it went to the half-written root)
     [ "$(default_slot)" = "$TO" ] && set_default "$SLOT" clear-trial
-    boot_rw; trial_clear; rm -f /boot/$TO/Image; boot_ro
+    boot_rw; trial_clear; rm -f "/boot/$TO/Image" || fail "can't remove slot $TO's kernel"; boot_ro
     # the root, in 16 MB pieces so the progress can be told
     CHUNK=16
     pieces=$(( (SIZE + CHUNK * 1048576 - 1) / (CHUNK * 1048576) ))
@@ -434,22 +442,17 @@ apply|reinstall)
     uncache
     status "verifying"
     [ "$(head -c "$SIZE" "$PART" | sha256sum | cut -d' ' -f1)" = "$ROOT_HASH" ] || fail "slot $TO reads back wrong"
-    # the kernel and device tree beside it, then the switch
+    # Publish the verified kernel last: Previous version must not select an incomplete slot.
     boot_rw
-    mkdir -p /boot/$TO
-    for f in Image $(cd "$DIR" && ls *.dtb); do
-        cp "$DIR/$f" "/boot/$TO/$f.new" && mv -f "/boot/$TO/$f.new" "/boot/$TO/$f" || fail "can't write /boot/$TO/$f"
-        uncache
-        [ "$(hash_of "/boot/$TO/$f")" = "$(hash_of "$DIR/$f")" ] || fail "/boot/$TO/$f reads back wrong"
-    done
-    # device trees the package doesn't have would be old ones: they go
-    for f in /boot/$TO/*.dtb; do [ -f "$DIR/$(basename "$f")" ] || rm -f "$f"; done
+    mkdir -p /boot/$TO || fail "can't create slot $TO"
+    for f in /boot/$TO/*.dtb; do [ -f "$DIR/$(basename "$f")" ] || rm -f "$f" || fail "can't remove obsolete device tree"; done
+    for f in $(cd "$DIR" && ls *.dtb) Image; do put_slot_file "$f"; done
     if [ -n "$TRIAL_SUPPORTED" ] && trial_pair_ok && label_fits "$SLOT" "/boot/$SLOT" && [ -s "/boot/$SLOT/Image" ]; then
         trial_store "$TO" "$SLOT" "$PV" "$ROOT_HASH" 0
     fi
     boot_ro
-    set_default "$TO"
     rm -f $DATA/panel-tune.txt      # the new device tree is tuned on its first boot
+    set_default "$TO"
     [ -d "$UPDATES/.unpack" ] && rm -rf "$UPDATES/.unpack"
     mkdir -p $DATA/logs; echo "$(date '+%Y-%m-%d %H:%M:%S') $PV to slot $TO from $(basename "$P")" >> $DATA/logs/updates.log
     status "done $PV"

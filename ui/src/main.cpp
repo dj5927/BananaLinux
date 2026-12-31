@@ -5980,8 +5980,9 @@ if(nativeKyuhachi) swanAction(settingsView.kyuhachiTakeAction());
 		settingsView.closeServers();	// (banana-fetch's session first: its answers wake the loop through the worker's eventfd)
 	}
 	worker.finish();
-	// not straight after a game: a shutdown from it (the power button held) gives rcK's 6 s to its saves instead
-	if (shuttingDown && disp.isOpen() && settings["splash"] != "off" && nowMs() - gameEnded > 2000)
+	// straight after a game too (the power button held in one): the menu only gets here once the game's launcher has
+	// ended, its save written
+	if (shuttingDown && disp.isOpen() && settings["splash"] != "off")
 	{
 		logf("shutdown animation");
 		playOutro(disp, be, o, variant, sound);

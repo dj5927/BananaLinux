@@ -7,7 +7,7 @@
 #                                            "Yellow Planet (USA).png" the box one; /gh_raw/... that picture
 #   /gh_api_dead/                            a tree API that answers for a repository but has no trees
 #   /meta/...                                404 (no genre or year from libretro)
-#   /twilight/v2/art.png                     a green PNG for "Yellow Planet*", else 404 (TwilightBoxart's answers)
+#   /twilight/v2/art.png                     a green PNG for "Yellow Planet*", 503 for "Busy*", else 404
 #   POST /twitch/token                       client_id=good-id&client_secret=good-secret: a token, else 400
 #   POST /igdb/games                         with Client-ID good-id and "Bearer tok-1": Yellow Planet (a cover, a
 #                                            genre, a year) for a search naming it, [] for any other; else 401
@@ -66,6 +66,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if path == '/gh_raw/Nintendo_-_Game_Boy_Advance/master/Named_Boxarts/Yellow Planet (USA).png':
             return self.send(200, RED, 'image/png')
         if path == '/twilight/v2/art.png':
+            if query.get('name', [''])[0].startswith('Busy'):
+                return self.send(503, b'')
             ok = query.get('name', [''])[0].startswith('Yellow Planet') and self.headers.get('X-Twilight-Key')
             return self.send(200, GREEN, 'image/png') if ok else self.send(404, b'')
         if path == '/img/t_cover_big_2x/yp-cover.jpg':

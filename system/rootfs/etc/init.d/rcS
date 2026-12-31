@@ -118,6 +118,16 @@ fi
 [ -n "$BOOT_MOUNTED" ] || mount_boot
 # exFAT, so the card can be read and filled on any computer
 data() { mount -t exfat -o noatime,uid=0,gid=0,fmask=0000,dmask=0000,iocharset=utf8,errors=remount-ro ${DISK}p4 /data 2>/dev/null; }
+# Dirty exFAT can mount successfully without clearing its dirty flag.
+check_data() {
+    [ "$(dd if="${DISK}p4" bs=1 skip=3 count=8 2>/dev/null)" = "EXFAT   " ] || return 0
+    flag=$(dd if="${DISK}p4" bs=1 skip=106 count=1 2>/dev/null | od -An -tu1)
+    case "$flag" in *[!0-9\ ]*|"") return 0 ;; esac
+    [ $((flag & 2)) = 0 ] && return 0
+    fsck.exfat -p "${DISK}p4" >/dev/null 2>&1
+    mark "rcS: data partition checked, not cleanly unmounted before (fsck $?)"
+}
+check_data
 data || {
     fsck.exfat -y ${DISK}p4 >/dev/null 2>&1
     data

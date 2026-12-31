@@ -9,7 +9,8 @@ B=$PWD/banana-bshare
 T=$(mktemp -d)
 trap 'kill $SP $FP 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$T/run" "$T/data/banana" "$T/data/roms" "$T/hold"
-cp ../system/rootfs/etc/banana/systems.conf "$T/data/banana/systems.conf"
+cp ../system/rootfs/etc/banana/systems.conf "$T/run/systems.conf"
+printf '[nds]\nperf = balanced\n' > "$T/data/banana/systems.conf"
 echo "bshare_receive = auto" > "$T/data/banana/settings.conf"
 export BSHARE_RUN=$T/run BSHARE_DATA=$T/data BSHARE_PORT=53391 BSHARE_TEST_HOLD=$T/hold
 "$B" serve 2>"$T/serve.log" & SP=$!

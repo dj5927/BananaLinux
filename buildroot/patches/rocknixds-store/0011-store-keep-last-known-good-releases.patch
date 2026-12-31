@@ -1,0 +1,300 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BananaOS <bananaos@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 19:10:00 -0500
+Subject: [PATCH] store: keep last-known-good releases across API failures,
+ ETag revalidation, respect rate-limit resets
+
+The package manager resolved every app through the unauthenticated
+GitHub API on each refresh and rewrote latest.json from scratch, so a
+403 (60/hr/IP quota), a timeout or a malformed answer dropped the app
+to unavailable/SOON until a later refresh happened to succeed.
+
+- releases_state(): per-repo persistent cache (releases-cache.json,
+  written atomically by save_json) holding the last well-formed list,
+  its ETag and any rate-limit block. Conditional If-None-Match
+  revalidation (304 reuses the cached list; note GitHub still counts
+  304s against the core quota in practice, so this saves bandwidth,
+  the cache below saves correctness). 403/429 record blocked_until
+  from Retry-After / X-RateLimit-Reset and no request is made for
+  that repo until then; a malformed 200 never replaces the last good
+  list. One fetch per repo per operation (existing cache dict).
+- resolve() now returns (release, transient): transient means no list
+  could be had and none is cached, distinct from positively-no-release.
+- refresh() seeds latest.json from the previous file (catalog ids
+  only, so obsolete entries drop out), keeps seeded entries on
+  transient failure, drops them on a positive no-release, and prunes
+  cached repos the catalog no longer references.
+- install() falls back to the last-known version via
+  resolve_version() (URL pattern + .sha256 sidecar/digest checksum,
+  unchanged) when resolution is transiently unavailable.
+- Pinned releases path unchanged
+
+diff --git a/store/device/rocknixds-store b/store/device/rocknixds-store
+index 3085b86..0e03ded 100755
+--- a/store/device/rocknixds-store
++++ b/store/device/rocknixds-store
+@@ -204,6 +204,61 @@ def fetch(url, dest=None, timeout=30):
+     return dest if dest else r.stdout
+ 
+ 
++def fetch_cond(url, etag=None, timeout=20):
++    """(status|None, headers{lowercase: value}, body|None) without -f's all-or-nothing: a 304/403/429 must be
++    inspected, not just failed. file:// (the tests) has no headers: 200 with the body, or None."""
++    if url.startswith("file://"):
++        body = fetch(url, timeout=timeout)
++        return (200 if body is not None else None), {}, body
++    hdr = data(".fetch-hdr")
++    bod = data(".fetch-body")
++    cmd = ["curl", "-sSL", "--max-time", str(timeout), "-A", "rocknixds-store", "-D", hdr, "-o", bod]
++    if etag:
++        cmd += ["-H", "If-None-Match: " + etag]
++    try:
++        r = subprocess.run(cmd + [url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
++    except OSError:
++        return fetch_cond_urllib(url, etag, timeout)
++    if r.returncode != 0:
++        return None, {}, None
++    code, headers = 0, {}
++    try:
++        with open(hdr, encoding="utf-8", errors="replace") as f:
++            for ln in f:                                     # last header block wins (redirects)
++                ln = ln.rstrip("\r\n")
++                if ln.startswith("HTTP/"):
++                    code, headers = int(ln.split()[1]), {}
++                elif ":" in ln:
++                    k, v = ln.split(":", 1)
++                    headers.setdefault(k.strip().lower(), v.strip())
++    except (OSError, ValueError, IndexError):
++        pass
++    body = None
++    if code == 200:
++        try:
++            with open(bod, "rb") as f:
++                body = f.read()
++        except OSError:
++            body = None
++    return (code or None), headers, body
++
++
++def fetch_cond_urllib(url, etag=None, timeout=20):
++    """fetch_cond() without a curl binary"""
++    import urllib.request, urllib.error
++    hdrs = {"User-Agent": "rocknixds-store"}
++    if etag:
++        hdrs["If-None-Match"] = etag
++    req = urllib.request.Request(url, headers=hdrs)
++    try:
++        with urllib.request.urlopen(req, timeout=timeout) as r:
++            return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read()
++    except urllib.error.HTTPError as e:
++        return e.code, {k.lower(): v for k, v in (e.headers.items() if e.headers else [])}, None
++    except Exception:
++        return None, {}, None
++
++
+ def url_of(ref, base):
+     """a catalog's path (relative to the catalog, or a URL) as a URL"""
+     if re.match(r"^[a-z]+://", ref):
+@@ -486,30 +541,117 @@ def installed_version(app):
+ 
+ 
+ # ---- the newest release of each app -------------------------------------------------------------------------------
+-def releases(repo, cache):
+-    if repo not in cache:
+-        body = fetch(API.format(repo=repo), timeout=20)
++RELCACHE = None
++
++
++def relcache():
++    """the persistent per-repo releases cache {repo: {etag, blocked_until, body}}: the parsed releases list of the
++    last good answer. Loaded once, saved atomically (save_json) when it changes; a corrupt file reads as empty."""
++    global RELCACHE
++    if RELCACHE is None:
++        raw = load_json(data("releases-cache.json"), {})
++        RELCACHE = {}
++        if isinstance(raw, dict):
++            for repo, ent in raw.items():
++                if not isinstance(ent, dict):
++                    continue
++                body = ent.get("body") if isinstance(ent.get("body"), list) and all(isinstance(r, dict) for r in ent["body"]) else None
++                if body is None and not ent.get("etag") and not ent.get("blocked_until"):
++                    continue
++                try:
++                    blocked = int(ent.get("blocked_until") or 0)
++                except (TypeError, ValueError, OverflowError):
++                    blocked = 0
++                RELCACHE[repo] = {"etag": ent.get("etag") if isinstance(ent.get("etag"), str) else None,
++                                  "blocked_until": blocked, "body": body}
++    return RELCACHE
++
++
++def releases_state(repo, cache):
++    """(list|None, fresh): the repo's releases list, deduplicated per operation through cache. fresh is True when
++    the list is known current (fetched 200 or revalidated 304; falling back to the cached body after a failure is
++    stale, fresh False). None means no list is to be had right now (network, a 403/429 with nothing cached,
++    malformed body): callers must not read that as "this app has no release"."""
++    if repo in cache:
++        return cache[repo]
++    store = relcache()
++    ent = store.setdefault(repo, {"etag": None, "blocked_until": 0, "body": None})
++    now = int(time.time())
++    if ent["blocked_until"] > now:                         # rate-limited earlier: do not ask again until the reset
++        cache[repo] = (ent["body"], False)
++        return cache[repo]
++    status, headers, body = fetch_cond(API.format(repo=repo), ent.get("etag"), timeout=20)
++    changed = False
++    if status == 304:
++        if isinstance(ent.get("body"), list):
++            cache[repo] = (ent["body"], True)
++            return cache[repo]
++        ent["etag"], changed = None, True                # an etag without a body can never heal: refetch unconditional
++        save_json(data("releases-cache.json"), store)
++        status, headers, body = fetch_cond(API.format(repo=repo), None, timeout=20)
++    if status == 200 and body:
+         try:
+-            cache[repo] = json.loads(body) if body else None
++            lst = json.loads(body)
+         except ValueError:
+-            cache[repo] = None
++            lst = None
++        if isinstance(lst, list) and all(isinstance(r, dict) for r in lst):   # only a well-formed list replaces the last good one
++            if lst != ent.get("body"):
++                ent["body"], changed = lst, True
++            if headers.get("etag") and headers["etag"] != ent.get("etag"):
++                ent["etag"], changed = headers["etag"], True
++            if ent.get("blocked_until"):
++                ent["blocked_until"], changed = 0, True
++            cache[repo] = (lst, True)
++            if changed:
++                save_json(data("releases-cache.json"), store)
++            return cache[repo]
++    if status in (403, 429):                               # respect the reset the server told us
++        until = now + 300
++        ra = (headers.get("retry-after") or "").strip()
++        reset = (headers.get("x-ratelimit-reset") or "").strip()
++        cand = None
++        try:
++            if ra.isdigit():
++                cand = now + int(ra)
++            elif ra:
++                from email.utils import parsedate_to_datetime
++                dt = parsedate_to_datetime(ra)
++                cand = int(dt.timestamp()) if dt else None
++            elif reset.isdigit():
++                cand = int(reset)
++        except (TypeError, ValueError, OverflowError):
++            cand = None
++        if cand is not None and cand > now:                # a reset in the past (skewed clock, stale proxy) still backs off
++            until = cand
++        if until > ent["blocked_until"]:
++            ent["blocked_until"], changed = until, True
++    cache[repo] = (ent.get("body") if isinstance(ent.get("body"), list) else None, False)
++    if changed:
++        save_json(data("releases-cache.json"), store)
+     return cache[repo]
+ 
+ 
++def releases(repo, cache):
++    return releases_state(repo, cache)[0]
++
++
+ def resolve(app, cache):
+-    """{version, url, sha256 or sha256_url, size, notes} of the newest release, or None (offline, none yet)"""
++    """({version, url, sha256 or sha256_url, size, notes}|None, transient): the newest release. transient is True
++    only when no releases list could be had at all (offline, rate-limited, malformed) and nothing is cached: the
++    app may well have a release, its last-known metadata must be kept. A list that was had (fresh or cached) with
++    no matching release is (None, False): positively no release."""
+     rel = app.get("release") or {}
+     if rel.get("url"):                                   # pinned: a version, its URL and its sha256 in the catalog
+         if not (rel.get("version") and rel.get("sha256")):
+-            return None
++            return None, False
+         return {"version": rel["version"], "url": url_of(rel["url"], catalog_base()),
+-                "sha256": rel["sha256"].lower(), "size": rel.get("size", 0), "notes": rel.get("notes", "")}
++                "sha256": rel["sha256"].lower(), "size": rel.get("size", 0), "notes": rel.get("notes", "")}, False
+     repo, prefix, asset = rel.get("github"), rel.get("tag_prefix"), rel.get("asset")
+     if not (repo and prefix and asset):
+-        return None
+-    lst = releases(repo, cache)
++        return None, False
++    lst, fresh = releases_state(repo, cache)
+     if not isinstance(lst, list):
+-        return None
++        return None, True
+     best = None
+     for r in lst:
+         t = r.get("tag_name") or ""
+@@ -519,7 +661,7 @@ def resolve(app, cache):
+         if not VER_RE.match(v) or (best and not newer(v, best["version"])):
+             continue
+         best = release_of(repo, r, t, asset.format(version=v), v)
+-    return best
++    return best, (best is None and not fresh)              # no match in a stale list is not proof of removal: transient
+ 
+ 
+ def release_of(repo, r, tag, name, v):
+@@ -1352,11 +1494,15 @@ def install(app_id, version=None):
+     if version:
+         rel = resolve_version(app, version, cache)
+     else:
+-        rel = resolve(app, cache)
++        rel, transient = resolve(app, cache)
++        if not rel and transient:
++            known = (load_json(data("latest.json"), {}).get("apps", {}) or {}).get(app_id) or {}
++            if known.get("version"):
++                rel = resolve_version(app, known["version"], cache)   # last-known version, checksum from its .sha256/digest
+     if not rel:
+         gh = (app.get("release") or {}).get("github")
+         # the releases' list came (a list), without one of this app: not a network problem
+-        raise Fail("No network" if gh and not isinstance(cache.get(gh), list) else "No release yet")
++        raise Fail("No network" if gh and not isinstance((cache.get(gh) or (None,))[0], list) else "No release yet")
+     v = rel["version"]
+     have = installed_version(app)
+     if have and not version and not newer(v, have):
+@@ -1503,7 +1649,7 @@ def move_in(src, dest, lay):
+ def resolve_version(app, version, cache):
+     rel = app.get("release") or {}
+     if rel.get("url"):
+-        r = resolve(app, cache)
++        r, _transient = resolve(app, cache)
+         return r if r and r["version"] == version else None
+     repo, prefix, asset = rel.get("github"), rel.get("tag_prefix"), rel.get("asset")
+     if not (repo and prefix and asset) or not VER_RE.match(version):
+@@ -1595,20 +1741,33 @@ def refresh():
+     if c.get("schema", 1) > SCHEMA:
+         c["newer_schema"] = True
+     save_json(data("catalog.json"), c)
+-    cache, latest = {}, {}
++    cache = {}
++    ids = {a["id"] for a in apps() if not firmware_managed_psp(a)}
++    old = load_json(data("latest.json"), {}).get("apps", {})
++    latest = {k: v for k, v in (old.items() if isinstance(old, dict) else [])   # last-known-good, for apps in the catalog
++              if k in ids and isinstance(v, dict) and v.get("version")}
++    repos = set()
+     for a in apps():
+         if firmware_managed_psp(a):
+             continue
++        rel = a.get("release") or {}
++        if rel.get("github"):
++            repos.add(rel["github"])
+         try:
+-            r = resolve(a, cache)
++            r, transient = resolve(a, cache)
+         except Exception:                                # a bad entry never stops the others
+-            r = None
++            r, transient = None, True
+         if r:
+             latest[a["id"]] = {"version": r["version"], "size": r.get("size", 0), "notes": plain_notes(r.get("notes"))}
+-    if offline_if_none and cache and not any(isinstance(v, list) for v in cache.values()):
++        elif not transient:
++            latest.pop(a["id"], None)                    # positively no release (a list was had): drop the stale entry
++    if offline_if_none and cache and not any(v[1] for v in cache.values()):
+         out("OFFLINE")
+         return
+     save_json(data("latest.json"), {"time": int(time.time()), "apps": latest})
++    store = relcache()                                   # prune repos the catalog no longer references
++    if set(store) - repos:
++        save_json(data("releases-cache.json"), {k: v for k, v in store.items() if k in repos})
+     base = catalog_base()
+     for a in apps():
+         try:

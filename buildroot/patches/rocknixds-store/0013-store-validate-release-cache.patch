@@ -1,0 +1,74 @@
+From: BananaOS upstream da22d225ae33
+Subject: [PATCH] store: validate cached releases and keep live catalog
+
+Backend-only backport. Korean Store UI states and firmware-managed PSP unchanged.
+
+--- a/store/device/rocknixds-store
++++ b/store/device/rocknixds-store
+@@ -354,7 +354,9 @@
+     out_ = []
+     for a in catalog().get("apps", []):
+         if isinstance(a, dict) and ID_RE.match(str(a.get("id", ""))):
+-            out_.append(a)
++            rel = a.get("release") or {}
++            if isinstance(rel, dict) and isinstance(rel.get("github", ""), str):
++                out_.append(a)
+     return out_
+ 
+ 
+@@ -544,6 +546,17 @@
+ RELCACHE = None
+ 
+ 
++def valid_releases(lst):
++    return isinstance(lst, list) and all(
++        isinstance(r, dict) and isinstance(r.get("tag_name"), str) and r["tag_name"].strip()
++        and (r.get("body") is None or isinstance(r["body"], str))
++        and isinstance(r.get("draft", False), bool)
++        and isinstance(r.get("assets", []), list)
++        and all(isinstance(a, dict) and isinstance(a.get("name"), str)
++                and isinstance(a.get("size", 0), int) for a in r.get("assets", []))
++        for r in lst)
++
++
+ def relcache():
+     """the persistent per-repo releases cache {repo: {etag, blocked_until, body}}: the parsed releases list of the
+     last good answer. Loaded once, saved atomically (save_json) when it changes; a corrupt file reads as empty."""
+@@ -555,7 +568,7 @@
+             for repo, ent in raw.items():
+                 if not isinstance(ent, dict):
+                     continue
+-                body = ent.get("body") if isinstance(ent.get("body"), list) and all(isinstance(r, dict) for r in ent["body"]) else None
++                body = ent.get("body") if valid_releases(ent.get("body")) else None
+                 if body is None and not ent.get("etag") and not ent.get("blocked_until"):
+                     continue
+                 try:
+@@ -594,11 +607,11 @@
+             lst = json.loads(body)
+         except ValueError:
+             lst = None
+-        if isinstance(lst, list) and all(isinstance(r, dict) for r in lst):   # only a well-formed list replaces the last good one
++        if valid_releases(lst):
+             if lst != ent.get("body"):
+                 ent["body"], changed = lst, True
+-            if headers.get("etag") and headers["etag"] != ent.get("etag"):
+-                ent["etag"], changed = headers["etag"], True
++            if headers.get("etag") != ent.get("etag"):
++                ent["etag"], changed = headers.get("etag"), True
+             if ent.get("blocked_until"):
+                 ent["blocked_until"], changed = 0, True
+             cache[repo] = (lst, True)
+@@ -1731,9 +1744,10 @@
+     c = fetch_catalog()
+     offline_if_none = False
+     if c is None and BANANA:
+-        # BananaOS: the catalog that came with the system until one is on the network (the releases still come
+-        # from GitHub; no network for those either is OFFLINE)
+-        c = packaged_catalog()
++        # Keep a newer live catalog through an outage; use the bundled one until the first successful fetch.
++        c = load_json(data("catalog.json"), None)
++        if not (isinstance(c, dict) and c.get("_from") in catalog_urls() and isinstance(c.get("apps"), list)):
++            c = packaged_catalog()
+         offline_if_none = True
+     if c is None:
+         out("OFFLINE")

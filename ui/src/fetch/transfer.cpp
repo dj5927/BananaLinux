@@ -160,11 +160,23 @@ namespace banana
 				if (!be) return r;
 			}
 			int64_t offset = std::max<int64_t>(0, fileSize(part));
-			if (it.size >= 0 && offset == it.size && offset > 0) return Result();	// complete (cut off right before the rename)
 			p.setDone(offset);
 			if (check) { Result c = check(); if (!c) return c; }
 			int fd = open(part.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
 			if (fd < 0) return Result(Err::LOCAL, "Can't write " + part + ": " + strerror(errno));
+
+			// resuming: the part's last bytes are asked for again and compared, so that a part left by another file of the
+			// same name (another server's, another version) isn't gone on with, half of each in the game
+			std::string tail((size_t)std::min<int64_t>(offset, 64 << 10), 0);
+			int in = tail.empty() ? -1 : open(part.c_str(), O_RDONLY | O_CLOEXEC);
+			if (in >= 0)
+			{
+				if (pread(in, &tail[0], tail.size(), offset - (int64_t)tail.size()) != (ssize_t)tail.size()) tail.clear();
+				::close(in);
+			}
+			else tail.clear();
+			size_t same = 0;
+			bool other = false;
 
 			// the watchdog: no byte for stallSeconds, or a stop, and the backend is aborted (closing its connection is the
 			// one sure way to unblock a read on a dead Wi-Fi link)
@@ -187,9 +199,18 @@ namespace banana
 			int writeErr = 0;
 			int64_t n = 0, unsynced = 0;
 			p.state = Progress::DOWNLOADING;
-			Result r = be->fetch(it.remote, offset, [&](const char* data, size_t len)
+			Result r = be->fetch(it.remote, offset - (int64_t)tail.size(), [&](const char* data, size_t len)
 			{
 				if (stopped()) return false;
+				counter += (int64_t)len;
+				if (same < tail.size())
+				{
+					size_t k = std::min(len, tail.size() - same);
+					if (memcmp(data, tail.data() + same, k) != 0) { other = true; return false; }
+					same += k;
+					data += k;
+					len -= k;
+				}
 				for (size_t w = 0; w < len;)
 				{
 					ssize_t k = write(fd, data + w, len - w);
@@ -198,7 +219,6 @@ namespace banana
 					w += (size_t)k;
 				}
 				n += (int64_t)len;
-				counter += (int64_t)len;
 				p.add((int64_t)len);
 				// what arrived is kept for resuming: on the card every 64 MB, not after every piece
 				if ((unsynced += (int64_t)len) >= (64 << 20)) { fdatasync(fd); unsynced = 0; }
@@ -212,7 +232,14 @@ namespace banana
 			if (writeErr) return Result(writeErr == ENOSPC ? Err::NO_SPACE : Err::LOCAL, std::string("Writing to the card: ") + strerror(writeErr));
 			if (stalled) return Result(Err::NETWORK, "No data came for " + std::to_string(stallSeconds) + " s: the connection seems dead.");
 			if (stopped()) return Result(Err::STOPPED, "Stopped.");
+			if (other) { be.reset(); return Result(Err::NO_RESUME, "The part on the card is another file's."); }
 			if (!r) return r;
+			if (same < tail.size())
+			{
+				// (with no size known the file may be shorter than the part: going on would end here every time)
+				if (it.size < 0) return Result(Err::NO_RESUME, "The part on the card is longer than the file.");
+				return Result(Err::NETWORK, "The connection closed before the file was complete.");
+			}
 			if (syncErr) return Result(Err::LOCAL, std::string("Writing to the card: ") + strerror(syncErr));
 			if (it.size >= 0 && offset + n < it.size) return Result(Err::NETWORK, "The connection closed before the file was complete.");
 			return Result();

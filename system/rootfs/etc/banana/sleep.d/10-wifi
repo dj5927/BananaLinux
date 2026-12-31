@@ -10,7 +10,9 @@ exec 8>/run/banana/wifi-hook.lock
 flock -w 10 8 || :
 case $1 in
 pre)
-    [ -f /run/banana/wpa.pid ] && touch /run/banana/wifi-was-up
+    # (no wpa.pid yet while a "wifi up" is still starting: on by the settings counts too, as at boot in rcS)
+    if [ -f /run/banana/wpa.pid ] || { [ -f /data/banana/wifi.conf ] &&
+        ! grep -q '^ *wifi *= *off' /data/banana/settings.conf 2>/dev/null; }; then touch /run/banana/wifi-was-up; fi
     /usr/libexec/banana/wifi down 8>&-
     modprobe -r rtw88_8821cs 2>/dev/null
     touch /run/banana/wifi-unloaded

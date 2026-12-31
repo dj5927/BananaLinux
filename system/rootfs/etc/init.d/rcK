@@ -12,6 +12,7 @@ touch /run/banana/powering-off 2>/dev/null
 # copies in the vault, the save, each synced), and is given up to 10 s more rather than the card pulled from under
 # it half done
 G= START=; read -r G START 2>/dev/null < /run/banana/game.pid
+case $G in *[!0-9]*|0*|1) G= ;; esac     # (kill -1 is every process, bananad and the sync too)
 # (the start time, when the file has one, tells a reused pid; /proc/<pid>'s file times can't: they are when it was
 # first looked up)
 if [ -n "$G" ] && [ -n "$START" ]; then

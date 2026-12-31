@@ -13,6 +13,14 @@ for a in $(cat /proc/cmdline); do
     esac
 done
 [ "$LOG" != /dev/console ] && [ -f $LOG ] && mv -f $LOG $LOG.1
+# init starts the menu again if it dies. Match the two logs by kernel boot, even if a reset left no pstore.
+# The RK817's power-on reading is not the voltage at the instant of a reset.
+{
+    read -r boot < /proc/sys/kernel/random/boot_id || boot=unknown
+    read -r up rest < /proc/uptime || up=unknown
+    read -r uv < /sys/class/power_supply/battery/voltage_boot || uv=unknown
+    printf 'menu start: boot_id=%s uptime_s=%s voltage_boot_uV=%s\n' "$boot" "$up" "$uv"
+} 2>/dev/null >> "$LOG"
 # the systems list: the built-in one with the card's banana/systems.conf merged over it per system (systems-merge;
 # a card file it can't read is left out, and said so in this log)
 /usr/libexec/banana/systems-merge 2>> $LOG

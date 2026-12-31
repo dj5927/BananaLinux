@@ -1,0 +1,42 @@
+From b025e8fb037d5a85e87113548a27ef2c11efdaaa Mon Sep 17 00:00:00 2001
+From: BananaOS <bananaos@localhost>
+Date: Tue, 29 Dec 2026 18:39:07 -0500
+Subject: [PATCH] store: an app.json root of '.' is its own folder
+
+An app.json inside a package's one folder may say root "." for that
+folder. install() re-resolved the merged layout's root from the unpack
+folder, so "." made the whole unpack the package: the check file was
+looked for beside the folder instead of in it, and an otherwise complete
+package was refused as "Package incomplete" (Balatro Native 1.0.0, whose
+app.json sits in balatrobanana/ saying root "." while the tarball holds
+that one folder, and whose app.json wins over the catalog's root).
+
+Keep the folder the app.json was found in when its root is "." or absent;
+a root it names still resolves from the unpack folder, as the catalog's
+does. A catalog root of "." with the app.json at the unpack folder is
+the same folder either way.
+---
+ store/device/rocknixds-store | 7 ++++++-
+ 1 file changed, 6 insertions(+), 1 deletion(-)
+
+diff --git a/store/device/rocknixds-store b/store/device/rocknixds-store
+index 3085b86..9c72e88 100755
+--- a/store/device/rocknixds-store
++++ b/store/device/rocknixds-store
+@@ -1399,7 +1399,12 @@ def install(app_id, version=None):
+             if man.get("id", app_id) != app_id:
+                 raise Fail("Wrong app inside")
+             lay = layout(app, man)
+-            src = package_dir(x, lay)
++            # "." as an app.json's root is its own folder (where the app.json was found), not the unpacked
++            # package's folder: Balatro's app.json says "." inside its one folder, and re-rooting at the
++            # unpack folder loses its check file ("Package incomplete"). A root the app.json does not name
++            # (or names) still resolves from the unpack folder, as the catalog's does.
++            if str(man.get("root") or ".") != ".":
++                src = package_dir(x, lay)
+         if not os.path.isdir(src):
+             raise Fail("Package incomplete")
+         # an app with its own installer ("setup") puts itself in dest: its check and version are looked for there after
+-- 
+2.56.1
+

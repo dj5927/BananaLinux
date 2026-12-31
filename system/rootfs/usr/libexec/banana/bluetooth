@@ -54,7 +54,7 @@ mac_ok() { echo "$1" | grep -Eq '^([0-9A-F]{2}:){5}[0-9A-F]{2}$'; }
 save() {
     [ -d $RUN/bluetooth ] || return 0
     mkdir -p $RUN/bluealsa
-    tar -C $RUN -cf $STORE.new bluetooth bluealsa 2>/dev/null && mv -f $STORE.new $STORE
+    tar -C $RUN -cf $STORE.new bluetooth bluealsa 2>/dev/null && sync && mv -f $STORE.new $STORE && sync
     rm -f $STORE.new
 }
 
@@ -161,7 +161,8 @@ down() {
         if [ $playing = 1 ] || [ -f $HOLD ]; then echo headphones; else echo speakers; fi > $WOKE_KEPT 2>/dev/null
     fi
     rm -f $RUN/bt/audio $WOKE
-    if [ "$1" = sleep ] && [ $playing = 1 ] && mac_ok "$(cat $LAST 2>/dev/null)"; then mkdir -p $RUN/bt; touch $HOLD
+    # (asleep again before they were back: $HOLD of the sleep before still stands)
+    if [ "$1" = sleep ] && { [ $playing = 1 ] || [ -f $HOLD ]; } && mac_ok "$(cat $LAST 2>/dev/null)"; then mkdir -p $RUN/bt; touch $HOLD
     else
         rm -f $HOLD
         [ "$1" = sleep ] && echo speakers > $WOKE

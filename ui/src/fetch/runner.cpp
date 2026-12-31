@@ -388,7 +388,10 @@ namespace banana
 						record(i, "unpacked", baseName(archive));
 						logLine(p, "unpacked " + archive);
 						if (j.deleteArchive)
+						{
+							::sync();	// (what came out of it on the card before it goes: a power cut lost both)
 							for (auto& v : volumes(archive)) unlink(v.c_str());
+						}
 						return;
 					}
 					record(i, "packed", std::string(errWord(r.err)) + ": " + r.msg);

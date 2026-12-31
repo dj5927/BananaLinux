@@ -138,9 +138,10 @@ namespace banana
 		int r = Z_OK;
 		while (r != Z_STREAM_END)
 		{
-			if (s.avail_in == 0)
+			// (all of it read, and still going: inflate may hold the rest of the output, as the buffer was full. It was
+			// taken for a member cut short, and a good zip for a damaged one; one that is cut short says Z_BUF_ERROR)
+			if (s.avail_in == 0 && left > 0)
 			{
-				if (left == 0) { ok = false; break; }	// cut short
 				size_t n = (size_t)std::min<uint64_t>(left, in.size());
 				if (!get(in.data(), n)) { ok = false; break; }
 				left -= n;

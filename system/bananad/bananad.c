@@ -283,7 +283,7 @@ static pid_t pid_of(const char *pidfile)
 	unsigned long long started = 0;
 	int got = fscanf(f, "%d %llu", &p, &started);
 	fclose(f);
-	if (got < 1 || p <= 0 || kill(p, 0) != 0) return 0;
+	if (got < 1 || p <= 1 || p == getpid() || kill(p, 0) != 0) return 0;
 	/* (no file-time test: /proc/<pid>'s times are when its inode was first looked up, not the process's start, so a
 	 * live game looked "newer" than its pid file; only the start time in the file can tell a reused pid) */
 	if (!started) return p;
@@ -297,6 +297,13 @@ static pid_t pid_of(const char *pidfile)
 	q += 2;
 	for (int i = 0; i < 19 && *q; i++) { while (*q && *q != ' ') q++; while (*q == ' ') q++; }
 	return strtoull(q, NULL, 10) == started ? p : 0;
+}
+
+/* Never signal init or the daemon's own group from a stale game.pid. */
+static pid_t game_pgrp(pid_t game)
+{
+	pid_t pg = getpgid(game);
+	return pg > 1 && pg != getpgrp() ? pg : 0;
 }
 
 /* banana-ui's pid, by its name in /proc */
@@ -425,6 +432,13 @@ static void rec_start(void);
 static void rec_flush(void)
 {
 	if (!recst.len) return;
+	/* the signals held back meanwhile: a second TERM while stopping (the first came during the loop's own work) ended
+	 * the open with EINTR, and the last lines were lost */
+	sigset_t hold, before;
+	sigemptyset(&hold);
+	sigaddset(&hold, SIGHUP);
+	sigaddset(&hold, SIGTERM);
+	sigprocmask(SIG_BLOCK, &hold, &before);
 	FILE *f = fopen(recst.path, "a");
 	if (f) {
 		fwrite(recst.buf, 1, recst.len, f);
@@ -433,6 +447,7 @@ static void rec_flush(void)
 		fclose(f);
 		recst.written += (long long)recst.len;
 	}
+	sigprocmask(SIG_SETMASK, &before, NULL);
 	recst.len = 0;
 	if (recst.written > 8LL * 1024 * 1024) rec_start();	/* (a new file past 8 MB) */
 }
@@ -1093,7 +1108,7 @@ static double playtime_step(double now)
 		double next = left > 600 ? left - 600 : left > 60 ? left - 60 : left;
 		return next < 60 ? next : 60;
 	}
-	pid_t pg = getpgid(game);
+	pid_t pg = game_pgrp(game);
 	if (pt_closing != game) {
 		/* the end: saved and closed */
 		pt_save(); pt_saved_at = now;
@@ -1179,7 +1194,7 @@ static void suspend_now(const char *why)
 	lid_held = 0;
 	in_sleep = 1; away_update();	/* (#338: from here to the wake, no play time) */
 	pid_t game = pid_of("/run/banana/game.pid");
-	pid_t pg = game ? getpgid(game) : 0;
+	pid_t pg = game ? game_pgrp(game) : 0;
 	struct sleep_tree paused_tree = {0};
 	if (game && sleep_tree_stop(&paused_tree,game,0)) {
 		sleep_tree_resume(&paused_tree);
@@ -1388,7 +1403,7 @@ static void shutdown_now(const char *why)
 	rec_flush();
 	pid_t game = pid_of("/run/banana/game.pid");
 	if (game) {
-		pid_t pg = getpgid(game);
+		pid_t pg = game_pgrp(game);
 		kill(pg > 0 ? -pg : game, SIGTERM);	/* let the emulator write its saves */
 		/* The game's launcher is the pid waited for, and it leaves after the emulator does: SuperDrastic's own save
 		 * takes up to 4 s, and run-drastic's launcher holds back its second TERM for 5, so 5 s ended this wait just
@@ -2305,7 +2320,7 @@ static void handle(const struct input_event *e)
 		 * its own that works the same everywhere. Once, in PICO-8's Splore: back to Splore (back_once_at, below) */
 		if (e->value == 1) {
 			static double back_at;
-			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? getpgid(g) : 0;
+			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? game_pgrp(g) : 0;
 			int port = g && pg > 0 && pgrp_member(pg, "run-port"), pico8 = g && pg > 0 && pgrp_member(pg, "pico8_64");
 			if (!port && !pico8) { back_at = back_once_at = 0; break; }
 			if (now - back_at > BACK_TWICE) { back_at = now; if (pico8) back_once_at = now + BACK_TWICE; break; }
@@ -2629,7 +2644,7 @@ int main(int argc, char **argv)
 		 * nothing (twice quits) */
 		if (back_once_at > 0 && now >= back_once_at) {
 			back_once_at = 0;
-			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? getpgid(g) : 0, p;
+			pid_t g = pid_of("/run/banana/game.pid"), pg = g ? game_pgrp(g) : 0, p;
 			if (pg > 0 && (p = pgrp_member(pg, "pico8_64")) && access("/run/banana/pico8-splore", F_OK) == 0) {
 				close(open("/run/banana/pico8-back", O_WRONLY | O_CREAT, 0644));
 				sleep_log("back: PICO-8 back to Splore");
