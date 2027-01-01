@@ -1,5 +1,29 @@
 [
   {
+    "tag_name": "v0.8.3.6",
+    "draft": false,
+    "prerelease": true,
+    "body": "## RG DS / RG DS Plus 0.8.3.6 - Peel 3DS 및 2wist 업데이트\n\n- 펌웨어 버전 체계를 Duo 계열과 동일한 0.8.3.6으로 맞춥니다. 기존 0.8.0.56에서 업데이트할 수 있습니다.\n- **Peel 3DS 0.3.6** (RG DS / Plus): 공식 v0.3.6 OpenGL 코어·프런트엔드 반영, 홈 메뉴 게임별 설정·이어하기·치트 연동 및 이전 런타임/공유 세이브 유지. 기존 펌웨어 통합판은 OpenGL 경로를 유지합니다. 공식 독립 Store판의 Vulkan은 드라이버·커널 호환이 필요한 실험 기능입니다.\n- **2wist 0.1.9** (RG DS 일반 모델만): 공식 바이너리와 디자인 그대로, 반사/읽기 대기 및 이벤트 대기 개선, 상태 불러오기 반복 시 메모리 증가 수정. 기존 0.1.x 설치는 공식 트랜잭션 및 복구 방식을 사용해 업데이트하며 저장·BIOS·설정은 유지합니다. RG DS Plus는 2wist 미포함.\n- 기존 OTA에서 제거한 Kairo98, SwanStation, Mesen, PSP Old는 다시 추가하지 않습니다. PPSSPP 기본 2.0.2, Tube AIO, MD Companion, Pocket Native, 다른 코어·설정·저장 위치 유지.\n- 시스템 커널·DTB·A/B 레이아웃과 듀오 펌웨어는 변경하지 않습니다.\n\n각 기종의 OTA 파일을 사용하세요. 실제 게임별 프레임과 긴 세션 성능은 기기에서 확인이 필요합니다. 원작 게임 ROM·BIOS·사용자 저장을 포함하지 않습니다.\n\n### 원본 및 라이선스\n- [Peel v0.3.6](https://github.com/ievy3/Peel/releases/tag/v0.3.6)\n- [2wist v0.1.9](https://github.com/ievy3/2wist/releases/tag/v0.1.9)\n- 해당 버전의 대응 소스 압축 파일을 함께 제공합니다.\n",
+    "assets": [
+      {
+        "size": 901068800,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.3.6/banana-rgds-0.8.3.6.update.tar"
+      },
+      {
+        "size": 877015040,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.3.6/banana-rgds-plus-0.8.3.6.update.tar"
+      },
+      {
+        "size": 97,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.3.6/SHA256SUMS-512-rgds.txt"
+      },
+      {
+        "size": 102,
+        "browser_download_url": "https://github.com/dj5927/BananaLinux/releases/download/v0.8.3.6/SHA256SUMS-512-rgds-plus.txt"
+      }
+    ]
+  },
+  {
     "tag_name": "v0.8.0.56",
     "draft": false,
     "prerelease": true,
