@@ -1,0 +1,41 @@
+{
+  "board": "rgds-plus",
+  "version": "0.8.3.6",
+  "base_sha256": "14851d1a9a7da8497c620aeb5283638451a8155ec71437bb2a0a2b9a1639890f",
+  "size": 877015040,
+  "sha256": "fc295bf27a7ce8bdedf8d248b0d428cc91f5c286f4bb9081d3977d400767e713",
+  "rootfs_size": 394350592,
+  "free_bytes": 142520320,
+  "sums": {
+    "BananaPlayer_kr-0.9.12.2-Apps-SD.zip": "596c62b9ab2ce448ae4df3197bfe89e67ae59c2658b12b82745e11656285496b",
+    "Image": "9277af51be1156eaaf01fd2a71860a32e8c498738b3257f900577cbb9a376ad1",
+    "Peel-3DS-v0.3.6-rgds-opengl-offline-only.zip": "a101da286674262aa2a29d54acbb67e6476d3e6f955c1f6337d2652f532e8af1",
+    "banana-easycast-0.3.3-bananaos-aarch64.tar.gz": "ac587b90ab92d553258f411127b017aee26f0effc7246aae06133b01e92a6335",
+    "banana-easycast-duo-0.3.2-banana-r3.tar.gz": "b0e6ecea4bba583a0e2400ce89060aa76c7dc0d7f9aef6bce4631482521ff498",
+    "banana-easyemu-0.5.3.6.39.tar.gz": "694a598d7bee5a551ef7e732c856121e6f0ab52c4d44bdfc05c390aeecaa9a3c",
+    "banana-mdcompanion-0.71-kr-aarch64.tar.gz": "ef80e556fccb4ab9426989c552126708690edb81218a1949745d467feb96f17a",
+    "banana-nintendo-3ds-r19.tar.gz": "1007c00b0eec1486412840acfb7ace9427546130fe978c5cd469d38e6494c5a4",
+    "banana-pocket-native-0.7.5-bananaos-aarch64.tar.gz": "24a7ffd750e13b9ff10b7552011f87adab61e3b6499fe59d352845c40e1d68fa",
+    "banana-rpg-runtime.squashfs": "5ceb79ff65fbb23e03736b5d762a47af50daaafe19cc7fac5ba099aa5284c1a7",
+    "boot-confirm": "51606c7572f8d3fa902e5daa34497bf3bae49a213af661378783c73ace142223",
+    "gba-ds-v1.9.6-linux-aarch64.zip": "5b13bb7c0f1548773a4deb2188f0ad5c201ce585d750d724aba516dbcea8f75a",
+    "rk3568-anbernic-rg-ds-plus.dtb": "ae27d239be3d80c1cbeb7beb5ca36c73bc00891abb40bf0206278dd7cbd08aee",
+    "rootfs.squashfs": "61f87a2f7a4de5d5bff3af8b56441619a10dc78a54c7dd1f88c157e5d2eb0fca",
+    "tube-rgds-runtime-candidate.squashfs": "0062c658022d0ff965cc591825cf5c60bf5c26f1f065f5db5dab6a5a85a1bbc5",
+    "tube-rgds-runtime-candidate.verity": "5710947d09c83e981ec643c13ccb5df9b54ce22b88fe810c6d0ad28c4cf0aa91"
+  },
+  "changed_root_files": {
+    "usr/libexec/banana/peel-3ds": "76631d48f27fc65eea7041a7b02196a961c0228cb8a27c2e5ae232874d6734eb",
+    "usr/libexec/banana/rgds-offline-seed.py": "86c43fcaeb9180e1ea8a17c933bb7283f07d2924117a6834ef57a3b7a2ea4a8e",
+    "usr/libexec/banana/mdcompanion071_runtime.py": "ca12728fd9354269771a44f7610a337b07b2fb8c5560fca1fd17648e35f315f7",
+    "usr/libexec/banana/pocket_native075_runtime.py": "94706cbe8e66e0546a50b5a546a2f93188dab3124bccb1e6148e01314f043230",
+    "usr/libexec/banana/stage-emulator-runtimes": "74eadad8c0fa3c58d72745f0c9b555f703a6533242f2e27df34450bad4529903",
+    "usr/libexec/banana/tube/runtime_seed.py": "15d44f5981b6c72fcd4099fa0c1b265d202c42f53d96d85b91054819f1cdf7d9",
+    "etc/banana/rgds-offline-bundles.json": "d81138e7ca51fa6def76b4fd1c23f9e6ebd79f84cc8997c31ccaae7b8219e169",
+    "etc/banana/tube-runtime-pin.json": "683f56f9099c312536e5f821be353cd0ef5420d92e6cd7e0b941c674d2106223",
+    "etc/banana/version": "7e9bc54d7f6465d5020e3dd8eac26c2f5acf555697bc465767d6d582ad6f7151",
+    "usr/lib/os-release": "18817ee687e7f0a8f2c1967543d6a339a819cc12513cf795ccb3d45df38226be",
+    "usr/libexec/banana/2wist-019-upgrade.py": "ce03696cb1f7f38dcc7ba4c589ac98da332f23686a78164611f3320cf0369661"
+  },
+  "added_root_symlink": "usr/share/banana/peel3ds/Peel-3DS-v0.3.6-rgds-opengl-offline-only.zip"
+}
