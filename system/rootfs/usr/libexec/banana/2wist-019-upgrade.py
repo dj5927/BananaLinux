@@ -43,6 +43,16 @@ def upgrade(data, archive):
             safe(work/n,"file")
         if (work/"pending").exists(): return "pending-preserved"
         if ver.read_text().strip()!=".".join(map(str,current)): return "version-changed"
+        target_tag="v"+".".join(map(str,TARGET))
+        attempt=safe(work/("banana-offline-attempt-"+target_tag),"file")
+        # Only automatic firmware provisioning is one-shot per target. The official
+        # app's explicit install/restore path is unchanged and ignores this marker.
+        if attempt.exists(): return "offline-attempt-preserved"
+        # Migrate deployed 0.8.3.6 rollbacks even if the menu dismissed "undone".
+        # The official tile saves the rejected payload in failed/ before restoring.
+        failed=safe(work/"failed/VERSION","file")
+        if failed.is_file() and failed.read_text().strip()==target_tag[1:]:
+            return "rolled-back-target-preserved"
         for n in PARTS: safe(home/n,"dir" if n in ("app","menu") else "file",n in ("app","menu"))
         if not safe(archive,"file").is_file() or archive.stat().st_size!=SIZE: raise ValueError("ZIP size")
         with archive.open("rb") as f:
@@ -57,7 +67,15 @@ def upgrade(data, archive):
         backup=None
         with tempfile.TemporaryDirectory(prefix=".banana-offline-",dir=work) as d:
             new=Path(d)
-            up.unpack(archive,new);up.validate(new,"v0.1.9")
+            up.unpack(archive,new);up.validate(new,target_tag)
+            # Record the attempt only after validation, before any transaction
+            # mutation. Sync both the file and directory before switching parts,
+            # so even an interrupted rollback cannot trigger a boot-time retry.
+            with os.fdopen(os.open(attempt,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),"w") as mark:
+                mark.write(target_tag+"\n"); mark.flush(); os.fsync(mark.fileno())
+            dirfd=os.open(work,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+            try: os.fsync(dirfd)
+            finally: os.close(dirfd)
             if previous.exists():
                 backup=Path(tempfile.mkdtemp(prefix="banana-prior-previous-",dir=work))
                 previous.rename(backup/"previous")
