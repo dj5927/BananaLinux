@@ -21,13 +21,17 @@ DATA = Path("/data")
 RUN = Path("/run/banana")
 BIN_DIR = "banana/emulators/peel3ds"
 TITLE = "Peel 3DS (BananaOS)"
-TAG = "v0.3.4"
-UPSTREAM_RECEIPT_SHA = "dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87"
+TAG = "v0.3.6"
+UPSTREAM_RECEIPT_SHA = "279d207f4253bab836f4d8d4fefed19b92bca05b7285358d9c9d522b5545e450"
+V034_OFFLINE_SHA = "9df806ee31782846d50404c2cced61b0da0dff56182d263521244b0d9007358a"
+V034_UPSTREAM_SHA = "dcaaf342717c7c0079db459213073347f37f652bf3ab19d861d978fb97135c87"
 V033_OFFLINE_SHA = "7407410a129a90b7f06e086786e32094a72a422697201ada84d03a34e215fab1"
 V033_UPSTREAM_SHA = "a8a769d5da9d6b7f1b6fda8bc6d72023fd487d15e1037d78df24ed0f51b45c9c"
 V030_OFFLINE_SHA = "e939d57d941f164796292bbd3a03dfeb4d5c4167787f70469127b34d49fcae52"
 V030_UPSTREAM_SHA = "d0a2a8aeb5392bee83d35950750ac6df9e4e7ca2312047ad4e3738ec8423d389"
 FALLBACKS = (
+    ("v0.3.4", V034_OFFLINE_SHA),
+    ("v0.3.4", V034_UPSTREAM_SHA),
     ("v0.3.3", V033_OFFLINE_SHA),
     ("v0.3.3", V033_UPSTREAM_SHA),
     ("v0.3.0", V030_OFFLINE_SHA),
@@ -48,9 +52,9 @@ FALLBACKS = (
 UNPACKED_LIMIT = 172 * 1024 * 1024
 RG_OPENGL_RECEIPT = "rgds-opengl-only-v1"
 PREFIX = ("store", "apps", "peel3ds")
-OFFLINE_FILE = "Peel-3DS-v0.3.4-rgds-opengl-offline-only.zip"
-OFFLINE_SIZE = 64953943
-OFFLINE_SHA = "9df806ee31782846d50404c2cced61b0da0dff56182d263521244b0d9007358a"
+OFFLINE_FILE = "Peel-3DS-v0.3.6-rgds-opengl-offline-only.zip"
+OFFLINE_SIZE = 65224303
+OFFLINE_SHA = "a101da286674262aa2a29d54acbb67e6476d3e6f955c1f6337d2652f532e8af1"
 BUNDLED = Path("/usr/share/banana/peel3ds") / OFFLINE_FILE
 FONT_SIZE = 1416704
 FONT_SHA = "e4994bf84a4e073b02531c291afee5c526e2313ef8c044e5dda923b5c3f5a72e"
@@ -122,7 +126,7 @@ def patch_launcher(text):
     # kernel-specific Arm Vulkan blobs are not installed or invoked.
     renderer = "requested_renderer=$(peel_setting peel_renderer '^(opengl|vulkan)$')"
     if text.count(renderer) != 1:
-        raise ValueError("Unexpected Peel v0.3.4 renderer selection")
+        raise ValueError("Unexpected Peel v0.3.6 renderer selection")
     text = text.replace(renderer, "requested_renderer=opengl # integrated RG DS OpenGL-only", 1)
     # Pin the launcher shape. If upstream changes, fail instead of falling back
     # to an unrelated save directory or passing the old folder to the core.
@@ -165,7 +169,7 @@ def patch_play(text):
     # second OpenGL launch. The RG DS seed intentionally has no Vulkan core.
     needle = '        case "${PEEL_RETRY_RENDERER:-}" in opengl|vulkan) ;; *) return 76 ;; esac'
     if text.count(needle) != 1:
-        raise ValueError("Unexpected Peel v0.3.4 recovery launcher")
+        raise ValueError("Unexpected Peel v0.3.6 recovery launcher")
     return text.replace(needle,
         '        case "${PEEL_RETRY_RENDERER:-}" in\n'
         '            opengl) ;;\n'
@@ -214,7 +218,7 @@ def installed(path, sha=None, required=None):
         # package or obtain anything from the network in this version.
         return (installed(path, OFFLINE_SHA, OFFLINE_REQUIRED) or
                 installed(path, UPSTREAM_RECEIPT_SHA, PACKAGE_REQUIRED))
-    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha in {OFFLINE_SHA, UPSTREAM_RECEIPT_SHA, V030_OFFLINE_SHA, V030_UPSTREAM_SHA, V033_OFFLINE_SHA, V033_UPSTREAM_SHA} else sha
+    expected = sha+"\n"+RG_OPENGL_RECEIPT if sha in {OFFLINE_SHA, UPSTREAM_RECEIPT_SHA, V030_OFFLINE_SHA, V030_UPSTREAM_SHA, V033_OFFLINE_SHA, V033_UPSTREAM_SHA, V034_OFFLINE_SHA, V034_UPSTREAM_SHA} else sha
     return (path.is_dir() and checked(path/".banana-ready").is_file()
             and (path/".banana-ready").read_text().strip() == expected
             and all(checked(path/name).is_file() for name in required | {"run-peel.banana-pinned"}))
@@ -227,7 +231,7 @@ class OfflineSeedUnavailable(OSError):
 def prior_runtime(base):
     for tag, sha in FALLBACKS:
         previous = checked(base / f"runtime-{tag}")
-        required = OFFLINE_REQUIRED if sha in {V030_OFFLINE_SHA, V033_OFFLINE_SHA} else (PACKAGE_REQUIRED if sha in {V030_UPSTREAM_SHA, V033_UPSTREAM_SHA} else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
+        required = OFFLINE_REQUIRED if sha in {V030_OFFLINE_SHA, V033_OFFLINE_SHA, V034_OFFLINE_SHA} else (PACKAGE_REQUIRED if sha in {V030_UPSTREAM_SHA, V033_UPSTREAM_SHA, V034_UPSTREAM_SHA} else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
         if installed(previous, sha, required):
             print(f"Peel update unavailable; using installed Peel {tag}", flush=True)
             return previous
@@ -285,7 +289,7 @@ def installed_app(data, path):
     if app == base / f"runtime-{TAG}" and installed(app):
         return app
     for tag, sha in FALLBACKS:
-        required = OFFLINE_REQUIRED if sha in {V030_OFFLINE_SHA, V033_OFFLINE_SHA} else (PACKAGE_REQUIRED if sha in {V030_UPSTREAM_SHA, V033_UPSTREAM_SHA} else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
+        required = OFFLINE_REQUIRED if sha in {V030_OFFLINE_SHA, V033_OFFLINE_SHA, V034_OFFLINE_SHA} else (PACKAGE_REQUIRED if sha in {V030_UPSTREAM_SHA, V033_UPSTREAM_SHA, V034_UPSTREAM_SHA} else (CURRENT_REQUIRED if tag != "v0.1.4" else REQUIRED))
         if app == base / f"runtime-{tag}" and installed(app, sha, required):
             return app
     raise OSError("Peel's selected runtime is not installed.")
@@ -404,7 +408,7 @@ def launch_game(rom, app, data, env):
     for key in ("PEEL_BANANA_FONT", "PEEL_BANANA_SHARED_FONT",
                 "PEEL_BANANA_FIXED_CORE", "PEEL_BANANA_DYNAMIC_CORE"):
         env.pop(key, None)
-    if app.name in {f"runtime-{TAG}", "runtime-v0.3.3", "runtime-v0.2.10", "runtime-v0.2.9", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
+    if app.name in {f"runtime-{TAG}", "runtime-v0.3.4", "runtime-v0.3.3", "runtime-v0.2.10", "runtime-v0.2.9", "runtime-v0.2.8", "runtime-v0.2.7", "runtime-v0.2.4"}:
         try:
             if options["peel_font_choice"](data/"banana", rom) == "uxbx":
                 font = installed_uxbx(data)
@@ -451,6 +455,13 @@ def mounted_launch(mode, rom, ancestor_ns, lock_fd, app, data=DATA):
     os.chdir(app)
     if mode == "library":
         os.execve(str(app/"library"), [str(app/"library")], env)
+    elif app.name == f"runtime-{TAG}" and not any(env.get(k) for k in ("PEEL_GAME_SETTINGS", "PEEL_DIRECT", "PEEL_SUPERVISED")):
+        # Peel 0.3.6's home-menu path asks its per-game resume question and
+        # prepares cheats, settings and plugins, then invokes our installed
+        # run-peel wrapper in this SAME isolated save/session namespace.
+        # BananaOS game settings already use the identical Peel profile hash.
+        # An unknown ROM falls back to run-peel with PEEL_DIRECT=1 upstream.
+        os.execve(str(app/"library"), [str(app/"library"), "--start", rom], env)
     else:
         launch_game(rom, app, data, env)
 

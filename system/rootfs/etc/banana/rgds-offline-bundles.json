@@ -1,5 +1,5 @@
 {
-  "version": "0.8.0.56",
+  "version": "0.8.3.6",
   "bundles": [
     {
       "name": "banana-easyemu-0.5.3.6.39.tar.gz",
@@ -42,9 +42,9 @@
       ]
     },
     {
-      "name": "Peel-3DS-v0.3.4-rgds-opengl-offline-only.zip",
-      "size": 64953943,
-      "sha256": "9df806ee31782846d50404c2cced61b0da0dff56182d263521244b0d9007358a",
+      "name": "Peel-3DS-v0.3.6-rgds-opengl-offline-only.zip",
+      "size": 65224303,
+      "sha256": "a101da286674262aa2a29d54acbb67e6476d3e6f955c1f6337d2652f532e8af1",
       "previous_dir": "peel3ds",
       "boards": [
         "rgds",
@@ -52,13 +52,13 @@
       ]
     },
     {
-      "name": "2wist-v0.1.6-BananaOS-RG-DS.zip",
-      "size": 24057012,
-      "sha256": "caba23c31e2fb705d3b39d3e016443015663dcaf4a12f1ca59899d44ba9492bf",
+      "name": "2wist-v0.1.9-BananaOS-RG-DS.zip",
+      "size": 24082619,
+      "sha256": "3c516681de958235086adf90c7332fe3ebba567a28877aa94fbc2576cccd2140",
       "boards": [
         "rgds"
       ],
-      "upstream": "https://github.com/ievy3/2wist/releases/tag/v0.1.6"
+      "upstream": "https://github.com/ievy3/2wist/releases/tag/v0.1.9"
     }
   ]
 }

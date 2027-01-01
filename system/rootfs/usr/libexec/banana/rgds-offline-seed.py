@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import shutil
 import stat
 import sys
@@ -17,7 +18,7 @@ import zipfile
 
 MANIFEST = Path("/etc/banana/rgds-offline-bundles.json")
 BOARDS = {"rgds", "rgds-plus"}
-TWIST = "2wist-v0.1.6-BananaOS-RG-DS.zip"
+TWIST = "2wist-v0.1.9-BananaOS-RG-DS.zip"
 IMAGE_OFFSET = 256 * 1024**2
 IMAGE_MAGIC = b"BANANA-OFFLINE-055-V1\n"
 
@@ -121,7 +122,7 @@ def stage(data, board, manifest, boot=Path("/boot"), fresh_slot=None):
     data=Path(data).resolve()
     if board not in BOARDS:raise ValueError("unsupported board")
     version=manifest["version"]
-    if not re.fullmatch(r"0\.8\.0\.\d+",version):raise ValueError("bad version")
+    if not re.fullmatch(r"0\.8\.\d+\.\d+",version):raise ValueError("bad version")
     destdir=safe_dir(data,data/"banana/offline-bundles")
     pending=[]
     for spec in manifest["bundles"]:
@@ -172,7 +173,7 @@ def stage(data, board, manifest, boot=Path("/boot"), fresh_slot=None):
     return destdir
 
 def install_twist(data, archive):
-    """Keep official payload byte-for-byte. Only first installation or missing tile."""
+    """Keep official payload byte-for-byte; update known older installed versions with upstream recovery."""
     data=Path(data).resolve()
     safe_dir(data,data/"roms/ps2/bios")
     home=data/"2wist"
@@ -183,9 +184,14 @@ def install_twist(data, archive):
     if not valid_existing and home.exists() and any((home/n).exists() or (home/n).is_symlink() for n in ("app","menu")):
         raise ValueError("partial existing 2wist installation preserved; repair from official ZIP")
     tilepaths={"store/tiles/2wist.sh","store/tiles/media/box/2wist.png","store/tiles/media/label/2wist.png"}
+    def upgrade_existing():
+        tool=runpy.run_path(str(Path(__file__).resolve().with_name("2wist-019-upgrade.py")))
+        outcome=tool["upgrade"](data, archive)
+        print("2wist offline update:", outcome, flush=True)
     if valid_existing and all((data/n).is_file() for n in tilepaths):
+        upgrade_existing()
         return
-    if archive.stat().st_size != 24057012 or digest(archive) != "caba23c31e2fb705d3b39d3e016443015663dcaf4a12f1ca59899d44ba9492bf":
+    if archive.stat().st_size != 24082619 or digest(archive) != "3c516681de958235086adf90c7332fe3ebba567a28877aa94fbc2576cccd2140":
         raise ValueError("official 2wist archive checksum mismatch")
     with tempfile.TemporaryDirectory(prefix=".2wist-install-",dir=data) as td:
         temp=Path(td)
@@ -210,7 +216,7 @@ def install_twist(data, archive):
                 target.chmod(0o755 if mode&0o111 else 0o644)
         for required in ("2wist/app/2wist","2wist/menu/2wist-menu","2wist/menu/2wist-id","2wist/VERSION",*tilepaths):
             if not (temp/required).is_file():raise ValueError("missing official payload: "+required)
-        if (temp/"2wist/VERSION").read_text().strip()!="0.1.6":raise ValueError("wrong 2wist release")
+        if (temp/"2wist/VERSION").read_text().strip()!="0.1.9":raise ValueError("wrong 2wist release")
         if not valid_existing:
             if not home.exists():
                 os.replace(temp/"2wist",home)
@@ -223,7 +229,10 @@ def install_twist(data, archive):
             dest=data/n
             safe_dir(data,dest.parent)
             if not dest.exists() and not dest.is_symlink():os.replace(temp/n,dest)
-    print("2wist original UI installed or existing app retained",flush=True)
+    if valid_existing:
+        upgrade_existing()
+    else:
+        print("2wist original UI installed",flush=True)
 
 def main():
     board=Path("/etc/banana/board").read_text().strip()
