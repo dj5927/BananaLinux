@@ -210,6 +210,9 @@ tests/portmaster-art-test: tests/portmaster-art-test.cpp src/library.cpp src/par
 tests/arcade-tile-test: tests/arcade-tile-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp src/library.h src/parental.h src/lang.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/arcade-tile-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp -lpthread -lz
 
+tests/arcade-titles-test: tests/arcade-titles-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp src/library.h src/parental.h src/lang.h
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/arcade-titles-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp -lpthread -lz
+
 tests/3ds-shelf-visibility-test: tests/3ds-shelf-visibility-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp src/library.h src/parental.h src/lang.h
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ tests/3ds-shelf-visibility-test.cpp src/library.cpp src/parental.cpp src/ctr_icon.cpp src/psp_icon.cpp src/json.cpp src/settings_defaults.cpp src/lang.cpp tests/library-test-image.cpp -lpthread -lz
 
@@ -244,7 +247,7 @@ install:
 
 clean:
 	rm -rf obj rc-obj
-	rm -f tests/kms-retry-test tests/sd2-race-test tests/arcade-tile-test tests/pico8-art-test tests/portmaster-art-test tests/sound-reload-test tests/paths-test tests/vault-test tests/gamesync-test tests/guide-test tests/textfile-test tests/json-test
+	rm -f tests/kms-retry-test tests/sd2-race-test tests/arcade-tile-test tests/arcade-titles-test tests/pico8-art-test tests/portmaster-art-test tests/sound-reload-test tests/paths-test tests/vault-test tests/gamesync-test tests/guide-test tests/textfile-test tests/json-test
 	rm -f libbanana-port-audio.so banana-ui banana-leaseshim.so libasound_module_pcm_banana_eq.so banana-scrape banana-sync banana-bshare banana-fetch tests/pokemon-test tests/gamecomp-test tests/input-test tests/wav-test tests/eq-test tests/menumem-test tests/lang-raw-test tests/lang-test tests/complink-test tests/nds-pages-test tests/nds-rom-test tests/nds-rom-dump tests/nds-ram-test tests/nds-logic-test tests/nds-romfile-test tests/nds-townmap-test tests/gba-live-test tests/gba-pages-test tests/gba-rom-test tests/gba-items-gen tests/soft-base-test tests/gba-exp-test tests/gba-expitems-gen tests/gba-hidden-items tests/ach-test tests/boxart-pick-test tests/gbarun-test tests/settings-test tests/playtime-test tests/away-test
 	rm -f tests/pbp-test
 	rm -f tests/colors-test

@@ -74,7 +74,8 @@ namespace banana
 	{
 	public:
 		// romRoot: where the system folders are; dataDir: Banana's own files (stats, favourites); assets: the theme's rnds/
-		Library(const std::string& confPath, const std::string& romRoot, const std::string& dataDir, const std::string& assets);
+		Library(const std::string& confPath, const std::string& romRoot, const std::string& dataDir, const std::string& assets,
+			const std::string& arcadeTitlesPath = "/usr/share/banana/arcade-titles.tsv");
 		void scan();	// (re)read everything from disk
         bool mdDualChanged() { return mdDual.takeChanged(); }
         bool mdDualBusy() const { return mdDual.busy(); }
@@ -209,7 +210,7 @@ namespace banana
 
 	private:
 		struct Look { std::string icon, maker; rnds::Color accent; bool hasAccent = false, app = false; };
-		std::string confPath, romRoot, dataDir, assets;
+		std::string confPath, romRoot, dataDir, assets, arcadeTitlesPath;
 		std::vector<SystemDef> defs;
 		std::vector<Shelf> shelves;
         MdDualCache mdDual;

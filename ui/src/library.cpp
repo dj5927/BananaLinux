@@ -80,6 +80,42 @@ namespace banana
 		return r.empty() ? trim(t) : r;
 	}
 
+	// FBNeo uses short set names as ROM filenames. Load the bundled title table only when
+	// a scan first needs it, then release it at the end of the scan (including on RG DS Plus).
+	// A missing table or unrecognised set must leave the existing filename fallback intact.
+	static bool arcadeTitleSystem(const std::string& id)
+	{
+		return id == "fbneo" || id == "arcade" || id == "neogeo" ||
+			id == "cps1" || id == "cps2" || id == "cps3";
+	}
+
+	class ArcadeTitles
+	{
+		const std::string& path;
+		bool loaded = false;
+		std::unordered_map<std::string, std::string> names;
+	public:
+		explicit ArcadeTitles(const std::string& p) : path(p) {}
+		std::string name(const std::string& stem)
+		{
+			if (!loaded)
+			{
+				loaded = true;
+				std::ifstream f(path);
+				std::string line;
+				while (std::getline(f, line))
+				{
+					auto tab = line.find('\t');
+					if (tab == std::string::npos || tab == 0) continue;
+					std::string title = trim(line.substr(tab + 1));
+					if (!title.empty()) names.emplace(lower(line.substr(0, tab)), std::move(title));
+				}
+			}
+			auto it = names.find(lower(stem));
+			return it == names.end() ? std::string() : it->second;
+		}
+	};
+
 	static std::string fmtTime(long secs)
 	{
 		long h = secs / 3600, m = (secs % 3600) / 60;
@@ -360,8 +396,9 @@ namespace banana
 		return !folder.empty() && folder[0] == '/' ? folder : romRoot + "/" + folder;
 	}
 
-	Library::Library(const std::string& conf, const std::string& roms, const std::string& data, const std::string& a)
-		: confPath(conf), romRoot(roms), dataDir(data), assets(a)
+	Library::Library(const std::string& conf, const std::string& roms, const std::string& data, const std::string& a,
+		const std::string& arcadeDb)
+		: confPath(conf), romRoot(roms), dataDir(data), assets(a), arcadeTitlesPath(arcadeDb)
 	{
 		loadDefs();
 		loadLooks();
@@ -887,6 +924,7 @@ namespace banana
 		shelves.clear();
 		everything.clear();
 		MediaIndex media;
+		ArcadeTitles arcadeTitles(arcadeTitlesPath);
 		std::map<std::string, std::string> modes = shelfModes();
 		std::vector<std::string> defaults;
 		for (const auto& def : defs) defaults.push_back(def.id);
@@ -919,6 +957,8 @@ namespace banana
 			Shelf sh;
 			sh.def = def;
 			sh.order = rank.at(def.id);
+			const bool arcadeNames = arcadeTitleSystem(def.id);
+			std::set<std::string> namedArcadeGames;
 			for (size_t ri = 0; ri < rootList.size(); ri++)
 			{
 				if (ri > 0 && !def.folder.empty() && def.folder[0] == '/') continue;	// an absolute folder: one place
@@ -983,9 +1023,23 @@ namespace banana
                     if (nativeNames.count(rel)) g.title = nativeNames.at(rel);
 					auto it = gl.find(rel);
 					if (folderGame && it == gl.end()) it = gl.find(project->second.entry);
+					if (arcadeNames && (it == gl.end() || it->second.name.empty()))
+					{
+						const auto ext = lower(base.substr(base.rfind('.') == std::string::npos ? base.size() : base.rfind('.') + 1));
+						if (ext == "zip" || ext == "7z")
+							if (auto title = arcadeTitles.name(stem); !title.empty())
+							{
+								g.title = std::move(title); // preserve revision/region suffixes from the supplied DB
+								namedArcadeGames.insert(g.rel);
+							}
+					}
 					if (it != gl.end())
 					{
-						if (!it->second.name.empty()) g.title = cleanTitle(it->second.name);
+						if (!it->second.name.empty())
+						{
+							g.title = cleanTitle(it->second.name);
+							if (arcadeNames) namedArcadeGames.insert(g.rel);
+						}
 						std::string genre = it->second.genre;
 						size_t cut = genre.find_first_of(",;/|");
 						if (!genre.empty()) g.genre = trim(cut == std::string::npos ? genre : genre.substr(0, cut));
@@ -1052,7 +1106,11 @@ namespace banana
 					auto tt = titles.find(key);
 					if (tt != titles.end())
 					{
-						if (!tt->second.name.empty()) g.title = tt->second.name;
+						if (!tt->second.name.empty())
+						{
+							g.title = tt->second.name;
+							if (arcadeNames) namedArcadeGames.insert(g.rel);
+						}
 						if (!tt->second.sort.empty()) g.sort = tt->second.sort;
 					}
 					auto st = stats.find(key);
@@ -1074,6 +1132,7 @@ namespace banana
 				for (auto& g : sh.games)
 				{
 					if (rpg::isSystem(def.id) || native3ds::isSystem(def.id)) continue;
+					if (arcadeNames && namedArcadeGames.count(g.rel)) continue;
 					if (seen[lower(g.title)] < 2) continue;
 					size_t sl = g.rel.rfind('/');
 					std::string stem = g.rel.substr(sl == std::string::npos ? 0 : sl + 1);
