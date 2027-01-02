@@ -90,6 +90,7 @@ make -s -C "$HERE" tests/gba-live-test >/dev/null && "$HERE/tests/gba-live-test"
 make -s -C "$HERE" tests/ach-test >/dev/null && "$HERE/tests/ach-test" "$OUT" 2> "$OUT/ach-test.log" || { echo "FAIL the achievements list's data: $(grep FAIL "$OUT/ach-test.log" | head -3)"; fail=1; }
 # the left stick as a d-pad: its deadzone and hysteresis
 make -s -C "$HERE" banana-scrape >/dev/null && sh "$HERE/tests/scrape-test.sh" "$HERE/banana-scrape" "$OUT" 2> "$OUT/scrape-test.log" || { echo "FAIL banana-scrape: $(grep FAIL "$OUT/scrape-test.log" | head -3)"; fail=1; }
+bash "$HERE/tests/n3ds-artwork-test.sh" "$HERE/banana-scrape" "$HERE/../system/rootfs/etc/banana/systems.conf" > "$OUT/n3ds-artwork-test.log" 2>&1 || { echo "FAIL retail Nintendo 3DS artwork"; fail=1; }
 make -s -C "$HERE" tests/boxart-pick-test >/dev/null && "$HERE/tests/boxart-pick-test" "$OUT" 2> "$OUT/boxart-pick-test.log" || { echo "FAIL which box art each screen shows: $(grep FAIL "$OUT/boxart-pick-test.log" | head -3)"; fail=1; }
 # a PBP's own name from its PARAM.SFO: EBOOT.PBP matched by its TITLE, malformed ones by their file's name
 make -s -C "$HERE" tests/pbp-test >/dev/null && "$HERE/tests/pbp-test" "$OUT" 2> "$OUT/pbp-test.log" || { echo "FAIL a PBP's own name: $(grep FAIL "$OUT/pbp-test.log" | head -3)"; fail=1; }

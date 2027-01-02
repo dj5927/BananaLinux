@@ -10,7 +10,7 @@ namespace banana
 	inline const std::map<std::string, std::string>& artCollections()
 	{
 		static const std::map<std::string, std::string> m = {
-			{ "nds", "Nintendo - Nintendo DS" }, { "3ds", "Nintendo - Nintendo 3DS" }, { "gba", "Nintendo - Game Boy Advance" }, { "gbc", "Nintendo - Game Boy Color" },
+			{ "nds", "Nintendo - Nintendo DS" }, { "3ds", "Nintendo - Nintendo 3DS" }, { "n3ds", "Nintendo - Nintendo 3DS" }, { "gba", "Nintendo - Game Boy Advance" }, { "gbc", "Nintendo - Game Boy Color" },
 			{ "gb", "Nintendo - Game Boy" }, { "nes", "Nintendo - Nintendo Entertainment System" },
 			{ "snes", "Nintendo - Super Nintendo Entertainment System" }, { "megadrive", "Sega - Mega Drive - Genesis" },
 			{ "c64", "Commodore - 64" }, { "zxspectrum", "Sinclair - ZX Spectrum" },
